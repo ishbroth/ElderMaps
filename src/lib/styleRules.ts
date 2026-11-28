@@ -232,7 +232,7 @@ export const STYLES: { id: StyleId; tint: string; name: string }[] = [
   { id: 'khajiit', tint: '#e3bf4a', name: 'Khajiit' },
   { id: 'hlaalu', tint: '#c49a78', name: 'Hlaalu' },
   { id: 'telvanni', tint: '#5f9a9c', name: 'Telvanni' },
-  { id: 'redoran', tint: '#9a4a3c', name: 'Redoran' },
+  { id: 'redoran', tint: '#8c6040', name: 'Redoran' },
   { id: 'velothi', tint: '#58566f', name: 'Velothi' },
   { id: 'bosmer', tint: '#4d8a3a', name: 'Bosmer' },
   { id: 'altmer', tint: '#efe3a0', name: 'Altmer' },

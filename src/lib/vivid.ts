@@ -34,7 +34,7 @@ const PALETTES: Record<ProvinceId, Palette> = {
   valenwood: { low: [30, 156, 70], mid: [62, 138, 62], rock: [112, 124, 100], deep: [8, 84, 98], shallow: [36, 170, 150] },
   morrowind: { low: [116, 96, 88], mid: [138, 100, 84], rock: [88, 76, 74], deep: [20, 56, 76], shallow: [60, 120, 130] },
   telvanni: { low: [96, 128, 124], mid: [118, 138, 126], rock: [92, 100, 104], deep: [18, 60, 82], shallow: [54, 128, 140] },
-  redoran: { low: [140, 92, 76], mid: [158, 100, 76], rock: [104, 72, 66], deep: [22, 56, 76], shallow: [64, 118, 126] },
+  redoran: { low: [134, 100, 72], mid: [150, 106, 72], rock: [102, 78, 62], deep: [22, 56, 76], shallow: [64, 118, 126] },
   hlaalu: { low: [190, 160, 110], mid: [196, 150, 100], rock: [150, 118, 92], deep: [16, 72, 100], shallow: [54, 150, 164] },
   velothi: { low: [100, 98, 112], mid: [116, 108, 116], rock: [84, 82, 98], deep: [20, 52, 82], shallow: [62, 116, 140] },
   summerset: { low: [156, 204, 84], mid: [204, 196, 104], rock: [196, 176, 146], deep: [8, 96, 132], shallow: [44, 184, 204] },
@@ -188,7 +188,7 @@ async function paintRelief(canvas: HTMLCanvasElement, x: number, y: number, z: n
   const mpp = (156543.03392 * Math.cos((tileLat(y + 0.5, z) * Math.PI) / 180)) / 2 ** z; // metres per pixel here
   const EXAG = 7;
   // how strong the colours are: 1 is the full game-bright palette; lower is calmer. (A middle road between the cold map and the bright one.)
-  const SAT = 0.54;
+  const SAT = 0.47;
   const lx = -0.55, ly = -0.55, lz = 0.65; // the light comes from the upper left
   const ln = Math.hypot(lx, ly, lz);
   const flat = lz / ln;

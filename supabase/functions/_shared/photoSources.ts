@@ -312,6 +312,7 @@ async function mapillary(lat: number, lng: number, headers: Headers): Promise<Ph
 /** Cities whose automatic picture was not a good one: the photograph to use instead (a Commons file; all of them freely licensed). */
 const PHOTO_PICKS: Record<string, [string, number, number]> = {
   miami: ['Miami - Skyline from Harbor.jpg', 25.8, -80.2],
+  'new york city': ['View of Empire State Building from Rockefeller Center New York City dllu (cropped).jpg', 40.7, -74],
   "tokyo": ['Tokio skyline from Tokyo Metropolitan Government Building.jpg', 35.7, 139.7],
   "osaka": ['Skyline view of Osaka.jpg', 34.7, 135.5],
   "moscow": ['Moscow skyline (8012910457).jpg', 55.8, 37.6],

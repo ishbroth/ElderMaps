@@ -60,7 +60,7 @@ const REALMS: Record<Exclude<ProvinceId, House>, Province> = {
 export const PROVINCES: Record<ProvinceId, Province> = {
   ...REALMS,
   telvanni: { id: 'telvanni', name: 'Morrowind', real: 'Russia and the far north', tint: '#5f9a9c', ink: '#e0f0ee', blurb: 'Towers grown from living fungus, and wizard-lords who plan in centuries.', patterns: ['Tel {b}', '{b} Mora', '{b}ruhn', 'Tel {b}ora', '{b}vos', 'Tel {b}naga'] },
-  redoran: { id: 'redoran', name: 'Morrowind', real: 'The mountains of the Caucasus and Central Asia', tint: '#9a4a3c', ink: '#f3dcd2', blurb: 'Domed halls of dark shell and mudbrick, and a people who put duty before comfort.', patterns: ['Ald {b}', '{b} Gan', 'Maar {b}', '{b}nis', "Ald'{b}", '{b}ruhn Gan'] },
+  redoran: { id: 'redoran', name: 'Morrowind', real: 'The mountains of the Caucasus and Central Asia', tint: '#8c6040', ink: '#f3dcd2', blurb: 'Domed halls of dark shell and mudbrick, and a people who put duty before comfort.', patterns: ['Ald {b}', '{b} Gan', 'Maar {b}', '{b}nis', "Ald'{b}", '{b}ruhn Gan'] },
   hlaalu: { id: 'hlaalu', name: 'Morrowind', real: 'The trading coasts and borderlands', tint: '#c49a78', ink: '#2e2012', blurb: 'Plank walkways, canals and counting-houses, where everything is for sale at a fair price.', patterns: ['Hla {b}', '{b} Oad', 'Gnaar {b}', '{b}mora', '{b}ran', 'Port {b}'] },
   velothi: { id: 'velothi', name: 'Morrowind', real: 'The old temple lands', tint: '#58566f', ink: '#e4e2ee', blurb: 'Massive stepped stone, incense and the long memory of the ancestors.', patterns: ['Molag {b}', '{b} Mar', 'Sad {b}', '{b}gate', 'Kogo {b}', '{b}ras'] },
 };
