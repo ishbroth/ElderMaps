@@ -44,7 +44,6 @@ export function styleFor(p: Pt): StyleId {
   if (near(p, 19.43, -99.13, 140)) return 'imperial';                // Mexico City
   if (near(p, 38.08, 46.29, 250) && c === 'IR') return 'hlaalu';     // Tabriz
   if (near(p, -12.97, -38.5, 230) || near(p, -2.53, -44.3, 230) || near(p, -1.46, -48.5, 230)) return 'orcish'; // Salvador, Sao Luis and Belem, Brazil
-  if (near(p, 38.63, -90.2, 35)) return 'breton';                    // St. Louis (its river border with Illinois sits just beside the point)
   if (near(p, 35.69, -105.94, 75)) return 'redoran';                // Santa Fe
   if (near(p, 31.76, -106.49, 130)) return 'hlaalu';                 // El Paso
   if (near(p, 43.12, 131.9, 380) || near(p, 53.04, 158.65, 420)) return 'velothi'; // Vladivostok and Petropavlovsk
@@ -57,9 +56,9 @@ export function styleFor(p: Pt): StyleId {
 
   // ===== the United States
   if (c === 'US') {
-    if (any(a, ['maine', 'massachusetts', 'vermont', 'new hampshire', 'rhode island', 'arkansas', 'missouri', 'iowa', 'nebraska', 'kansas', 'west virginia', 'oregon', 'wyoming', 'idaho'])) return 'breton';
+    if (any(a, ['maine', 'massachusetts', 'vermont', 'new hampshire', 'rhode island', 'arkansas', 'iowa', 'nebraska', 'kansas', 'west virginia', 'oregon', 'wyoming', 'idaho'])) return 'breton';
     if (any(a, ['minnesota', 'north dakota', 'south dakota', 'montana', 'wisconsin'])) return 'nordic';
-    if (any(a, ['new york', 'connecticut', 'new jersey', 'pennsylvania', 'delaware', 'maryland', 'district of columbia', 'ohio', 'indiana', 'illinois', 'colorado', 'oklahoma'])) return 'imperial';
+    if (any(a, ['new york', 'connecticut', 'new jersey', 'pennsylvania', 'delaware', 'maryland', 'district of columbia', 'ohio', 'indiana', 'illinois', 'missouri', 'colorado', 'oklahoma'])) return 'imperial';
     if (a === 'michigan') return p.lat >= 45.85 && p.lng <= -83.9 ? 'nordic' : 'imperial';
     if (a === 'kentucky') return p.lat >= 38.15 ? 'imperial' : 'breton';
     if (a === 'tennessee') return p.lng <= -88 ? 'orcish' : 'breton';

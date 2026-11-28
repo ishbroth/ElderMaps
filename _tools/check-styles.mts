@@ -23,7 +23,7 @@ const EXPECT: [string, string, number, number, string][] = [
   ['Boston', 'US', 42.36, -71.06, 'breton'], ['Burlington', 'US', 44.48, -73.21, 'breton'], ['Providence', 'US', 41.82, -71.41, 'breton'], ['Portland', 'US', 43.66, -70.26, 'breton'], ['Manchester', 'US', 42.99, -71.46, 'breton'],
   ['Montréal', 'CA', 45.5, -73.57, 'breton'], ['Québec', 'CA', 46.81, -71.21, 'breton'], ['Sudbury', 'CA', 46.5, -81, 'breton'], ['Regina', 'CA', 50.45, -104.62, 'breton'], ['Saskatoon', 'CA', 52.13, -106.67, 'breton'],
   ['Charleston', 'US', 38.35, -81.63, 'breton'], ['Lexington', 'US', 38.04, -84.5, 'breton'], ['Knoxville', 'US', 35.96, -83.92, 'breton'], ['Asheville', 'US', 35.6, -82.55, 'breton'], ['Greenville', 'US', 34.85, -82.4, 'breton'],
-  ['Little Rock', 'US', 34.75, -92.29, 'breton'], ['St. Louis', 'US', 38.63, -90.2, 'breton'], ['Kansas City', 'US', 39.1, -94.58, 'breton'], ['Des Moines', 'US', 41.59, -93.62, 'breton'], ['Omaha', 'US', 41.26, -95.93, 'breton'],
+  ['Little Rock', 'US', 34.75, -92.29, 'breton'], ['St. Louis', 'US', 38.63, -90.2, 'imperial'], ['Kansas City', 'US', 39.1, -94.58, 'imperial'], ['Des Moines', 'US', 41.59, -93.62, 'breton'], ['Omaha', 'US', 41.26, -95.93, 'breton'],
   ['Wichita', 'US', 37.69, -97.34, 'breton'], ['Cheyenne', 'US', 41.14, -104.82, 'breton'], ['Boise', 'US', 43.62, -116.2, 'breton'], ['Portland', 'US', 45.52, -122.68, 'breton'], ['Spokane', 'US', 47.66, -117.43, 'breton'],
   ['Montevideo', 'UY', -34.9, -56.16, 'breton'], ['Bariloche', 'AR', -41.13, -71.31, 'breton'], ['Adelaide', 'AU', -34.93, 138.6, 'breton'], ['Christchurch', 'NZ', -43.53, 172.63, 'breton'], ['Cayenne', 'GF', 4.94, -52.33, 'breton'],
   // Nordic

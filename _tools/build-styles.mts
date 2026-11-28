@@ -95,6 +95,26 @@ const styleAtCell = (r: number, c: number): number => {
   return INDEX.get(styleFor({ lat, lng, iso2, adm1: area.adm1, legacy: area.legacy })) ?? 0;
 };
 for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) grid[r * W + c] = styleAtCell(r, c);
+// the borders in north Africa follow straight country lines and cut-offs of latitude: round them off, so the styles meet in curves. Each land cell there takes the style most of its
+// neighbours (weighted by nearness) have; the sea and the coasts are left as they are.
+function smooth(lat0: number, lat1: number, lng0: number, lng1: number, radius: number, sigma: number) {
+  const r0 = Math.floor((90 - lat1) / STEP), r1 = Math.ceil((90 - lat0) / STEP), c0 = Math.floor((lng0 + 180) / STEP), c1 = Math.ceil((lng1 + 180) / STEP);
+  const before = Buffer.from(grid);
+  const wt: number[][] = [];
+  for (let dr = -radius; dr <= radius; dr++) { wt[dr + radius] = []; for (let dc = -radius; dc <= radius; dc++) wt[dr + radius][dc + radius] = Math.exp(-(dr * dr + dc * dc) / (2 * sigma * sigma)); }
+  for (let r = r0; r <= r1; r++) for (let c = c0; c <= c1; c++) {
+    if (!before[r * W + c]) continue;
+    const votes = new Float32Array(16);
+    for (let dr = -radius; dr <= radius; dr++) for (let dc = -radius; dc <= radius; dc++) {
+      const rr = r + dr, cc = c + dc; if (rr < 0 || rr >= H || cc < 0 || cc >= W) continue;
+      const v = before[rr * W + cc]; if (v) votes[v] += wt[dr + radius][dc + radius];
+    }
+    let best = before[r * W + c], bw = votes[best] * 1.0;
+    for (let v = 1; v < 16; v++) if (votes[v] > bw) { bw = votes[v]; best = v; }
+    grid[r * W + c] = best;
+  }
+}
+smooth(0, 40, -20, 45, 10, 5);
 await sharp(grid, { raw: { width: W, height: H, channels: 1 } }).png({ compressionLevel: 9, palette: false }).toFile('public/data/style-grid.png');
 console.log('grid written', (fs.statSync('public/data/style-grid.png').size / 1024).toFixed(0) + ' KB');
 

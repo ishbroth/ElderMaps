@@ -180,7 +180,7 @@ export const KIND_TITLE: Record<string, string> = {
 };
 
 /** The seas and oceans, written across the water. */
-export const SEAS: { name: string; at: { lat: number; lng: number }; big: boolean }[] = [
+export const SEAS: { name: string; at: { lat: number; lng: number }; big: boolean; ownName?: string }[] = [
   { name: 'Voidwater Ocean', at: { lat: 8, lng: -150 }, big: true },
   { name: 'Dawnward Ocean', at: { lat: 22, lng: -42 }, big: true },
   { name: 'Southern Sea', at: { lat: -22, lng: 82 }, big: true },
@@ -192,6 +192,9 @@ export const SEAS: { name: string; at: { lat: number; lng: number }; big: boolea
   { name: 'Jade Sea', at: { lat: 30, lng: 125 }, big: false },
   { name: 'Fever Sea', at: { lat: -33, lng: 158 }, big: false },
 ];
+// the games' own names for the seas (shown when REALM_NAMES is 'elder'; set it to 'own' for ours: Voidwater, Dawnward...)
+const ELDER_SEAS = ['Padomaic Ocean', 'Eltheric Ocean', 'Southern Sea', 'Sea of Ghosts', 'Inner Sea', 'Topal Sea', 'Abecean Sea', 'Iliac Bay', 'Eastern Sea', 'Shivering Sea'];
+SEAS.forEach((sea, i) => { sea.ownName = sea.name; if (REALM_NAMES === 'elder') sea.name = ELDER_SEAS[i]; });
 
 /** A short name for what each province is like, said after its name on a place's card. */
 export const EPITHET: Record<ProvinceId, string> = {
