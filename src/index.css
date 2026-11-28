@@ -452,3 +452,11 @@ button { font: inherit; }
 
 .em-nowrap { white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; }
 .em-scene-buttons .em-glimpse-btn .em-glimpsing { white-space: nowrap; font-size: 9.5px; letter-spacing: 0.03em; }
+
+/* the row of buttons over a glimpse picture: thin, one line, scrolling sideways (by thumb or arrows) when it does not fit */
+.em-scrollrow { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.em-scrollrow-track { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; flex: 1; min-width: 0; scroll-behavior: smooth; -webkit-overflow-scrolling: touch; }
+.em-scrollrow-track::-webkit-scrollbar { display: none; }
+.em-scroll-arrow { flex: none; width: 26px; height: 28px; padding: 0; background: transparent; border: 1px solid var(--sky-line, rgba(201, 194, 176, 0.45)); color: var(--sky-ink, #f2f2ee); font-size: 18px; line-height: 1; cursor: pointer; }
+.em-reveal-actions { margin: 0 0 8px; }
+.em-reveal-actions .em-btn { flex: none; padding: 5px 10px; font-size: 10.5px; letter-spacing: 0.08em; line-height: 1.2; white-space: nowrap; }

@@ -56,7 +56,19 @@ for (const name of names) {
   if (!fs.existsSync(file)) { console.log(name, 'missing'); continue; }
   const meta = await sharp(file).metadata();
   const W = meta.width, H = meta.height;
-  if (ENEMY.has(name)) {
+  if (/^dragonc[0-9]$/.test(name)) {
+    // one whole dragon in one picture (head, neck, body and wings together): kept whole, up to 760 px on its longer side
+    const k = await keyed(file);
+    for (let i = 0; i < k.data.length; i += 4) { const g = k.data[i + 1]; if (k.data[i + 2] > g + 12) k.data[i + 2] = g + 12; if (k.data[i] > g + 90 && k.data[i + 2] > 120) k.data[i] = g + 90; }
+    const box = bounds(k);
+    if (!box) { console.log(name, 'nothing left'); continue; }
+    const scale = Math.min(1, 760 / Math.max(box.width, box.height));
+    const w = Math.round(box.width * scale), h = Math.round(box.height * scale), idx = Number(name.slice(7));
+    await sharp(k.data, { raw: { width: k.width, height: k.height, channels: 4 } }).extract(box).resize(w, h).webp({ quality: 88, alphaQuality: 95 }).toFile(path.join(OUT, 'enemies', `dragonc-${idx}.webp`));
+    manifest.enemies.dragonc ??= { frames: [] };
+    manifest.enemies.dragonc.frames[idx] = { file: `enemies/dragonc-${idx}.webp`, w, h };
+    console.log(name, `${w}x${h}`);
+  } else if (ENEMY.has(name)) {
     // four quadrants, with a margin so the thin dividing lines are left out
     const qw = Math.floor(W / 2), qh = Math.floor(H / 2), pad = 10;
     const frames = [];

@@ -147,13 +147,36 @@ export function drawCloseBreath(ctx: CanvasRenderingContext2D, mx: number, my: n
 }
 
 // where the mouth is in each picture (as shares of its width and height)
-const MOUTH_FAR = { x: 0.35, y: 0.47 };
-const MOUTH_CLOSE = { x: 0.5, y: 0.56 };
+const MOUTH_FAR = { x: 0.33, y: 0.68 };
+/** The open mouth of the dragon that is about to breathe (its picture's own shares of width and height). */
+const MOUTH_BREATH = { x: 0.669, y: 0.718 };
+
+/** Which pictures of the whole dragon show during an attack, and how it is placed: 'r' is the flapping body, 0 the dragon reared back, 1 lunging at you with the jaws open, 2 the bite shut, 3 the head lowered to breathe. */
+interface AttackPose { w: { r: number; c0: number; c1: number; c2: number; c3: number }; scale: number; toward: number; rot: number }
+function attackPose(kind: 'bite' | 'breath', t: number): AttackPose {
+  const w = { r: 0, c0: 0, c1: 0, c2: 0, c3: 0 };
+  let scale = 1, toward = 0, rot = 0;
+  if (kind === 'bite') {
+    // it rears back, then the whole body comes forward at you, the face turned to you and tilting as the jaws open, and bites
+    const into = seg(t, 0, 0.2), lunge = seg(t, 0.8, 0.95), swap = seg(t, 0.87, 0.91), snap = seg(t, 1.13, 1.17), out = seg(t, 1.55, 1.63), home = seg(t, 1.85, 1.97);
+    w.r = (1 - into) + home; w.c0 = into * (1 - swap) + out * (1 - home); w.c1 = swap * (1 - snap); w.c2 = snap * (1 - out);
+    scale = 1 - 0.1 * seg(t, 0.15, 0.8) + 0.6 * lunge + 0.08 * seg(t, 0.95, 1.12) - 0.45 * seg(t, 1.2, 1.5) - 0.05 * out + 0.05 * home;
+    toward = lunge * (1 - seg(t, 1.25, 1.55));
+    rot = t < 1.12 ? lerp(-0.16, 0.16, seg(t, 0.9, 1.12)) * lunge : lerp(0.06, 0, seg(t, 1.18, 1.5));
+  } else {
+    // it stays reared back, and only the head comes forward a little and drops as the mouth opens to breathe
+    const into = seg(t, 0, 0.25), open = seg(t, 0.45, 0.9), close = seg(t, 2.4, 2.7), home = seg(t, 2.75, 3.0);
+    w.r = (1 - into) + home; w.c0 = into * (1 - open) + close * (1 - home); w.c3 = open * (1 - close);
+    scale = 1 - 0.05 * seg(t, 0.2, 0.5) + 0.12 * open - 0.1 * close + 0.04 * home;
+    toward = 0.18 * open * (1 - close);
+  }
+  return { w, scale, toward, rot };
+}
 
 /** Draws the dragon. Returns false when its pictures are not there (the caller then draws the old way). */
 export function drawDragon(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, art: CombatAssets, W: number, H: number, time: number): boolean {
-  const body = art.enemies.dragonb?.frames, head = art.enemies.dragonh?.frames, old = art.enemies.dragon?.frames;
-  const s = e.sky; if (!s || !body || body.length < 4 || !head || head.length < 4 || !old) return false;
+  const body = art.enemies.dragonb?.frames, big = art.enemies.dragonc?.frames, old = art.enemies.dragon?.frames;
+  const s = e.sky; if (!s || !body || body.length < 4 || !big || big.length < 4 || !old) return false;
   const hgt = g.heightOf(e) * H;
   const k = (hgt / old[0].naturalHeight) * 1.1;                       // one scale for the whole dragon
   const gw = body[0].naturalWidth * k, gh = body[0].naturalHeight * k;
@@ -204,8 +227,10 @@ export function drawDragon(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, art
   };
   // a shadow on the ground
   ctx.fillStyle = 'rgba(0,0,0,0.32)'; ctx.beginPath(); ctx.ellipse(x, e.v * H, gw * 0.4, hgt * 0.06, 0, 0, Math.PI * 2); ctx.fill();
-  place(body[0], a0 * (1 - farK), true);
-  place(body[1], a0 * farK, true);
+  const ap = atk === 'bite' || atk === 'breath' ? attackPose(atk, at) : null;
+  const rw = ap ? ap.w.r : 1;
+  place(body[0], a0 * (1 - farK) * rw, true);
+  place(body[1], a0 * farK * rw, true);
   if (a2 > 0) place(body[2], a2, false);
   if (a3 > 0) {
     place(body[3], a3, false);
@@ -221,38 +246,26 @@ export function drawDragon(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, art
     drawJet(ctx, mx, my, mx - W * 0.1, Math.min(H * 0.97, base + H * 0.3), s.far.kind, time, farK, Math.max(18, H * 0.03));
   }
 
-  // ---- close up: the head comes in to bite, or to breathe
-  if (atk === 'bite' || atk === 'breath') {
-    const hh = H * 0.74, home = head[0];
-    const come = seg(at, 0, 0.62) * (1 - seg(at, atk === 'bite' ? 1.3 : 2.45, atk === 'bite' ? 1.95 : 3.0));
-    if (come > 0.01) {
-      const px = lerp(x, W * 0.5, ease(come)), py = lerp(base - gh * 0.55, H * 0.58, ease(come));
-      let sc = (0.14 + 0.86 * ease(come)) * (hh / home.naturalHeight);
-      let open: number, shut = 0, rot = 0;
-      if (atk === 'bite') {
-        open = seg(at, 0.52, 0.66) * (1 - seg(at, 1.05, 1.11)); shut = seg(at, 1.05, 1.11) * (1 - seg(at, 1.3, 1.6));
-        rot = lerp(0, -0.07, seg(at, 0.3, 0.8)) + (seg(at, 1.05, 1.12) > 0 ? 0.1 : 0);
-        sc *= 1 + 0.12 * seg(at, 0.8, 1.1) * (1 - seg(at, 1.12, 1.4));              // it lunges in as it snaps
-      } else {
-        open = seg(at, 0.45, 0.9); sc *= 1 + 0.05 * seg(at, 0.9, 1.3);
-      }
-      ctx.save(); ctx.globalAlpha *= Math.min(1, come * 2.2);
-      ctx.translate(px, py + (atk === 'bite' ? H * 0.05 * seg(at, 1.05, 1.12) * (1 - seg(at, 1.12, 1.5)) : 0)); ctx.rotate(rot);
-      const drawHead = (img: HTMLImageElement, a: number) => { if (a <= 0.005) return; ctx.save(); ctx.globalAlpha *= a; const w = img.naturalWidth * sc, h2 = img.naturalHeight * sc; ctx.drawImage(img, -w / 2, -h2 / 2, w, h2); ctx.restore(); };
-      if (atk === 'bite') { drawHead(head[0], 1 - open - shut > 0 ? 1 - open - shut : 0); drawHead(head[1], open); drawHead(head[3], shut); }
-      else { drawHead(head[0], 1 - open); drawHead(head[2], open); }
-      // the stream, from the mouth of the open head
-      if (atk === 'breath' && g.breath) {
-        const hw = head[2].naturalWidth * sc, h2 = head[2].naturalHeight * sc;
-        const mouthX = px + (MOUTH_CLOSE.x - 0.5) * hw, mouthY = py + (MOUTH_CLOSE.y - 0.5) * h2;
-        ctx.restore();
-        ctx.save();
-        drawCloseBreath(ctx, mouthX, mouthY, g.breath.kind, g.breath.t, W, H, time);
-        ctx.restore();
-        ctx.restore();
-        return true;
-      }
+  // ---- the attacks close up: the whole dragon (head, neck and body together) comes at you, or stays reared back to breathe
+  if (ap) {
+    const kc = gw / big[0].naturalWidth;                                       // one scale for every picture of the whole dragon
+    const px = lerp(x, W * 0.5, ap.toward), py = lerp(base - gh * 0.5, H * 0.52, ap.toward);
+    const poses = [big[0], big[1], big[2], big[3]];
+    const wts = [ap.w.c0, ap.w.c1, ap.w.c2, ap.w.c3];
+    for (let i = 0; i < 4; i++) {
+      if (wts[i] <= 0.005) continue;
+      const img = poses[i], w = img.naturalWidth * kc * ap.scale, h2 = img.naturalHeight * kc * ap.scale;
+      ctx.save(); ctx.globalAlpha *= wts[i]; ctx.translate(px, py); ctx.rotate(ap.rot); ctx.drawImage(img, -w / 2, -h2 / 2, w, h2); ctx.restore();
+    }
+    // the stream of breath, from its open mouth
+    if (atk === 'breath' && g.breath && ap.w.c3 > 0.5) {
+      const img = big[3], w = img.naturalWidth * kc * ap.scale, h2 = img.naturalHeight * kc * ap.scale;
+      const mouthX = px + (MOUTH_BREATH.x - 0.5) * w, mouthY = py + (MOUTH_BREATH.y - 0.5) * h2;
       ctx.restore();
+      ctx.save();
+      drawCloseBreath(ctx, mouthX, mouthY, g.breath.kind, g.breath.t, W, H, time);
+      ctx.restore();
+      return true;
     }
   }
   ctx.restore();

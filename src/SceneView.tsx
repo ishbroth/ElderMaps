@@ -1,4 +1,6 @@
 import { createPortal } from 'react-dom';
+import ScrollRow from './ScrollRow';
+import { downloadImage, saveBlob, shareImage } from './lib/save';
 import Coin from './Coin';
 import Padlock from './Padlock';
 import { useEffect, useRef, useState } from 'react';
@@ -164,6 +166,15 @@ export function Reveal({ glimpse, name }: { glimpse: Glimpse; name: string }) {
   const canvas = useRef<HTMLCanvasElement>(null);
   const by = glimpse.discovered?.by;
   const [big, setBig] = useState(false);
+  // replaying the opening, and saving it as a video
+  const [playId, setPlayId] = useState(0);
+  const [phase, setPhase] = useState<'playing' | 'done'>('playing');
+  const [recording, setRecording] = useState(false);
+  const before = useRef<HTMLImageElement>(null);
+  const recRef = useRef<{ canvas: HTMLCanvasElement; ctx: CanvasRenderingContext2D } | null>(null);
+  const onEndRef = useRef<(() => void) | null>(null);
+  const canRecord = typeof MediaRecorder !== 'undefined' && typeof HTMLCanvasElement !== 'undefined' && 'captureStream' in HTMLCanvasElement.prototype;
+  const fileName = `${name.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'glimpse'}.png`;
 
   // The gate of Oblivion: a thin line of light cracks the photograph open, widens into a tall churning portal of fire with tendrils of flame curling off its sides, holds, and then the
   // portal grows to fill the picture and the realm's own version is what is left.
@@ -171,7 +182,9 @@ export function Reveal({ glimpse, name }: { glimpse: Glimpse; name: string }) {
     const box = frame.current, img = after.current, cv = canvas.current;
     if (!loaded || !box || !img || !cv) return;
     const still = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    if (still || !glimpse.before) { img.style.opacity = '1'; img.style.clipPath = 'none'; return; }
+    if (still || !glimpse.before) { img.style.opacity = '1'; img.style.clipPath = 'none'; setPhase('done'); return; }
+    setPhase('playing'); img.style.opacity = '0'; img.style.clipPath = 'none';
+    let clipNow: [number, number][] | 'all' | null = null; // what shows of the new picture (for the video)
     const dpr = Math.min(2, window.devicePixelRatio || 1);
     const W = box.clientWidth, H = box.clientHeight;
     cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
@@ -186,9 +199,18 @@ export function Reveal({ glimpse, name }: { glimpse: Glimpse; name: string }) {
     for (let i = 0; i <= 28; i++) crack.push([(Math.random() - 0.5) * 14, (i / 28 - 0.5) * 2]);
     const fissures = Array.from({ length: 9 }, () => { const at = Math.floor(3 + Math.random() * 22), dir = Math.random() < 0.5 ? -1 : 1; const pts: [number, number][] = []; let x = crack[at][0], y = crack[at][1]; for (let k = 0; k < 4; k++) { x += dir * (6 + Math.random() * 14); y += (Math.random() - 0.5) * 0.06; pts.push([x, y]); } return { at, pts }; });
     const embers: { x: number; y: number; vx: number; vy: number; life: number; size: number }[] = [];
-    const tendrils = Array.from({ length: 12 }, (_, i) => ({ side: i % 2 ? 1 : -1, y: (Math.random() - 0.5) * 0.7, len: 0.12 + Math.random() * 0.2, seed: Math.random() * 10, w: 1.2 + Math.random() * 1.6 }));
+    const tendrils = Array.from({ length: 14 }, (_, i) => ({ side: i % 2 ? 1 : -1, y: (Math.random() - 0.5) * 0.8, len: 0.07 + Math.random() * 0.09, seed: Math.random() * 10, w: 1.2 + Math.random() * 1.6 }));
     let raf = 0;
     const t0 = performance.now();
+    /** One frame of the whole thing drawn on the recording canvas (when one is being made): the photograph, the new picture where it has been revealed, and the fire over both. */
+    const cover = (r: CanvasRenderingContext2D, el: HTMLImageElement) => { const k = Math.max(W / el.naturalWidth, H / el.naturalHeight), w = el.naturalWidth * k, h = el.naturalHeight * k; r.drawImage(el, (W - w) / 2, (H - h) / 2, w, h); };
+    const compose = () => {
+      const rec = recRef.current, b = before.current;
+      if (!rec || !b) return;
+      const r = rec.ctx; r.clearRect(0, 0, W, H); cover(r, b);
+      if (clipNow) { r.save(); if (clipNow !== 'all') { r.beginPath(); clipNow.forEach(([x, y], i) => (i ? r.lineTo(x, y) : r.moveTo(x, y))); r.closePath(); r.clip(); } cover(r, img); r.restore(); }
+      r.drawImage(cv, 0, 0, W, H);
+    };
 
     const outline = (A: number, B: number, t: number): [number, number][] => Array.from({ length: N }, (_, i) => {
       const ang = (i / N) * Math.PI * 2;
@@ -197,23 +219,26 @@ export function Reveal({ glimpse, name }: { glimpse: Glimpse; name: string }) {
     });
     const trace = (pts: [number, number][]) => { g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); };
 
-    /** A tendril of flame leaving the edge of the portal at height `yy`, curling out and up, flickering. */
+    /** A tongue of the portal's own fire leaving its edge at height `yy`: the same colours as the gate, widest where it starts and tapering to a flickering tip, hardly moving. */
     const tendril = (A: number, B: number, tn: (typeof tendrils)[number], t: number, alpha: number) => {
       const yy = cy + tn.y * B, k = Math.sqrt(Math.max(0, 1 - ((yy - cy) / B) ** 2));
-      let x = cx + tn.side * A * k, y = yy;
-      const len = tn.len * W * (0.75 + 0.25 * Math.sin(t * 0.012 + tn.seed));
-      g.beginPath(); g.moveTo(x, y);
-      const segs = 9;
-      for (let i = 1; i <= segs; i++) {
-        const f = i / segs;
-        x += tn.side * (len / segs) * (0.8 + 0.5 * Math.sin(tn.seed + i * 1.7 + t * 0.01));
-        y += Math.sin(tn.seed * 2 + i * 1.1 + t * 0.013) * len * 0.07 - f * len * 0.045;
-        g.lineTo(x, y);
+      const x0 = cx + tn.side * A * k * 0.98, y0 = yy;
+      const len = tn.len * W * (0.94 + 0.06 * Math.sin(t * 0.0035 + tn.seed));
+      const sway = Math.sin(t * 0.0028 + tn.seed) * len * 0.035;
+      const wd = Math.max(3, len * 0.15 + tn.w * 1.6);
+      const tx = x0 + tn.side * len, ty = y0 - len * 0.2 + sway;
+      g.save(); g.globalCompositeOperation = 'lighter';
+      for (const [scale, a1] of [[1.5, 0.35], [1, 0.8], [0.45, 0.9]] as const) {
+        const w2 = wd * scale;
+        g.beginPath(); g.moveTo(x0, y0 - w2);
+        g.quadraticCurveTo(x0 + tn.side * len * 0.55, y0 - w2 * 0.9 - len * 0.1 + sway * 0.5, tx, ty);
+        g.quadraticCurveTo(x0 + tn.side * len * 0.5, y0 + w2 * 0.8 - len * 0.03, x0, y0 + w2);
+        g.closePath();
+        const gr = g.createLinearGradient(x0, y0, tx, ty);
+        gr.addColorStop(0, `rgba(255,205,100,${a1 * alpha})`); gr.addColorStop(0.45, `rgba(240,110,20,${a1 * alpha * 0.8})`); gr.addColorStop(1, 'rgba(150,30,0,0)');
+        g.fillStyle = gr; g.fill();
       }
-      g.shadowColor = '#ff7a10'; g.shadowBlur = 14;
-      g.strokeStyle = `rgba(255,226,150,${0.8 * alpha})`; g.lineWidth = tn.w; g.lineCap = 'round'; g.lineJoin = 'round'; g.stroke();
-      g.shadowBlur = 0;
-      g.strokeStyle = `rgba(255,120,30,${0.45 * alpha})`; g.lineWidth = tn.w * 3; g.stroke();
+      g.restore();
     };
 
     const portal = (A: number, B: number, t: number, o: number, fade: number) => {
@@ -252,7 +277,7 @@ export function Reveal({ glimpse, name }: { glimpse: Glimpse; name: string }) {
       const t = now - t0;
       g.clearRect(0, 0, W, H);
       const tc = t - HOLD_MS;
-      if (tc < 0) { raf = requestAnimationFrame(draw); return; }
+      if (tc < 0) { compose(); raf = requestAnimationFrame(draw); return; }
       const open = ease((tc - CRACK_MS) / OPEN_MS);                 // 0 to 1 while the line widens into the gate
       const reveal = ease((tc - CRACK_MS - OPEN_MS - STAND_MS) / REVEAL_MS);
       const shake = tc < CRACK_MS + OPEN_MS * 0.6 ? Math.min(1, tc / 500) * 2.4 : 0;
@@ -273,7 +298,7 @@ export function Reveal({ glimpse, name }: { glimpse: Glimpse; name: string }) {
         }
         g.beginPath(); crack.slice(0, n).forEach((k, i) => { const [x, y] = at(k); if (i) g.lineTo(x, y); else g.moveTo(x, y); });
         g.shadowColor = '#ff7a10'; g.shadowBlur = 18; g.strokeStyle = 'rgba(255,255,235,0.95)'; g.lineWidth = 1.2 + 1.8 * p; g.stroke(); g.shadowBlur = 0;
-        raf = requestAnimationFrame(draw); return;
+        compose(); raf = requestAnimationFrame(draw); return;
       }
 
       // the gate: as wide as `open` allows, and (once the standing moment has passed) growing until it is the whole picture
@@ -284,6 +309,7 @@ export function Reveal({ glimpse, name }: { glimpse: Glimpse; name: string }) {
       if (reveal > 0) {
         img.style.opacity = '1';
         const edgeNow = outline(A, B, t);
+        clipNow = reveal >= 1 ? 'all' : edgeNow;
         img.style.clipPath = reveal >= 1 ? 'none' : 'polygon(' + edgeNow.map(([x, y]) => `${x}px ${y}px`).join(',') + ')';
       }
       if (reveal < 1) {
@@ -293,21 +319,54 @@ export function Reveal({ glimpse, name }: { glimpse: Glimpse; name: string }) {
         const ta = ease((open - 0.3) / 0.5) * (1 - ease(reveal * 2));
         if (ta > 0.02) for (const tn of tendrils) tendril(A, B, tn, t, ta);
       }
+      compose();
       for (const e of embers) { e.x += e.vx; e.y += e.vy; e.vy += 0.012; e.life -= 0.016; }
       for (let i = embers.length - 1; i >= 0; i--) if (embers[i].life <= 0) embers.splice(i, 1);
       for (const e of embers) { g.fillStyle = `rgba(255,${120 + Math.floor(e.life * 100)},40,${Math.max(0, e.life)})`; g.beginPath(); g.arc(e.x, e.y, e.size, 0, Math.PI * 2); g.fill(); }
-      if (reveal >= 1 && embers.length === 0) { box.style.transform = ''; g.clearRect(0, 0, W, H); return; }
+      if (reveal >= 1 && embers.length === 0) { box.style.transform = ''; g.clearRect(0, 0, W, H); compose(); setPhase('done'); const done = onEndRef.current; onEndRef.current = null; done?.(); return; }
       raf = requestAnimationFrame(draw);
     };
     raf = requestAnimationFrame(draw);
     return () => { cancelAnimationFrame(raf); box.style.transform = ''; };
-  }, [loaded, glimpse.before]);
+  }, [loaded, glimpse.before, playId]);
+
+  const replay = () => { if (phase === 'playing' || recording) return; setPlayId((n) => n + 1); };
+  const saveVideo = () => {
+    const box = frame.current;
+    if (!box || recording || phase !== 'done') return;
+    const mime = ['video/mp4', 'video/webm;codecs=vp9', 'video/webm'].find((m) => MediaRecorder.isTypeSupported(m));
+    if (!mime) return;
+    const canvas2 = document.createElement('canvas'); canvas2.width = box.clientWidth; canvas2.height = box.clientHeight;
+    const ctx = canvas2.getContext('2d') as CanvasRenderingContext2D;
+    recRef.current = { canvas: canvas2, ctx };
+    setRecording(true);
+    const recorder = new MediaRecorder(canvas2.captureStream(30), { mimeType: mime, videoBitsPerSecond: 6_000_000 });
+    const parts: Blob[] = [];
+    recorder.ondataavailable = (e) => { if (e.data.size > 0) parts.push(e.data); };
+    recorder.onstop = () => {
+      recRef.current = null;
+      const blob = new Blob(parts, { type: mime.split(';')[0] });
+      void saveBlob(blob, fileName.replace(/\.png$/i, mime.startsWith('video/mp4') ? '.mp4' : '.webm'), name).finally(() => setRecording(false));
+    };
+    recorder.start();
+    // it is played again from the start while it is recorded, and stopped a moment after the finish
+    onEndRef.current = () => setTimeout(() => recorder.stop(), 700);
+    setPlayId((n) => n + 1);
+  };
 
   return (
     <figure className="em-reveal">
+      <div className="em-reveal-actions">
+        <ScrollRow label="Picture options">
+          {!!glimpse.before && <button type="button" className="em-btn em-btn-ghost" disabled={phase !== 'done' || recording} onClick={replay}>REPLAY</button>}
+          <button type="button" className="em-btn em-btn-ghost" onClick={() => void downloadImage(glimpse.url, fileName)}>SAVE</button>
+          {canRecord && !!glimpse.before && <button type="button" className="em-btn em-btn-ghost" disabled={phase !== 'done' || recording} onClick={saveVideo}>{recording ? 'RECORDING…' : 'SAVE VIDEO'}</button>}
+          <button type="button" className="em-btn em-btn-ghost" onClick={() => void shareImage(glimpse.url, fileName, name)}>SHARE</button>
+        </ScrollRow>
+      </div>
       <div className="em-reveal-frame" ref={frame} onClick={() => setBig(true)} role="button" aria-label={`${name}: tap to enlarge`}>
-        {glimpse.before && <img className="em-reveal-before" src={glimpse.before} alt="" draggable={false} crossOrigin="anonymous" />}
-        <img ref={after} className="em-reveal-after" src={glimpse.url} alt={`${name}, as it might stand in the realm`} draggable={false} onLoad={() => setLoaded(true)} />
+        {glimpse.before && <img ref={before} className="em-reveal-before" src={glimpse.before} alt="" draggable={false} crossOrigin="anonymous" />}
+        <img ref={after} className="em-reveal-after" src={glimpse.url} alt={`${name}, as it might stand in the realm`} draggable={false} crossOrigin="anonymous" onLoad={() => setLoaded(true)} />
         <canvas ref={canvas} className="em-reveal-portal" aria-hidden="true" />
         {glimpse.discovered && <span className="em-discovered-by">DISCOVERED BY {(by ?? 'A TRAVELLER').toUpperCase()}</span>}
       </div>
