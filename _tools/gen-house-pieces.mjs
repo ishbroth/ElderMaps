@@ -1,5 +1,5 @@
 // Paints every piece of furniture in a style on flat magenta, cuts it out and trims it, and saves it for the game.
-//   npx tsx _tools/gen-house-pieces.mjs <nordic|imperial> [pieceId ...]      -> public/house/<style>/f/<id>.webp   (REDO=1 makes them again)
+//   npx tsx _tools/gen-house-pieces.mjs <style> [pieceId ...]      -> public/house/<style>/f/<id>.webp   (REDO=1 makes them again)
 import fs from 'node:fs';
 import path from 'node:path';
 import sharp from 'sharp';
@@ -11,6 +11,10 @@ const model = process.env.GEMINI_MODEL || 'gemini-3-pro-image';
 const STYLES = {
   nordic: 'a northern longhouse style: dark timber, rough stone, animal furs, iron fittings, carved knotwork',
   imperial: 'an imperial city style: pale carved stone, polished wood, red and gold cloth, brass, marble',
+  hlaalu: 'a Hlaalu house of the trading coast, the inside of a Balmora home: rounded plaster walls in warm cream and sand with exposed curved wooden beams and rib-like rafters, low stepped platforms and plank floors, woven reed mats and striped rugs, hanging paper-and-metal lanterns, painted ceramic pots, carved dark-wood furniture with curved legs, ledgers and strongboxes, warm lantern light',
+  redoran: 'a Redoran house of the warrior families, the inside of a great domed shell like Ald-ruhn: a round low room with curved walls of dark red-brown chitin plates and mudbrick banded with ribs, thick woven mats, racks of chitin armour and weapons, deep red house banners, heavy low furniture of bone and dark wood, a few small round windows, warm ember light',
+  telvanni: 'a Telvanni wizard-lord home grown inside a giant living mushroom: smooth bulbous organic walls in pale cream and purple-grey, veined and ridged like fungus, spiral stairs of fungal shelf, glowing bioluminescent mushroom lamps in blue and amber, hanging spore pods and drying herbs, alchemy glassware and strange specimens, furniture of woven fungal fibre and polished stone, soft eerie light',
+  velothi: 'a Velothi temple-canton interior like Vivec: massive dark basalt and stepped stone with carved relief panels, great arches and heavy square columns, floors of polished black stone with gold and red geometric inlay, bronze braziers burning incense with drifting smoke, ancestor shrines and urns, heavy dark furniture inlaid with metal, long deep shadows and warm torchlight',
 };
 // what a piece looks like, where the plain name is not enough
 const HINT = {
@@ -34,7 +38,7 @@ const piecesOf = [];
 for (const [id, name] of [['guitar', 'Lute'], ['piano', 'Clavichord'], ['harp', 'Harp'], ['drums', 'Tympanon']]) piecesOf.push({ id, name, room: 'Scriptorium' });
 for (const r of ROOM_DEFS) for (const f of r.furniture) if (!piecesOf.some((p) => p.id === f.id)) piecesOf.push({ id: f.id, name: f.name, room: r.name });
 const [style, ...only] = process.argv.slice(2);
-if (!KEY || !STYLES[style]) { console.log('usage: <nordic|imperial> [pieceId ...]'); process.exit(1); }
+if (!KEY || !STYLES[style]) { console.log('usage: <style> [pieceId ...]'); process.exit(1); }
 const list = only.length ? piecesOf.filter((p) => only.includes(p.id)) : piecesOf;
 
 async function cut(buf) {

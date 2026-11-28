@@ -1,5 +1,5 @@
 // Paints every room of the house in a style, then cuts the magenta away and saves it for the game.
-//   node _tools/gen-house-batch.mjs <nordic|imperial> [roomId ...]      -> _data/house/raw/<style>-<id>.png, public/house/<style>/<id>.webp
+//   node _tools/gen-house-batch.mjs <style> [roomId ...]      -> _data/house/raw/<style>-<id>.png, public/house/<style>/<id>.webp
 // Rooms are painted into the cutaway guide _data/house/template.png (see make-room-template.mjs), so every room has the same floor diamond and back walls. Needs GEMINI_API_KEY in .env.local
 import fs from 'node:fs';
 import path from 'node:path';
@@ -13,6 +13,10 @@ const model = process.env.GEMINI_MODEL || 'gemini-3-pro-image';
 const STYLES = {
   nordic: 'a northern longhouse style: dark timber beams and planks, rough stone, animal furs, iron fittings, carved knotwork, warm firelight',
   imperial: 'an imperial city style: pale carved stone, red and gold banners, polished wood, marble floor, brass lamps, formal columns, rich dyed cloth',
+  hlaalu: 'a Hlaalu house of the trading coast, the inside of a Balmora home: rounded plaster walls in warm cream and sand with exposed curved wooden beams and rib-like rafters, low stepped platforms and plank floors, woven reed mats and striped rugs, hanging paper-and-metal lanterns, painted ceramic pots, carved dark-wood furniture with curved legs, ledgers and strongboxes, warm lantern light',
+  redoran: 'a Redoran house of the warrior families, the inside of a great domed shell like Ald-ruhn: a round low room with curved walls of dark red-brown chitin plates and mudbrick banded with ribs, thick woven mats, racks of chitin armour and weapons, deep red house banners, heavy low furniture of bone and dark wood, a few small round windows, warm ember light',
+  telvanni: 'a Telvanni wizard-lord home grown inside a giant living mushroom: smooth bulbous organic walls in pale cream and purple-grey, veined and ridged like fungus, spiral stairs of fungal shelf, glowing bioluminescent mushroom lamps in blue and amber, hanging spore pods and drying herbs, alchemy glassware and strange specimens, furniture of woven fungal fibre and polished stone, soft eerie light',
+  velothi: 'a Velothi temple-canton interior like Vivec: massive dark basalt and stepped stone with carved relief panels, great arches and heavy square columns, floors of polished black stone with gold and red geometric inlay, bronze braziers burning incense with drifting smoke, ancestor shrines and urns, heavy dark furniture inlaid with metal, long deep shadows and warm torchlight',
 };
 const ROOMS = {
   entry: 'entrance hall with a big front door in one wall',
@@ -31,7 +35,7 @@ const ROOMS = {
   workshop: 'forge room with a stone floor, a chimney and a high window',
 };
 const [style, ...only] = process.argv.slice(2);
-if (!KEY || !STYLES[style]) { console.log('usage: <nordic|imperial> [roomId ...]'); process.exit(1); }
+if (!KEY || !STYLES[style]) { console.log('usage: <style> [roomId ...]'); process.exit(1); }
 const ids = only.length ? only : Object.keys(ROOMS);
 const template = fs.readFileSync(path.join(ROOT, '_data', 'house', 'template.png')).toString('base64');
 

@@ -12,9 +12,13 @@ const model = process.env.GEMINI_MODEL || 'gemini-3-pro-image';
 const STYLES = {
   nordic: 'a northern longhouse style: dark timber beams and planks, rough stone hearth, animal furs, iron fittings, carved dragon-knot woodwork, warm firelight',
   imperial: 'an imperial city style: pale carved stone, red and gold banners, polished wood, marble floor, brass lamps, formal columns, rich dyed cloth',
+  hlaalu: 'a Hlaalu house of the trading coast, the inside of a Balmora home: rounded plaster walls in warm cream and sand with exposed curved wooden beams and rib-like rafters, low stepped platforms and plank floors, woven reed mats and striped rugs, hanging paper-and-metal lanterns, painted ceramic pots, carved dark-wood furniture with curved legs, ledgers and strongboxes, warm lantern light',
+  redoran: 'a Redoran house of the warrior families, the inside of a great domed shell like Ald-ruhn: a round low room with curved walls of dark red-brown chitin plates and mudbrick banded with ribs, thick woven mats, racks of chitin armour and weapons, deep red house banners, heavy low furniture of bone and dark wood, a few small round windows, warm ember light',
+  telvanni: 'a Telvanni wizard-lord home grown inside a giant living mushroom: smooth bulbous organic walls in pale cream and purple-grey, veined and ridged like fungus, spiral stairs of fungal shelf, glowing bioluminescent mushroom lamps in blue and amber, hanging spore pods and drying herbs, alchemy glassware and strange specimens, furniture of woven fungal fibre and polished stone, soft eerie light',
+  velothi: 'a Velothi temple-canton interior like Vivec: massive dark basalt and stepped stone with carved relief panels, great arches and heavy square columns, floors of polished black stone with gold and red geometric inlay, bronze braziers burning incense with drifting smoke, ancestor shrines and urns, heavy dark furniture inlaid with metal, long deep shadows and warm torchlight',
 };
 const [mode, style, what] = process.argv.slice(2);
-if (!KEY || !STYLES[style] || !what) { console.log('usage: room|piece <nordic|imperial> <name>'); process.exit(1); }
+if (!KEY || !STYLES[style] || !what) { console.log('usage: room|piece <style> <name>'); process.exit(1); }
 const parts = [];
 let prompt;
 if (mode === 'room') {

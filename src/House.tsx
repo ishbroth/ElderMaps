@@ -1,3 +1,4 @@
+import ScrollRow from './ScrollRow';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { Account } from './lib/account';
 import { db } from './lib/account';
@@ -44,7 +45,8 @@ const describe = (bag: LootBag): string => Object.entries(bag).filter(([, n]) =>
 const canPay = (bag: LootBag, loot: Record<string, number>): boolean => Object.entries(bag).every(([k, n]) => (loot[k] ?? 0) >= (n ?? 0));
 const REASONS: Record<string, string> = { no_home: 'Finish making your character first: the house stands in your home city.', stale: 'The house changed somewhere else: it has been reloaded.', loot: 'You do not have the loot for that.' };
 
-type Style = 'nordic' | 'imperial';
+type Style = 'nordic' | 'imperial' | 'hlaalu' | 'redoran' | 'telvanni' | 'velothi';
+const STYLE_LIST: [Style, string][] = [['nordic', 'NORDIC'], ['imperial', 'IMPERIAL'], ['hlaalu', 'HLAALU'], ['redoran', 'REDORAN'], ['telvanni', 'TELVANNI'], ['velothi', 'VELOTHI']];
 interface Answer { ok?: boolean; reason?: string; vault?: VaultHome; version?: number; refund?: LootBag; error?: string }
 
 /** The house: the floorplan of each level, the rooms (painted, with their furniture placed by dragging), and building more of both out of loot. */
@@ -59,7 +61,7 @@ export default function House({ account, onClose, local }: { account: Account; o
   const [roomIdx, setRoomIdx] = useState<number | null>(null);
   const [style, setStyle] = useState<Style>(() => {
     const saved = localStorage.getItem('eldermaps:housestyle');
-    return saved === 'imperial' ? 'imperial' : 'nordic'; // the northern style to begin with
+    return STYLE_LIST.some(([id]) => id === saved) ? (saved as Style) : 'nordic'; // the northern style to begin with
   });
   const chooseStyle = (s: Style) => { setStyle(s); try { localStorage.setItem('eldermaps:housestyle', s); } catch { /* fine */ } };
 
@@ -112,10 +114,9 @@ export default function House({ account, onClose, local }: { account: Account; o
     <div className="em-house" role="dialog" aria-modal="true" aria-label="Your house">
       <header className="em-house-head">
         <h2>{room ? roomDef(room.type).name.toUpperCase() : 'YOUR HOUSE'}</h2>
-        <div className="em-seg em-house-style" role="group" aria-label="Style of the rooms">
-          <button type="button" className={style === 'nordic' ? 'on' : ''} onClick={() => chooseStyle('nordic')}>NORDIC</button>
-          <button type="button" className={style === 'imperial' ? 'on' : ''} onClick={() => chooseStyle('imperial')}>IMPERIAL</button>
-        </div>
+        <ScrollRow className="em-house-style" label="Style of the rooms">
+          {STYLE_LIST.map(([id, label]) => <button key={id} type="button" className={'em-btn em-btn-ghost em-style-btn' + (style === id ? ' on' : '')} onClick={() => chooseStyle(id)}>{label}</button>)}
+        </ScrollRow>
         <button type="button" className="em-card-x" onClick={() => (room ? setRoomIdx(null) : onClose())} aria-label={room ? 'Back to the floorplan' : 'Close'} title={room ? 'The floorplan: add rooms' : 'Close'}>{room ? 'FLOORPLAN ›' : '×'}</button>
       </header>
       <p className="em-fine em-house-loot">IN YOUR BAG: {describe(account.loot as LootBag) || 'NOTHING YET: CLEAR PLACES AND VISIT THEM IN PERSON'}</p>
