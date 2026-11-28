@@ -25,6 +25,8 @@ export interface World {
   keys: Record<string, KeyPlace[]>;
   wild: WildPlace[];
   provinceAt: (lat: number, lng: number) => ProvinceId;
+  /** The realm of the large map a point stands in (by its country, as the regions were first drawn): what a place is an outpost of when its style is another. */
+  homeProvinceAt: (lat: number, lng: number) => ProvinceId;
   /** The realm of a place (a shield or town by its exact style, else by where it lies), falling back to its country's realm. */
   provinceOfSpot: (id: string, lat: number, lng: number, iso2?: string) => ProvinceId;
   provinceOfCountry: (iso2: string) => ProvinceId;
@@ -97,7 +99,7 @@ export function loadWorld(): Promise<World> {
     return {
       cities, provinceRings: countries.flatMap((c) => c.rings.map((r) => ({ province: c.province, pts: r.pts }))),
       countries, geojson: { type: 'FeatureCollection', features: countries.map((c) => c.feature) }, metros: metros.sort((a, b) => b.pop - a.pop), keys, wild: wildKept,
-      provinceAt, provinceOfSpot, provinceOfCountry: (iso2) => byIso2.get(iso2)?.province ?? 'cyrodiil',
+      provinceAt, provinceOfSpot, homeProvinceAt: countryProvinceAt, provinceOfCountry: (iso2) => byIso2.get(iso2)?.province ?? 'cyrodiil',
     };
   })();
   return world;

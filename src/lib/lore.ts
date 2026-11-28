@@ -59,11 +59,16 @@ const REALMS: Record<Exclude<ProvinceId, House>, Province> = {
 /** The realms, and the four houses of the ash country (which take their place on the map from the style regions, not from a country). */
 export const PROVINCES: Record<ProvinceId, Province> = {
   ...REALMS,
-  telvanni: { id: 'telvanni', name: 'Morrowind', real: 'Russia and the far north', tint: '#5f9a9c', ink: '#e0f0ee', blurb: 'Towers grown from living fungus, and wizard-lords who plan in centuries.', patterns: ['Tel {b}', '{b} Mora', '{b}ruhn', 'Tel {b}ora', '{b}vos', 'Tel {b}naga'] },
-  redoran: { id: 'redoran', name: 'Morrowind', real: 'The mountains of the Caucasus and Central Asia', tint: '#8c6040', ink: '#f3dcd2', blurb: 'Domed halls of dark shell and mudbrick, and a people who put duty before comfort.', patterns: ['Ald {b}', '{b} Gan', 'Maar {b}', '{b}nis', "Ald'{b}", '{b}ruhn Gan'] },
-  hlaalu: { id: 'hlaalu', name: 'Morrowind', real: 'The trading coasts and borderlands', tint: '#c49a78', ink: '#2e2012', blurb: 'Plank walkways, canals and counting-houses, where everything is for sale at a fair price.', patterns: ['Hla {b}', '{b} Oad', 'Gnaar {b}', '{b}mora', '{b}ran', 'Port {b}'] },
-  velothi: { id: 'velothi', name: 'Morrowind', real: 'The old temple lands', tint: '#58566f', ink: '#e4e2ee', blurb: 'Massive stepped stone, incense and the long memory of the ancestors.', patterns: ['Molag {b}', '{b} Mar', 'Sad {b}', '{b}gate', 'Kogo {b}', '{b}ras'] },
+  telvanni: { id: 'telvanni', name: 'Telvanni', real: 'Russia and the far north', tint: '#5f9a9c', ink: '#e0f0ee', blurb: 'Towers grown from living fungus, and wizard-lords who plan in centuries.', patterns: ['Tel {b}', '{b} Mora', '{b}ruhn', 'Tel {b}ora', '{b}vos', 'Tel {b}naga'] },
+  redoran: { id: 'redoran', name: 'Redoran', real: 'The mountains of the Caucasus and Central Asia', tint: '#8c6040', ink: '#f3dcd2', blurb: 'Domed halls of dark shell and mudbrick, and a people who put duty before comfort.', patterns: ['Ald {b}', '{b} Gan', 'Maar {b}', '{b}nis', "Ald'{b}", '{b}ruhn Gan'] },
+  hlaalu: { id: 'hlaalu', name: 'Hlaalu', real: 'The trading coasts and borderlands', tint: '#c49a78', ink: '#2e2012', blurb: 'Plank walkways, canals and counting-houses, where everything is for sale at a fair price.', patterns: ['Hla {b}', '{b} Oad', 'Gnaar {b}', '{b}mora', '{b}ran', 'Port {b}'] },
+  velothi: { id: 'velothi', name: 'Velothi', real: 'The old temple lands', tint: '#58566f', ink: '#e4e2ee', blurb: 'Massive stepped stone, incense and the long memory of the ancestors.', patterns: ['Molag {b}', '{b} Mar', 'Sad {b}', '{b}gate', 'Kogo {b}', '{b}ras'] },
 };
+
+/** The realm a place's style belongs to when it is at home: the great houses of the ash country are Morrowind, and the icy north's lands (Solstheim, Atmora) are Skyrim's. */
+export const realmFamily = (p: ProvinceId): ProvinceId => (p === 'telvanni' || p === 'redoran' || p === 'hlaalu' || p === 'velothi' ? 'morrowind' : p === 'solstheim' || p === 'atmora' ? 'skyrim' : p);
+/** A place whose style is not the one of the region of the large map it stands in is an outpost of that style (Jacksonville is an outpost of the Black Marsh). */
+export const isOutpost = (realm: ProvinceId, home: ProvinceId): boolean => realmFamily(realm) !== realmFamily(home);
 
 /** Whether the realms show the games' own names on the map and the cards ('elder'), or our own ('own'). Set it to 'own' to go back at once. */
 export const REALM_NAMES: 'elder' | 'own' = 'elder';
@@ -126,7 +131,15 @@ export function blend(base: string, suffix: string): string {
 }
 
 /** The lore name of a real place in a province. Famous names stay recognisable; it only adds the flavour of the land. */
+/** Names chosen by hand for a place (by its real name and the realm it stands in), which win over the made-up ones. */
+const NAME_OVERRIDES: Record<string, string> = {
+  'Atlanta|orsinium': 'Atlagash',
+  'Jacksonville|blackmarsh': 'Jacksonvale',
+};
+
 export function loreName(real: string, province: ProvinceId): string {
+  const chosen = NAME_OVERRIDES[`${real}|${province}`];
+  if (chosen) return chosen;
   const p = PROVINCES[province];
   const base = stem(real);
   if (!base) return real;

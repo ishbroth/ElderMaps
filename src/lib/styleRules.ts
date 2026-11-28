@@ -56,9 +56,9 @@ export function styleFor(p: Pt): StyleId {
 
   // ===== the United States
   if (c === 'US') {
-    if (any(a, ['maine', 'massachusetts', 'vermont', 'new hampshire', 'rhode island', 'arkansas', 'iowa', 'nebraska', 'kansas', 'west virginia', 'oregon', 'wyoming', 'idaho'])) return 'breton';
+    if (any(a, ['maine', 'massachusetts', 'vermont', 'new hampshire', 'rhode island', 'arkansas', 'iowa', 'kansas', 'west virginia', 'oregon', 'wyoming', 'idaho'])) return 'breton';
     if (any(a, ['minnesota', 'north dakota', 'south dakota', 'montana', 'wisconsin'])) return 'nordic';
-    if (any(a, ['new york', 'connecticut', 'new jersey', 'pennsylvania', 'delaware', 'maryland', 'district of columbia', 'ohio', 'indiana', 'illinois', 'missouri', 'colorado', 'oklahoma'])) return 'imperial';
+    if (any(a, ['new york', 'connecticut', 'new jersey', 'pennsylvania', 'delaware', 'maryland', 'district of columbia', 'ohio', 'indiana', 'illinois', 'missouri', 'nebraska', 'colorado', 'oklahoma'])) return 'imperial';
     if (a === 'michigan') return p.lat >= 45.85 && p.lng <= -83.9 ? 'nordic' : 'imperial';
     if (a === 'kentucky') return p.lat >= 38.15 ? 'imperial' : 'breton';
     if (a === 'tennessee') return p.lng <= -88 ? 'orcish' : 'breton';
