@@ -313,6 +313,7 @@ async function mapillary(lat: number, lng: number, headers: Headers): Promise<Ph
 const PHOTO_PICKS: Record<string, [string, number, number]> = {
   miami: ['Miami - Skyline from Harbor.jpg', 25.8, -80.2],
   chicago: ['Chicago Skyline in April 2024 b.jpg', 41.9, -87.6],
+  'los angeles': ['Los Angeles with Mount Baldy.jpg', 34.05, -118.24],
   'new york city': ['View of Empire State Building from Rockefeller Center New York City dllu (cropped).jpg', 40.7, -74],
   "tokyo": ['Tokio skyline from Tokyo Metropolitan Government Building.jpg', 35.7, 139.7],
   "osaka": ['Skyline view of Osaka.jpg', 34.7, 135.5],
