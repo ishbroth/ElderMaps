@@ -133,7 +133,7 @@ export default function SceneView({ style = null, gateCleared = false, purged = 
         <div className="em-card-buttons em-scene-buttons">
           {state !== 'ready' && (
             <button type="button" className="em-btn em-glimpse-btn" disabled={state === 'working'} onClick={() => void look()} title="See this place as it might stand in the realm">
-              {state === 'working' ? <>GLIMPS-<br />ING…</> : owned ? <>GLIMPSE<br /><Padlock open size={14} /></> : <>GLIMPSE<br /><Coin size={13} /> {cost} <Padlock size={14} /></>}
+              {state === 'working' ? <span className="em-glimpsing">GLIMPSING…</span> : owned ? <span className="em-nowrap">GLIMPSE <Padlock open size={14} /></span> : <><span className="em-nowrap">GLIMPSE <Padlock size={14} /></span><span className="em-nowrap"><Coin size={13} /> {cost}</span></>}
             </button>
           )}
           {hasTownLegend(spot.kind) && state !== 'ready' && (

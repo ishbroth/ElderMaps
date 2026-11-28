@@ -449,3 +449,6 @@ button { font: inherit; }
 .em-progress { position: relative; height: 12px; background: rgba(0, 0, 0, 0.45); border: 1px solid var(--sky-line, rgba(201, 194, 176, 0.45)); overflow: hidden; }
 .em-progress i { display: block; height: 100%; background: linear-gradient(90deg, #7a1a06, #e5560e 55%, #ffd36a); box-shadow: 0 0 10px rgba(255, 140, 30, 0.7); transition: width 0.3s linear; }
 .em-tint-vivid { mix-blend-mode: overlay; }
+
+.em-nowrap { white-space: nowrap; display: inline-flex; align-items: center; gap: 4px; }
+.em-scene-buttons .em-glimpse-btn .em-glimpsing { white-space: nowrap; font-size: 9.5px; letter-spacing: 0.03em; }
