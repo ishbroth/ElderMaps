@@ -368,7 +368,7 @@ export function Reveal({ glimpse, name }: { glimpse: Glimpse; name: string }) {
         {glimpse.before && <img ref={before} className="em-reveal-before" src={glimpse.before} alt="" draggable={false} crossOrigin="anonymous" />}
         <img ref={after} className="em-reveal-after" src={glimpse.url} alt={`${name}, as it might stand in the realm`} draggable={false} crossOrigin="anonymous" onLoad={() => setLoaded(true)} />
         <canvas ref={canvas} className="em-reveal-portal" aria-hidden="true" />
-        {glimpse.discovered && <span className="em-discovered-by">DISCOVERED BY {(by ?? 'A TRAVELLER').toUpperCase()}</span>}
+        {glimpse.discovered && <span className="em-discovered-by">FIRST GLIMPSED BY {(by ?? 'A TRAVELLER').toUpperCase()}</span>}
       </div>
       {big && createPortal(
         <div className="em-lightbox" role="dialog" aria-label={`${name}, full size`} onClick={() => setBig(false)}>

@@ -181,7 +181,7 @@ button { font: inherit; }
 .em-reveal figcaption b { display: block; letter-spacing: 2px; }
 .em-reveal figcaption small { display: block; font-size: 10px; line-height: 1.4; color: var(--sky-dim, #9aa3a8); margin-top: 4px; }
 .em-reveal figcaption a { color: inherit; }
-.em-discovered-by { position: absolute; left: 4px; bottom: 3px; z-index: 3; pointer-events: none; font-size: 10px; letter-spacing: 1px; color: #f4f4ee; text-shadow: 0 0 4px #000, 0 0 2px #000, 0 1px 2px #000; }
+.em-discovered-by { position: absolute; left: 4px; bottom: 3px; z-index: 3; pointer-events: none; font-size: 7.5px; letter-spacing: 0.6px; color: #f4f4ee; text-shadow: 0 0 4px #000, 0 0 2px #000, 0 1px 2px #000; }
 .em-wave-note { animation: em-pulse 1.4s ease-in-out infinite; }
 @keyframes em-pulse { 50% { opacity: 0.35; } }
 
