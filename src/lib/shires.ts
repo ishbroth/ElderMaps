@@ -102,10 +102,43 @@ const marsh: Kit = {
   tower: (x, w, h) => `M${x} ${G - 3}V${G - 3 - h * 0.8}l${w / 2} -${h * 0.25}l${w / 2} ${h * 0.25}V${G - 3}Z` + leg(x + w / 2 - 0.45),
 };
 
-const KITS: Record<string, Kit> = { nord, imperial, highrock, redguard, khajiit, woodelf, cinder, orc, gilded, marsh };
+// the four great houses of the ash country, each with marks of its own
+/** A mushroom cap: a dome over a flat underside with a lip. */
+const cap = (cx: number, y: number, r: number): string => `M${cx - r} ${y}Q${cx - r} ${y - r * 0.95} ${cx} ${y - r * 0.98}Q${cx + r} ${y - r * 0.95} ${cx + r} ${y}Q${cx} ${y + r * 0.28} ${cx - r} ${y}Z`;
+const stalk = (cx: number, w: number, top: number): string => `M${cx - w / 2} ${G}Q${cx - w * 0.25} ${(G + top) / 2} ${cx - w * 0.4} ${top}h${w * 0.8}Q${cx + w * 0.25} ${(G + top) / 2} ${cx + w / 2} ${G}Z`;
+const telvanni: Kit = {
+  home: (x, w, h) => stalk(x + w / 2, w * 0.32, G - h * 0.5) + cap(x + w / 2, G - h * 0.5, w * 0.5),
+  mid: (x, w, h) => stalk(x + w * 0.3, w * 0.22, G - h * 0.55) + cap(x + w * 0.3, G - h * 0.55, w * 0.3) + stalk(x + w * 0.7, w * 0.2, G - h * 0.75) + cap(x + w * 0.7, G - h * 0.75, w * 0.28),
+  tall: (x, w, h) => stalk(x + w / 2, w * 0.26, G - h * 0.8) + cap(x + w / 2, G - h * 0.8, w * 0.46) + cap(x + w / 2, G - h * 0.98, w * 0.2),
+  grand: (x, w, h) => stalk(x + w / 2, w * 0.24, G - h * 0.72) + cap(x + w / 2, G - h * 0.72, w * 0.4) + cap(x + w / 2, G - h * 0.94, w * 0.18) + stalk(x + w * 0.14, w * 0.14, G - h * 0.42) + cap(x + w * 0.14, G - h * 0.42, w * 0.15) + stalk(x + w * 0.86, w * 0.14, G - h * 0.45) + cap(x + w * 0.86, G - h * 0.45, w * 0.15),
+  tower: (x, w, h) => stalk(x + w / 2, w * 0.34, G - h * 0.78) + `M${x + w * 0.1} ${G - h * 0.78}Q${x + w / 2} ${G - h * 1.25} ${x + w * 0.9} ${G - h * 0.78}Q${x + w / 2} ${G - h * 0.6} ${x + w * 0.1} ${G - h * 0.78}Z`,
+};
+const redoran: Kit = {
+  home: (x, w, h) => box(x + w * 0.05, w * 0.9, h * 0.25) + dome(x + w / 2, G - h * 0.25, w * 0.44),
+  mid: (x, w, h) => box(x, w, h * 0.3) + dome(x + w / 2, G - h * 0.3, w * 0.46) + dome(x + w / 2, G - h * 0.3 - w * 0.4, w * 0.2),
+  tall: (x, w, h) => box(x + w * 0.15, w * 0.7, h * 0.5) + dome(x + w / 2, G - h * 0.5, w * 0.4) + `M${x + w / 2 - 0.15} ${G - h * 0.5 - w * 0.4}v-1.6h0.3v1.6Z`,
+  grand: (x, w, h) => box(x, w, h * 0.3) + dome(x + w / 2, G - h * 0.3, w * 0.36) + dome(x + w * 0.14, G - h * 0.3, w * 0.14) + dome(x + w * 0.86, G - h * 0.3, w * 0.14) + dome(x + w / 2, G - h * 0.3 - w * 0.34, w * 0.14),
+  tower: (x, w, h) => box(x + w * 0.1, w * 0.8, h * 0.8) + dome(x + w / 2, G - h * 0.8, w * 0.4) + cone(x + w * 0.35, w * 0.3, G - h * 0.8 - w * 0.2, 2.2),
+};
+const hlaalu: Kit = {
+  home: (x, w, h) => `M${x} ${G}V${G - h * 0.55}Q${x} ${G - h * 0.85} ${x + w / 2} ${G - h * 0.85}Q${x + w} ${G - h * 0.85} ${x + w} ${G - h * 0.55}V${G}Z M${x - 0.4} ${G - h * 0.32}h${w + 0.8}v0.7h-${w + 0.8}Z`,
+  mid: (x, w, h) => steps(x, w, h * 0.85, 2) + `M${x - 0.4} ${G - h * 0.3}h${w + 0.8}v0.7h-${w + 0.8}Z`,
+  tall: (x, w, h) => box(x + w * 0.08, w * 0.84, h * 0.4) + box(x + w * 0.2, w * 0.6, h * 0.72) + `M${x + w * 0.2} ${G - h * 0.72}Q${x + w / 2} ${G - h * 1.05} ${x + w * 0.8} ${G - h * 0.72}Z`,
+  grand: (x, w, h) => steps(x, w, h * 0.8, 3) + `M${x + w * 0.38} ${G - h * 0.8}h${w * 0.24}v-1.4h-${w * 0.24}Z M${x - 0.3} ${G - h * 0.3}h${w + 0.6}v0.7h-${w + 0.6}Z`,
+  tower: (x, w, h) => `M${x + w * 0.2} ${G}V${G - h * 0.9}Q${x + w * 0.2} ${G - h * 1.1} ${x + w / 2} ${G - h * 1.1}Q${x + w * 0.8} ${G - h * 1.1} ${x + w * 0.8} ${G - h * 0.9}V${G}Z M${x} ${G - h * 0.4}h${w}v0.7h-${w}Z`,
+};
+const velothi: Kit = {
+  home: (x, w, h) => steps(x, w, h * 0.8, 3),
+  mid: (x, w, h) => steps(x, w, h, 4),
+  tall: (x, w, h) => box(x + w * 0.08, w * 0.84, h * 0.3) + box(x + w * 0.2, w * 0.6, h * 0.6) + box(x + w * 0.3, w * 0.4, h * 0.85) + box(x + w * 0.4, w * 0.2, h),
+  grand: (x, w, h) => steps(x, w, h * 0.78, 5) + dome(x + w / 2, G - h * 0.78, w * 0.17) + `M${x + w / 2 - 0.15} ${G - h * 0.78 - w * 0.17}v-1.4h0.3v1.4Z`,
+  tower: (x, w, h) => `M${x} ${G}L${x + w * 0.22} ${G - h}H${x + w * 0.78}L${x + w} ${G}Z`,
+};
+
+const KITS: Record<string, Kit> = { nord, imperial, highrock, redguard, khajiit, woodelf, cinder, orc, gilded, marsh, telvanni, redoran, hlaalu, velothi };
 export const KIT_OF: Record<ProvinceId, string> = {
   skyrim: 'nord', shivering: 'nord', atmora: 'nord', solstheim: 'nord', cyrodiil: 'imperial', highrock: 'highrock', hammerfell: 'redguard', elsweyr: 'khajiit',
-  valenwood: 'woodelf', morrowind: 'cinder', telvanni: 'cinder', redoran: 'cinder', hlaalu: 'cinder', velothi: 'cinder', orsinium: 'orc', summerset: 'gilded', blackmarsh: 'marsh',
+  valenwood: 'woodelf', morrowind: 'cinder', telvanni: 'telvanni', redoran: 'redoran', hlaalu: 'hlaalu', velothi: 'velothi', orsinium: 'orc', summerset: 'gilded', blackmarsh: 'marsh',
 };
 
 type Slot = [keyof Kit, number, number, number];

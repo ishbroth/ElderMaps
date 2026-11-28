@@ -135,6 +135,7 @@ export function blend(base: string, suffix: string): string {
 const NAME_OVERRIDES: Record<string, string> = {
   'Atlanta|orsinium': 'Atlagash',
   'Jacksonville|blackmarsh': 'Jacksonvale',
+  'Los Angeles|velothi': 'Lus Angelvec',
 };
 
 export function loreName(real: string, province: ProvinceId): string {

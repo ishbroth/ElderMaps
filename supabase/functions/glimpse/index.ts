@@ -90,7 +90,7 @@ Deno.serve(async (req) => {
   const kind = typeof b.kind === 'string' && /^[a-z]{2,20}$/.test(b.kind) ? b.kind : 'landmark';
   const province = typeof b.province === 'string' && b.province in KIT_OF_PROVINCE ? b.province : 'cyrodiil';
   const lat = Number(b.lat), lng = Number(b.lng);
-  if (!/^[a-z]:\S{1,180}$/.test(placeId) || !name || !Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return reply(req, { error: 'bad_place' }, 400);
+  if (!/^[a-z]:[^\r\n]{1,180}$/.test(placeId) || !name || !Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return reply(req, { error: 'bad_place' }, 400);
 
   const db = serviceClient();
   const signed = async (path: string) => { const s = await db.storage.from('renders').createSignedUrl(path, 3600); return s.error || !s.data ? null : s.data.signedUrl; };

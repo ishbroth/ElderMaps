@@ -49,7 +49,7 @@ Deno.serve(async (req) => {
   if (b.action === 'start') {
     const placeId = typeof b.placeId === 'string' ? b.placeId : '';
     const kind = typeof b.kind === 'string' && KINDS.test(b.kind) ? b.kind : 'landmark';
-    if (!/^[a-z]:\S{1,180}$/.test(placeId)) return reply(req, { error: 'bad_place' }, 400);
+    if (!/^[a-z]:[^\r\n]{1,180}$/.test(placeId)) return reply(req, { error: 'bad_place' }, 400);
     // the glimpse has to be theirs
     const { data: owned } = await db.from('unlocks').select('place_id').eq('user_id', user).eq('place_id', placeId).maybeSingle();
     if (!owned) return reply(req, { error: 'locked' }, 403);
