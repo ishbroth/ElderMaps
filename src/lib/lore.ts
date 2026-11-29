@@ -136,6 +136,8 @@ const NAME_OVERRIDES: Record<string, string> = {
   'Atlanta|orsinium': 'Atlagash',
   'Jacksonville|blackmarsh': 'Jacksonvale',
   'Los Angeles|velothi': 'Lus Angelvec',
+  'San Antonio|hlaalu': 'Purta Antonio',
+  'San Antonio|khajiit': 'Purta Antonio',
 };
 
 export function loreName(real: string, province: ProvinceId): string {
