@@ -3,14 +3,14 @@
 import { db } from './account';
 
 export interface ShopItem { id: string; name: string; kind: 'weapon' | 'potion' | 'shout' | 'dual'; cls?: string; tier?: number; cost: Record<string, number>; herbs: number; owned: boolean; locked: boolean; canBuy: boolean }
-export interface ShopState { items: ShopItem[]; loot: Record<string, number>; pack: { potions: number; shouts: number; dual: boolean }; arsenal: Record<string, number> }
+export interface ShopState { items: ShopItem[]; loot: Record<string, number>; pack: { potions: number; shouts: number; dual: boolean }; arsenal: Record<string, number>; /** When the asks of the potion, the shout and Dual Agony change (milliseconds since 1970). */ windowEnds?: number }
 
 export async function loadShop(): Promise<ShopState | null> {
   const { data, error } = await db().functions.invoke('shop', { body: { action: 'catalog' } });
   return error || !data ? null : (data as ShopState);
 }
 
-export async function buyItem(id: string): Promise<'ok' | 'cannot_pay' | 'owned' | 'need_previous' | 'failed'> {
+export async function buyItem(id: string): Promise<'ok' | 'cannot_pay' | 'owned' | 'need_previous' | 'need_magic' | 'failed'> {
   const { error } = await db().functions.invoke('shop', { body: { action: 'buy', id } });
   if (!error) return 'ok';
   let reason = 'failed';

@@ -13,7 +13,7 @@ import CombatScreen from './CombatScreen';
 import { finishRun, startRun, type RunStart } from './lib/clear';
 import { STARTING_ARSENAL, planFor, worthFor, type Arsenal } from './lib/combat/data';
 import { applyLoadout } from './lib/loadout';
-import { LOOT, REGIONAL_HERBS } from './lib/loot';
+import { lootNameIn } from './lib/loot';
 
 interface Props {
   spot: { id: string; name: string; real: string; kind: string; note: string; lat: number; lng: number };
@@ -102,7 +102,7 @@ export default function SceneView({ style = null, gateCleared = false, purged = 
     if (!r.ok) { setProblem(r.reason === 'cleared' ? 'YOU HAVE ALREADY PURGED THIS PLACE' : r.reason === 'locked' ? 'GLIMPSE THE PLACE FIRST' : 'THE FIGHT COULD NOT BEGIN: TRY AGAIN'); return; }
     setRun(r.run);
   };
-  const lootName = (id: string) => LOOT.find((l) => l.id === id)?.name ?? REGIONAL_HERBS.find((h) => h.loot.id === id)?.loot.name ?? id;
+  const lootName = (id: string) => lootNameIn(id, province.id);
   const worth = run?.worth ?? worthFor(spot.kind, 10);
 
   return (
@@ -142,7 +142,9 @@ export default function SceneView({ style = null, gateCleared = false, purged = 
           {hasTownLegend(spot.kind) && state !== 'ready' && onFoggedCity && (
             <button type="button" className={'em-btn em-btn-ghost' + (gateCleared ? '' : ' em-subdued')} onClick={() => { if (gateCleared) onFoggedCity(); else setProblem('CLEAR THE ENEMIES GUARDING THE CITY GATES FIRST: GLIMPSE THE CITY, THEN PURGE IT'); }} title="Through the gates to the map of the city, once the gate is cleared (or the Town Legend is yours)">ENTER<br />THE GATES</button>
           )}
-          {state === 'ready' && !purged && <button type="button" className="em-btn" onClick={() => void clearOut()}>PURGE</button>}
+          {state === 'ready' && (purged
+            ? <button type="button" className="em-btn em-btn-ghost em-subdued" disabled>{spot.kind === 'crest' || spot.kind === 'town' ? 'GATES CLEARED' : 'PURGED'}</button>
+            : <button type="button" className="em-btn" onClick={() => void clearOut()}>PURGE</button>)}
           {state === 'ready' && <button type="button" className="em-btn em-btn-ghost" onClick={() => setState('idle')}>LEGEND</button>}
           {state === 'ready' && spot.kind === 'house' && onHearth && <button type="button" className="em-btn em-btn-ghost" onClick={onHearth} title="Make this address your home hearth">MAKE THIS MY HEARTH</button>}
         </div>

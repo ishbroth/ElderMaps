@@ -12,7 +12,7 @@ import { hapticsAvailable } from './lib/haptics';
 import { glyph, glyphForCategory } from './lib/glyphs';
 import { crestSvg } from './lib/crests';
 import { kindTitle } from './lib/lore';
-import { LOOT, REGIONAL_HERBS } from './lib/loot';
+import { LOOT, lootNameIn } from './lib/loot';
 
 type Tab = 'quests' | 'inventory' | 'herald';
 
@@ -53,6 +53,10 @@ interface Props {
   invent: (name: string, iso: string) => string;
   /** The sigil city under its realm name (the real name is never shown). */
   originName: string | null;
+  /** The home as it reads in the realm (its city under its realm's name). */
+  homeAddress?: string | null;
+  /** Which realm the traveller is in now: the herbs are called by the names of it. */
+  region?: string | null;
 }
 
 /** A few well-known cities to try, as in WastelandMaps: each takes the map there. */
@@ -63,7 +67,6 @@ const TRY_CITIES: { name: string; iso: string; lat: number; lng: number }[] = [
   { name: 'Mumbai', iso: 'IN', lat: 19.08, lng: 72.88 }, { name: 'Lisbon', iso: 'PT', lat: 38.72, lng: -9.14 }, { name: 'Prague', iso: 'CZ', lat: 50.08, lng: 14.44 }, { name: 'Anchorage', iso: 'US', lat: 61.22, lng: -149.9 },
 ];
 
-const lootName = (id: string): string => LOOT.find((l) => l.id === id)?.name ?? REGIONAL_HERBS.find((h) => h.loot.id === id)?.loot.name ?? id;
 const iconOf = (s: Spot): string => (s.kind === 'crest' ? crestSvg(s.real, s.iso2, true) : glyph(s.pic ?? (s.kind === 'landmark' ? glyphForCategory(s.note) : s.kind), true));
 
 /** The foes that hold a place and the spoils it pays. */
@@ -104,7 +107,7 @@ function DeleteLine({ onDeleted }: { onDeleted: () => void }) {
 }
 
 /** The Wayfarer's Ledger: the places found, the traveller's record and what can be shared (the twin of WastelandMaps' Locations, Data and Share tabs). */
-export default function Ledger({ account, found, cleared, selected, onOpenSpot, onAccount, onBuy, onShareMap, query: placeQuery, onQuery, onSearch, onPick, following, onToggleFollow, voiceOn, onToggleVoice, hapticsOn, onToggleHaptics, onTryCity, onHouse, originName, nearby, legendSpots, legendName, invent }: Props) {
+export default function Ledger({ account, found, cleared, selected, onOpenSpot, onAccount, onBuy, onShareMap, query: placeQuery, onQuery, onSearch, onPick, following, onToggleFollow, voiceOn, onToggleVoice, hapticsOn, onToggleHaptics, homeAddress, region, onTryCity, onHouse, originName, nearby, legendSpots, legendName, invent }: Props) {
   const [tab, setTab] = useState<Tab>('quests');
   const tryRow = useRef<HTMLDivElement>(null);
   // the addresses and places Google suggests as you type, a short wait after the last key
@@ -136,7 +139,6 @@ export default function Ledger({ account, found, cleared, selected, onOpenSpot, 
     const q = query.trim().toLowerCase();
     return (legendSpots ?? nearby).filter((s) => !q || s.name.toLowerCase().includes(q)).slice(0, 80);
   }, [legendSpots, nearby, query]);
-  const loot = Object.entries(account.loot).filter(([, n]) => n > 0);
   const level = levelInfo(account.points);
 
   return (
@@ -220,9 +222,9 @@ export default function Ledger({ account, found, cleared, selected, onOpenSpot, 
           account.session ? (
             <div className="em-record">
               <div className="em-level">
-                <div className="em-level-head"><b>LEVEL {level.level}</b><span>{level.into} / {level.needed} XP</span></div>
+                <div className="em-level-head"><b>LEVEL {level.level}</b></div>
                 <div className="em-level-bar" role="progressbar" aria-valuemin={0} aria-valuemax={level.needed} aria-valuenow={level.into} aria-label={'Progress to level ' + (level.level + 1)}><div style={{ width: Math.min(100, Math.round((level.into / level.needed) * 100)) + '%' }} /></div>
-                <p className="em-fine">{level.toGo} XP to level {level.level + 1}</p>
+                <div className="em-level-xp">{level.into} / {level.needed} XP</div>
               </div>
               <div className="em-record-who">
                 <Emblem type={account.profile?.characterType ?? null} sex={account.profile?.characterSex ?? null} city={account.profile?.sigilCity ?? null} iso={account.profile?.sigilIso ?? null} size={40} />
@@ -231,14 +233,20 @@ export default function Ledger({ account, found, cleared, selected, onOpenSpot, 
                 <button type="button" className="em-btn em-btn-ghost em-small" onClick={() => void account.signOut()}>SIGN OUT</button>
               </div>
               <p className="em-fine em-origin"><b>ORIGIN</b> {originName ?? 'not chosen'}</p>
-              <p className="em-fine em-origin"><b>DOMICILE</b> {account.home?.address ?? 'none yet: glimpse the place you live and make it your hearth'}</p>
+              <p className="em-fine em-origin"><b>DOMICILE</b> {homeAddress ?? account.home?.address ?? 'none yet: glimpse the place you live and make it your hearth'}</p>
               <p className="em-septims"><Coin size={20} /> {account.septims.toLocaleString('en-US')}</p>
               <div className="em-card-buttons"><button type="button" className="em-btn" onClick={onBuy}>EXCHANGE TENDER</button></div>
               <div className="em-card-buttons"><button type="button" className="em-btn" onClick={onHouse}>YOUR HOUSE</button></div>
               <h4>LOOT</h4>
-              <p className="em-fine">{loot.length ? loot.map(([id, n]) => n + ' ' + lootName(id).toUpperCase()).join(' · ') : 'Nothing yet: clear places, then visit them in person.'}</p>
-              <h4>FORGE & ALCHEMIST</h4>
-              <ShopBody onBought={() => void account.refresh()} />
+              <div className="em-lootbook" aria-label="Your loot">
+                <div className="em-lootbook-title">LEDGER OF STORES</div>
+                <div className="em-lootbook-grid">
+                  {LOOT.map((l) => { const n = account.loot[l.id] ?? 0; return (
+                    <div key={l.id} className={'em-lootbook-row' + (n === 0 ? ' none' : '')}><span>{lootNameIn(l.id, region)}</span><i /><b>{n}</b></div>
+                  ); })}
+                </div>
+              </div>
+              <ShopBody onBought={() => void account.refresh()} region={region} />
               <Legal />
               <DeleteLine onDeleted={() => void account.refresh()} />
             </div>

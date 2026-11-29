@@ -547,3 +547,51 @@ button { font: inherit; }
 
 .em-bldg-hit { pointer-events: none; }
 .em-bldg-hit polygon, .em-bldg-hit g { pointer-events: auto; }
+
+/* the level above its bar, the experience below it */
+.em-level-xp { font-size: 11px; letter-spacing: 0.14em; color: var(--sky-dim, #9aa3a8); }
+
+/* the loot, written in a ledger book: ruled rows, two kinds to a line, a rule down the middle */
+.em-lootbook { position: relative; margin: 8px 0 14px; padding: 12px 14px 12px; color: #3a2a18; border: 1px solid #6b5230; box-shadow: inset 0 0 28px rgba(90, 60, 25, 0.45), 0 2px 8px rgba(0, 0, 0, 0.5);
+  background-color: #d8c394;
+  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='220' height='220'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='3' seed='7'/><feColorMatrix values='0 0 0 0 0.35  0 0 0 0 0.25  0 0 0 0 0.1  0 0 0 0.35 0'/></filter><rect width='220' height='220' filter='url(%23n)'/></svg>"), radial-gradient(ellipse at 50% 40%, rgba(240, 226, 186, 0.6), rgba(150, 110, 55, 0.35) 85%); }
+.em-lootbook-title { font-family: 'IM Fell English', Georgia, serif; font-size: 15px; letter-spacing: 0.2em; text-align: center; padding-bottom: 6px; border-bottom: 3px double #6b5230; }
+.em-lootbook-grid { display: grid; grid-template-columns: 1fr 1fr; grid-auto-flow: column; grid-template-rows: repeat(5, auto); column-gap: 0; position: relative; }
+.em-lootbook-grid::before { content: ''; position: absolute; left: 50%; top: 0; bottom: 0; border-left: 3px double #6b5230; }
+.em-lootbook-row { display: flex; align-items: baseline; gap: 6px; padding: 7px 10px 4px; border-bottom: 1px solid rgba(90, 64, 32, 0.55); font-family: 'IM Fell English', Georgia, serif; font-size: 15px; font-style: italic; }
+.em-lootbook-row:nth-child(5), .em-lootbook-row:nth-child(10) { border-bottom: 0; }
+.em-lootbook-row span { white-space: nowrap; }
+.em-lootbook-row i { flex: 1; border-bottom: 1px dotted rgba(60, 40, 20, 0.5); transform: translateY(-3px); min-width: 6px; }
+.em-lootbook-row b { font-style: normal; font-weight: 600; font-size: 16px; }
+.em-lootbook-row.none { opacity: 0.5; }
+
+/* the forge: one weapon at a time with arrows up and down, as in the other game */
+.em-forge section { margin-bottom: 14px; }
+.em-forge h3 { display: flex; align-items: center; gap: 6px; font-size: 12px; letter-spacing: 0.2em; margin: 14px 0 6px; }
+.em-gun { display: flex; align-items: stretch; gap: 6px; margin-bottom: 8px; }
+.em-gun-card { flex: 1; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 10px 12px; min-height: 108px; border: 1px solid var(--sky-line, rgba(201, 194, 176, 0.45)); background: rgba(255, 255, 255, 0.03); touch-action: pan-x; }
+.em-gun-card.have { border-color: var(--sky-ink, #f2f2ee); }
+.em-gun-card.can { border-color: #e8c868; box-shadow: 0 0 10px rgba(232, 200, 104, 0.25); }
+.em-gun-card.dim { opacity: 0.62; }
+.em-gun-card.dim .em-gun-pic { filter: grayscale(0.7) brightness(0.8); }
+.em-gun-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; align-items: flex-start; }
+.em-gun-name { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; letter-spacing: 0.14em; }
+.em-gun-name span { font-size: 9px; letter-spacing: 0.14em; padding: 2px 6px; border: 1px solid currentColor; opacity: 0.85; }
+.em-gun-stats { display: flex; gap: 12px; font-size: 10px; letter-spacing: 0.12em; color: var(--sky-dim, #9aa3a8); }
+.em-gun-stats b { color: var(--sky-ink, #f2f2ee); }
+.em-gun-cost { font-size: 11px; line-height: 1.35; letter-spacing: 0.04em; color: var(--sky-ink, #f2f2ee); }
+.em-gun-main .em-btn { padding: 7px 14px; font-size: 11px; }
+.em-gun-main small { font-size: 10px; letter-spacing: 0.1em; color: var(--sky-dim, #9aa3a8); }
+.em-gun-pic { flex: 0 0 auto; width: 120px; height: 104px; display: grid; place-items: center; overflow: hidden; }
+.em-gun-pic i { display: block; width: 100%; height: 100%; background-size: contain; background-position: center; background-repeat: no-repeat; filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.6)); }
+.em-gun-arrows { display: flex; flex-direction: column; gap: 6px; justify-content: center; }
+.em-gun-arrows button { width: 38px; flex: 1; font-size: 15px; background: transparent; color: var(--sky-ink, #f2f2ee); border: 1px solid var(--sky-line, rgba(201, 194, 176, 0.6)); cursor: pointer; }
+.em-gun-arrows button:disabled { opacity: 0.3; cursor: default; }
+.em-dual { margin: 0 44px 8px 0; min-height: 84px; }
+.em-dual-ico { display: flex; gap: 4px; width: 100px; }
+.em-draught { margin: 0; min-height: 90px; }
+.em-draught-ico { width: 70px; height: 70px; color: var(--sky-ink, #f2f2ee); }
+.em-hint { position: relative; display: inline-flex; align-items: center; }
+.em-hint-btn { padding: 2px 4px; background: transparent; border: 0; color: var(--sky-dim, #9aa3a8); cursor: help; }
+.em-hint-text { position: absolute; left: 0; top: 100%; z-index: 5; width: 240px; padding: 8px 10px; font-size: 10px; line-height: 1.4; letter-spacing: 0.03em; background: #11151a; border: 1px solid var(--sky-line, rgba(201, 194, 176, 0.6)); color: var(--sky-ink, #f2f2ee); }
+.em-dual-sword { display: block; width: 46px; height: 60px; background-size: contain; background-position: center; background-repeat: no-repeat; }

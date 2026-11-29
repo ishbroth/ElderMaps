@@ -16,7 +16,8 @@ import { createStreetLayer, type StreetLayer } from './lib/streets';
 import SceneView, { Reveal } from './SceneView';
 import { purgedTag } from './lib/purge';
 import TownLegend from './TownLegend';
-import Shop from './Shop';
+import Shop, { ShopBody } from './Shop';
+import type { ShopState } from './lib/shop';
 import Ledger from './Ledger';
 import { spotById } from './lib/spots';
 import BuySeptims from './BuySeptims';
@@ -54,6 +55,8 @@ export interface Spot {
   iso2?: string;
 }
 
+/** (dev only) a made-up forge for ?forgetest, to look at the screen without an account */
+const FORGE_PREVIEW: ShopState = { items: [...(['onehand', 'twohand', 'bow', 'shock', 'frost', 'fire', 'drain'] as const).flatMap((cls) => [1, 2, 3, 4].map((tier) => ({ id: cls + tier, name: cls, kind: 'weapon' as const, cls, tier, cost: { iron: 3 + tier, wood: 2, herb_a: 0 }, herbs: 0, owned: false, locked: false, canBuy: tier === 3 }))), { id: 'potion', name: 'Health Potion', kind: 'potion' as const, cost: { herb_a: 2, herb_c: 1 }, herbs: 0, owned: false, locked: false, canBuy: true }, { id: 'shout', name: 'Shout', kind: 'shout' as const, cost: { herb_b: 3 }, herbs: 0, owned: false, locked: false, canBuy: true }, { id: 'dual', name: 'Dual Agony', kind: 'dual' as const, cost: { gold: 1, iron: 1, stone: 1, herb_a: 1, herb_b: 1, herb_c: 1 }, herbs: 0, owned: false, locked: false, canBuy: true }], loot: { iron: 9, wood: 9, gold: 3, stone: 3, herb_a: 5, herb_b: 4, herb_c: 2 }, pack: { potions: 3, shouts: 2, dual: false }, arsenal: { onehand: 2, twohand: 1, fire: 1 }, windowEnds: Date.now() + 5400000 };
 const MAX_ZOOM = 11; // the map stops at about city level: the crest over downtown and the key places round it
 const SEEN_KEY = 'eldermaps:seen';
 
@@ -135,6 +138,8 @@ export default function App() {
   const [legendSpots, setLegendSpots] = useState<Spot[]>([]);
   const [trip, setTrip] = useState<{ to: Spot; route: NavRoute; step: number; toTurn: number; remaining: number; gps: boolean } | null>(null);
   const [zoomShown, setZoomShown] = useState(4);
+  /** The realm the traveller is in now (the map's middle): the herbs are called by its names. */
+  const [region, setRegion] = useState<string | null>(null);
 
   const pins = useRef(new Map<string, { handle: HtmlMarkerHandle; key: string }>());
   const labels = useRef<HtmlMarkerHandle[]>([]);
@@ -177,6 +182,15 @@ export default function App() {
   const [regionName, setRegionName] = useState<string | null>(null);
   const regionCache = useRef(new Map<string, string | null>());
   const account = useAccount();
+  /** The home as it reads in the realm: the city in the address under its realm's name (as the origin is). */
+  const homeAddress = (() => {
+    const a = account.home?.address; if (!a || !world) return null;
+    const m = world.metros.find((x) => x.id === account.home?.metro) ?? (account.home?.lat !== undefined && account.home?.lng !== undefined ? world.metros.map((x) => ({ x, d: distanceMeters({ lat: x.lat, lng: x.lng }, { lat: account.home!.lat!, lng: account.home!.lng! }) / 1000 })).filter((q) => q.d <= q.x.radiusKm).sort((p, q) => p.d - q.d)[0]?.x : undefined);
+    if (!m) return a;
+    const prov = world.provinceOfSpot('', m.lat, m.lng, m.country);
+    const lore = loreName(m.name, prov);
+    return a.replace(m.name, lore);
+  })();
   const originName = (() => { const c = account.profile?.sigilCity; if (!c) return null; if (!world) return null; const iso = account.profile?.sigilIso ?? ''; const hit = [...world.cities.crest, ...world.cities.town, ...world.cities.village].find((x) => x[0] === c && x[5] === iso); return loreName(c, hit ? world.provinceOfSpot(`c:${hit[0]}:${hit[1]}`, hit[1], hit[2], hit[5]) : world.provinceOfCountry(iso)); })();
   const [accountOpen, setAccountOpen] = useState(false);
   const [shopOpen, setShopOpen] = useState(false);
@@ -319,6 +333,7 @@ export default function App() {
     if (!map || !world || tripRef.current || localRef.current) return;
     const zoom = Math.round(map.getZoom() ?? 4);
     setZoomShown(zoom);
+    { const mc = map.getCenter(); if (mc) { const pr = world.provinceAt(mc.lat(), mc.lng()); setRegion((prev) => (prev === pr ? prev : pr)); } }
     // the shields and marks grow a little as you come in: half as big again at the closest zoom as fully zoomed out
     mapBox.current?.style.setProperty('--pin-scale', String(1 + 0.5 * Math.min(1, Math.max(0, ((map.getZoom() ?? 3) - 3) / (MAX_ZOOM - 3)))));
     const view = map.getBounds()?.toJSON();
@@ -1078,6 +1093,7 @@ export default function App() {
         {typeof window !== 'undefined' && window.location.search.includes('housetest') && <HouseTest onClose={() => { window.location.href = window.location.pathname; }} />}
         {houseOpen && !trip && account.session && <House account={account} onClose={() => setHouseOpen(false)} />}
         {(buyOpen || (import.meta.env.DEV && new URLSearchParams(window.location.search).has('buytest'))) && !trip && <BuySeptims onBought={() => void account.refresh()} onClose={() => setBuyOpen(false)} />}
+        {import.meta.env.DEV && new URLSearchParams(window.location.search).has('forgetest') && <div className="em-scene-back"><article className="em-scene em-shop"><ShopBody region={new URLSearchParams(window.location.search).get('forgetest') || 'skyrim'} onBought={() => undefined} preview={FORGE_PREVIEW} /></article></div>}
         {shopOpen && !trip && <Shop onClose={() => setShopOpen(false)} onBought={() => void account.refresh()} />}
 
         {trip && step && (
@@ -1103,7 +1119,7 @@ export default function App() {
         <Ledger account={account} found={foundSpots} cleared={cleared} selected={selected} onOpenSpot={(sp) => { setSelected(sp); setViewing(sp); showMap(); mapRef.current?.panTo({ lat: sp.lat, lng: sp.lng }); }}
           onAccount={() => setAccountOpen(true)} onShop={() => setShopOpen(true)} onBuy={() => setBuyOpen(true)} onShareMap={() => void shareMap()} query={query} onQuery={setQuery} onSearch={(e) => void search(e)} onPick={(t) => { setQuery(t); void searchFor(t); }}
           following={following} onToggleFollow={() => { if (following) { setFollowing(false); rememberFollow(false); } else void locate(); }} voiceOn={voiceOn} onToggleVoice={() => { setVoiceEnabled(!voiceOn); setVoiceOn(!voiceOn); }}
-          onHouse={() => setHouseOpen(true)} nearby={nearby} legendSpots={legend ? legendSpots : null} legendName={legend && world ? loreName(legend.name, world.provinceOfSpot('', legend.lat, legend.lng, legend.country)) : null} invent={(name, iso) => (world ? loreName(name, world.provinceOfCountry(iso)) : name)} originName={originName} hapticsOn={hapticsOn} onToggleHaptics={() => { setHapticsEnabled(!hapticsOn); setHapticsOn(!hapticsOn); }} onTryCity={(c) => { const m = mapRef.current; if (!m) return; m.panTo({ lat: c.lat, lng: c.lng }); m.setZoom(Math.min(MAX_ZOOM, 9)); }} />
+          onHouse={() => setHouseOpen(true)} nearby={nearby} legendSpots={legend ? legendSpots : null} legendName={legend && world ? loreName(legend.name, world.provinceOfSpot('', legend.lat, legend.lng, legend.country)) : null} invent={(name, iso) => (world ? loreName(name, world.provinceOfCountry(iso)) : name)} originName={originName} homeAddress={homeAddress} region={region} hapticsOn={hapticsOn} onToggleHaptics={() => { setHapticsEnabled(!hapticsOn); setHapticsOn(!hapticsOn); }} onTryCity={(c) => { const m = mapRef.current; if (!m) return; m.panTo({ lat: c.lat, lng: c.lng }); m.setZoom(Math.min(MAX_ZOOM, 9)); }} />
       )}
     </div>
   );

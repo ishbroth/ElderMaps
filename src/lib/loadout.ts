@@ -1,22 +1,42 @@
-// What is in the hands for a fight, as chosen in the inventory: the right hand holds a one-handed weapon (any tier owned), the left hand holds magic (any spell owned). Kept on the device.
+// What is in the hands for a fight, as chosen in the forge: for each kind of weapon the one shown there (a tier already owned) is the one equipped, and the left hand holds the spell
+// of the school last chosen. Kept on the device. The right hand always holds the one-handed weapon and the left always magic.
 
-import { weaponAt, type Arsenal, type ItemCls } from './combat/data';
+import type { Arsenal, ItemCls } from './combat/data';
 
 export const SPELL_ORDER: ItemCls[] = ['fire', 'frost', 'shock', 'drain'];
-const KEY = 'eldermaps:loadout';
-export interface Loadout { spell: ItemCls | ''; tier: number }
+const KEY = 'eldermaps:loadout2';
+export interface Loadout { spell: ItemCls | ''; tiers: Partial<Record<ItemCls, number>> }
 
 export function getLoadout(): Loadout {
-  try { const o = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Loadout>; return { spell: (SPELL_ORDER as string[]).includes(o.spell ?? '') ? (o.spell as ItemCls) : '', tier: Number(o.tier) || 0 }; } catch { return { spell: '', tier: 0 }; }
+  try {
+    const o = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Loadout>;
+    return { spell: (SPELL_ORDER as string[]).includes(o.spell ?? '') ? (o.spell as ItemCls) : '', tiers: o.tiers ?? {} };
+  } catch { return { spell: '', tiers: {} }; }
 }
 export function setLoadout(l: Loadout): void { try { localStorage.setItem(KEY, JSON.stringify(l)); } catch { /* fine */ } }
 
-/** The arsenal as the loadout shapes it (the one-handed weapon is the tier picked, if owned), and the spell in the left hand (the one picked if owned, else the first owned, else none). */
+/** The tier of a kind that is equipped (the one chosen in the forge if it is owned, else the best owned). */
+export function equippedTier(arsenal: Record<string, number>, cls: ItemCls, l: Loadout = getLoadout()): number {
+  const owned = Number(arsenal[cls]) || (cls === 'onehand' ? 1 : 0);
+  const t = l.tiers[cls] ?? 0;
+  return t >= 1 && t <= owned ? t : owned;
+}
+/** The school of magic in the left hand (the one chosen if it is known, else the first known). */
+export function equippedSpell(arsenal: Record<string, number>, l: Loadout = getLoadout()): ItemCls | null {
+  return l.spell && Number(arsenal[l.spell]) > 0 ? l.spell : SPELL_ORDER.find((c) => Number(arsenal[c]) > 0) ?? null;
+}
+/** Equips a tier of a kind (for a spell, also makes its school the left hand's). */
+export function equip(cls: ItemCls, tier: number): void {
+  const l = getLoadout();
+  l.tiers[cls] = tier;
+  if ((SPELL_ORDER as string[]).includes(cls)) l.spell = cls;
+  setLoadout(l);
+}
+
+/** The arsenal as the forge shaped it (each kind at its equipped tier), and the spell in the left hand. */
 export function applyLoadout(arsenal: Arsenal): { arsenal: Arsenal; spell: ItemCls | null } {
   const l = getLoadout();
-  const owned = arsenal.onehand || 1;
-  const tier = l.tier >= 1 && l.tier <= owned ? l.tier : owned;
-  const spell = l.spell && arsenal[l.spell] ? l.spell : SPELL_ORDER.find((c) => arsenal[c]) ?? null;
-  return { arsenal: { ...arsenal, onehand: tier as Arsenal['onehand'] }, spell };
+  const out = { ...arsenal };
+  for (const cls of Object.keys(arsenal) as ItemCls[]) if (arsenal[cls]) out[cls] = equippedTier(arsenal, cls, l) as Arsenal[ItemCls];
+  return { arsenal: out, spell: equippedSpell(arsenal, l) };
 }
-export const handName = (cls: ItemCls, tier: number): string => weaponAt(cls, tier as 1 | 2 | 3 | 4).name;

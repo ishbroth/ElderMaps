@@ -1,81 +1,191 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { buyItem, loadShop, type ShopItem, type ShopState } from './lib/shop';
-import { LOOT, REGIONAL_HERBS } from './lib/loot';
-import { CLASS_NAME, type ItemCls } from './lib/combat/data';
+import { LOOT, isHerb, lootNameIn } from './lib/loot';
+import { CLASS_NAME, weaponAt, type ItemCls } from './lib/combat/data';
 import ItemIcon from './ItemIcon';
-import { SPELL_ORDER, getLoadout, setLoadout, handName } from './lib/loadout';
+import { SPELL_ORDER, equip, equippedSpell, equippedTier, getLoadout } from './lib/loadout';
 
-const nameOf = (id: string): string => LOOT.find((l) => l.id === id)?.name ?? REGIONAL_HERBS.find((h) => h.loot.id === id)?.loot.name ?? id;
-const GROUPS: { title: string; classes: string[] }[] = [
-  { title: 'ONE-HANDED', classes: ['onehand'] }, { title: 'TWO-HANDED', classes: ['twohand'] }, { title: 'BOW', classes: ['bow'] },
-  { title: 'MAGIC', classes: ['shock', 'frost', 'fire', 'drain'] },
-];
+const BASE = import.meta.env.BASE_URL;
+
+/** What a cost asks for, written with the names of the region the traveller is in (materials first, then herbs). */
+const describeCost = (cost: Record<string, number>, region: string | null | undefined): string => {
+  const entries = Object.entries(cost).filter(([, n]) => n > 0);
+  entries.sort((a, b) => Number(isHerb(a[0])) - Number(isHerb(b[0])) || LOOT.findIndex((l) => l.id === a[0]) - LOOT.findIndex((l) => l.id === b[0]));
+  return entries.map(([k, n]) => `${n} ${lootNameIn(k, region)}`).join(', ');
+};
+const canPay = (cost: Record<string, number>, loot: Record<string, number>): boolean => Object.entries(cost).every(([k, n]) => (loot[k] ?? 0) >= n);
+
+/** An open spellbook with the sign of its school floating over it: a flame, a snowflake, a bolt of lightning, or a hollow heart half filled for the draining of life. */
+export function SpellIcon({ school, size = 64 }: { school: ItemCls; size?: number }) {
+  const sign = school === 'fire'
+    ? <path d="M32 6c3 7 10 11 10 20 0 6-4 10-10 10s-10-4-10-10c0-4 2-7 4-9 0 4 2 6 4 6 0-6-2-9 2-17z" fill="#ff8a24" stroke="#ffd36a" strokeWidth="1.6" strokeLinejoin="round" />
+    : school === 'frost'
+      ? <g stroke="#bfe8ff" strokeWidth="2.6" strokeLinecap="round" fill="none"><path d="M32 6v30M19 13l26 16M45 13 19 29" /><path d="M28 9l4 4 4-4M28 33l4-4 4 4M17 17l5 1-1 5M43 29l-5-1 1-5M47 17l-5 1 1 5M21 29l5-1-1-5" strokeWidth="1.6" /></g>
+      : school === 'shock'
+        ? <path d="M36 4 20 22h10l-6 16 18-20H32z" fill="#ffe96a" stroke="#fff6b0" strokeWidth="1.4" strokeLinejoin="round" />
+        : <g><path d="M32 36C14 24 16 10 26 10c4 0 6 3 6 6 0-3 2-6 6-6 10 0 12 14-6 26z" fill="none" stroke="#e8e0d0" strokeWidth="2.2" strokeLinejoin="round" /><path d="M32 36C14 24 16 10 26 10c4 0 6 3 6 6v20z" fill="#c8323c" /></g>;
+  return (
+    <svg viewBox="0 0 64 64" width={size} height={size} aria-hidden="true">
+      <path d="M6 44c8-4 18-4 26 2 8-6 18-6 26-2v10c-8-4-18-4-26 2-8-6-18-6-26-2z" fill="#6b4a2a" stroke="#2b1c10" strokeWidth="1.5" strokeLinejoin="round" />
+      <path d="M9 42c7-3 16-3 23 2 7-5 16-5 23-2v9c-7-3-16-3-23 2-7-5-16-5-23-2z" fill="#e8dcb8" stroke="#8a7550" strokeWidth="1" />
+      <path d="M32 44v11" stroke="#8a7550" strokeWidth="1" /><path d="M14 46c4-1 9-1 13 1M14 49c4-1 9-1 13 1M37 47c4-2 9-2 13-1M37 50c4-2 9-2 13-1" stroke="#a8956a" strokeWidth="0.8" fill="none" />
+      {sign}
+    </svg>
+  );
+}
+
+/** The ripples of a shout going out: three arcs of rising volume. */
+export function ShoutIcon({ size = 40 }: { size?: number }) {
+  return (
+    <svg viewBox="0 0 40 40" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true">
+      <path d="M8 14v12" strokeWidth="3.4" /><path d="M14 11v18" strokeWidth="3" />
+      <path d="M21 14c3 3 3 9 0 12" /><path d="M26 10c5 5 5 15 0 20" /><path d="M31 6c7 7 7 21 0 28" />
+    </svg>
+  );
+}
+
+/** A small magnifying glass: pressed or hovered, it tells the rule in small text. */
+function Hint({ text }: { text: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <span className="em-hint">
+      <button type="button" className="em-hint-btn" aria-label="How this works" title={text} onClick={() => setOpen(!open)} onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}>
+        <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><circle cx="10" cy="10" r="6.5" /><path d="M15 15l6 6" /></svg>
+      </button>
+      {open && <small className="em-hint-text">{text}</small>}
+    </span>
+  );
+}
+
+/** One kind of weapon (or one school of magic): one picture at a time, with an arrow up to the next and one down to the one before. A tier already made is equipped as soon as it is shown; the next to make shows its cost and a CRAFT button, and the ones beyond wait for it. */
+function GunCard({ cls, state, region, busy, onCraft, label }: { cls: ItemCls; state: ShopState; region: string | null | undefined; busy: string; onCraft: (item: ShopItem) => void; label?: string }) {
+  const owned = Number(state.arsenal[cls]) || (cls === 'onehand' ? 1 : 0);
+  const [, tick] = useState(0);
+  const mine = equippedTier(state.arsenal, cls);
+  const [shown, setShown] = useState<number>(Math.max(1, Math.min(4, owned > 0 ? mine : 1)));
+  const last = useRef(owned);
+  useEffect(() => { if (owned > last.current) { setShown(owned); equip(cls, owned); tick((n) => n + 1); } last.current = owned; }, [owned, cls]);
+  const w = weaponAt(cls, shown as 1 | 2 | 3 | 4);
+  const item = state.items.find((i) => i.id === `${cls}${shown}`);
+  const have = shown <= owned;
+  const next = shown === owned + 1;
+  const loadout = getLoadout();
+  const spell = (SPELL_ORDER as string[]).includes(cls);
+  const equipped = have && equippedTier(state.arsenal, cls, loadout) === shown && (!spell || equippedSpell(state.arsenal, loadout) === cls);
+  const affordable = !!item && canPay(item.cost, state.loot);
+  const go = (to: number) => {
+    const t = Math.max(1, Math.min(4, to));
+    if (t === shown) return;
+    setShown(t);
+    if (t <= owned) { equip(cls, t); tick((n) => n + 1); }
+  };
+  const swipe = useRef<number | null>(null);
+  const art = `${BASE}combat/weapons/${w.art}.webp`;
+  return (
+    <div className="em-gun" role="group" aria-label={`${label ?? CLASS_NAME[cls]}: ${w.name}`}>
+      <div className={`em-gun-card${have ? ' have' : affordable && next ? ' can' : ' dim'}`}
+        onPointerDown={(e) => { swipe.current = e.clientY; }}
+        onPointerUp={(e) => { const y0 = swipe.current; swipe.current = null; if (y0 === null) return; const d = e.clientY - y0; if (Math.abs(d) > 28) go(shown + (d < 0 ? 1 : -1)); }}>
+        <div className="em-gun-main">
+          <div className="em-gun-name"><b>{w.name.toUpperCase()}</b>{equipped ? <span>EQUIPPED</span> : null}</div>
+          <div className="em-gun-stats"><span>DAMAGE <b>{w.damage}</b></span><span>TIER <b>{shown}</b></span></div>
+          {!have && item && <div className="em-gun-cost">{describeCost(item.cost, region)}</div>}
+          {!have && (next
+            ? <button type="button" className="em-btn" disabled={!affordable || busy === item?.id} onClick={() => item && onCraft(item)}>{busy === item?.id ? '…' : 'CRAFT'}</button>
+            : <small>CRAFT {weaponAt(cls, Math.max(1, shown - 1) as 1 | 2 | 3).name.toUpperCase()} FIRST</small>)}
+          {have && <button type="button" className="em-btn em-btn-ghost" disabled>{equipped ? 'EQUIPPED' : 'EQUIPPING…'}</button>}
+        </div>
+        <div className="em-gun-pic">{spell ? <SpellIcon school={cls} size={84} /> : <i style={{ backgroundImage: `url(${art})` }} aria-hidden="true" />}</div>
+      </div>
+      <div className="em-gun-arrows">
+        <button type="button" aria-label="The next one up" disabled={shown >= 4} onClick={() => go(shown + 1)}>▲</button>
+        <button type="button" aria-label="The one below" disabled={shown <= 1} onClick={() => go(shown - 1)}>▼</button>
+      </div>
+    </div>
+  );
+}
+
+/** A thing made again and again from three herbs (a health potion, a shout): its ask changes with the board. */
+function Draught({ item, state, region, busy, onCraft, icon, count, name }: { item: ShopItem | undefined; state: ShopState; region: string | null | undefined; busy: string; onCraft: (item: ShopItem) => void; icon: React.ReactNode; count: number; name: string }) {
+  if (!item) return null;
+  const can = canPay(item.cost, state.loot);
+  return (
+    <div className={`em-gun-card em-draught ${can ? 'can' : 'dim'}`}>
+      <div className="em-gun-main">
+        <div className="em-gun-name"><b>{name}</b><span>× {count}</span></div>
+        <div className="em-gun-cost">{describeCost(item.cost, region)}</div>
+        <button type="button" className="em-btn" disabled={!can || busy === item.id} onClick={() => onCraft(item)}>{busy === item.id ? '…' : 'CRAFT'}</button>
+      </div>
+      <div className="em-gun-pic em-draught-ico">{icon}</div>
+    </div>
+  );
+}
+
+const MAGIC_NAMES: Partial<Record<ItemCls, string>> = { fire: 'FIRE', frost: 'FROST', shock: 'SHOCK', drain: 'LIFE DRAIN' };
+const untilText = (ms: number): string => { const m = Math.max(0, Math.round(ms / 60000)); return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`; };
 
 /** The forge and the alchemist: what the loot in the bag buys (the list itself, to sit in a page or a popup). */
-export function ShopBody({ onBought }: { onBought: () => void }) {
+export function ShopBody({ onBought, region, preview }: { onBought: () => void; region?: string | null; /** (dev only) a made-up shop to look at without an account */ preview?: ShopState }) {
   const [state, setState] = useState<ShopState | null>(null);
   const [busy, setBusy] = useState('');
   const [note, setNote] = useState('');
-  useEffect(() => { void loadShop().then((s) => setState(s ?? null)); }, []);
-  const [load, setLoad] = useState(getLoadout());
-  const choose = (l: { spell: ItemCls | ''; tier: number }) => { setLoadout(l); setLoad(l); };
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => { if (preview) { setState(preview); return; } void loadShop().then((s) => setState(s ?? null)); }, [preview]);
+  useEffect(() => { const id = window.setInterval(() => setNow(Date.now()), 30_000); return () => window.clearInterval(id); }, []);
+  // when the board changes, the asks are fetched again
+  useEffect(() => { if (state?.windowEnds && now >= state.windowEnds) void loadShop().then((s) => s && setState(s)); }, [now, state?.windowEnds]);
 
-  const buy = async (item: ShopItem) => {
+  const craft = async (item: ShopItem) => {
     setBusy(item.id); setNote('');
     const r = await buyItem(item.id);
     setBusy('');
-    if (r === 'ok') { setState(await loadShop()); onBought(); }
-    else setNote(r === 'cannot_pay' ? 'NOT ENOUGH LOOT' : r === 'owned' ? 'YOU HAVE THAT ALREADY' : r === 'need_previous' ? 'BUY THE EARLIER ONE FIRST' : 'THAT DID NOT GO THROUGH: NOTHING WAS TAKEN');
+    if (r === 'ok') {
+      if (item.kind === 'weapon' && item.cls && item.tier) equip(item.cls as ItemCls, item.tier);
+      setState(await loadShop()); onBought();
+    } else setNote(r === 'cannot_pay' ? 'NOT ENOUGH LOOT' : r === 'owned' ? 'YOU HAVE THAT ALREADY' : r === 'need_previous' ? 'CRAFT THE EARLIER ONE FIRST' : r === 'need_magic' ? 'LEARN A SCHOOL OF MAGIC FIRST' : 'THAT DID NOT GO THROUGH: NOTHING WAS TAKEN');
   };
-  const cost = (it: ShopItem) => [...Object.entries(it.cost).map(([k, v]) => `${v} ${nameOf(k)}`), ...(it.herbs ? [`${it.herbs} of any herbs`] : [])].join(', ') || 'FREE';
-  const row = (it: ShopItem) => (
-    <li key={it.id} className={it.owned ? 'em-shop-owned' : ''}>
-      <ItemIcon kind={it.kind === 'dual' ? 'dual' : it.kind === 'potion' ? 'potion' : it.kind === 'shout' ? 'shout' : it.cls ?? 'onehand'} size={30} />
-      <span><b>{it.name.toUpperCase()}</b>{it.tier ? <i> TIER {it.tier}</i> : null}<small>{it.owned ? 'YOURS' : cost(it)}</small></span>
-      {!it.owned && <button type="button" className="em-btn" disabled={!it.canBuy || busy === it.id} onClick={() => void buy(it)}>{busy === it.id ? '…' : it.locked ? 'LOCKED' : 'MAKE'}</button>}
-    </li>
-  );
+  if (!state) return <p className="em-fine">OPENING THE FORGE…</p>;
+  const itemOf = (id: string) => state.items.find((i) => i.id === id);
+  const magic = SPELL_ORDER.some((c) => Number(state.arsenal[c]) > 0);
+  const dual = itemOf('dual');
+  const dualCan = !!dual && magic && !state.pack.dual && canPay(dual.cost, state.loot);
 
   return (
-    <>
-    {!state && <p className="em-fine">OPENING THE SHOP…</p>}
-    {state && (
-      <>
-        <p className="em-fine">IN YOUR BAG: {Object.entries(state.loot).filter(([, n]) => n > 0).map(([k, n]) => `${n} ${nameOf(k).toUpperCase()}`).join(' · ') || 'NOTHING YET: CLEAR PLACES AND VISIT THEM'}</p>
-        <p className="em-pack"><span><ItemIcon kind="potion" size={20} /> POTIONS <b>{state.pack.potions}</b></span><span><ItemIcon kind="shout" size={20} /> SHOUTS <b>{state.pack.shouts}</b></span>{state.pack.dual && <span><ItemIcon kind="dual" size={20} /> BOTH HANDS</span>}</p>
-        {note && <p className="em-note">{note}</p>}
-        {(() => {
-          const sword = Number(state.arsenal.onehand) || 1, spells = SPELL_ORDER.filter((c) => Number(state.arsenal[c]) > 0);
-          const tier = load.tier >= 1 && load.tier <= sword ? load.tier : sword, spell = load.spell && spells.includes(load.spell) ? load.spell : spells[0] ?? '';
-          return (
-            <section className="em-loadout">
-              <h3>IN YOUR HANDS</h3>
-              <p className="em-fine">The RIGHT hand always holds a one-handed weapon and the LEFT hand always magic. In a fight, tap the right side of the screen for the weapon and the left for magic (with both hands bought, both come up together and work on their own).</p>
-              <h4>RIGHT HAND: WEAPON</h4>
-              <div className="em-loadout-row">{Array.from({ length: sword }, (_, i) => i + 1).map((t) => <button key={t} type="button" className={'em-btn em-btn-ghost em-style-btn' + (tier === t ? ' on' : '')} onClick={() => choose({ ...load, tier: t })}>{handName('onehand', t).toUpperCase()}</button>)}</div>
-              <h4>LEFT HAND: MAGIC</h4>
-              <div className="em-loadout-row">{spells.length ? spells.map((c) => <button key={c} type="button" className={'em-btn em-btn-ghost em-style-btn' + (spell === c ? ' on' : '')} onClick={() => choose({ ...load, spell: c })}>{CLASS_NAME[c].replace('LIFE ', '')}</button>) : <small className="em-fine">NO MAGIC YET: THE FORGE BELOW MAKES IT</small>}</div>
-            </section>
-          );
-        })()}
-        <div className="em-shop-list">
-          {GROUPS.map((g) => (
-            <section key={g.title}>
-              <h3>{g.classes.length === 1 ? <ItemIcon kind={g.classes[0]} size={20} /> : g.title === 'BOW' ? <ItemIcon kind="bow" size={20} /> : <ItemIcon kind="fire" size={20} />} {g.title}</h3>
-              {g.classes.map((c) => (
-                <div key={c}>
-                  {g.classes.length > 1 && <h4>{CLASS_NAME[c as ItemCls]}</h4>}
-                  <ul>{state.items.filter((i) => i.cls === c).map(row)}</ul>
-                </div>
-              ))}
-            </section>
-          ))}
-          <section><h3><ItemIcon kind="potion" size={20} /> ALCHEMY: POTIONS AND SHOUTS</h3><ul>{state.items.filter((i) => i.kind === 'potion' || i.kind === 'shout').map(row)}</ul></section>
-          <section><h3>BOTH HANDS</h3><p className="em-fine">Both hands come up in a fight: magic in the left and your weapon in the right, each answering its own thumb.</p><ul>{state.items.filter((i) => i.kind === 'dual').map(row)}</ul></section>
+    <div className="em-forge">
+      {note && <p className="em-note">{note}</p>}
+      <section>
+        <h3><ItemIcon kind="onehand" size={20} /> ONE-HANDED</h3>
+        <GunCard cls="onehand" state={state} region={region} busy={busy} onCraft={craft} />
+        <div className={`em-gun-card em-dual ${state.pack.dual ? 'have' : dualCan ? 'can' : 'dim'}`}>
+          <div className="em-gun-main">
+            <div className="em-gun-name"><b>DUAL AGONY</b>{state.pack.dual ? <span>UNLOCKED</span> : <Hint text="Dual Agony brings up both hands at once: magic in the left, your weapon in the right, each answering its own thumb. You must know a school of magic first (the left hand holds it). Its price changes with the board, every few hours." />}</div>
+            {state.pack.dual
+              ? <small>BOTH HANDS COME UP IN A FIGHT</small>
+              : magic && dual
+                ? <>
+                    <div className="em-gun-cost">{describeCost(dual.cost, region)}</div>
+                    <button type="button" className="em-btn" disabled={!dualCan || busy === 'dual'} onClick={() => craft(dual)}>{busy === 'dual' ? '…' : 'CRAFT'}</button>
+                  </>
+                : <small>LEARN MAGIC FIRST</small>}
+          </div>
+          <div className="em-gun-pic em-dual-ico"><SpellIcon school="fire" size={46} /><i className="em-dual-sword" style={{ backgroundImage: `url(${BASE}combat/weapons/${weaponAt('onehand', 2).art}.webp)` }} aria-hidden="true" /></div>
         </div>
-      </>
-    )}
-    </>
+      </section>
+      <section><h3><ItemIcon kind="twohand" size={20} /> TWO-HANDED</h3><GunCard cls="twohand" state={state} region={region} busy={busy} onCraft={craft} /></section>
+      <section><h3><ItemIcon kind="bow" size={20} /> BOW</h3><GunCard cls="bow" state={state} region={region} busy={busy} onCraft={craft} /></section>
+      {SPELL_ORDER.map((c) => (
+        <section key={c}><h3>MAGIC: {MAGIC_NAMES[c]}</h3><GunCard cls={c} state={state} region={region} busy={busy} onCraft={craft} label={MAGIC_NAMES[c]} /></section>
+      ))}
+      <section>
+        <h3><ItemIcon kind="potion" size={20} /> HEALTH POTION</h3>
+        <Draught item={itemOf('potion')} state={state} region={region} busy={busy} onCraft={craft} icon={<ItemIcon kind="potion" size={56} />} count={state.pack.potions} name="HEALTH POTION" />
+      </section>
+      <section>
+        <h3><ShoutIcon size={20} /> SHOUT</h3>
+        <Draught item={itemOf('shout')} state={state} region={region} busy={busy} onCraft={craft} icon={<ShoutIcon size={56} />} count={state.pack.shouts} name="SHOUT" />
+      </section>
+      {state.windowEnds && <p className="em-fine">THE ASKS OF THE POTION, THE SHOUT AND DUAL AGONY CHANGE IN {untilText(state.windowEnds - now)}.</p>}
+    </div>
   );
 }
 
