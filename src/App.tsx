@@ -28,7 +28,7 @@ import { metroForSpot } from './lib/townLegend';
 import { bearingBetween, riderSvg } from './lib/rider';
 import { createVivid, type Vivid } from './lib/vivid';
 import AccountModal from './Account';
-import { accountsEnabled, db, loadFound, reportDiscovery, setHearth, useAccount } from './lib/account';
+import { accountsEnabled, db, loadFound, reportDiscovery, useAccount } from './lib/account';
 import { hapticsEnabled, setHapticsEnabled } from './lib/haptics';
 import VoiceButton from './VoiceButton';
 import { nordify, setVoiceEnabled, speak, spokenDistance, stopSpeaking, voiceAvailable, voiceEnabled } from './lib/voice';
@@ -1114,15 +1114,14 @@ export default function App() {
             <p className="em-card-blurb">{placeLine(province.id, regionName)}</p>
             <div className="em-card-buttons em-card-buttons-one">
               <button type="button" className="em-btn" onClick={() => void startTravel(selected)}>VENTURE</button>
-              {selected.kind === 'house' && selected.pic !== 'hearth' && account.session && !account.home?.placeId && <button type="button" className="em-btn em-btn-ghost" onClick={async () => { const r = await setHearth(selected.id); if (r) say(r); else { setSelected(null); say('YOUR HEARTH IS ESTABLISHED'); void account.refresh(); } }}>ESTABLISH HEARTH</button>}
-              {selected.pic === 'hearth' ? <button type="button" className="em-btn" onClick={() => setHouseOpen(true)}>ENTER</button> : glimpsed.has(selected.id) && !cleared.has(selected.id) && <button type="button" className="em-btn" onClick={() => { setPurgeNow(true); setViewing(selected); }}>PURGE</button>}
+              {selected.pic === 'hearth' && cleared.has(selected.id) ? <button type="button" className="em-btn" onClick={() => setHouseOpen(true)}>ENTER</button> : glimpsed.has(selected.id) && !cleared.has(selected.id) && <button type="button" className="em-btn" onClick={() => { setPurgeNow(true); setViewing(selected); }}>PURGE</button>}
               <button type="button" className="em-btn em-btn-ghost" onClick={() => { setPurgeNow(false); setViewing(selected); }}>LEGEND</button>
             </div>
           </aside>
         )}
 
         {viewing && !trip && (
-          <SceneView onEnter={() => { setViewing(null); setSelected(null); setHouseOpen(true); }} already={glimpsed.has(viewing.id)} style={styleOfSpot(styleMap, viewing)} key={viewing.id + (purgeNow ? ':p' : '')} gateCleared={cleared.has(viewing.id) || (!!world && !!metroForSpot(world, viewing) && legendsOwned.has(metroForSpot(world, viewing)!.id))} purged={cleared.has(viewing.id)} autoPurge={purgeNow} onGlimpsed={(id) => setGlimpsed((prev) => new Set(prev).add(id))} onHearth={account.session ? async () => { const r = await setHearth(viewing!.id); if (r) say(r); else { setViewing(null); say('YOUR HEARTH IS ESTABLISHED'); void account.refresh(); } } : undefined} level={levelInfo(account.points).level} homeCity={!!viewing && !!world && !!account.home?.metro && (account.home.changes ?? 0) <= 3 && (viewing.kind === 'crest' || viewing.kind === 'town') && metroForSpot(world, viewing)?.id === account.home.metro} spot={viewing} province={PROVINCES[viewing.province]} icon={viewing.kind === 'crest' ? crestSvg(viewing.real, viewing.iso2) : glyph(viewing.pic ?? (viewing.kind === 'landmark' ? glyphForCategory(viewing.note) : viewing.kind))}
+          <SceneView onEnter={() => { setViewing(null); setSelected(null); setHouseOpen(true); }} already={glimpsed.has(viewing.id)} style={styleOfSpot(styleMap, viewing)} key={viewing.id + (purgeNow ? ':p' : '')} gateCleared={cleared.has(viewing.id) || (!!world && !!metroForSpot(world, viewing) && legendsOwned.has(metroForSpot(world, viewing)!.id))} purged={cleared.has(viewing.id)} autoPurge={purgeNow} onGlimpsed={(id) => setGlimpsed((prev) => new Set(prev).add(id))} onHearth={undefined} level={levelInfo(account.points).level} homeCity={!!viewing && !!world && !!account.home?.metro && (account.home.changes ?? 0) <= 3 && (viewing.kind === 'crest' || viewing.kind === 'town') && metroForSpot(world, viewing)?.id === account.home.metro} spot={viewing} province={PROVINCES[viewing.province]} icon={viewing.kind === 'crest' ? crestSvg(viewing.real, viewing.iso2) : glyph(viewing.pic ?? (viewing.kind === 'landmark' ? glyphForCategory(viewing.note) : viewing.kind))}
             signedIn={!!account.session} onSpent={() => void account.refresh()} onCleared={(id) => setCleared((prev) => new Set(prev).add(id))}
             onTownLegend={() => { const m = world ? metroForSpot(world, viewing) : null; if (!m) { say('THIS PLACE HAS NO CITY MAP'); return; } setViewing(null); setSelected(null); setLegend(m); }}
             onFoggedCity={() => { const m = world ? metroForSpot(world, viewing) : null; if (!m) return; setViewing(null); setSelected(null); void openFogged(m, { lat: m.lat, lng: m.lng }, 'card'); }}

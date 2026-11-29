@@ -128,7 +128,7 @@ export default function SceneView({ onEnter, already = false, style = null, gate
         {paidLine && <p className="em-fine">{paidLine}</p>}
         {xpLine && <p className="em-fine">{xpLine}</p>}
         {run && glimpse && (
-          <CombatScreen title={spot.name} imageUrl={glimpse.url} plan={planFor(spot.id, spot.kind, worth, province.id)} spawns={{ horizon: 0.56, points: [], buildingM: 20 }} arsenal={applyLoadout({ ...STARTING_ARSENAL, ...(run.arsenal as Arsenal) }).arsenal} spell={applyLoadout({ ...STARTING_ARSENAL, ...(run.arsenal as Arsenal) }).spell} dual={run.pack.dual} pair={!!run.pack.pair} streetLevel={spot.kind === 'house'} level={level} homeCity={homeCity} potions={run.pack.potions} shouts={run.pack.shouts}
+          <CombatScreen title={spot.name} imageUrl={glimpse.url} plan={spot.pic === 'hearth' ? { worth, enemies: ['rathide'], boss: null, waves: [3], total: 3, exact: true } : planFor(spot.id, spot.kind, worth, province.id)} spawns={{ horizon: 0.56, points: [], buildingM: 20 }} arsenal={applyLoadout({ ...STARTING_ARSENAL, ...(run.arsenal as Arsenal) }).arsenal} spell={applyLoadout({ ...STARTING_ARSENAL, ...(run.arsenal as Arsenal) }).spell} dual={run.pack.dual} pair={!!run.pack.pair} level={level} homeCity={homeCity} potions={run.pack.potions} shouts={run.pack.shouts}
             onDone={async (res) => {
               const end = await finishRun(run.runId, res.won, province.id, spot.kind, res.potionsUsed, res.shoutsUsed, res.kills);
               if (end && end.xp) setXpLine('+' + end.xp.toFixed(1) + ' XP FOR THE FIGHT');
@@ -147,7 +147,7 @@ export default function SceneView({ onEnter, already = false, style = null, gate
           {hasTownLegend(spot.kind) && state !== 'ready' && onFoggedCity && (
             <button type="button" className={'em-btn em-btn-ghost' + (gateCleared ? '' : ' em-subdued')} onClick={() => { if (gateCleared) onFoggedCity(); else setProblem('CLEAR THE ENEMIES GUARDING THE CITY GATES FIRST: GLIMPSE THE CITY, THEN PURGE IT'); }} title="Through the gates to the map of the city, once the gate is cleared (or the Town Legend is yours)">ENTER<br />THE GATES</button>
           )}
-          {state === 'ready' && (spot.pic === 'hearth' && onEnter
+          {state === 'ready' && (spot.pic === 'hearth' && onEnter && purged
             ? <button type="button" className="em-btn" onClick={onEnter}>ENTER</button>
             : purged
             ? <button type="button" className="em-btn em-btn-ghost em-subdued" disabled>{spot.kind === 'crest' || spot.kind === 'town' ? 'GATES CLEARED' : 'PURGED'}</button>

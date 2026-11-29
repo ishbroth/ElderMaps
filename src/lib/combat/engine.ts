@@ -18,6 +18,8 @@ export const DEFAULT_SPAWNS: Spawns = { horizon: 0.56, points: [0.1, 0.25, 0.4, 
 
 const PERSON_HEIGHT = 0.3;
 const STRIKE_V = 1.2;
+/** How far along (of the way from the far end of the street to the player) a foe stands while it waits for its turn, and strikes from at 1. */
+const HOLD = 0.62;
 /** The attack timings of the dragon close up (seconds): when the blow lands, when a breath starts to blast, and how long the whole attack is. */
 export const ATTACK = { bite: { hit: 1.12, total: 2.0 }, tail: { hit: 1.2, total: 2.1 }, breath: { hit: 0, blast: 0.95, total: 3.0 } }; // the feet are below the bottom of the screen when it is on you: you see the chest, not the whole body
 const lerpN = (a: number, b: number, t: number): number => a + (b - a) * t;
@@ -42,7 +44,9 @@ export interface Enemy {
   /** The seconds the whole way takes. */
   travel: number;
   hp: number; maxHp: number;
-  state: 'walking' | 'striking' | 'aiming' | 'leaving' | 'dying';
+  state: 'walking' | 'ready' | 'advance' | 'striking' | 'retreat' | 'aiming' | 'leaving' | 'dying';
+  /** Foot enemies fight one at a time in turn: the seconds before this one may take its turn, the shots it still has to fire from where it stands back, and where it stands in the line. */
+  cd?: number; shots?: number; slotU?: number; lastTurn?: number;
   /** Shots fired from afar so far (a shooter stops at a distance for three, then rushes in); and whether this one carries a bow (a bandit archer). */
   aim?: number; archer?: boolean;
   t: number;
@@ -156,7 +160,10 @@ export class Game {
   private spawnGap = 0;
   private pause = 1.2;
   private bossDone = false;
-  private waves: number[];
+  private quota = 0;
+  /** Whose turn it is to step forward and strike (one at a time), and the number of foes that have been let in. */
+  private turn: number | null = null;
+  private t = 0;
   private order: { type: EnemyType; boss: boolean }[][];
   private strength: number;
   private easy = 1;
@@ -184,13 +191,15 @@ export class Game {
     this.easy = (0.45 + 0.55 * Math.min(1, lv / 12)) * late * power;
     this.easyBoss = (0.1 + 0.9 * Math.min(1, lv / 30)) * late * power * (o.homeDragon ? 0.3 : 1);
     this.setHands(o.hands);
-    this.waves = scaledWaves(o.plan, o.level ?? 0);
-    this.order = this.waves.map((size) => Array.from({ length: size }, () => ({ type: enemyById(o.plan.enemies[Math.floor(this.random() * o.plan.enemies.length)]), boss: false })));
+    // the foes come one after another and are fought in turn, so there are fewer of them than there were when each struck once and left: a set number for the place, fewer for the strong kinds
+    const total = scaledWaves(o.plan, o.level ?? 0).reduce((a, b) => a + b, 0);
+    const first = o.plan.enemies[0] ? enemyById(o.plan.enemies[0]) : null;
+    this.quota = o.plan.exact ? total : Math.max(o.plan.enemies.length ? 2 : 0, Math.min(first && threatOf(first) === 'strong' ? 3 : 7, Math.ceil(total * 0.45)));
+    this.order = [Array.from({ length: this.quota }, () => ({ type: enemyById(o.plan.enemies[Math.floor(this.random() * o.plan.enemies.length)]), boss: false }))];
     // a dragon turns up at random, never as an ordinary enemy: as the last boss, one fight in eight (and a worth 30 place or more can have one even with no boss of its own)
     this.finalBoss = o.plan.boss;
     this.dragonSky = o.dragonSky ?? null;
     if (o.plan.worth >= 30 && this.random() < 0.125) this.finalBoss = 'dragon';
-    this.banner = 'WAVE 1'; this.bannerT = 2.2;
   }
 
   /** Puts these into the hands (the weapons the traveller owns, up to two, and a two-handed weapon or a bow takes both). */
@@ -216,7 +225,7 @@ export class Game {
     this.slots = slots.length ? slots : [mk({ cls: 'onehand', tier: 1 }, 'right')];
   }
 
-  get totalEnemies(): number { return this.waves.reduce((a, b) => a + b, 0) + (this.finalBoss ? 1 : 0); }
+  get totalEnemies(): number { return this.quota + (this.finalBoss ? 1 : 0); }
   get remaining(): number { return Math.max(0, this.totalEnemies - this.killed - this.escaped); }
   get alive(): Enemy[] { return this.enemies.filter((e) => e.state !== 'dying' && e.state !== 'leaving'); }
   get shouting(): boolean { return this.slowLeft > 0; }
@@ -357,6 +366,13 @@ export class Game {
     return start * Math.pow(end / start, Math.min(1, Math.max(0, e.p))) * lunge;
   }
 
+  /** A place in the line for a new foe: one of the spots across the screen that no other foe stands in. */
+  private slotFor(lo: number, hi: number): number {
+    const taken = this.enemies.filter((e) => e.state !== 'dying' && e.state !== 'leaving' && !e.sky).map((e) => e.slotU ?? e.toU);
+    const spots = [0.22, 0.5, 0.78].map((k) => lo + (hi - lo) * k);
+    return spots.find((u) => taken.every((t) => Math.abs(t - u) > 0.1)) ?? spots[Math.floor(this.random() * 3)];
+  }
+
   private spawn(type: EnemyType, boss: boolean) {
     if (this.dragonSky && type.id === 'dragon') {
       const v = Math.max(0.12, Math.min(0.5, this.dragonSky.v * 0.5));
@@ -371,7 +387,7 @@ export class Game {
     const wavePace = Math.max(0.65, 1.2 - 0.07 * Math.max(0, this.wave));
     const travel = Math.min(24, Math.max(8, 6.5 * (0.065 / type.speed) * wavePace * (boss ? 1.2 : 1) * 1.7)) * (0.88 + this.random() * 0.24);
     this.enemies.push({
-      id: this.nextId++, type, boss, u0: point.u, v0, toU: vu0 + pad + this.random() * Math.max(0.05, vu1 - vu0 - 2 * pad), u: point.u, v: v0, p: 0, travel, aim: 0, archer: !boss && /^bandit/.test(type.id) && this.random() < 0.4,
+      id: this.nextId++, type, boss, u0: point.u, v0, toU: this.slotFor(vu0 + pad, vu1 - pad), slotU: undefined, u: point.u, v: v0, p: 0, travel, aim: 0, archer: !boss && /^bandit/.test(type.id) && this.random() < 0.4,
       hp: Math.max(8, Math.round(type.hp * this.strength * (boss ? this.easyBoss : this.easy))), maxHp: Math.max(8, Math.round(type.hp * this.strength * (boss ? this.easyBoss : this.easy))), state: 'walking', t: 0, hurt: 0, phase: this.random() * 6.28, exit: this.random() < 0.5 ? -1 : 1, chill: 0, gait: 0, lift: 0,
     });
   }
@@ -441,6 +457,8 @@ export class Game {
   update(dt: number) {
     if (this.outcome !== 'fighting' || this.paused || this.downed) return;
     this.bannerT = Math.max(0, this.bannerT - dt);
+    this.t += dt;
+    if (this.turn !== null && !this.enemies.some((x) => x.id === this.turn && (x.state === 'advance' || x.state === 'striking' || x.state === 'retreat'))) this.turn = null; // (the one whose turn it was fell, or left)
     this.shake = Math.max(0, this.shake - dt * 1.6);
     this.hitFlash = Math.max(0, this.hitFlash - dt * 2.4);
     this.shoutT = Math.max(0, this.shoutT - dt);
@@ -474,23 +492,22 @@ export class Game {
       }
     }
 
-    // who comes next
-    if (this.toSpawn.length === 0 && this.alive.length === 0 && !this.enemies.some((e) => e.state === 'leaving')) {
-      if (this.wave + 1 < this.waves.length) {
+    // who comes next: the foes are let in one at a time at intervals (never more than three standing at once); after the last of them has fallen, the boss, if the place has one
+    if (this.toSpawn.length === 0 && this.order[0].length === 0 && this.alive.length === 0 && !this.enemies.some((e) => e.state === 'leaving')) {
+      if (this.finalBoss && !this.bossDone) {
         this.pause -= dt;
-        if (this.pause <= 0) { this.wave++; this.toSpawn = [...this.order[this.wave]]; this.banner = `WAVE ${this.wave + 1}`; this.bannerT = 2; this.pause = 1.6; this.spawnGap = 0; }
-      } else if (this.finalBoss && !this.bossDone) {
-        this.pause -= dt;
-        if (this.pause <= 0) { this.bossDone = true; this.toSpawn = [{ type: enemyById(this.finalBoss), boss: true }]; this.banner = this.finalBoss === 'dragon' ? 'A DRAGON!' : 'BOSS'; this.bannerT = 2.6; this.spawnGap = 0; }
+        if (this.pause <= 0) { this.bossDone = true; this.toSpawn = [{ type: enemyById(this.finalBoss), boss: true }]; this.banner = this.finalBoss === 'dragon' ? 'A DRAGON!' : 'BOSS'; this.bannerT = 2.6; this.pause = 1.4; this.spawnGap = 0; }
       } else if (this.enemies.every((e) => e.state === 'dying' ? e.t > 0.9 : true)) {
         this.outcome = 'won';
       }
     }
     this.spawnGap -= edt;
+    const standing = this.enemies.filter((e) => e.state !== 'dying' && e.state !== 'leaving' && !e.boss).length;
+    if (this.toSpawn.length === 0 && this.order[0].length > 0 && standing < 3 && this.spawnGap <= 0) { const nx = this.order[0].shift() as { type: EnemyType; boss: boolean }; this.toSpawn.push(nx); }
     if (this.toSpawn.length > 0 && this.spawnGap <= 0) {
       const next = this.toSpawn.shift() as { type: EnemyType; boss: boolean };
       this.spawn(next.type, next.boss);
-      this.spawnGap = Math.max(0.5, 1.6 - 0.1 * Math.max(0, this.wave)) + this.random() * 0.7;
+      this.spawnGap = 2.6 + this.random() * 1.6;
     }
 
     // the enemies
@@ -500,34 +517,60 @@ export class Game {
       const slow = e.chill > 0 ? 0.4 : 1;
       if (e.sky && e.state === 'walking') { this.flyDragon(e, edt); continue; }
       if (e.state === 'walking') {
-        const stopAt = e.type.ranged ? 0.8 : 1;
-        e.p = Math.min(stopAt, e.p + (edt * slow) / e.travel);
+        // coming up to where it will stand
+        e.p = Math.min(HOLD, e.p + (edt * slow) / e.travel);
         e.gait += edt * slow * (0.9 + 0.3 / Math.max(0.3, e.type.size));
         e.v = e.v0 + (STRIKE_V - e.v0) * e.p;
-        e.u = e.u0 + (e.toU - e.u0) * e.p * 0.7 + Math.sin(e.phase + e.p * 6.5) * 0.018 * (1 - e.p);
+        e.u = e.u0 + (e.toU - e.u0) * Math.min(1, e.p / HOLD) * 0.7 + Math.sin(e.phase + e.p * 6.5) * 0.018 * (1 - e.p);
         e.lift = e.type.flying ? 0.02 + 0.015 * Math.sin(e.gait * 2) : Math.abs(Math.sin(e.gait * Math.PI)) * 0.006;
-        if ((e.type.ranged || e.archer) && (e.aim ?? 0) < 2 && e.p >= 0.36) { e.state = 'aiming'; e.t = 0; }
-        else if (e.p >= stopAt) { e.state = 'striking'; e.t = 0; }
-      } else if (e.state === 'aiming') {
-        // it holds its distance and shoots, three times, and then comes on
-        e.u += Math.sin(e.t * 1.7 + e.phase) * 0.0006;
-        if (e.t >= 0.9 + (e.aim ?? 0) * e.type.every * 1.25) {
-          e.aim = (e.aim ?? 0) + 1;
-          const style = e.archer ? 'arrow' : e.type.id === 'sorcerer' ? (e.aim % 2 ? 'fire' : 'ice') : e.type.id === 'vampirelord' || e.type.id === 'vampire' ? 'dark' : 'spell';
+        if (e.p >= HOLD) { e.state = 'ready'; e.t = 0; e.cd = 0.5 + this.random() * 1.2; e.shots = 0; }
+      } else if (e.state === 'ready') {
+        // standing its ground: it sways a little, keeps its place in the line, and waits its turn (or, if it fights from a distance, fires)
+        e.gait += edt * slow * 0.5;
+        e.cd = (e.cd ?? 0) - edt * slow;
+        e.p += (HOLD + 0.015 * Math.sin(e.t * 1.6 + e.phase) - e.p) * Math.min(1, edt * 4);
+        e.v = e.v0 + (STRIKE_V - e.v0) * e.p;
+        const slotU = e.slotU ?? e.toU;
+        e.u += (slotU + Math.sin(e.t * 0.9 + e.phase) * 0.012 - e.u) * Math.min(1, edt * 1.5);
+        e.lift = Math.abs(Math.sin(e.gait * Math.PI)) * 0.003;
+        if ((e.type.ranged || e.archer) && (e.shots ?? 0) > 0 && (e.cd ?? 0) <= 0) {
+          // from where it stands back: one shot or cast, then the next
+          e.shots = (e.shots ?? 1) - 1; e.cd = e.type.every * (0.9 + this.random() * 0.5);
+          const style = e.archer ? 'arrow' : e.type.id === 'sorcerer' ? (this.random() < 0.5 ? 'fire' : 'ice') : e.type.id === 'vampirelord' || e.type.id === 'vampire' ? 'dark' : 'spell';
           const fromV = e.v - this.heightOf(e) * 0.55;
           const toU = 0.5 + (this.random() - 0.5) * 0.2;
           this.effects.push({ kind: 'incoming', style, u0: e.u, v0: fromV, u: toU, v: 1.05, t: 0, life: 0.85, size: 1 });
           this.pending.push({ t: 0.85, run: () => { this.hurt(STRIKE_SHARE.weak, 0.3); } });
-          if (e.aim >= 2) { e.state = 'walking'; e.t = 0; }
+        } else if ((e.cd ?? 0) <= 0 && this.turn === null) {
+          // its turn: it steps forward to strike (one at a time; the one that has waited longest goes first)
+          const waiting = this.enemies.filter((o) => o.state === 'ready' && (o.cd ?? 0) <= 0 && !o.sky && !((o.type.ranged || o.archer) && (o.shots ?? 0) > 0));
+          waiting.sort((p, q) => (p.lastTurn ?? 0) - (q.lastTurn ?? 0));
+          if (waiting[0] === e) { this.turn = e.id; e.state = 'advance'; e.t = 0; }
         }
+      } else if (e.state === 'advance') {
+        e.p = Math.min(1, e.p + ((1 - HOLD) / 0.65) * edt * slow);
+        e.gait += edt * slow * 1.6;
+        e.v = e.v0 + (STRIKE_V - e.v0) * e.p;
+        e.lift = Math.abs(Math.sin(e.gait * Math.PI)) * 0.008;
+        if (e.p >= 1) { e.state = 'striking'; e.t = 0; }
       } else if (e.state === 'striking') {
-        // the wind-up, then the blow
-        if (e.t >= 0.75) {
+        // the wind-up, then the blow, then it steps back
+        if (e.t >= 0.7) {
           const [lo, hi] = STRIKE_SHARE[threatOf(e.type)];
           this.health -= this.maxHealth * (lo + this.random() * (hi - lo)) * this.strength; this.onBuzz?.('hurt');
           this.shake = 0.6; this.hitFlash = 1;
-          e.state = 'leaving'; e.t = 0; this.escaped++;
+          e.state = 'retreat'; e.t = 0;
           if (this.health <= 0) { if (this.potions > 0) { this.health = 0; this.downed = true; } else { this.health = 0; this.outcome = 'lost'; } }
+        }
+      } else if (e.state === 'retreat') {
+        e.p = Math.max(HOLD, e.p - ((1 - HOLD) / 0.8) * edt * slow);
+        e.gait += edt * slow * 1.2;
+        e.v = e.v0 + (STRIKE_V - e.v0) * e.p;
+        e.lift = Math.abs(Math.sin(e.gait * Math.PI)) * 0.006;
+        if (e.p <= HOLD) {
+          e.state = 'ready'; e.t = 0; e.lastTurn = this.t; this.turn = null;
+          e.cd = e.type.every * (0.8 + this.random() * 0.6);
+          if (e.type.ranged || e.archer) { e.shots = 1 + (this.random() < 0.5 ? 1 : 0); e.cd = Math.min(e.cd, 0.9); }
         }
       } else if (e.state === 'leaving') {
         e.u += e.exit * edt * 0.25; e.v = Math.min(1, e.v + edt * 0.05);

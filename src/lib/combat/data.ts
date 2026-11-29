@@ -113,6 +113,8 @@ export interface RaidPlan {
   boss: BossId | null;
   waves: number[];
   total: number;
+  /** The number of foes is exactly the total (the hearth's three rats), not scaled for a fight fought one foe at a time. */
+  exact?: boolean;
 }
 
 const COLD = new Set(['skyrim', 'atmora', 'solstheim']);
