@@ -94,6 +94,27 @@ const KIND_HINT: Record<string, string> = {
   landmark: 'It is a landmark building: keep its exact outline and proportions, rebuilt in this style.',
 };
 
+/** What makes each style unmistakably of the realm, in details that change no shape or position: used so a place that already resembles its style (Britain as Breton, Tunisia as Redguard) still comes out fantastical, not like a plain photo. */
+const SIGNATURE: Record<string, string> = {
+  nordic: 'carved dragon-head gable ends and rune-carved beams, fur and hide banners, smoking braziers, glowing firelit windows, frost on the roofs, an aurora or two pale moons in the sky',
+  breton: 'pennants on every spire, heraldic shields and banners, pointed turret caps of dark slate, glowing leaded windows, a faint magical blue shimmer on the stonework, drifting mist, two pale moons in the sky',
+  imperial: 'red-and-gold Imperial banners and dragon standards, gilded finials, glowing wrought-iron lanterns, pale Ayleid-style carved ornament, an ornate warm golden-hour sky with two moons',
+  redguard: 'onion domes and gilded crescents, striped silk awnings and pennants, hanging brass lanterns, horseshoe arches with painted tilework, shimmering heat haze, two moons low over the sand',
+  khajiit: 'layered carved sandstone with moon motifs, silk canopies and lanterns, pointed roofs on older ruins, a great pair of moons, warm glow in every window',
+  hlaalu: 'curved wooden beam fronts, plank walkways and glowing lanterns, striped awnings, drifting ash and a faint red glow on the horizon',
+  telvanni: 'giant glowing fungus growing from the buildings, spore clouds, bioluminescent windows, an ash-coloured sky',
+  redoran: 'dark chitin-shell domes and ribs, round doors, banners of red and brown, drifting ash and a red glow on the horizon',
+  velothi: 'carved relief on heavy stone, incense smoke, glowing braziers, ash in the air and a red glow beyond',
+  ashland: 'drifting ash, a red glow on the horizon, bone and shell ornament, fungal growth',
+  ayleid: 'glowing blue welkynd stone lights in the carved white stone, ivy, floating motes of light',
+  dwemer: 'verdigris brass pipes and gears, steam vents, glowing amber lamps',
+  barrow: 'carved dragon-claw motifs, cold blue light, moss and cobweb',
+  orcish: 'tusk and iron spikes, glowing forges, black smoke, hide banners',
+  altmer: 'gilded crystal crowns on every spire, flowing golden filigree, a warm radiant glow, shimmering light',
+  bosmer: 'leaf-carved wooden detail, rope bridges and hanging lanterns, glowing green motes, dappled light',
+  argonian: 'hanging moss and totems, glowing swamp lights, mist and drizzle, reed and woven bridges',
+};
+
 /** The buildings of each land that may stand in for a few real ones in a city's skyline (a few are picked for each city, by its name, so every city has its own mix). */
 const CITY_SWAPS: Record<string, string[]> = {
   nordic: ['a tall timber windmill with great turning sails like the one at Solitude', 'a long carved-timber great hall with dragon-head gables and a steep shingled roof like Dragonsreach', 'a round stone watchtower with a conical turf roof and a banner', 'a stave-church style tower of stacked, steeply pitched timber roofs', 'a ruined Nordic stone tower half swallowed by ivy and snow'],
@@ -120,7 +141,7 @@ function citySeasoning(name: string, kit: string): string {
   const picks = [list[h % list.length], list[(h >>> 4) % list.length], list[(h >>> 8) % list.length]].filter((x, i, a) => a.indexOf(x) === i).slice(0, 2);
   // in about two cities of five, a view from the air or from a height may also have the city walled (the walls are drawn only where the camera looks down on the city; Washington always gets them, to make it unmistakably of the realm)
   const walls = flavorHash(name + ':walls') % 100 < 40 || /^washington$/i.test(name.trim()) ? ' ALSO: if this photograph was taken from the air or from a high viewpoint looking down over the city, you may enclose the city (or its central districts) in a great fortified wall with towers, gatehouses and a moat or river-side rampart, built round the real streets and buildings without hiding or moving any of them; if the photograph is taken from the ground or from a low viewpoint, add no wall.' : '';
-  return `FANTASY TOUCHES, kept in proportion: the real skyline is still the main thing and most buildings are simply restyled as above. But, so that it reads as a place in the realm and not only a re-skinned city, you MAY replace a few of the real buildings (never more than one in five, and only one or two in a small skyline) with buildings of this land standing exactly where the real building stood and at about the SAME HEIGHT, width and footprint, so they sit in the skyline as if they had always been there, matching its light, scale and perspective. Choose from: ${picks.join('; or ')}. Never replace the most famous, tallest landmark of the skyline: it stays recognisable. Also add a few ornate, ancient or ruined touches in the style of this land (weathered statues and carved crowns on rooftops, broken arches, ivy-grown ruined towers, banners, braziers, old stone ornament) without crowding the picture, and without changing the camera angle, the horizon or the overall silhouette.${walls}`;
+  return `FANTASY TOUCHES, kept in proportion: the real skyline is still the main thing and most buildings are simply restyled as above. But, so that it reads as a place in the realm and not only a re-skinned city, you MAY replace a few of the real buildings (never more than one in five, and only one or two in a small skyline; a swap takes the place of a real building and never adds one, so the count of buildings does not change) with buildings of this land standing exactly where the real building stood and at about the SAME HEIGHT, width and footprint, so they sit in the skyline as if they had always been there, matching its light, scale and perspective. Choose from: ${picks.join('; or ')}. Never replace the most famous, tallest landmark of the skyline: it stays recognisable. No swapped building may be taller, wider or more prominent than the real one it replaces. If the photograph shows no buildings at all, keep the landscape as it is and add at most a few small buildings in proportion to the scene. Also add a few ornate, ancient or ruined touches in the style of this land (weathered statues and carved crowns on rooftops, broken arches, ivy-grown ruined towers, banners, braziers, old stone ornament) without crowding the picture, and without changing the camera angle, the horizon or the overall silhouette.${walls}`;
 }
 
 /** The one thing of the ancient world added to a street picture with nothing in it (no insertion of buildings: an object that belongs in the landscape), by style. */
@@ -141,15 +162,20 @@ const EMPTY_VIEW_OBJECT: Record<string, string> = {
   orcish: 'a ruined iron-bound stone gate, a tusk-topped stone altar or a cave mouth with a forge glow',
 };
 
+/** The photograph is kept; only its look is changed. */
+const FIDELITY = 'THE PHOTOGRAPH COMES FIRST: this is a re-skin of the exact photograph, not a new picture of the place. Redraw the WHOLE photograph, to all four edges, with the SAME crop, field of view and zoom (never zoom in on a part of it, never show only a portion of the skyline or scene, never crop it tighter or wider), the SAME camera position, angle, perspective, lens and horizon height, and the SAME natural landscape: the same hills, mountains, coast, shoreline, river, sky line and cloud layout, in the same places in the frame and at the same size. Every building stays where it is, at the same height, width and footprint, and the number of buildings stays the same: do not add a large building or tower where the photograph has none, do not make any building taller, larger or more central than it is, do not remove buildings, do not merge or rearrange them. The only changes to the buildings are their style and materials, and (below) the occasional replacement of one by a building of the same size.';
+
 export function glimpsePrompt(name: string, kind: string, kit: string, water?: string, streetLevel?: boolean): string {
   const style = KITS[kit] ?? KITS.imperial;
   const hint = KIND_HINT[kind] ?? KIND_HINT.landmark;
   return [
-    `Re-imagine this real photograph as a scene from a high-fantasy realm, in ${style}`,
+    `Re-skin this real photograph as a scene from a high-fantasy realm of The Elder Scrolls, in ${style}`,
+    FIDELITY,
     `This is "${name}". ${hint}`,
     kind === 'crest' || kind === 'town' ? citySeasoning(name, kit) : '',
     NATURAL.has(kind) ? `This is a natural place, and the landform itself stays the star: keep its exact shape and most of the frame natural. Give it just ONE touch of the ancient, in the style above and sized to the feature (small against a mountain, larger beside a stream): ${NATURAL_FLAVORS[kind][flavorHash(name) % NATURAL_FLAVORS[kind].length]}. Never hide or replace the natural feature; do not add a town or modern buildings.` : '',
     'IMPORTANT: keep the exact composition, camera angle and framing of the photograph, and keep the overall shape, size, proportions and layout of the main building or landscape, so anyone who knows the place would still recognise it; only its materials, roofs, details and surroundings are rebuilt in the fantasy style. Do NOT replace it with a generic building.',
+    NATURAL.has(kind) ? '' : `MAKE IT DISTINCTLY FANTASTICAL WITHOUT MOVING ANYTHING: even where the real place already looks like this style (a Breton England, a Redguard Tunisia, an Imperial Italy), the result must not look like a plain photograph or a realistic version of the real place: it must read at a glance as a place in Tamriel. Do this with the details and the light, which change no shape or position: ${SIGNATURE[kit] ?? SIGNATURE.imperial}. Restyle the materials, roofs and ornament of EVERY building boldly, and give the sky and light an otherworldly Elder Scrolls cast.`,
     streetLevel && !NATURAL.has(kind) ? `If this street-level photograph shows no good, clearly visible building (only a road, trees, grass, a fence, a parking lot or an empty view), then do NOT invent or insert buildings: keep the real landscape and its composition exactly, and add just ONE touch of the ancient world that belongs in that environment and fits its scale and perspective, such as ${EMPTY_VIEW_OBJECT[kit] ?? 'a ruined tower, an old altar or the mouth of a cave'}. If there IS a clear building in the photograph, rebuild that building as described instead and add nothing extra.` : '',
     water ? `${water} Keep it in the same style as the rest, and keep it modest so it sits naturally with the building.` : '',
     'Remove anything modern: cars, wires, road signs, glass-and-steel, modern clothing, text and logos. No people in the foreground.',

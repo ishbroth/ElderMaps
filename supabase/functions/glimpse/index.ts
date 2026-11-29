@@ -62,13 +62,36 @@ async function download(url: string): Promise<{ bytes: Uint8Array; mime: string 
   } catch { return null; }
 }
 
+/** The pixel size of a JPEG or PNG, read from its header (null if it cannot be read). */
+function imageSize(b: Uint8Array): { w: number; h: number } | null {
+  if (b.length > 24 && b[0] === 0x89 && b[1] === 0x50) return { w: (b[16] << 24) | (b[17] << 16) | (b[18] << 8) | b[19], h: (b[20] << 24) | (b[21] << 16) | (b[22] << 8) | b[23] };
+  if (b[0] === 0xff && b[1] === 0xd8) {
+    let i = 2;
+    while (i + 9 < b.length) {
+      if (b[i] !== 0xff) { i++; continue; }
+      const m = b[i + 1];
+      if (m >= 0xc0 && m <= 0xcf && m !== 0xc4 && m !== 0xc8 && m !== 0xcc) return { h: (b[i + 5] << 8) | b[i + 6], w: (b[i + 7] << 8) | b[i + 8] };
+      i += 2 + ((b[i + 2] << 8) | b[i + 3]);
+    }
+  }
+  return null;
+}
+/** The picture is asked for in the shape of the photograph, so the model has no reason to crop or zoom it. */
+function aspectOf(bytes: Uint8Array): string | undefined {
+  const z = imageSize(bytes);
+  if (!z || z.w <= 0 || z.h <= 0) return undefined;
+  const r = z.w / z.h;
+  const options: [string, number][] = [['1:1', 1], ['2:3', 2 / 3], ['3:2', 3 / 2], ['3:4', 3 / 4], ['4:3', 4 / 3], ['4:5', 4 / 5], ['5:4', 5 / 4], ['9:16', 9 / 16], ['16:9', 16 / 9], ['21:9', 21 / 9]];
+  return options.reduce((a, o) => (Math.abs(Math.log(o[1] / r)) < Math.abs(Math.log(a[1] / r)) ? o : a))[0];
+}
+
 async function generate(photo: { bytes: Uint8Array; mime: string }, prompt: string): Promise<Uint8Array> {
   const key = Deno.env.get('GEMINI_API_KEY');
   if (!key) throw new Error('image generation is not set up');
   const model = Deno.env.get('GEMINI_MODEL') ?? 'gemini-3-pro-image';
   const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
     method: 'POST', headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json' },
-    body: JSON.stringify({ contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: photo.mime, data: toBase64(photo.bytes) } }] }], generationConfig: { responseModalities: ['TEXT', 'IMAGE'] } }),
+    body: JSON.stringify({ contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: photo.mime, data: toBase64(photo.bytes) } }] }], generationConfig: { responseModalities: ['TEXT', 'IMAGE'], ...(aspectOf(photo.bytes) ? { imageConfig: { aspectRatio: aspectOf(photo.bytes) } } : {}) } }),
   });
   if (!res.ok) throw new Error(`image model said ${res.status}`);
   const body = await res.json();
