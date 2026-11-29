@@ -63,7 +63,7 @@ const WEAPONS = {
   iron2h: HANDS('a heavy iron two-handed greatsword with a long plain blade'),
   steel2h: HANDS('a steel two-handed battleaxe with a broad double blade'),
   gilded2h: HANDS('a gilded golden two-handed warhammer with ornate engraving'),
-  night2h: HANDS('a black glass-like two-handed greatsword with a jagged green-black blade'),
+  night2h: HANDS('an ebony two-handed greatsword: a long, slender, black blade with a gentle curve along its single edge that ends in a sharply pointed, curving tip, fine engraved detail along the spine and the flat of the blade, a dark ornate hilt wrapped in black cord with a small guard, a black glass finish with a faint green sheen; elegant and sharp, NOT chunky or jagged. The FIRST reference picture is the two hands of the player holding the old sword: keep the same hands, gloves, arms, camera angle, framing and magenta background exactly, and change only the sword to the one shown in the SECOND reference picture.'),
   hunterbow: HANDS('a simple wooden hunting bow with an arrow nocked, drawn back slightly'),
   longbow: HANDS('a long steel-reinforced longbow with an arrow nocked and drawn back'),
   gildedbow: HANDS('a gilded golden elven recurve bow with an arrow nocked and drawn back'),
@@ -74,8 +74,19 @@ const WEAPONS = {
   drain: HANDS('an open hand with a stream of dark red-and-violet swirling energy, fingers spread'),
 };
 
-const PROMPTS = { ...ENEMIES, ...WEAPONS, dragonb: DRAGON_BODY, dragonh: DRAGON_HEAD, ...DRAGON_C };
-const REFS = { dragonb: 'dragon', dragonh: 'dragon', dragonc0: 'dragon', dragonc1: 'dragon', dragonc2: 'dragon', dragonc3: 'dragon' };
+// frames between the close-up poses, so the bite and the breath have no jump: each is made from the two poses on either side of it
+const BETWEEN = 'Seen from the FRONT, the SAME dragon from the SAME camera position and at the SAME size as in the two reference pictures, in the pose exactly HALF WAY between them (same wings, same neck, same scale), changing only what the pose between them needs. ';
+const DRAGON_MID = {
+  dragonc4: ONE(BETWEEN + 'The first reference is the dragon reared back with its mouth closed; the second is the dragon lunging at the camera with its jaws wide open. Draw the moment between: the neck already thrown part of the way forward, the head larger than in the first and smaller than in the second, the jaws just beginning to open.'),
+  dragonc5: ONE(BETWEEN + 'The first reference is the dragon lunging at the camera with the jaws wide open; the second is the same lunge with the jaws snapped SHUT. Draw the moment between: the jaws about half closed, the head at the same place.'),
+  dragonc6: ONE(BETWEEN + 'The first reference is the dragon with its jaws shut after the bite; the second is the dragon reared back with its mouth closed. Draw the moment between: the head drawing back, partway to the reared position, the mouth shut.'),
+  dragonc7: ONE(BETWEEN + 'The first reference is the dragon reared back with its mouth closed; the second is the dragon reared back with its head lowered and the jaws wide open and fire in its throat. Draw the moment between: the head lowering a little and the jaws just parted.'),
+};
+const DRAGON_GLIDE = {
+  dragong: ONE('The dragon GLIDING and SWOOPING DOWNWARD, seen from BEHIND and slightly ABOVE and to one side, flying away from the camera and down: the body long and nearly horizontal, foreshortened, the head stretched forward and lower than the shoulders, the tail trailing behind and curving down. BOTH WINGS are spread WIDE out to each side and swept DOWN and back, with the wing arms angled below the shoulders and the wing tips curving down, the membranes stretched taut in long arcs, exactly like a great bird gliding down. Use ONLY the pose, the angle of the wings and the camera angle of the SECOND reference picture; the dragon itself (scales, horns, colour, style) must be the dragon of the FIRST reference picture.'),
+};
+const REFS = { dragonb: 'dragon', dragonh: 'dragon', dragonc0: 'dragon', dragonc1: 'dragon', dragonc2: 'dragon', dragonc3: 'dragon', dragonc4: ['dragonc0', 'dragonc1'], dragonc5: ['dragonc1', 'dragonc2'], dragonc6: ['dragonc2', 'dragonc0'], dragonc7: ['dragonc0', 'dragonc3'], night2h: ['night2h.old', '@C:/Users/appli/Downloads/OIP (13).webp'], dragong: ['dragon', '@C:/Users/appli/Downloads/OIP (14).webp'] };
+const PROMPTS = { ...ENEMIES, ...WEAPONS, dragonb: DRAGON_BODY, dragonh: DRAGON_HEAD, ...DRAGON_C, ...DRAGON_MID, ...DRAGON_GLIDE };
 const wanted = process.argv.slice(2);
 const names = wanted.length ? wanted : Object.keys(PROMPTS);
 for (const name of names) {
@@ -87,7 +98,7 @@ for (const name of names) {
   try {
     const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
       method: 'POST', headers: { 'x-goog-api-key': KEY, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ contents: [{ parts: [...(REFS[name] ? [{ inlineData: { mimeType: 'image/png', data: fs.readFileSync(path.join(OUT, REFS[name] + '.png')).toString('base64') } }, { text: 'The reference picture above shows the design of the dragon to draw.' }] : []), { text: prompt }] }], generationConfig: { responseModalities: ['TEXT', 'IMAGE'], imageConfig: { aspectRatio: '1:1' } } }),
+      body: JSON.stringify({ contents: [{ parts: [...[].concat(REFS[name] ?? []).flatMap((r, i) => { const p = r.startsWith('@') ? r.slice(1) : path.join(OUT, r + '.png'); const mt = /\.webp$/i.test(p) ? 'image/webp' : 'image/png'; return [{ inlineData: { mimeType: mt, data: fs.readFileSync(p).toString('base64') } }, { text: `(reference picture ${i + 1})` }]; }), { text: prompt }] }], generationConfig: { responseModalities: ['TEXT', 'IMAGE'], imageConfig: { aspectRatio: '1:1' } } }),
     });
     if (!res.ok) { console.log(name, 'failed', res.status, (await res.text()).slice(0, 160)); continue; }
     const body = await res.json();

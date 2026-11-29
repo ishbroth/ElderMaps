@@ -1,4 +1,4 @@
-// The forge and the alchemist: weapons, spells, health potions, shouts (Legendary Time) and the use of both hands, bought with loot. The prices are here and nowhere else: the page asks
+// The forge and the alchemist: weapons, spells, health potions, shouts and the use of both hands, bought with loot. The prices are here and nowhere else: the page asks
 // for the catalogue and shows it.
 //
 // POST { action: 'catalog' }          ->  { items: [{ id, name, kind, cls?, tier?, cost, herbs, owned, canBuy }], loot, pack: { potions, shouts, dual }, arsenal }

@@ -103,7 +103,7 @@ export interface GameOptions {
   level?: number;
   /** The dragon of the traveller's own home city: it is made quite gentle. */
   homeDragon?: boolean;
-  /** Health potions and Legendary Time (shouts) the traveller carries. */
+  /** Health potions and shouts the traveller carries. */
   potions?: number;
   shouts?: number;
   random?: () => number;
@@ -316,7 +316,7 @@ export class Game {
 
   // ---- potions and shouts ----
 
-  /** The shout of Legendary Time: a wave that knocks the enemies back, then slows the whole fight. */
+  /** The shout: a wave that knocks the enemies back, then slows the whole fight. */
   useShout(): boolean {
     if (this.shouts <= 0 || this.outcome !== 'fighting' || this.slowLeft > 0) return false;
     this.shouts--; this.slowLeft = SLOW_SECONDS; this.shoutT = 1.2;
@@ -417,7 +417,9 @@ export class Game {
     } else {
       // it climbs away along a curve that ends on the ring, at the point of the ring it would be at: the same path, so there is nothing to jump when it joins the circle
       const r = ring(s.ph);
-      e.p = Math.max(r.p, e.p - dt / 2.4);
+      // with each beat of its wings it surges upward and between beats it hangs: a few powerful flaps carry it back up
+      const surge = 0.35 + 1.3 * Math.max(0, Math.sin(s.t * Math.PI * 2 * 0.95 - 0.6));
+      e.p = Math.max(r.p, e.p - (dt / 2.4) * surge);
       const prog = Math.min(1, Math.max(0, ((s.p0 ?? 0.86) - e.p) / Math.max(0.01, (s.p0 ?? 0.86) - r.p)));
       const q = prog * prog * (3 - 2 * prog);
       const vLine = s.baseV + (0.84 - s.baseV) * ((e.p - 0.12) / 0.74);

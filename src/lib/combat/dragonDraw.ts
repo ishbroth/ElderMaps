@@ -41,7 +41,7 @@ function rigOf(img: HTMLImageElement): Rig {
 
 /** How the wings beat: the glide angle, the size of the beat, where in the beat it is, and how late the beat reaches the wing tip (so the wing bends, the tip trailing the shoulder). */
 interface Flap { glide: number; amp: number; phase: number; lag: number }
-const STRIPS = 16;
+const STRIPS = 30;
 /** One beat's shape: a strong down-stroke and a slower recovery, not a plain sine. */
 const stroke = (p: number): number => Math.sin(p) + 0.22 * Math.sin(2 * p + 0.7);
 
@@ -62,8 +62,8 @@ function drawRigged(ctx: CanvasRenderingContext2D, img: HTMLImageElement, w: num
       ctx.translate(x, y); ctx.rotate(ang);
       const dw = sw * f;
       // (a hair of overlap, so no seam shows between strips)
-      if (sign === 1) ctx.drawImage(cv, sx, 0, sw + 1, r.h, -dw - 0.6, -SHOULDER.y * dh, dw + 1.2, dh);
-      else ctx.drawImage(cv, sx, 0, sw + 1, r.h, -0.6, -SHOULDER.y * dh, dw + 1.2, dh);
+      if (sign === 1) ctx.drawImage(cv, sx, 0, sw + 2.5, r.h, -dw - 1.2, -SHOULDER.y * dh, dw + 2.4 * f + 0.8, dh);
+      else ctx.drawImage(cv, sx, 0, sw + 2.5, r.h, -1.2, -SHOULDER.y * dh, dw + 2.4 * f + 0.8, dh);
       ctx.restore();
       const step = sign === 1 ? -dw : dw;
       x += Math.cos(ang) * step; y += Math.sin(ang) * step;
@@ -231,15 +231,16 @@ const MOUTH_FAR = { x: 0.33, y: 0.68 };
 const MOUTH_BREATH = { x: 0.669, y: 0.718 };
 
 /** Which pictures of the whole dragon show during an attack, and how it is placed: 'r' is the flapping body, 0 the dragon reared back, 1 lunging at you with the jaws open, 2 the bite shut, 3 the head lowered to breathe. */
-interface AttackPose { w: { r: number; c0: number; c1: number; c2: number; c3: number }; scale: number; toward: number; rot: number }
+interface AttackPose { w: { r: number; c0: number; c1: number; c2: number; c3: number; c4: number; c5: number }; scale: number; toward: number; rot: number }
 function attackPose(kind: 'bite' | 'breath', t: number): AttackPose {
-  const w = { r: 0, c0: 0, c1: 0, c2: 0, c3: 0 };
+  const w = { r: 0, c0: 0, c1: 0, c2: 0, c3: 0, c4: 0, c5: 0 };
   let scale = 1, toward = 0, rot = 0;
   if (kind === 'bite') {
     // it rears back, then the whole body comes forward at you, the face turned to you and tilting as the jaws open, and bites. Every picture melts into the next quickly (two different poses shown together look like a ghost, so it is only a moment)
     // and the movement (how big, how near, how tilted) runs along one smooth curve, so nothing starts or stops between the stances.
-    const into = seg(t, 0, 0.3), swap = seg(t, 0.82, 0.96), snap = seg(t, 1.1, 1.18), out = seg(t, 1.45, 1.63), home = seg(t, 1.8, 1.96);
-    w.r = (1 - into) + home; w.c0 = into * (1 - swap) + out * (1 - home); w.c1 = swap * (1 - snap); w.c2 = snap * (1 - out);
+    // reared back (c0) -> the neck going forward, the jaws beginning to open (c4) -> the lunge, jaws wide (c1) -> the jaws closing (c5) -> the bite (c2) -> back
+    const into = seg(t, 0, 0.3), a4 = seg(t, 0.7, 0.84), a1 = seg(t, 0.84, 0.97), a5 = seg(t, 1.04, 1.11), a2 = seg(t, 1.11, 1.18), out = seg(t, 1.45, 1.63), home = seg(t, 1.8, 1.96);
+    w.r = (1 - into) + home; w.c0 = into * (1 - a4) + out * (1 - home); w.c4 = a4 * (1 - a1); w.c1 = a1 * (1 - a5); w.c5 = a5 * (1 - a2); w.c2 = a2 * (1 - out);
     scale = curve([[0, 1], [0.3, 0.95], [0.75, 0.92], [0.98, 1.5], [1.12, 1.6], [1.3, 1.45], [1.6, 1.12], [2, 1.05]], t);
     toward = curve([[0, 0], [0.7, 0], [0.98, 1], [1.2, 1], [1.62, 0.05], [2, 0]], t);
     rot = curve([[0, 0], [0.75, 0], [0.92, -0.1], [1.12, 0.16], [1.6, 0.02], [2, 0]], t);
@@ -253,11 +254,13 @@ function attackPose(kind: 'bite' | 'breath', t: number): AttackPose {
   return { w, scale, toward, rot };
 }
 
+const glideState = new WeakMap<object, { k: number; dir: number; last: number }>();
+
 /** Draws the dragon. Returns false when its pictures are not there (the caller then draws the old way). */
 export function drawDragon(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, art: CombatAssets, W: number, H: number, time: number): boolean {
-  const body0 = art.enemies.dragonb?.frames, big0 = art.enemies.dragonc?.frames, old = art.enemies.dragon?.frames;
+  const body0 = art.enemies.dragonb?.frames, big0 = art.enemies.dragonc?.frames, old = art.enemies.dragon?.frames, glide0 = art.enemies.dragong?.frames;
   const s = e.sky; if (!s || !body0 || body0.length < 4 || !big0 || big0.length < 4 || !old) return false;
-  const [body, big] = evenOut([body0.slice(0, 4), big0.slice(0, 4)]);
+  const [body, big, glidePic] = evenOut([body0.slice(0, 4), big0.slice(0, Math.min(6, big0.length)), glide0 ? glide0.slice(0, 1) : []]);
   const hgt = g.heightOf(e) * H;
   const k = (hgt / old[0].naturalHeight) * 1.1;                       // one scale for the whole dragon
   const gw = body[0].naturalWidth * k, gh = body[0].naturalHeight * k;
@@ -267,13 +270,14 @@ export function drawDragon(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, art
   // ---- the wings: they flap in bursts and then glide, and every change of the beat is eased
   const mode = s.mode;
   const cycle = 6.4, ph = t % cycle;
-  const burst = mode === 'hover' || mode === 'retreat' ? 1 : mode === 'swoop' ? 0 : seg(ph, 0, 0.5) * (1 - seg(ph, 3.3, 3.9));
-  const phase = t * Math.PI * 2 * (mode === 'hover' ? 1.45 : 1.15);
+  const burst = mode === 'hover' || mode === 'retreat' ? 1 : mode === 'swoop' ? 0 : seg(ph, 0, 0.6) * (1 - seg(ph, 3.2, 3.9));
+  // big, slow, sweeping beats (a stronger, slower one on the way up out of an attack)
+  const phase = t * Math.PI * 2 * (mode === 'retreat' ? 0.95 : mode === 'hover' ? 1.05 : 0.8);
   const beat = stroke(phase);
   const dive = mode === 'swoop' ? -0.3 * Math.min(1, s.t / 0.6) : 0;
-  // gliding, the wings are held a little up, and ripple very slowly; beating, they beat with the tip arriving a little after the shoulder
-  const flap: Flap = { glide: 0.16 + Math.sin(t * 0.55) * 0.05 + dive, amp: 0.5 * burst, phase, lag: 1.15 };
-  const bob = -beat * burst * gh * 0.022 + Math.sin(t * 0.9) * gh * 0.008;
+  // the wings sit below the level of the shoulders and sweep from a little above it to far below it: the tips never go high
+  const flap: Flap = { glide: -0.2 + Math.sin(t * 0.55) * 0.04 + dive, amp: (mode === 'retreat' ? 0.62 : 0.5) * burst, phase, lag: 0.85 };
+  const bob = -beat * burst * gh * (mode === 'retreat' ? 0.05 : 0.03) + Math.sin(t * 0.9) * gh * 0.008;
   // it banks into its turns: leaning in at the ends of the circle, level as it passes across
   const bank = mode === 'circle' && s.ph !== undefined ? -Math.sin(s.ph) * 0.15 : mode === 'swoop' ? 0 : mode === 'retreat' ? Math.sin(t * 0.9) * 0.05 : 0;
 
@@ -311,14 +315,46 @@ export function drawDragon(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, art
   ctx.fillStyle = 'rgba(0,0,0,0.32)'; ctx.beginPath(); ctx.ellipse(x, e.v * H, gw * 0.4, hgt * 0.06, 0, 0, Math.PI * 2); ctx.fill();
   const ap = atk === 'bite' || atk === 'breath' ? attackPose(atk, at) : null;
   const rw = ap ? ap.w.r : 1;
-  place(body[0], a0 * (1 - farK) * rw, true);
-  place(body[1], a0 * farK * rw, true);
-  if (a2 > 0) place(body[2], a2, false);
-  if (a3 > 0) {
-    place(body[3], a3, false);
-    // a streak behind the lash
-    if (a3 > 0.4 && sx === 1) { ctx.save(); ctx.translate(-22 * a3, 0); place(body[3], 0.14 * a3, false); ctx.restore(); }
+  // the downward glide: circling and swooping the dragon is drawn in its gliding picture (the body long and level, the wings swept down); it flaps in the rigged picture. The change melts over a few tenths of a second,
+  // and the glide picture turns to face the way it flies by going edge-on.
+  const gs = glideState.get(e) ?? { k: 0, dir: 1, last: time };
+  const dtG = Math.min(0.1, Math.max(0, time - gs.last)); gs.last = time;
+  const wantGlide = glidePic.length > 0 && !ap && !atk && ((mode === 'circle' && burst < 0.5) || mode === 'swoop');
+  gs.k += ((wantGlide ? 1 : 0) - gs.k) * Math.min(1, dtG * 5);
+  const lateral = mode === 'circle' && s.ph !== undefined ? Math.cos(s.ph) : mode === 'swoop' ? (0.5 - e.u) : 0;
+  const faceDir = lateral > 0.05 ? -1 : lateral < -0.05 ? 1 : (gs.dir >= 0 ? 1 : -1);   // (the picture's head points left: flying right shows it turned about)
+  gs.dir += (faceDir - gs.dir) * Math.min(1, dtG * 4);
+  glideState.set(e, gs);
+  const glideW = a0 * gs.k;
+  const parts: { w: number; draw: (a: number) => void }[] = [];
+  parts.push({ w: a0 * (1 - farK) * rw * (1 - gs.k), draw: (al) => place(body[0], al, true) });
+  parts.push({ w: a0 * farK * rw * (1 - gs.k), draw: (al) => place(body[1], al, true) });
+  parts.push({ w: a2, draw: (al) => place(body[2], al, false) });
+  parts.push({ w: a3, draw: (al) => place(body[3], al, false) });
+  if (glideW > 0.005 && glidePic[0]) {
+    const gimg = glidePic[0];
+    parts.push({ w: glideW, draw: (al) => {
+      const gk = (gh * 0.82) / gimg.naturalHeight, gw2 = gimg.naturalWidth * gk, gh2 = gimg.naturalHeight * gk;
+      ctx.save(); ctx.globalAlpha *= al; ctx.translate(cx, cy + gh2 * 0.06); ctx.rotate(tilt * 1.6); ctx.scale(gs.dir * (mode === 'swoop' ? 1.06 : 1), 1);
+      ctx.drawImage(gimg, -gw2 / 2, -gh2, gw2, gh2); ctx.restore();
+    } });
   }
+  const kc = gw / big[0].naturalWidth;                                       // one scale for every picture of the whole dragon
+  const px = ap ? lerp(x, W * 0.5, ap.toward) : x, py = ap ? lerp(base - gh * 0.5, H * 0.52, ap.toward) : base;
+  if (ap) {
+    const wts = [ap.w.c0, ap.w.c1, ap.w.c2, ap.w.c3, ap.w.c4, ap.w.c5];
+    for (let i = 0; i < Math.min(6, big.length); i++) {
+      const img = big[i];
+      parts.push({ w: wts[i], draw: (alpha) => { const w = img.naturalWidth * kc * ap.scale, h2 = img.naturalHeight * kc * ap.scale; ctx.save(); ctx.globalAlpha *= alpha; ctx.translate(px, py); ctx.rotate(ap.rot); ctx.drawImage(img, -w / 2, -h2 / 2, w, h2); ctx.restore(); } });
+    }
+  }
+  {
+    // smallest weight first at full strength, each heavier one over it by its share: the weights add to one, so the dragon is never half see-through during a change of picture
+    const shown = parts.filter((p) => p.w > 0.005).sort((p, q) => p.w - q.w);
+    let cum = 0;
+    shown.forEach((p, i) => { cum += p.w; p.draw(i === 0 ? 1 : p.w / cum); });
+  }
+  if (a3 > 0.4 && sx === 1) { ctx.save(); ctx.translate(-22 * a3, 0); place(body[3], 0.14 * a3, false); ctx.restore(); } // a streak behind the lash
 
   // ---- breathing fire or frost down onto the city (for show)
   if (s.far && farK > 0) {
@@ -328,17 +364,8 @@ export function drawDragon(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, art
     drawJet(ctx, mx, my, mx - W * 0.1, Math.min(H * 0.97, base + H * 0.3), s.far.kind, time, farK, Math.max(18, H * 0.03));
   }
 
-  // ---- the attacks close up: the whole dragon (head, neck and body together) comes at you, or stays reared back to breathe
+  // ---- the attacks close up: the stream of breath, from the open mouth
   if (ap) {
-    const kc = gw / big[0].naturalWidth;                                       // one scale for every picture of the whole dragon
-    const px = lerp(x, W * 0.5, ap.toward), py = lerp(base - gh * 0.5, H * 0.52, ap.toward);
-    const poses = [big[0], big[1], big[2], big[3]];
-    const wts = [ap.w.c0, ap.w.c1, ap.w.c2, ap.w.c3];
-    for (let i = 0; i < 4; i++) {
-      if (wts[i] <= 0.005) continue;
-      const img = poses[i], w = img.naturalWidth * kc * ap.scale, h2 = img.naturalHeight * kc * ap.scale;
-      ctx.save(); ctx.globalAlpha *= wts[i]; ctx.translate(px, py); ctx.rotate(ap.rot); ctx.drawImage(img, -w / 2, -h2 / 2, w, h2); ctx.restore();
-    }
     // the stream of breath, from its open mouth
     if (atk === 'breath' && g.breath && ap.w.c3 > 0.5) {
       const img = big[3], w = img.naturalWidth * kc * ap.scale, h2 = img.naturalHeight * kc * ap.scale;
