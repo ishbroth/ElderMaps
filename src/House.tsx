@@ -1,4 +1,3 @@
-import ScrollRow from './ScrollRow';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Account } from './lib/account';
 import { db } from './lib/account';
@@ -38,7 +37,7 @@ const describe = (bag: LootBag): string => Object.entries(bag).filter(([, n]) =>
 const canPay = (bag: LootBag, loot: Record<string, number>): boolean => Object.entries(bag).every(([k, n]) => (loot[k] ?? 0) >= (n ?? 0));
 const REASONS: Record<string, string> = { no_home: 'Finish making your character first: the house stands in your home city.', stale: 'The house changed somewhere else: it has been reloaded.', loot: 'You do not have the loot for that.' };
 
-type Style = 'nordic' | 'imperial' | 'hlaalu' | 'redoran' | 'telvanni' | 'velothi' | 'breton' | 'argonian' | 'redguard' | 'altmer' | 'ayleid' | 'orcish' | 'khajiit' | 'bosmer';
+type Style = 'dwarven' | 'nordic' | 'imperial' | 'hlaalu' | 'redoran' | 'telvanni' | 'velothi' | 'breton' | 'argonian' | 'redguard' | 'altmer' | 'ayleid' | 'orcish' | 'khajiit' | 'bosmer';
 const STYLE_LIST: [Style, string][] = [['nordic', 'NORDIC'], ['imperial', 'IMPERIAL'], ['breton', 'BRETON'], ['hlaalu', 'HLAALU'], ['redoran', 'REDORAN'], ['telvanni', 'TELVANNI'], ['velothi', 'VELOTHI'], ['argonian', 'ARGONIAN'], ['redguard', 'REDGUARD'], ['altmer', 'ALTMER'], ['khajiit', 'KHAJIIT'], ['bosmer', 'BOSMER'], ['ayleid', 'SHIVERING ISLES'], ['orcish', 'ORCISH']];
 /** A picture that is not painted yet in a style shows the northern one in its place. */
 const fallback = (e: React.SyntheticEvent<HTMLImageElement>): void => { const im = e.currentTarget; if (!im.dataset.fb) { im.dataset.fb = '1'; im.src = im.src.replace(/house\/[a-z]+\//, 'house/nordic/'); } };
@@ -51,6 +50,10 @@ export default function House({ account, onClose, local }: { account: Account; o
   const mine = useRef<VaultHome | null>(null);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
+  /** The styles open to this traveller: the district's and the imperial free; the rest are bought (400 septims each); one free choice when home and shield are both imperial. */
+  const [styles, setStyles] = useState<{ owned: string[]; home: string; needsChoice: boolean; cost: number }>({ owned: ['imperial'], home: 'imperial', needsChoice: false, cost: 4 });
+  const [offer, setOffer] = useState<Style | null>(null);
+  const [menuAt, setMenuAt] = useState(0);
   const [level, setLevel] = useState(0);
   const [style, setStyle] = useState<Style>(() => {
     const saved = localStorage.getItem('eldermaps:housestyle');
@@ -75,6 +78,24 @@ export default function House({ account, onClose, local }: { account: Account; o
     if (error || !data) return { ok: false, reason: 'The house could not be reached: try again in a moment.' };
     return data as Answer;
   }, [local]);
+  const loadStyles = useCallback(async () => {
+    if (local) { setStyles({ owned: STYLE_LIST.map(([id]) => id), home: 'nordic', needsChoice: false, cost: 4 }); return; }
+    const { data } = await db().functions.invoke('house', { body: { action: 'styles' } });
+    const d = data as { ok?: boolean; owned?: string[]; home?: string; needsChoice?: boolean; cost?: number } | null;
+    if (d?.ok && d.owned) { setStyles({ owned: d.owned, home: d.home ?? 'imperial', needsChoice: !!d.needsChoice, cost: d.cost ?? 4 }); }
+  }, [local]);
+  useEffect(() => { void loadStyles(); }, [loadStyles]);
+  const owns = (id: string): boolean => styles.owned.includes(id);
+  /** Taps a style in the menu: an open one is chosen for the next room; a closed one offers to be bought (or, once, chosen free). */
+  const tapStyle = (id: Style) => { if (owns(id)) { chooseStyle(id); setOffer(null); } else setOffer(id); };
+  const buyStyle = async (id: Style, free: boolean) => {
+    setBusy(true);
+    const { data, error } = await db().functions.invoke('house', { body: { action: free ? 'style_choose' : 'style_buy', style: id } });
+    setBusy(false);
+    const d = data as { ok?: boolean; reason?: string } | null;
+    if (error || !d?.ok) { setNote(d?.reason === 'no_credits' ? 'YOU NEED 400 SEPTIMS FOR A STYLE' : 'THAT DID NOT GO THROUGH: NOTHING WAS TAKEN'); return; }
+    await loadStyles(); void account.refresh(); chooseStyle(id); setOffer(null); setNote('');
+  };
   const apply = useCallback((a: Answer): boolean => {
     if (a.ok && a.vault) { setVault(normalize(a.vault)); setNote(''); void account.refresh(); return true; }
     if (a.reason === 'stale') void call({ action: 'visit' }).then((r) => { if (r.vault) setVault(normalize(r.vault)); });
@@ -103,15 +124,31 @@ export default function House({ account, onClose, local }: { account: Account; o
     <div className="em-house" role="dialog" aria-modal="true" aria-label="Your house">
       <header className="em-house-head">
         <h2>YOUR HOUSE</h2>
-        <ScrollRow className="em-house-style" label="Style of the rooms">
-          {STYLE_LIST.map(([id, label]) => <button key={id} type="button" className={'em-btn em-btn-ghost em-style-btn' + (style === id ? ' on' : '')} onClick={() => chooseStyle(id)}>{label}</button>)}
-        </ScrollRow>
+        <div className="em-stylemenu" role="group" aria-label="Style for the next room">
+          <div className="em-stylemenu-list" style={{ transform: `translateY(${-menuAt * 30}px)` }}>
+            {STYLE_LIST.map(([id, label]) => (
+              <button key={id} type="button" className={'em-stylemenu-item' + (style === id ? ' on' : '') + (owns(id) ? '' : ' locked')} onClick={() => tapStyle(id)}>{label}{owns(id) ? '' : <small>🔒 400</small>}</button>
+            ))}
+          </div>
+          <div className="em-stylemenu-arrows">
+            <button type="button" aria-label="Up" disabled={menuAt <= 0} onClick={() => setMenuAt(Math.max(0, menuAt - 1))}>▲</button>
+            <button type="button" aria-label="Down" disabled={menuAt >= STYLE_LIST.length - 3} onClick={() => setMenuAt(Math.min(STYLE_LIST.length - 3, menuAt + 1))}>▼</button>
+          </div>
+        </div>
         <button type="button" className="em-card-x" onClick={onClose} aria-label="Close" title="Close">×</button>
       </header>
       <p className="em-fine em-house-loot">IN YOUR BAG: {describe(account.loot as LootBag) || 'NOTHING YET: CLEAR PLACES AND VISIT THEM IN PERSON'}</p>
       {note && <p className="em-note em-house-note">{note}</p>}
+      {offer && (
+        <div className="em-styleoffer">
+          {styles.needsChoice
+            ? <><b>{offer.toUpperCase()}</b><span>Your home and your shield are both of the imperial lands, so you may choose ONE style free. The others then cost 400 septims each.</span><button type="button" className="em-btn" disabled={busy} onClick={() => void buyStyle(offer, true)}>CHOOSE IT FREE</button></>
+            : <><b>{offer.toUpperCase()}</b><span>Build rooms in this style: 400 septims, once.</span><button type="button" className="em-btn" disabled={busy || account.septims < 400} onClick={() => void buyStyle(offer, false)}>{account.septims < 400 ? 'NEED 400 SEPTIMS' : 'UNLOCK FOR 400 SEPTIMS'}</button></>}
+          <button type="button" className="em-btn em-btn-ghost" onClick={() => setOffer(null)}>LATER</button>
+        </div>
+      )}
 
-      <Scene style={style} vault={vault} level={level} setLevel={setLevel} loot={account.loot} busy={busy} act={act} />
+      <Scene style={style} homeStyle={styles.home as Style} ownsStyle={owns(style)} vault={vault} level={level} setLevel={setLevel} loot={account.loot} busy={busy} act={act} />
     </div>
   );
 }
@@ -143,8 +180,8 @@ type Cam = { cx: number; cy: number; k: number; oy: number };
  *   - close the menu (or tap empty space): the camera comes in on the room, close up, and the whole picture can be dragged about;
  *   - tap another room: the camera recentres on it, pulls back to the middle view and its menu opens; tap empty space: back out to the whole floor.
  */
-function Scene({ style, vault, level, setLevel, loot, busy, act }: {
-  style: Style; vault: VaultHome; level: number; setLevel: (l: number) => void; loot: Record<string, number>; busy: boolean; act: (b: Record<string, unknown>) => Promise<boolean>;
+function Scene({ style, homeStyle, ownsStyle, vault, level, setLevel, loot, busy, act }: {
+  style: Style; homeStyle: Style; ownsStyle: boolean; vault: VaultHome; level: number; setLevel: (l: number) => void; loot: Record<string, number>; busy: boolean; act: (b: Record<string, unknown>) => Promise<boolean>;
 }) {
   const decon = hasDecon(vault);
   const canUp = hasWayDown(vault, level);
@@ -341,10 +378,10 @@ function Scene({ style, vault, level, setLevel, loot, busy, act }: {
   const floorClip = 'polygon(112px 560px, 512px 360px, 912px 560px, 912px 600px, 512px 800px, 112px 600px)';
   const leftClip = `polygon(112px 560px, 512px 360px, 512px ${360 - keep}px, 112px ${560 - keep}px)`;
   const rightClip = `polygon(512px 360px, 912px 560px, 912px ${560 - keep}px, 512px ${360 - keep}px)`;
-  const art = (type: string, rc: Rect, key: string) => {
+  const art = (type: string, rc: Rect, key: string, rs: string) => {
     const w = rc.w, d = rc.d;
     const [ox, oy] = S(rc.x, rc.y);
-    const src = `${BASE}house/${style}/${type}.webp`;
+    const src = `${BASE}house/${rs}/${type}.webp`;
     const pos = { left: ox - 512, top: oy - 360, transformOrigin: '512px 360px' };
     // the floor: its diamond becomes the room's rectangle seen from the corner
     const fm = [KX * (w + d) / 2 / 400, KY * (w - d) / 2 / 400, KX * (w - d) / 2 / 200, KY * (w + d) / 2 / 200];
@@ -364,7 +401,8 @@ function Scene({ style, vault, level, setLevel, loot, busy, act }: {
     const type = r.type;
     const rc = arms[0];
     const parts: React.ReactElement[] = [];
-    arms.forEach((arm, i) => parts.push(...art(type, arm, `a${idx}-${i}`)));
+    const rs = r.style ?? homeStyle;
+    arms.forEach((arm, i) => parts.push(...art(type, arm, `a${idx}-${i}`, rs)));
     // the doorways: a dark opening in the wall where this room joins the one beside it
     const { doorsL, doorsR } = doorsOf(r, at, has);
     const DH = 38, DW = 17;
@@ -398,7 +436,7 @@ function Scene({ style, vault, level, setLevel, loot, busy, act }: {
       for (const { item, p, px, py, held } of placed) {
         const wd = (WIDTH[item] ?? 120) * (sm ? 0.86 : 1) * k;
         parts.push(
-          <img key={`f${idx}-${item}`} className={'em-bldg-piece' + (held ? ' held' : '') + (live ? ' live' : '')} src={`${BASE}house/${style}/f/${item}.webp`} onError={fallback} alt="" draggable={false}
+          <img key={`f${idx}-${item}`} className={'em-bldg-piece' + (held ? ' held' : '') + (live ? ' live' : '')} src={`${BASE}house/${rs}/f/${item}.webp`} onError={fallback} alt="" draggable={false}
             style={{ left: px, top: py, width: wd, transform: `translate(-50%, -70%)${p.swap ? ' scaleX(-1)' : ''}` }}
             onPointerDown={live ? (e) => { const pid = e.pointerId; hold.current = { x: e.clientX, y: e.clientY, id: pid, timer: window.setTimeout(() => { hold.current = null; pickUp(item, pid); }, 550) }; } : undefined} />,
         );
@@ -520,7 +558,7 @@ function Scene({ style, vault, level, setLevel, loot, busy, act }: {
         )}
         {cell && (
           <div className="em-bldg-modal" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
-            <BuildSheet vault={vault} level={level} cell={cell} loot={loot} busy={busy} act={act} done={() => setCell(null)} toHearth={entryIdx >= 0 ? () => { setCell(null); setFocus(entryIdx); setMode('mid'); } : undefined} />
+            <BuildSheet style={style} ownsStyle={ownsStyle} vault={vault} level={level} cell={cell} loot={loot} busy={busy} act={act} done={() => setCell(null)} toHearth={entryIdx >= 0 ? () => { setCell(null); setFocus(entryIdx); setMode('mid'); } : undefined} />
           </div>
         )}
       </div>
@@ -528,7 +566,7 @@ function Scene({ style, vault, level, setLevel, loot, busy, act }: {
   );
 }
 
-function BuildSheet({ vault, level, cell, loot, busy, act, done, toHearth }: { toHearth?: () => void; vault: VaultHome; level: number; cell: { col: number; row: number }; loot: Record<string, number>; busy: boolean; act: (b: Record<string, unknown>) => Promise<boolean>; done: () => void }) {
+function BuildSheet({ style, ownsStyle, vault, level, cell, loot, busy, act, done, toHearth }: { style: string; ownsStyle: boolean; toHearth?: () => void; vault: VaultHome; level: number; cell: { col: number; row: number }; loot: Record<string, number>; busy: boolean; act: (b: Record<string, unknown>) => Promise<boolean>; done: () => void }) {
   const [dir, setDir] = useState<StairDir>(level + 1 < LEVELS ? 'down' : 'up');
   const [shape, setShape] = useState<StairShape>('straight');
   const [side, setSide] = useState<Face | null>(null);
@@ -539,6 +577,7 @@ function BuildSheet({ vault, level, cell, loot, busy, act, done, toHearth }: { t
     <div className="em-sheet" role="dialog" aria-label="Build a room">
       <button type="button" className="em-card-x" onClick={done} aria-label="Close">×</button>
       <h3>BUILD HERE</h3>
+      <p className="em-fine">STYLE OF THE NEW ROOM: <b>{style.toUpperCase()}</b>{ownsStyle ? '' : ' (NOT YET YOURS: CHOOSE AN OPEN STYLE IN THE MENU ABOVE)'}</p>
       {!hasDecon(vault) && (
         <div className="em-house-banner">
           <b>THE HEARTHSTONE IS NOT LIT.</b> The house will not let you build until it is: make the Hearthstone in the entrance hall first.
@@ -554,8 +593,8 @@ function BuildSheet({ vault, level, cell, loot, busy, act, done, toHearth }: { t
           return (
             <li key={d.id}>
               <div><b>{d.name.toUpperCase()}</b><small>{d.slots > 1 ? `${d.slots} SLOTS · ` : ''}{why ? why : describe(recipe)}</small></div>
-              <button type="button" className="em-btn" disabled={!!why || !affordable || busy} title={why ?? (affordable ? '' : 'Not enough loot')}
-                onClick={async () => { const ok = await act({ action: 'build', type: d.id, level, col: cell.col, row: cell.row, ...(stairs ? { dir, shape, side: chosenSide } : {}) }); if (ok) done(); }}>
+              <button type="button" className="em-btn" disabled={!!why || !affordable || busy || !ownsStyle} title={why ?? (affordable ? '' : 'Not enough loot')}
+                onClick={async () => { const ok = await act({ action: 'build', type: d.id, level, col: cell.col, row: cell.row, style, ...(stairs ? { dir, shape, side: chosenSide } : {}) }); if (ok) done(); }}>
                 {why ? '—' : affordable ? 'BUILD' : 'NEED LOOT'}
               </button>
             </li>

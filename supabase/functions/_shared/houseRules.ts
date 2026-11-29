@@ -63,6 +63,8 @@ export const roomDef = (t: RoomType): RoomDef => ROOM_DEFS.find((r) => r.id === 
 
 export interface VaultRoom {
   type: RoomType;
+  /** The style it is built in (the entryway has the style of the district of the hearth). */
+  style?: string;
   /** The level it is on: 0 is the first, down to LEVELS - 1. */
   level: number;
   /** Left cell of the room (a 2-slot room covers col and col + 1). */

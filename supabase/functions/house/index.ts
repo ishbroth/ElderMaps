@@ -14,6 +14,7 @@
 // Deploy: supabase functions deploy house
 
 import { callerId, corsHeaders, reply, serviceClient } from '../_shared/common.ts';
+import { HOUSE_STYLES, STYLE_COST, styleStatus } from '../_shared/houseStyles.ts';
 import { applyBuild, applyDemolish, applyFurnish, applyInstrument, applyPlace, applyRename, applySettler, checkIn, neglectAt, newVault, normalize, type LootBag, type VaultHome } from '../_shared/houseRules.ts';
 
 const newSeed = (): number => Math.floor(Math.random() * 2147483646) + 1;
@@ -24,13 +25,27 @@ Deno.serve(async (req) => {
   const user = await callerId(req);
   if (!user) return reply(req, { error: 'sign_in' }, 401);
 
-  const b = (await req.json().catch(() => ({}))) as { vault?: string; action?: string; type?: string; level?: number; col?: number; row?: number; room?: number; item?: string; kind?: string; at?: unknown; dir?: string; shape?: string; side?: string };
+  const b = (await req.json().catch(() => ({}))) as { style?: string; vault?: string; action?: string; type?: string; level?: number; col?: number; row?: number; room?: number; item?: string; kind?: string; at?: unknown; dir?: string; shape?: string; side?: string };
   const db = serviceClient();
 
   // only their own home, once it is set (it has to be cleared first once personal addresses are in: that comes with them)
   const key = 'home';
   const { data: home } = await db.from('user_home').select('place_id').eq('user_id', user).maybeSingle();
   if (!home) return reply(req, { ok: false, reason: 'no_home' });
+
+  // the styles a house may be built in: which are open to this traveller, buying one, and the one free choice
+  if (b.action === 'styles') return reply(req, { ok: true, ...(await styleStatus(db, user)) });
+  if (b.action === 'style_buy' || b.action === 'style_choose') {
+    const id = String(b.style ?? '');
+    if (!HOUSE_STYLES.includes(id)) return reply(req, { ok: false, reason: 'bad_style' });
+    const st = await styleStatus(db, user);
+    if (st.owned.includes(id)) return reply(req, { ok: true, ...st });
+    if (b.action === 'style_choose' && !st.needsChoice) return reply(req, { ok: false, reason: 'no_free_choice' });
+    const { data: spent, error: e2 } = await db.rpc('unlock_style', { p_user: user, p_style: id, p_cost: b.action === 'style_choose' ? 0 : STYLE_COST });
+    if (e2) return reply(req, { ok: false, reason: 'server' });
+    if (spent === 'no_credits') return reply(req, { ok: false, reason: 'no_credits' });
+    return reply(req, { ok: true, ...(await styleStatus(db, user)) });
+  }
 
   const now = Date.now();
   const { data: row } = await db.from('home_house').select('state,version').eq('user_id', user).eq('house_key', key).maybeSingle();
@@ -64,7 +79,13 @@ Deno.serve(async (req) => {
     case 'build': {
       const r = applyBuild(checkIn(base, now), String(b.type) as never, Number(b.level ?? 0), Number(b.col), Number(b.row), now, b.dir === 'up' ? 'up' : 'down', b.shape === 'u' ? 'u' : 'straight', b.side === 'l' || b.side === 'r' || b.side === 'b' || b.side === 'f' ? b.side : undefined);
       if (!r.ok) return reply(req, { ok: false, reason: r.reason });
-      next = r.vault; spend = r.recipe; break;
+      // the style of the new room: one this traveller may use (it is the style of the district for the entryway, imperial, or one bought)
+      const st = await styleStatus(db, user);
+      const want = typeof b.style === 'string' && HOUSE_STYLES.includes(b.style) ? b.style : st.home;
+      if (!st.owned.includes(want)) return reply(req, { ok: false, reason: 'style_locked' });
+      next = r.vault; spend = r.recipe;
+      for (const nr of next.rooms.slice(base.rooms.length)) (nr as { style?: string }).style = want;
+      break;
     }
     case 'furnish': {
       const r = applyFurnish(checkIn(base, now), Number(b.room), String(b.item), now, b.at);
@@ -97,6 +118,12 @@ Deno.serve(async (req) => {
       next = r.vault; break;
     }
     default: return reply(req, { error: 'bad_action' }, 400);
+  }
+
+  // the entryway has the style of the district of the hearth from the start
+  {
+    const entry = next.rooms.find((r) => r.type === 'entry') as ({ style?: string } & Record<string, unknown>) | undefined;
+    if (entry && !entry.style) entry.style = (await styleStatus(db, user)).home;
   }
 
   // what the settlers took is paid in the same step that saves the vault (a demolition's step only pays out, so they let it go that once)
