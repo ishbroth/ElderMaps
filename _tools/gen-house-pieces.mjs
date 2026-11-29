@@ -23,6 +23,7 @@ const STYLES = {
   altmer: "an Altmer house of Summerset Isle: pale gold-white marble and ivory walls with flowing curved lines, gilded filigree, tall slender arched windows, crystal and glass fittings, graceful carved furniture with golden inlay, silk drapes in white and gold, glowing crystal lamps, polished floors, soft sea light",
   ayleid: "a house of the Shivering Isles, the realm of Sheogorath, twisted by madness: walls that bend and lean like melted wax or gnarled bark, split between luminous amber-yellow (Mania) and dark crimson-black thorny (Dementia), amber and crimson stained glass, crooked beams, spiralling stairs, odd mismatched furniture, grinning masks, butterfly wings and strange fungus lamps, an unsettling whimsical light",
   orcish: "an Orcish stronghold longhouse: heavy rough stone and black iron plates, tusk and bone ornaments, hide banners, forge-red glow, massive crude carved furniture, weapon racks, animal skulls, smoke-blackened timber and fire pits",
+  dwarven: "a Dwarven (Dwemer) hall: ancient aged bronze, brass and verdigris-green metal and dark stone, rectilinear geometric walls of riveted metal panels and fitted stone blocks with gear, cog and angular scroll motifs, heavy brass doors, tall angular arches, steam pipes and conduits, amber glowing lamps, polished dark stone floors with brass inlay, mechanical clockwork details, cool green-bronze light with warm amber glow",
 };
 // what a piece looks like, where the plain name is not enough
 const HINT = {

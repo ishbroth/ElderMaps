@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import HearthAddress, { type HearthPick } from './HearthAddress';
 import { CHARACTER_TYPES, saveSetup, sendSignInLink, signInWithHearth, type Account } from './lib/account';
 import { loadWorld } from './lib/world';
 import { randomCharacterName } from './lib/names';
@@ -67,7 +68,8 @@ export default function AccountModal({ account, onClose }: { account: Account; o
   const [type, setType] = useState(account.profile?.characterType ?? CHARACTER_TYPES[0].id);
   const [sex, setSex] = useState<'m' | 'f'>(account.profile?.characterSex ?? 'm');
   const [sigil, setSigil] = useState<SigilChoice | null>(account.profile?.sigilCity ? { city: account.profile.sigilCity, iso: account.profile.sigilIso ?? '' } : null);
-  const [step, setStep] = useState<1 | 2 | 3>(account.profile?.characterName && account.home?.hearthNumber !== undefined ? 3 : 1);
+  const [hearthPick, setHearthPick] = useState<HearthPick | null>(null);
+  const [step, setStep] = useState<1 | 2 | 3 | 4>(account.profile?.characterName && account.home?.hearthNumber !== undefined ? 3 : 1);
   const [number, setNumber] = useState(account.home?.hearthNumber !== undefined ? String(account.home.hearthNumber).padStart(4, '0') : '');
 
   const link = async () => {
@@ -83,6 +85,19 @@ export default function AccountModal({ account, onClose }: { account: Account; o
     if (problem) setNote(problem); else { await account.refresh(); onClose(); }
   };
   const [editAddr, setEditAddr] = useState(false);
+  const [newAddr, setNewAddr] = useState<HearthPick | null>(null);
+  /** Establishes (or moves) the hearthstile: the address and where it stands, kept with the account. */
+  const moveHearth = async () => {
+    if (!account.session || !newAddr) return;
+    setBusy(true); setNote('');
+    const w = await loadWorld();
+    const homeMetro = w.metros.map((m) => ({ m, d: Math.hypot((m.lat - newAddr.lat) * 111.32, (m.lng - newAddr.lng) * 111.32 * Math.cos((newAddr.lat * Math.PI) / 180)) })).filter((q) => q.d <= q.m.radiusKm).sort((p, q) => p.d - q.d)[0]?.m.id ?? null;
+    const changes = (account.home?.placeId ? (account.home.changes ?? 0) + 1 : 0);
+    const { error } = await db().from('user_home').update({ address: newAddr.address, lat: newAddr.lat, lng: newAddr.lng, place_id: newAddr.placeId, home_metro: homeMetro, home_changes: changes, skipped: false, updated_at: new Date().toISOString() }).eq('user_id', account.session.user.id);
+    setBusy(false);
+    if (error) { setNote('The hearthstile could not be saved. Try again.'); return; }
+    await account.refresh(); setEditAddr(false); setNewAddr(null);
+  };
   const saveEdit = async () => {
     if (!account.session) return;
     if (name.trim().length < 2) { setNote('Choose a name of at least two letters.'); return; }
@@ -99,12 +114,14 @@ export default function AccountModal({ account, onClose }: { account: Account; o
     if (!/^\d{4}$/.test(number)) { setNote('The serf number is four digits.'); return; }
     setNote(''); setStep(2);
   };
-  const finish = async () => {
+  const finish = async (skipAddress = false) => {
     if (!account.session || !sigil) { setNote('Choose a sigil first.'); return; }
     setBusy(true); setNote('');
     const w = await loadWorld();
     const c = w.cities.crest.find((x) => x[0] === sigil.city && x[5] === sigil.iso);
-    const problem = await saveSetup(account.session.user.id, { characterName: name.trim(), characterType: type, characterSex: sex, sigilCity: sigil.city, sigilIso: sigil.iso, address: sigil.city, lat: c?.[1] ?? 0, lng: c?.[2] ?? 0, hearthNumber: Number(number) });
+    const pick = skipAddress ? null : hearthPick;
+    const homeMetro = pick ? (w.metros.map((m) => ({ m, d: Math.hypot((m.lat - pick.lat) * 111.32, (m.lng - pick.lng) * 111.32 * Math.cos((pick.lat * Math.PI) / 180)) })).filter((q) => q.d <= q.m.radiusKm).sort((p, q) => p.d - q.d)[0]?.m.id ?? null) : null;
+    const problem = await saveSetup(account.session.user.id, { characterName: name.trim(), characterType: type, characterSex: sex, sigilCity: sigil.city, sigilIso: sigil.iso, address: pick?.address ?? sigil.city, lat: pick?.lat ?? c?.[1] ?? 0, lng: pick?.lng ?? c?.[2] ?? 0, placeId: pick?.placeId, homeMetro, hearthNumber: Number(number) });
     setBusy(false);
     if (problem) { setNote(problem); if (/name/i.test(problem)) setStep(1); return; }
     await account.refresh();
@@ -142,7 +159,7 @@ export default function AccountModal({ account, onClose }: { account: Account; o
 
         {signedIn && !account.loaded && <p className="em-fine">Reading your record…</p>}
 
-        {needsSetup && (
+        {needsSetup && step !== 4 && (
           <>
             {step === 1 && (
               <>
@@ -167,12 +184,25 @@ export default function AccountModal({ account, onClose }: { account: Account; o
                 <h2>CHOOSE YOUR SIGIL</h2>
                 <SigilPicker value={sigil} onChange={setSigil} />
                 {note && <p className="em-note">{note}</p>}
-                <div className="em-card-buttons"><button type="button" className="em-btn" disabled={busy || !sigil} onClick={() => void finish()}>{busy ? 'SAVING…' : 'BEGIN'}</button><button type="button" className="em-btn em-btn-ghost" onClick={() => setStep(2)}>BACK</button></div>
+                <div className="em-card-buttons"><button type="button" className="em-btn" disabled={!sigil} onClick={() => { setNote(''); setStep(4); }}>NEXT</button><button type="button" className="em-btn em-btn-ghost" onClick={() => setStep(2)}>BACK</button></div>
               </>
             )}
           </>
         )}
 
+        {needsSetup && step === 4 && (
+          <>
+            <h2>ESTABLISH YOUR HEARTHSTILE</h2>
+            <p className="em-fine">The address of the place you live. It is the first address offered whenever you search the map, and the house you build stands on it. You must glimpse it and purge it on the map before you can enter your house.</p>
+            <HearthAddress value={hearthPick} onChange={setHearthPick} />
+            {note && <p className="em-note">{note}</p>}
+            <div className="em-card-buttons">
+              <button type="button" className="em-btn" disabled={busy || !hearthPick} onClick={() => void finish()}>{busy ? 'SAVING…' : 'BEGIN'}</button>
+              <button type="button" className="em-btn em-btn-ghost" onClick={() => setStep(3)}>BACK</button>
+              <button type="button" className="em-btn em-btn-ghost" disabled={busy} onClick={() => { setHearthPick(null); void finish(true); }}>LATER</button>
+            </div>
+          </>
+        )}
         {signedIn && account.loaded && !needsSetup && (
           <>
             <h2>EDIT YOUR CHARACTER</h2>
@@ -182,11 +212,24 @@ export default function AccountModal({ account, onClose }: { account: Account; o
             </label>
             <p className="em-fine em-edit-label">HOME SIGIL</p>
             <SigilPicker value={sigil} onChange={setSigil} />
-            {account.home?.address && (
+            {!account.home?.placeId && (
               <div className="em-edit-home">
-                <p className="em-fine em-edit-label">HEARTH ADDRESS <button type="button" className="em-quill" aria-label="Change your hearth address" title="Change your hearth address" onClick={() => setEditAddr((v) => !v)}><Quill size={16} /></button></p>
+                <p className="em-fine em-edit-label">HEARTHSTILE</p>
+                <HearthAddress value={newAddr} onChange={setNewAddr} />
+                <div className="em-card-buttons"><button type="button" className="em-btn" disabled={busy || !newAddr} onClick={() => void moveHearth()}>ESTABLISH HEARTHSTILE</button></div>
+              </div>
+            )}
+            {account.home?.address && account.home.placeId && (
+              <div className="em-edit-home">
+                <p className="em-fine em-edit-label">HEARTHSTILE <button type="button" className="em-quill" aria-label="Change your hearth address" title="Change your hearth address" onClick={() => setEditAddr((v) => !v)}><Quill size={16} /></button></p>
                 <p className="em-fine">{account.home.address}</p>
-                {editAddr && <p className="em-fine">To move your hearth: look the new address up on the map, glimpse it, and press ESTABLISH HEARTH on its card.</p>}
+                {editAddr && (
+                  <>
+                    <p className="em-fine">Moving your hearthstile: the new address must be glimpsed and purged on the map before you can enter your house there. Only the first few moves keep your home city's dragon gentle.</p>
+                    <HearthAddress value={newAddr} onChange={setNewAddr} />
+                    <div className="em-card-buttons"><button type="button" className="em-btn" disabled={busy || !newAddr} onClick={() => void moveHearth()}>MOVE MY HEARTHSTILE</button></div>
+                  </>
+                )}
               </div>
             )}
             {note && <p className="em-note">{note}</p>}

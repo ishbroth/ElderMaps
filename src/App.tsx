@@ -148,6 +148,21 @@ export default function App() {
   const [voiceOn, setVoiceOn] = useState(() => voiceEnabled());
   const [hapticsOn, setHapticsOn] = useState(() => hapticsEnabled());
   const [houseOpen, setHouseOpen] = useState(false);
+  /** Which house is open: the home (null) or one of the vacation hearths (its place's id). */
+  const [houseKey, setHouseKey] = useState<string | null>(null);
+  /** The vacation hearths (second, third and fourth houses), and how many rooms the home house has (twelve are needed to make one). */
+  const [vacations, setVacations] = useState<{ placeId: string; name: string; lat: number; lng: number }[]>([]);
+  const [homeRooms, setHomeRooms] = useState(0);
+  const loadVacations = useCallback(async () => {
+    const { data } = await db().functions.invoke('vacation-hearth', { body: { action: 'check' } });
+    const d = data as { vacations?: { placeId: string; name: string; lat: number; lng: number }[]; rooms?: number } | null;
+    if (d?.vacations) setVacations(d.vacations);
+    if (typeof d?.rooms === 'number') setHomeRooms(d.rooms);
+  }, []);
+  const vacationsRef = useRef(vacations);
+  vacationsRef.current = vacations;
+  useEffect(() => { refresh(); }, [vacations]); // eslint-disable-line react-hooks/exhaustive-deps
+  const openHouse = (key: string | null) => { setHouseKey(key); setHouseOpen(true); };
   /** What the large map shows now (for the Quests list), and what the open Town Legend shows. */
   const [nearby, setNearby] = useState<Spot[]>([]);
   const [legendSpots, setLegendSpots] = useState<Spot[]>([]);
@@ -206,6 +221,28 @@ export default function App() {
     const lore = loreName(m.name, prov);
     return a.replace(m.name, lore);
   })();
+  /** A place that may become a vacation hearth (discovered in person, glimpsed and purged, at least 80 km from home, in no metro that already holds a house of theirs, the home house at twelve rooms, fewer than four made): the button shows only then. */
+  const vacationOfferFor = (sp: Spot | null): boolean => {
+    const h = account.home;
+    if (!sp || !account.session || !h?.placeId || h.lat === undefined || h.lng === undefined || sp.pic === 'hearth' || sp.kind === 'house') return false;
+    if (homeRooms < 12 || vacations.length >= 4 || vacations.some((v) => v.placeId === sp.id)) return false;
+    if (!cleared.has(sp.id) || !seen.has(sp.id)) return false;
+    if (distanceMeters({ lat: h.lat, lng: h.lng }, { lat: sp.lat, lng: sp.lng }) / 1000 < 80) return false;
+    return !vacations.some((v) => distanceMeters(v, sp) / 1000 < 60);
+  };
+  const establishVacation = async (sp: Spot) => {
+    const { data, error } = await db().functions.invoke('vacation-hearth', { body: { action: 'unlock', placeId: sp.id } });
+    const d = data as { ok?: boolean } | null;
+    if (error || !d?.ok) {
+      let reason = 'failed';
+      const response = (error as { context?: Response } | null)?.context;
+      if (response) { try { reason = ((await response.json()) as { error?: string }).error ?? 'failed'; } catch { /* no body */ } }
+      const says: Record<string, string> = { loot: 'NOT ENOUGH LOOT FOR A HEARTH HERE', too_few_rooms: 'YOUR HOUSE NEEDS TWELVE ROOMS FIRST', full: 'YOU HAVE ALL FOUR VACATION HEARTHS', metro_taken: 'A HOUSE OF YOURS STANDS IN THIS CITY ALREADY', too_close: 'THIS PLACE IS TOO CLOSE TO HOME', not_cleared: 'PURGE THIS PLACE FIRST', not_found_by_you: 'DISCOVER IT IN PERSON FIRST' };
+      say(says[reason] ?? 'THE HEARTH COULD NOT BE ESTABLISHED: NOTHING WAS TAKEN');
+      return;
+    }
+    await loadVacations(); void account.refresh(); setViewing(null); say('A VACATION HEARTH IS ESTABLISHED');
+  };
   const originName = (() => { const c = account.profile?.sigilCity; if (!c) return null; if (!world) return null; const iso = account.profile?.sigilIso ?? ''; const hit = [...world.cities.crest, ...world.cities.town, ...world.cities.village].find((x) => x[0] === c && x[5] === iso); return loreName(c, hit ? world.provinceOfSpot(`c:${hit[0]}:${hit[1]}`, hit[1], hit[2], hit[5]) : world.provinceOfCountry(iso)); })();
   const [accountOpen, setAccountOpen] = useState(false);
   const [shopOpen, setShopOpen] = useState(false);
@@ -251,6 +288,8 @@ export default function App() {
   // signed in, the places found on the account fill in on the map (with what this device already knew)
   const accountRef = useRef(account);
   // in the iPhone app: a purchase that was paid for but never reached the server is picked up again here
+  const signedUser = account.session?.user.id;
+  useEffect(() => { if (signedUser) void loadVacations(); else { setVacations([]); setHomeRooms(0); } }, [signedUser, loadVacations]);
   const signedInUser = account.session?.user.id;
   useEffect(() => (signedInUser ? startPurchases(() => void accountRef.current?.refresh()) : undefined), [signedInUser]);
   useEffect(() => { accountRef.current = account; }, [account]);
@@ -367,6 +406,7 @@ export default function App() {
     // the map shows only icons and shields: a place's name is on its card when it is tapped
     const add = (spot: Spot, _wantsName: boolean) => {
       let labelled = false;
+      if (wanted.has(spot.id)) return; // (a hearth already stands where this place is)
       if (wanted.size >= 700) return;
       let x = 0, y = 0;
       if (proj) {
@@ -385,6 +425,7 @@ export default function App() {
 
     // the traveller's own hearth: a large castle with their shield in it, put down before everything else so that nothing crowds it, and seen even fully zoomed out
     { const hh = accountRef.current?.home; const pf = accountRef.current?.profile; if (hh && hh.lat !== undefined && hh.lng !== undefined && hh.placeId && inView(hh.lat, hh.lng)) { add({ id: hh.placeId, kind: 'house', real: hh.address ?? 'Your hearth', name: (hh.address ?? 'Your hearth').split(',')[0], province: world.provinceAt(hh.lat, hh.lng), lat: hh.lat, lng: hh.lng, fame: 999, pic: 'hearth', note: 'Your hearth', iso2: pf?.sigilIso ?? undefined, sigilCity: pf?.sigilCity ?? undefined }, false); if (wanted.has(hh.placeId)) seenRef.current.add(hh.placeId); } }
+    for (const v of vacationsRef.current) { if (inView(v.lat, v.lng)) { const pf = accountRef.current?.profile; add({ id: v.placeId, kind: 'house', real: v.name, name: v.name, province: world.provinceAt(v.lat, v.lng), lat: v.lat, lng: v.lng, fame: 999, pic: 'hearth', note: 'Your vacation hearth', iso2: pf?.sigilIso ?? undefined, sigilCity: pf?.sigilCity ?? undefined }, false); seenRef.current.add(v.placeId); } }
     // the cities, biggest first and more of them as you come in: crests (the anchors of metros over a million), towns (smaller metros that stand alone),
     // and villages (every other city over 60,000, drawn as a farm, a mill or a mine)
     const tiers: [typeof world.cities.crest, number, 'crest' | 'town' | 'village', number][] = [
@@ -1114,14 +1155,14 @@ export default function App() {
             <p className="em-card-blurb">{placeLine(province.id, regionName)}</p>
             <div className="em-card-buttons em-card-buttons-one">
               <button type="button" className="em-btn" onClick={() => void startTravel(selected)}>VENTURE</button>
-              {selected.pic === 'hearth' && cleared.has(selected.id) ? <button type="button" className="em-btn" onClick={() => setHouseOpen(true)}>ENTER</button> : glimpsed.has(selected.id) && !cleared.has(selected.id) && <button type="button" className="em-btn" onClick={() => { setPurgeNow(true); setViewing(selected); }}>PURGE</button>}
+              {selected.pic === 'hearth' && (cleared.has(selected.id) || vacations.some((v) => v.placeId === selected.id)) ? <button type="button" className="em-btn" onClick={() => openHouse(vacations.some((v) => v.placeId === selected.id) ? selected.id : null)}>ENTER</button> : glimpsed.has(selected.id) && !cleared.has(selected.id) && <button type="button" className="em-btn" onClick={() => { setPurgeNow(true); setViewing(selected); }}>PURGE</button>}
               <button type="button" className="em-btn em-btn-ghost" onClick={() => { setPurgeNow(false); setViewing(selected); }}>LEGEND</button>
             </div>
           </aside>
         )}
 
         {viewing && !trip && (
-          <SceneView onEnter={() => { setViewing(null); setSelected(null); setHouseOpen(true); }} already={glimpsed.has(viewing.id)} style={styleOfSpot(styleMap, viewing)} key={viewing.id + (purgeNow ? ':p' : '')} gateCleared={cleared.has(viewing.id) || (!!world && !!metroForSpot(world, viewing) && legendsOwned.has(metroForSpot(world, viewing)!.id))} purged={cleared.has(viewing.id)} autoPurge={purgeNow} onGlimpsed={(id) => setGlimpsed((prev) => new Set(prev).add(id))} onHearth={undefined} level={levelInfo(account.points).level} homeCity={!!viewing && !!world && !!account.home?.metro && (account.home.changes ?? 0) <= 3 && (viewing.kind === 'crest' || viewing.kind === 'town') && metroForSpot(world, viewing)?.id === account.home.metro} spot={viewing} province={PROVINCES[viewing.province]} icon={viewing.kind === 'crest' ? crestSvg(viewing.real, viewing.iso2) : glyph(viewing.pic ?? (viewing.kind === 'landmark' ? glyphForCategory(viewing.note) : viewing.kind))}
+          <SceneView onEnter={() => { const vk = vacations.some((v) => v.placeId === viewing.id) ? viewing.id : null; setViewing(null); setSelected(null); openHouse(vk); }} vacationOffer={vacationOfferFor(viewing)} onEstablish={() => void establishVacation(viewing)} already={glimpsed.has(viewing.id)} style={styleOfSpot(styleMap, viewing)} key={viewing.id + (purgeNow ? ':p' : '')} gateCleared={cleared.has(viewing.id) || (!!world && !!metroForSpot(world, viewing) && legendsOwned.has(metroForSpot(world, viewing)!.id))} purged={cleared.has(viewing.id)} autoPurge={purgeNow} onGlimpsed={(id) => setGlimpsed((prev) => new Set(prev).add(id))} onHearth={undefined} level={levelInfo(account.points).level} homeCity={!!viewing && !!world && !!account.home?.metro && (account.home.changes ?? 0) <= 3 && (viewing.kind === 'crest' || viewing.kind === 'town') && metroForSpot(world, viewing)?.id === account.home.metro} spot={viewing} province={PROVINCES[viewing.province]} icon={viewing.kind === 'crest' ? crestSvg(viewing.real, viewing.iso2) : glyph(viewing.pic ?? (viewing.kind === 'landmark' ? glyphForCategory(viewing.note) : viewing.kind))}
             signedIn={!!account.session} onSpent={() => void account.refresh()} onCleared={(id) => setCleared((prev) => new Set(prev).add(id))}
             onTownLegend={() => { const m = world ? metroForSpot(world, viewing) : null; if (!m) { say('THIS PLACE HAS NO CITY MAP'); return; } setViewing(null); setSelected(null); setLegend(m); }}
             onFoggedCity={() => { const m = world ? metroForSpot(world, viewing) : null; if (!m) return; setViewing(null); setSelected(null); void openFogged(m, { lat: m.lat, lng: m.lng }, 'card'); }}
@@ -1140,7 +1181,7 @@ export default function App() {
 
         {accountOpen && !trip && <AccountModal account={account} onClose={() => setAccountOpen(false)} />}
         {typeof window !== 'undefined' && window.location.search.includes('housetest') && <HouseTest onClose={() => { window.location.href = window.location.pathname; }} />}
-        {houseOpen && !trip && account.session && <House account={account} onClose={() => setHouseOpen(false)} />}
+        {houseOpen && !trip && account.session && <House key={houseKey ?? 'home'} account={account} vaultKey={houseKey ?? undefined} title={houseKey ? vacations.find((v) => v.placeId === houseKey)?.name : undefined} onClose={() => setHouseOpen(false)} />}
         {(buyOpen || (import.meta.env.DEV && new URLSearchParams(window.location.search).has('buytest'))) && !trip && <BuySeptims onBought={() => void account.refresh()} onClose={() => setBuyOpen(false)} />}
         {import.meta.env.DEV && new URLSearchParams(window.location.search).has('forgetest') && <div className="em-scene-back"><article className="em-scene em-shop"><ShopBody region={new URLSearchParams(window.location.search).get('forgetest') || 'skyrim'} onBought={() => undefined} preview={FORGE_PREVIEW} /></article></div>}
         {shopOpen && !trip && <Shop onClose={() => setShopOpen(false)} onBought={() => void account.refresh()} />}

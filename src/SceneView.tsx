@@ -36,6 +36,9 @@ interface Props {
   style?: string | null;
   /** This city's gates are cleared (the fogged city may be entered). */
   gateCleared?: boolean;
+  /** This place may become a vacation hearth (it has been discovered in person, glimpsed and purged, and the rules are met): ESTABLISH HEARTH shows. */
+  vacationOffer?: boolean;
+  onEstablish?: () => void;
   /** The hearth's own card: ENTER (to the house) in place of PURGE. */
   onEnter?: () => void;
   /** This place was glimpsed (and paid for) before. */
@@ -54,7 +57,7 @@ interface Props {
 }
 
 /** The scene of a place: its story, the glimpse (the paid picture of it, arriving on a wave out of the real photograph) and, for a city, the Town Legend. */
-export default function SceneView({ onEnter, already = false, style = null, gateCleared = false, purged = false, autoPurge = false, onGlimpsed, level = 0, homeCity = false, spot, province, icon, signedIn, onNeedsAccount, onSpent, onCleared, onFoggedCity, onHearth, onClose }: Props) {
+export default function SceneView({ vacationOffer = false, onEstablish, onEnter, already = false, style = null, gateCleared = false, purged = false, autoPurge = false, onGlimpsed, level = 0, homeCity = false, spot, province, icon, signedIn, onNeedsAccount, onSpent, onCleared, onFoggedCity, onHearth, onClose }: Props) {
   // the written lore of the place if it has some (the larger cities and the best-known sites), otherwise the general lines for its kind
   const [written, setWritten] = useState<string[] | null>(null);
   useEffect(() => { let live = true; void loreFor(spot.id, spot.name).then((l) => { if (live) setWritten(l); }); return () => { live = false; }; }, [spot.id, spot.name]);
@@ -153,6 +156,7 @@ export default function SceneView({ onEnter, already = false, style = null, gate
             ? <button type="button" className="em-btn em-btn-ghost em-subdued" disabled>{spot.kind === 'crest' || spot.kind === 'town' ? 'GATES CLEARED' : 'PURGED'}</button>
             : <button type="button" className="em-btn" onClick={() => void clearOut()}>PURGE</button>)}
           {state === 'ready' && <button type="button" className="em-btn em-btn-ghost" onClick={() => setState('idle')}>LEGEND</button>}
+          {state === 'ready' && vacationOffer && onEstablish && <button type="button" className="em-btn em-btn-ghost" onClick={onEstablish} title="Make a house of your own here (it costs a mix of loot)">ESTABLISH HEARTH</button>}
           {state === 'ready' && spot.kind === 'house' && onHearth && <button type="button" className="em-btn em-btn-ghost" onClick={onHearth} title="Make this address your home hearth">ESTABLISH HEARTH</button>}
         </div>
       </article>

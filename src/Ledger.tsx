@@ -112,6 +112,7 @@ export default function Ledger({ account, found, cleared, selected, onOpenSpot, 
   const tryRow = useRef<HTMLDivElement>(null);
   // the addresses and places Google suggests as you type, a short wait after the last key
   const [tips, setTips] = useState<string[]>([]);
+  const [focused, setFocused] = useState(false);
   const tipToken = useRef<google.maps.places.AutocompleteSessionToken | null>(null);
   useEffect(() => {
     const q = placeQuery.trim();
@@ -140,17 +141,26 @@ export default function Ledger({ account, found, cleared, selected, onOpenSpot, 
     return (legendSpots ?? nearby).filter((s) => !q || s.name.toLowerCase().includes(q)).slice(0, 80);
   }, [legendSpots, nearby, query]);
   const level = levelInfo(account.points);
+  // the hearthstile is always the first address offered: on the empty field when it is touched, and above what Google suggests as you type
+  const homeTip = account.home?.address ?? null;
+  const shownTips = (() => {
+    const q = placeQuery.trim().toLowerCase();
+    if (homeTip && focused && q.length === 0) return [homeTip];
+    if (q.length < 1) return tips;
+    const rest = tips.filter((t) => t !== homeTip);
+    return homeTip && homeTip.toLowerCase().includes(q) ? [homeTip, ...rest].slice(0, 6) : tips;
+  })();
 
   return (
     <aside className="em-ledger" aria-label="The ledger">
       <div className="em-ledger-searchwrap">
         <form className="em-ledger-search" onSubmit={(e) => { setTips([]); onSearch(e); }}>
-          <input value={placeQuery} onChange={(e) => onQuery(e.target.value)} placeholder="Seek a city, a keep, a waterfall…" aria-label="Search for a place" />
+          <input value={placeQuery} onChange={(e) => onQuery(e.target.value)} onFocus={() => setFocused(true)} onBlur={() => window.setTimeout(() => setFocused(false), 150)} placeholder="Seek a city, a keep, a waterfall…" aria-label="Search for a place" />
           <button type="submit" aria-label="Search">⌕</button>
         </form>
-        {tips.length > 0 && (
+        {(shownTips.length > 0) && (
           <ul className="em-ledger-tips" role="listbox" aria-label="Suggestions">
-            {tips.map((t) => <li key={t}><button type="button" role="option" aria-selected="false" onClick={() => { setTips([]); onPick(t); }}>{t}</button></li>)}
+            {shownTips.map((t, i) => <li key={t}><button type="button" role="option" aria-selected="false" className={homeTip && i === 0 ? 'home' : ''} onClick={() => { setTips([]); onPick(t); }}>{homeTip && i === 0 ? '⌂ ' : ''}{t}</button></li>)}
           </ul>
         )}
       </div>

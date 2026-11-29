@@ -19,7 +19,7 @@ async function data() {
 const km = (aLat: number, aLng: number, bLat: number, bLng: number): number => Math.hypot((aLat - bLat) * 111.32, (aLng - bLng) * 111.32 * Math.cos((aLat * Math.PI) / 180));
 
 /** The style of the city nearest to a point (within reach), or imperial in the open country. */
-async function styleNear(lat: number, lng: number, within: number): Promise<string> {
+export async function styleNear(lat: number, lng: number, within: number): Promise<string> {
   const d = await data();
   let best: { c: City; gap: number } | null = null;
   for (const c of d.cities) {

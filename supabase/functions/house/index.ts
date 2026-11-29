@@ -14,7 +14,7 @@
 // Deploy: supabase functions deploy house
 
 import { callerId, corsHeaders, reply, serviceClient } from '../_shared/common.ts';
-import { HOUSE_STYLES, STYLE_COST, styleStatus } from '../_shared/houseStyles.ts';
+import { HOUSE_STYLES, STYLE_COST, styleNear, styleStatus } from '../_shared/houseStyles.ts';
 import { applyBuild, applyDemolish, applyFurnish, applyInstrument, applyPlace, applyRename, applySettler, checkIn, neglectAt, newVault, normalize, type LootBag, type VaultHome } from '../_shared/houseRules.ts';
 
 const newSeed = (): number => Math.floor(Math.random() * 2147483646) + 1;
@@ -29,9 +29,16 @@ Deno.serve(async (req) => {
   const db = serviceClient();
 
   // only their own home, once it is set (it has to be cleared first once personal addresses are in: that comes with them)
-  const key = 'home';
+  // the home house, or the house of one of their vacation hearths (its key is the place's id)
+  const key = typeof b.vault === 'string' && b.vault && b.vault !== 'home' ? b.vault : 'home';
   const { data: home } = await db.from('user_home').select('place_id').eq('user_id', user).maybeSingle();
   if (!home) return reply(req, { ok: false, reason: 'no_home' });
+  let vacation: { lat: number; lng: number } | null = null;
+  if (key !== 'home') {
+    const { data: vh } = await db.from('vacation_hearths').select('lat,lng').eq('user_id', user).eq('place_id', key).maybeSingle();
+    if (!vh) return reply(req, { ok: false, reason: 'no_hearth' });
+    vacation = { lat: Number(vh.lat), lng: Number(vh.lng) };
+  }
 
   // the styles a house may be built in: which are open to this traveller, buying one, and the one free choice
   if (b.action === 'styles') return reply(req, { ok: true, ...(await styleStatus(db, user)) });
@@ -123,7 +130,7 @@ Deno.serve(async (req) => {
   // the entryway has the style of the district of the hearth from the start
   {
     const entry = next.rooms.find((r) => r.type === 'entry') as ({ style?: string } & Record<string, unknown>) | undefined;
-    if (entry && !entry.style) entry.style = (await styleStatus(db, user)).home;
+    if (entry && !entry.style) entry.style = vacation ? await styleNear(vacation.lat, vacation.lng, 40) : (await styleStatus(db, user)).home;
   }
 
   // what the settlers took is paid in the same step that saves the vault (a demolition's step only pays out, so they let it go that once)

@@ -643,3 +643,15 @@ button { font: inherit; }
 .em-stylemenu-arrows button:disabled { opacity: 0.3; }
 .em-styleoffer { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 4px 12px; padding: 8px 10px; border: 1px solid #c9a45c; font-size: 12px; }
 .em-styleoffer span { flex: 1 1 200px; }
+
+.em-hearthaddr { position: relative; margin: 6px 0 10px; }
+.em-hearthaddr input { width: 100%; box-sizing: border-box; padding: 10px 12px; background: transparent; color: inherit; border: 1px solid var(--sky-line, rgba(201, 194, 176, 0.45)); font-family: var(--font-ui); font-size: 16px; }
+.em-hearthaddr-tips { position: static; margin: 4px 0 0; box-shadow: none; }
+.em-ledger-tips button.home { color: #e8c868; }
+
+.em-bldg-ghost { opacity: 0.82; filter: saturate(1.1); }
+.em-previewbar { position: absolute; left: 0; right: 0; bottom: 0; z-index: 7; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 14px 14px; background: rgba(12, 16, 20, 0.94); border-top: 1px solid var(--sky-line, rgba(201, 194, 176, 0.5)); font-size: 12px; letter-spacing: 0.12em; text-align: center; }
+.em-previewbar small { font-size: 10px; letter-spacing: 0.04em; color: var(--sky-dim, #9aa3a8); }
+.em-previewbar > div { display: flex; gap: 10px; margin-top: 4px; }
+.em-previewbar .em-placebar-x, .em-previewbar .em-placebar-ok { width: 54px; height: 44px; font-size: 24px; border: 1px solid rgba(201, 194, 176, 0.7); background: rgba(12, 16, 20, 0.95); color: #f2f2ee; cursor: pointer; }
+.em-previewbar .em-placebar-ok { background: #2f7a4a; border-color: #7fe0a0; }
