@@ -3,7 +3,7 @@ import { buyItem, loadShop, type ShopItem, type ShopState } from './lib/shop';
 import { LOOT, isHerb, lootNameIn } from './lib/loot';
 import { CLASS_NAME, weaponAt, type ItemCls } from './lib/combat/data';
 import ItemIcon from './ItemIcon';
-import { SPELL_ORDER, equip, equippedSpell, equippedTier, getLoadout } from './lib/loadout';
+import { SPELL_ORDER, equip, equippedTier, getLoadout } from './lib/loadout';
 
 const BASE = import.meta.env.BASE_URL;
 
@@ -58,11 +58,12 @@ function Hint({ text }: { text: string }) {
 }
 
 /** One kind of weapon (or one school of magic): one picture at a time, with an arrow up to the next and one down to the one before. A tier already made is equipped as soon as it is shown; the next to make shows its cost and a CRAFT button, and the ones beyond wait for it. */
-function GunCard({ cls, state, region, busy, onCraft, label }: { cls: ItemCls; state: ShopState; region: string | null | undefined; busy: string; onCraft: (item: ShopItem) => void; label?: string }) {
+function GunCard({ cls, state, region, busy, onCraft, label, noBack }: { cls: ItemCls; state: ShopState; region: string | null | undefined; busy: string; onCraft: (item: ShopItem) => void; label?: string; /** Magic: once a tier is made the ones before it are gone (there is no going back down). */ noBack?: boolean }) {
   const owned = Number(state.arsenal[cls]) || (cls === 'onehand' ? 1 : 0);
   const [, tick] = useState(0);
   const mine = equippedTier(state.arsenal, cls);
-  const [shown, setShown] = useState<number>(Math.max(1, Math.min(4, owned > 0 ? mine : 1)));
+  const floor = noBack ? Math.max(1, owned) : 1;
+  const [shown, setShown] = useState<number>(Math.max(floor, Math.min(4, owned > 0 ? (noBack ? owned : mine) : 1)));
   const last = useRef(owned);
   useEffect(() => { if (owned > last.current) { setShown(owned); equip(cls, owned); tick((n) => n + 1); } last.current = owned; }, [owned, cls]);
   const w = weaponAt(cls, shown as 1 | 2 | 3 | 4);
@@ -71,10 +72,10 @@ function GunCard({ cls, state, region, busy, onCraft, label }: { cls: ItemCls; s
   const next = shown === owned + 1;
   const loadout = getLoadout();
   const spell = (SPELL_ORDER as string[]).includes(cls);
-  const equipped = have && equippedTier(state.arsenal, cls, loadout) === shown && (!spell || equippedSpell(state.arsenal, loadout) === cls);
+  const equipped = have && (spell ? shown === owned : equippedTier(state.arsenal, cls, loadout) === shown);
   const affordable = !!item && canPay(item.cost, state.loot);
   const go = (to: number) => {
-    const t = Math.max(1, Math.min(4, to));
+    const t = Math.max(floor, Math.min(4, to));
     if (t === shown) return;
     setShown(t);
     if (t <= owned) { equip(cls, t); tick((n) => n + 1); }
@@ -99,7 +100,7 @@ function GunCard({ cls, state, region, busy, onCraft, label }: { cls: ItemCls; s
       </div>
       <div className="em-gun-arrows">
         <button type="button" aria-label="The next one up" disabled={shown >= 4} onClick={() => go(shown + 1)}>▲</button>
-        <button type="button" aria-label="The one below" disabled={shown <= 1} onClick={() => go(shown - 1)}>▼</button>
+        <button type="button" aria-label="The one below" disabled={shown <= floor} onClick={() => go(shown - 1)}>▼</button>
       </div>
     </div>
   );
@@ -121,7 +122,7 @@ function Draught({ item, state, region, busy, onCraft, icon, count, name }: { it
   );
 }
 
-const MAGIC_NAMES: Partial<Record<ItemCls, string>> = { fire: 'FIRE', frost: 'FROST', shock: 'SHOCK', drain: 'LIFE DRAIN' };
+const MAGIC_NAMES: Partial<Record<ItemCls, string>> = { fire: 'FLAME', frost: 'FROST', shock: 'SHOCK', drain: 'LIFE DRAIN' };
 const untilText = (ms: number): string => { const m = Math.max(0, Math.round(ms / 60000)); return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`; };
 
 /** The forge and the alchemist: what the loot in the bag buys (the list itself, to sit in a page or a popup). */
@@ -153,6 +154,16 @@ export function ShopBody({ onBought, region, preview }: { onBought: () => void; 
   return (
     <div className="em-forge">
       {note && <p className="em-note">{note}</p>}
+      <h2 className="em-forge-title">VITALITY</h2>
+      <section>
+        <h3><ItemIcon kind="potion" size={20} /> HEALTH POTION</h3>
+        <Draught item={itemOf('potion')} state={state} region={region} busy={busy} onCraft={craft} icon={<ItemIcon kind="potion" size={56} />} count={state.pack.potions} name="HEALTH POTION" />
+      </section>
+      <section>
+        <h3><ShoutIcon size={20} /> SHOUT</h3>
+        <Draught item={itemOf('shout')} state={state} region={region} busy={busy} onCraft={craft} icon={<ShoutIcon size={56} />} count={state.pack.shouts} name="SHOUT" />
+      </section>
+      <h2 className="em-forge-title">FORGE</h2>
       <section>
         <h3><ItemIcon kind="onehand" size={20} /> ONE-HANDED</h3>
         <GunCard cls="onehand" state={state} region={region} busy={busy} onCraft={craft} />
@@ -173,17 +184,10 @@ export function ShopBody({ onBought, region, preview }: { onBought: () => void; 
       </section>
       <section><h3><ItemIcon kind="twohand" size={20} /> TWO-HANDED</h3><GunCard cls="twohand" state={state} region={region} busy={busy} onCraft={craft} /></section>
       <section><h3><ItemIcon kind="bow" size={20} /> BOW</h3><GunCard cls="bow" state={state} region={region} busy={busy} onCraft={craft} /></section>
+      <h2 className="em-forge-title">DARK ARTS</h2>
       {SPELL_ORDER.map((c) => (
-        <section key={c}><h3>MAGIC: {MAGIC_NAMES[c]}</h3><GunCard cls={c} state={state} region={region} busy={busy} onCraft={craft} label={MAGIC_NAMES[c]} /></section>
+        <section key={c}><h3><SpellIcon school={c} size={20} /> {MAGIC_NAMES[c]}</h3><GunCard cls={c} state={state} region={region} busy={busy} onCraft={craft} label={MAGIC_NAMES[c]} noBack /></section>
       ))}
-      <section>
-        <h3><ItemIcon kind="potion" size={20} /> HEALTH POTION</h3>
-        <Draught item={itemOf('potion')} state={state} region={region} busy={busy} onCraft={craft} icon={<ItemIcon kind="potion" size={56} />} count={state.pack.potions} name="HEALTH POTION" />
-      </section>
-      <section>
-        <h3><ShoutIcon size={20} /> SHOUT</h3>
-        <Draught item={itemOf('shout')} state={state} region={region} busy={busy} onCraft={craft} icon={<ShoutIcon size={56} />} count={state.pack.shouts} name="SHOUT" />
-      </section>
       {state.windowEnds && <p className="em-fine">THE ASKS OF THE POTION, THE SHOUT AND DUAL AGONY CHANGE IN {untilText(state.windowEnds - now)}.</p>}
     </div>
   );

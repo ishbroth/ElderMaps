@@ -107,7 +107,7 @@ function DeleteLine({ onDeleted }: { onDeleted: () => void }) {
 }
 
 /** The Wayfarer's Ledger: the places found, the traveller's record and what can be shared (the twin of WastelandMaps' Locations, Data and Share tabs). */
-export default function Ledger({ account, found, cleared, selected, onOpenSpot, onAccount, onBuy, onShareMap, query: placeQuery, onQuery, onSearch, onPick, following, onToggleFollow, voiceOn, onToggleVoice, hapticsOn, onToggleHaptics, homeAddress, region, onTryCity, onHouse, originName, nearby, legendSpots, legendName, invent }: Props) {
+export default function Ledger({ account, found, cleared, selected, onOpenSpot, onAccount, onBuy, onShareMap, query: placeQuery, onQuery, onSearch, onPick, following, onToggleFollow, voiceOn, onToggleVoice, hapticsOn, onToggleHaptics, homeAddress, region, onTryCity, originName, nearby, legendSpots, legendName, invent }: Props) {
   const [tab, setTab] = useState<Tab>('quests');
   const tryRow = useRef<HTMLDivElement>(null);
   // the addresses and places Google suggests as you type, a short wait after the last key
@@ -233,10 +233,9 @@ export default function Ledger({ account, found, cleared, selected, onOpenSpot, 
                 <button type="button" className="em-btn em-btn-ghost em-small" onClick={() => void account.signOut()}>SIGN OUT</button>
               </div>
               <p className="em-fine em-origin"><b>ORIGIN</b> {originName ?? 'not chosen'}</p>
-              <p className="em-fine em-origin"><b>DOMICILE</b> {homeAddress ?? account.home?.address ?? 'none yet: glimpse the place you live and make it your hearth'}</p>
+              <p className="em-fine em-origin"><b>HEARTHSTILE</b> {homeAddress ?? account.home?.address ?? 'none yet: glimpse the place you live and make it your hearth'}</p>
               <p className="em-septims"><Coin size={20} /> {account.septims.toLocaleString('en-US')}</p>
               <div className="em-card-buttons"><button type="button" className="em-btn" onClick={onBuy}>EXCHANGE TENDER</button></div>
-              <div className="em-card-buttons"><button type="button" className="em-btn" onClick={onHouse}>YOUR HOUSE</button></div>
               <h4>LOOT</h4>
               <div className="em-lootbook" aria-label="Your loot">
                 <div className="em-lootbook-title">LEDGER OF STORES</div>

@@ -82,8 +82,8 @@ export function sceneFor(name: string, kind: string, province: ProvinceId): stri
   return [pick(lines.first, h).split('{n}').join(name), pick(lines.second, h, 7), pick(VOICE[province] ?? VOICE.cyrodiil, h, 13)];
 }
 
-/** What a glimpse of a place costs, in septims: a big city (crest or town) 400, anywhere else 100. */
-export const glimpseCost = (kind: string): number => (kind === 'crest' || kind === 'town' ? 400 : 100);
+/** What a glimpse of a place costs, in septims: an address (a street-view picture) 400, every plotted place (a city's skyline, a landmark, any icon) 100. */
+export const glimpseCost = (kind: string): number => (kind === 'house' ? 400 : 100);
 
 /** Whether a place has a Town Legend to buy (a city mark). */
 export const hasTownLegend = (kind: string): boolean => kind === 'crest' || kind === 'town';

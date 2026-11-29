@@ -16,11 +16,11 @@ Deno.serve(async (req) => {
   if (!user) return reply(req, { error: 'sign_in' }, 401);
   const b = (await req.json().catch(() => ({}))) as { placeId?: unknown };
   const placeId = typeof b.placeId === 'string' ? b.placeId : '';
-  const m = /^a:(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?):(\S{1,200})$/.exec(placeId);
+  const m = /^a:(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?):([^\r\n]{1,200})$/.exec(placeId);
   if (!m) return reply(req, { error: 'bad_place' }, 400);
   const lat = Number(m[1]), lng = Number(m[2]);
   let address = '';
-  try { address = decodeURIComponent(m[3]); } catch { return reply(req, { error: 'bad_place' }, 400); }
+  try { address = decodeURIComponent(m[3]); } catch { address = m[3]; }
   const db = serviceClient();
   const { data: owned } = await db.from('unlocks').select('place_id').eq('user_id', user).eq('place_id', placeId).maybeSingle();
   if (!owned) return reply(req, { error: 'not_glimpsed' }, 403);
@@ -32,7 +32,8 @@ Deno.serve(async (req) => {
   }
   const { data: home } = await db.from('user_home').select('home_changes').eq('user_id', user).maybeSingle();
   const changes = ((home?.home_changes as number | undefined) ?? 0) + 1;
-  const { error } = await db.from('user_home').update({ address, lat, lng, place_id: placeId, home_metro: best?.id ?? null, home_changes: changes, updated_at: new Date().toISOString() }).eq('user_id', user);
+  // (upsert: a traveller who has no home row yet gets one, instead of the update silently touching nothing)
+  const { error } = await db.from('user_home').upsert({ user_id: user, address, lat, lng, place_id: placeId, home_metro: best?.id ?? null, home_changes: changes, updated_at: new Date().toISOString() }, { onConflict: 'user_id' });
   if (error) return reply(req, { error: 'server' }, 500);
   return reply(req, { ok: true, address, metro: best?.id ?? null, changes });
 });

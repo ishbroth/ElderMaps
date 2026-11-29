@@ -186,7 +186,7 @@ export default function AccountModal({ account, onClose }: { account: Account; o
               <div className="em-edit-home">
                 <p className="em-fine em-edit-label">HEARTH ADDRESS <button type="button" className="em-quill" aria-label="Change your hearth address" title="Change your hearth address" onClick={() => setEditAddr((v) => !v)}><Quill size={16} /></button></p>
                 <p className="em-fine">{account.home.address}</p>
-                {editAddr && <p className="em-fine">To move your hearth: look the new address up on the map, glimpse it, and press MAKE THIS MY HEARTH on its card.</p>}
+                {editAddr && <p className="em-fine">To move your hearth: look the new address up on the map, glimpse it, and press ESTABLISH HEARTH on its card.</p>}
               </div>
             )}
             {note && <p className="em-note">{note}</p>}

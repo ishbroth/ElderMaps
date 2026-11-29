@@ -36,6 +36,10 @@ interface Props {
   style?: string | null;
   /** This city's gates are cleared (the fogged city may be entered). */
   gateCleared?: boolean;
+  /** The hearth's own card: ENTER (to the house) in place of PURGE. */
+  onEnter?: () => void;
+  /** This place was glimpsed (and paid for) before. */
+  already?: boolean;
   /** This place was purged already. */
   purged?: boolean;
   /** Open straight into the fight (the place was glimpsed before). */
@@ -50,7 +54,7 @@ interface Props {
 }
 
 /** The scene of a place: its story, the glimpse (the paid picture of it, arriving on a wave out of the real photograph) and, for a city, the Town Legend. */
-export default function SceneView({ style = null, gateCleared = false, purged = false, autoPurge = false, onGlimpsed, level = 0, homeCity = false, spot, province, icon, signedIn, onNeedsAccount, onSpent, onCleared, onFoggedCity, onHearth, onClose }: Props) {
+export default function SceneView({ onEnter, already = false, style = null, gateCleared = false, purged = false, autoPurge = false, onGlimpsed, level = 0, homeCity = false, spot, province, icon, signedIn, onNeedsAccount, onSpent, onCleared, onFoggedCity, onHearth, onClose }: Props) {
   // the written lore of the place if it has some (the larger cities and the best-known sites), otherwise the general lines for its kind
   const [written, setWritten] = useState<string[] | null>(null);
   useEffect(() => { let live = true; void loreFor(spot.id, spot.name).then((l) => { if (live) setWritten(l); }); return () => { live = false; }; }, [spot.id, spot.name]);
@@ -60,7 +64,8 @@ export default function SceneView({ style = null, gateCleared = false, purged = 
   const [glimpse, setGlimpse] = useState<Glimpse | null>(null);
   const [problem, setProblem] = useState('');
   // already glimpsed (paid for before): the button then shows no price, only an open lock
-  const [owned, setOwned] = useState(false);
+  const [owned, setOwned] = useState(!!already);
+  useEffect(() => { if (already) setOwned(true); }, [already]);
   useEffect(() => {
     if (!signedIn) return;
     let live = true;
@@ -142,11 +147,13 @@ export default function SceneView({ style = null, gateCleared = false, purged = 
           {hasTownLegend(spot.kind) && state !== 'ready' && onFoggedCity && (
             <button type="button" className={'em-btn em-btn-ghost' + (gateCleared ? '' : ' em-subdued')} onClick={() => { if (gateCleared) onFoggedCity(); else setProblem('CLEAR THE ENEMIES GUARDING THE CITY GATES FIRST: GLIMPSE THE CITY, THEN PURGE IT'); }} title="Through the gates to the map of the city, once the gate is cleared (or the Town Legend is yours)">ENTER<br />THE GATES</button>
           )}
-          {state === 'ready' && (purged
+          {state === 'ready' && (spot.pic === 'hearth' && onEnter
+            ? <button type="button" className="em-btn" onClick={onEnter}>ENTER</button>
+            : purged
             ? <button type="button" className="em-btn em-btn-ghost em-subdued" disabled>{spot.kind === 'crest' || spot.kind === 'town' ? 'GATES CLEARED' : 'PURGED'}</button>
             : <button type="button" className="em-btn" onClick={() => void clearOut()}>PURGE</button>)}
           {state === 'ready' && <button type="button" className="em-btn em-btn-ghost" onClick={() => setState('idle')}>LEGEND</button>}
-          {state === 'ready' && spot.kind === 'house' && onHearth && <button type="button" className="em-btn em-btn-ghost" onClick={onHearth} title="Make this address your home hearth">MAKE THIS MY HEARTH</button>}
+          {state === 'ready' && spot.kind === 'house' && onHearth && <button type="button" className="em-btn em-btn-ghost" onClick={onHearth} title="Make this address your home hearth">ESTABLISH HEARTH</button>}
         </div>
       </article>
     </div>

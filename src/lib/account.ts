@@ -22,16 +22,16 @@ export const septims = (credits: number): number => credits * SEPTIMS_PER_CREDIT
 
 /** The kinds of character, with the names people see (our own) and a line about each. The ids are what is stored. */
 export const CHARACTER_TYPES: { id: string; name: string; blurb: string }[] = [
-  { id: 'frostkin', name: 'Frostkin', blurb: 'Tall northern clansfolk, at home in snow and smoke.' },
-  { id: 'highmarcher', name: 'Highmarchers', blurb: 'Knights and mages of the misty castles.' },
-  { id: 'sunblade', name: 'Sunblades', blurb: 'Desert sword-masters, quick and proud.' },
-  { id: 'maned', name: 'Maned', blurb: 'Cat-folk traders and thieves of the sunlit south.' },
-  { id: 'scalekin', name: 'Scalekin', blurb: 'Lizard-folk of the marsh, patient and strange.' },
-  { id: 'emberkin', name: 'Emberkin', blurb: 'Ash-skinned elves with red eyes and long memories.' },
-  { id: 'gilded', name: 'Gilded', blurb: 'Golden high elves of the crystal isle.' },
-  { id: 'greenkin', name: 'Greenkin', blurb: 'Forest elves, light of foot and sharp of eye.' },
-  { id: 'tuskborn', name: 'Tuskborn', blurb: 'Stronghold orcs, forge-smiths and fierce friends.' },
-  { id: 'aurelian', name: 'Aurelians', blurb: 'Imperial folk of the roads and the marble cities.' },
+  { id: 'frostkin', name: 'Nord', blurb: 'Tall northern clansfolk, at home in snow and smoke.' },
+  { id: 'highmarcher', name: 'Bretons', blurb: 'Knights and mages of the misty castles.' },
+  { id: 'sunblade', name: 'Redguards', blurb: 'Desert sword-masters, quick and proud.' },
+  { id: 'maned', name: 'Khajiit', blurb: 'Cat-folk traders and thieves of the sunlit south.' },
+  { id: 'scalekin', name: 'Argonians', blurb: 'Lizard-folk of the marsh, patient and strange.' },
+  { id: 'emberkin', name: 'Dunmer', blurb: 'Ash-skinned elves with red eyes and long memories.' },
+  { id: 'gilded', name: 'Altmer', blurb: 'Golden high elves of the crystal isle.' },
+  { id: 'greenkin', name: 'Bosmer', blurb: 'Forest elves, light of foot and sharp of eye.' },
+  { id: 'tuskborn', name: 'Orsimer', blurb: 'Stronghold orcs, forge-smiths and fierce friends.' },
+  { id: 'aurelian', name: 'Imperials', blurb: 'Imperial folk of the roads and the marble cities.' },
 ];
 
 export interface Profile { characterName: string | null; characterType: string | null; /** 'm' or 'f' */ characterSex: 'm' | 'f' | null; /** The city whose shield is theirs, and its country. */ sigilCity: string | null; sigilIso: string | null }

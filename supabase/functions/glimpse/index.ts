@@ -21,18 +21,6 @@ const STALE_MS = 8 * 60 * 1000;
 
 const toBase64 = (bytes: Uint8Array): string => { let t = ''; for (let i = 0; i < bytes.length; i += 0x8000) t += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(t); };
 
-/** The cities' marks (crest, town, village), so the price is decided here and not by what the phone says. */
-let tiers: Map<string, string> | null = null;
-async function cityTier(name: string, lat: number): Promise<string | null> {
-  if (!tiers) {
-    try {
-      const list = (await (await fetch(`${SITE}/data/cities.json`)).json()) as [string, number, number, number, string][];
-      tiers = new Map(list.map((c) => [`${c[0]}|${Math.round(c[1] * 100)}`, c[4]]));
-    } catch { tiers = new Map(); }
-  }
-  return tiers.get(`${name}|${Math.round(lat * 100)}`) ?? null;
-}
-
 /** The metro whose area a point lies in (so a Town Legend can plot every place glimpsed in its city), or null in open country. */
 let metros: { id: string; lat: number; lng: number; radiusKm: number }[] | null = null;
 async function metroOf(lat: number, lng: number): Promise<string | null> {
@@ -47,12 +35,9 @@ async function metroOf(lat: number, lng: number): Promise<string | null> {
   return best?.id ?? null;
 }
 
-/** What it costs, in credits (1 credit = 100 septims): a big city (crest or town mark) 4, anywhere else 1. */
+/** What it costs, in credits (1 credit = 100 septims): an address (a street-view picture, one that is not pre-plotted) 4, every plotted place (a city's skyline, a landmark, any icon) 1. */
 async function costOf(placeId: string): Promise<number> {
-  if (!placeId.startsWith('c:')) return 1;
-  const [, name, lat] = placeId.split(':');
-  const tier = await cityTier(name, Number(lat));
-  return tier === 'crest' || tier === 'town' ? 4 : 1;
+  return placeId.startsWith('a:') ? 4 : 1;
 }
 
 async function download(url: string): Promise<{ bytes: Uint8Array; mime: string } | null> {

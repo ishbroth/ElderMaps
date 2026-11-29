@@ -53,6 +53,8 @@ export interface Spot {
   pic?: string;
   /** The country, for the crest of a city. */
   iso2?: string;
+  /** The city whose shield is shown small in the middle of the traveller's hearth. */
+  sigilCity?: string;
 }
 
 /** (dev only) a made-up forge for ?forgetest, to look at the screen without an account */
@@ -83,15 +85,28 @@ function loadSeen(): Set<string> {
 /** Back up to the map (the page scrolls, upright): used whenever a map icon is tapped, even when its card was already the open one. */
 const showMap = () => { const app = document.querySelector('.em-app'); if (app && app.scrollTop > 4) app.scrollTo({ top: 0, behavior: 'smooth' }); };
 
+/** The hearth: a large castle with the traveller's own shield small in the middle of it. */
+function hearthSvg(sigilCity: string | undefined, sigilIso: string | undefined): string {
+  const shield = sigilCity ? crestSvg(sigilCity, sigilIso ?? '', true) : '';
+  return '<svg viewBox="0 0 48 48" width="100%" height="100%" overflow="visible" aria-hidden="true">'
+    + '<path d="M4 44V14h5v-4h3v4h3v-4h3v4h4V8h-3V4l5 3 5-3v4h-3v6h4v-4h3v4h3v-4h3v4h5v30z" fill="#8f8776" stroke="#14110d" stroke-width="1.8" stroke-linejoin="round"/>'
+    + '<path d="M4 44h40v2H4z" fill="#3a342a" stroke="#14110d" stroke-width="1.2"/>'
+    + '<path d="M9 22v3M15 22v3M33 22v3M39 22v3" stroke="#14110d" stroke-width="1.6" stroke-linecap="round"/>'
+    + '<path d="M20 44V36a4 4 0 0 1 8 0v8z" fill="#2a241b" stroke="#14110d" stroke-width="1.4"/>'
+    + '<path d="M12 44h24" stroke="#5c5444" stroke-width="1"/>'
+    + (shield ? '<svg x="16.5" y="15" width="15" height="17" viewBox="0 0 24 24">' + shield.replace(/^<svg[^>]*>/, '').replace(/<\/svg>$/, '') + '</svg>' : '')
+    + '</svg>';
+}
+
 function pinElement(spot: Spot, ink: string, seen: boolean, labelled: boolean, cleared: boolean, onPick: () => void): HTMLElement {
   const el = document.createElement('button');
   el.type = 'button';
-  el.className = `em-pin em-k-${spot.kind}${seen ? ' em-seen' : ''}`;
+  el.className = `em-pin em-k-${spot.kind}${seen ? ' em-seen' : ''}${spot.pic === 'hearth' ? ' em-hearth' : ''}`;
   el.style.setProperty('--pin', ink);
   el.setAttribute('aria-label', spot.name);
   const icon = document.createElement('span');
   icon.className = 'em-ico';
-  icon.innerHTML = spot.kind === 'crest' ? crestSvg(spot.real, spot.iso2, seen) : glyph(spot.pic ?? (spot.kind === 'landmark' ? glyphForCategory(spot.note) : spot.kind), seen);
+  icon.innerHTML = spot.pic === 'hearth' ? hearthSvg(spot.sigilCity, spot.iso2) : spot.kind === 'crest' ? crestSvg(spot.real, spot.iso2, seen) : glyph(spot.pic ?? (spot.kind === 'landmark' ? glyphForCategory(spot.note) : spot.kind), seen);
   el.appendChild(icon);
   if (cleared) { const c = document.createElement('span'); c.className = 'em-cleared'; c.textContent = purgedTag(spot.kind); el.appendChild(c); }
   if (labelled) {
@@ -358,7 +373,7 @@ export default function App() {
         const pt = proj.fromLatLngToPoint(new google.maps.LatLng(spot.lat, spot.lng));
         if (pt) { x = pt.x * scale; y = pt.y * scale; }
         // how big this icon is drawn (the shield 44, a town 27, a village 20, the rest 22), so two icons are kept apart by half of each, with a little to spare
-        const room = (spot.kind === 'crest' ? 44 : spot.kind === 'town' ? 29 : spot.kind === 'village' ? 22 : 24) * grow;
+        const room = (spot.kind === 'crest' || spot.pic === 'hearth' ? 46 : spot.kind === 'town' ? 29 : spot.kind === 'village' ? 22 : 24) * grow;
         if (taken.some((q) => Math.abs(q.x - x) < (room + q.room) / 2 && Math.abs(q.y - y) < (room + q.room) / 2)) return; // (what lies under a city's icon gives way: the cities are placed first)
         taken.push({ x, y, room });
         const w = Math.min(190, spot.name.length * 9);
@@ -368,6 +383,8 @@ export default function App() {
       wanted.set(spot.id, { spot, labelled });
     };
 
+    // the traveller's own hearth: a large castle with their shield in it, put down before everything else so that nothing crowds it, and seen even fully zoomed out
+    { const hh = accountRef.current?.home; const pf = accountRef.current?.profile; if (hh && hh.lat !== undefined && hh.lng !== undefined && hh.placeId && inView(hh.lat, hh.lng)) { add({ id: hh.placeId, kind: 'house', real: hh.address ?? 'Your hearth', name: (hh.address ?? 'Your hearth').split(',')[0], province: world.provinceAt(hh.lat, hh.lng), lat: hh.lat, lng: hh.lng, fame: 999, pic: 'hearth', note: 'Your hearth', iso2: pf?.sigilIso ?? undefined, sigilCity: pf?.sigilCity ?? undefined }, false); if (wanted.has(hh.placeId)) seenRef.current.add(hh.placeId); } }
     // the cities, biggest first and more of them as you come in: crests (the anchors of metros over a million), towns (smaller metros that stand alone),
     // and villages (every other city over 60,000, drawn as a farm, a mill or a mine)
     const tiers: [typeof world.cities.crest, number, 'crest' | 'town' | 'village', number][] = [
@@ -385,8 +402,6 @@ export default function App() {
         shown++;
       }
     }
-    // the traveller's own hearth (only theirs: other addresses inside a city belong to the city map). It is placed right after the cities, so inside a city it shows only where it has come out from under the shield or icon of the city as the map closes in
-    { const hh = accountRef.current?.home; if (hh && hh.lat !== undefined && hh.lng !== undefined && hh.placeId && inView(hh.lat, hh.lng)) { add({ id: hh.placeId, kind: 'house', real: hh.address ?? 'Your hearth', name: (hh.address ?? 'Your hearth').split(',')[0], province: world.provinceAt(hh.lat, hh.lng), lat: hh.lat, lng: hh.lng, fame: 999, pic: 'hearth', note: 'Your hearth' }, false); if (wanted.has(hh.placeId)) seenRef.current.add(hh.placeId); } }
     // the key places round a city: the keep, the best-known landmarks, the towns and villages about it
     // the key places only gather round the cities marked as crests or towns
     const anchors = new Set([...world.cities.crest, ...world.cities.town].map((c) => `${c[0]}|${c[5]}`));
@@ -435,7 +450,7 @@ export default function App() {
       if (pins.current.has(id)) continue;
       const isSeen = seenRef.current.has(id);
       const isCleared = clearedRef.current.has(id);
-      const handle = createHtmlMarker({ position: { lat: spot.lat, lng: spot.lng }, element: pinElement(spot, ink, isSeen, labelled, isCleared, () => { setSelected(spot); showMap(); }), zIndex: spot.kind === 'crest' ? 9 : spot.kind === 'town' ? 8 : spot.kind === 'village' ? 7 : 5 }); // (a city's icon is above everything round it)
+      const handle = createHtmlMarker({ position: { lat: spot.lat, lng: spot.lng }, element: pinElement(spot, ink, isSeen, labelled, isCleared, () => { setSelected(spot); showMap(); }), zIndex: spot.pic === 'hearth' ? 10 : spot.kind === 'crest' ? 9 : spot.kind === 'town' ? 8 : spot.kind === 'village' ? 7 : 5 }); // (a city's icon is above everything round it)
       handle.setMap(map);
       pins.current.set(id, { handle, key: `${labelled}|${isSeen}|${isCleared}|${lookRef.current}` });
     }
@@ -1065,14 +1080,14 @@ export default function App() {
             <p className="em-card-blurb">{placeLine(province.id, regionName)}</p>
             <div className="em-card-buttons em-card-buttons-one">
               <button type="button" className="em-btn" onClick={() => void startTravel(selected)}>VENTURE</button>
-              {glimpsed.has(selected.id) && !cleared.has(selected.id) && <button type="button" className="em-btn" onClick={() => { setPurgeNow(true); setViewing(selected); }}>PURGE</button>}
+              {selected.pic === 'hearth' ? <button type="button" className="em-btn" onClick={() => setHouseOpen(true)}>ENTER</button> : glimpsed.has(selected.id) && !cleared.has(selected.id) && <button type="button" className="em-btn" onClick={() => { setPurgeNow(true); setViewing(selected); }}>PURGE</button>}
               <button type="button" className="em-btn em-btn-ghost" onClick={() => { setPurgeNow(false); setViewing(selected); }}>LEGEND</button>
             </div>
           </aside>
         )}
 
         {viewing && !trip && (
-          <SceneView style={styleOfSpot(styleMap, viewing)} key={viewing.id + (purgeNow ? ':p' : '')} gateCleared={cleared.has(viewing.id) || (!!world && !!metroForSpot(world, viewing) && legendsOwned.has(metroForSpot(world, viewing)!.id))} purged={cleared.has(viewing.id)} autoPurge={purgeNow} onGlimpsed={(id) => setGlimpsed((prev) => new Set(prev).add(id))} onHearth={account.session ? async () => { const r = await setHearth(viewing!.id); if (r) say(r); else { say('THIS IS NOW YOUR HEARTH'); void account.refresh(); } } : undefined} level={levelInfo(account.points).level} homeCity={!!viewing && !!world && !!account.home?.metro && (account.home.changes ?? 0) <= 3 && (viewing.kind === 'crest' || viewing.kind === 'town') && metroForSpot(world, viewing)?.id === account.home.metro} spot={viewing} province={PROVINCES[viewing.province]} icon={viewing.kind === 'crest' ? crestSvg(viewing.real, viewing.iso2) : glyph(viewing.pic ?? (viewing.kind === 'landmark' ? glyphForCategory(viewing.note) : viewing.kind))}
+          <SceneView onEnter={() => { setViewing(null); setSelected(null); setHouseOpen(true); }} already={glimpsed.has(viewing.id)} style={styleOfSpot(styleMap, viewing)} key={viewing.id + (purgeNow ? ':p' : '')} gateCleared={cleared.has(viewing.id) || (!!world && !!metroForSpot(world, viewing) && legendsOwned.has(metroForSpot(world, viewing)!.id))} purged={cleared.has(viewing.id)} autoPurge={purgeNow} onGlimpsed={(id) => setGlimpsed((prev) => new Set(prev).add(id))} onHearth={account.session ? async () => { const r = await setHearth(viewing!.id); if (r) say(r); else { setViewing(null); say('YOUR HEARTH IS ESTABLISHED'); void account.refresh(); } } : undefined} level={levelInfo(account.points).level} homeCity={!!viewing && !!world && !!account.home?.metro && (account.home.changes ?? 0) <= 3 && (viewing.kind === 'crest' || viewing.kind === 'town') && metroForSpot(world, viewing)?.id === account.home.metro} spot={viewing} province={PROVINCES[viewing.province]} icon={viewing.kind === 'crest' ? crestSvg(viewing.real, viewing.iso2) : glyph(viewing.pic ?? (viewing.kind === 'landmark' ? glyphForCategory(viewing.note) : viewing.kind))}
             signedIn={!!account.session} onSpent={() => void account.refresh()} onCleared={(id) => setCleared((prev) => new Set(prev).add(id))}
             onTownLegend={() => { const m = world ? metroForSpot(world, viewing) : null; if (!m) { say('THIS PLACE HAS NO CITY MAP'); return; } setViewing(null); setSelected(null); setLegend(m); }}
             onFoggedCity={() => { const m = world ? metroForSpot(world, viewing) : null; if (!m) return; setViewing(null); setSelected(null); void openFogged(m, { lat: m.lat, lng: m.lng }, 'card'); }}

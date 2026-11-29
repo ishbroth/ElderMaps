@@ -607,3 +607,8 @@ button { font: inherit; }
 .em-combat-round b { font-size: 12px; font-weight: 600; letter-spacing: 0.06em; }
 .em-combat-round:disabled { opacity: 0.4; cursor: default; }
 .em-combat-round.on { background: #e8d9a8; color: #1a1408; }
+.em-forge-title { margin: 22px 0 4px; font-size: 14px; letter-spacing: 0.3em; font-weight: 500; padding-bottom: 6px; border-bottom: 1px solid var(--sky-line, rgba(201, 194, 176, 0.45)); }
+
+/* the hearth: a large castle, about the size of a shield, bigger as you come in */
+.em-k-house.em-hearth .em-ico { width: 46px; height: 46px; opacity: 1; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.85)); }
+.em-hearth { z-index: 10; }
