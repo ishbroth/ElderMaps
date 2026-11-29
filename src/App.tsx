@@ -488,10 +488,24 @@ export default function App() {
 
   // ---- find myself, and discover what is within reach ----
   const [following, setFollowing] = useState(false);
+  // where you stand, on the map: a shield with a pointer (the horse and rider take its place once a journey begins)
+  const youMark = useRef<HtmlMarkerHandle | null>(null);
+  const showYou = (here: LatLng | null) => {
+    const map = mapRef.current;
+    if (!here || !map) { youMark.current?.setMap(null); youMark.current = null; return; }
+    if (!youMark.current) {
+      const el = document.createElement('div');
+      el.className = 'em-you';
+      el.innerHTML = '<svg viewBox="0 0 40 48" aria-hidden="true"><path d="M20 2 4 8v14c0 11 7 20 16 24 9-4 16-13 16-24V8Z" fill="#12385f" stroke="#f4e8c6" stroke-width="2.5" stroke-linejoin="round"/><path d="M20 11 28 33 20 28 12 33Z" fill="#f4e8c6"/></svg>';
+      youMark.current = createHtmlMarker({ position: here, element: el, zIndex: 8 });
+      youMark.current.setMap(map);
+    } else youMark.current.setPosition(here);
+  };
   useEffect(() => {
     if (!following || !world) return;
-    const stop = watchFix((fix) => {
+    const stop0 = watchFix((fix) => {
       const here = { lat: fix.lat, lng: fix.lng };
+      showYou(tripRef.current ? null : here);
       if (!tripRef.current) {
         for (const m of world.metros.slice(0, 1500)) {
           if (Math.abs(m.lat - here.lat) > 0.2 || Math.abs(m.lng - here.lng) > 0.3) continue;
@@ -528,6 +542,7 @@ export default function App() {
         if (p.remaining < 60) arrive(t.to);
       }
     }, () => { setFollowing(false); say('THE ROAD CANNOT FIND YOU: LOCATION IS OFF'); });
+    const stop = () => { stop0(); showYou(null); };
     return stop;
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [following, world, discover]);
@@ -815,6 +830,7 @@ export default function App() {
     const map = mapRef.current;
     if (!map) return;
     say('FINDING THE ROAD…');
+    showYou(null); // the shield gives way to the horse and rider
     const here = await getFix({ timeout: 8000 }).then((f) => ({ lat: f.lat, lng: f.lng })).catch(() => null);
     const from = here ?? { lat: map.getCenter()?.lat() ?? to.lat, lng: map.getCenter()?.lng() ?? to.lng };
     const dest = { lat: to.lat, lng: to.lng };
@@ -1067,7 +1083,7 @@ export default function App() {
           <div className="em-nav-bottom">
             <small>{formatDistance(trip.remaining)} · {formatMinutes((trip.remaining / Math.max(1, trip.route.meters)) * trip.route.seconds)} to {trip.to.name}</small>
             <div className="em-nav-buttons">
-              {voiceAvailable() && <VoiceButton on={voiceOn} onToggle={() => { setVoiceEnabled(!voiceOn); setVoiceOn(!voiceOn); }} onNote={say} />}
+              {voiceAvailable() && <VoiceButton on={voiceOn} onToggle={() => { setVoiceEnabled(!voiceOn); setVoiceOn(!voiceOn); }} onNote={say} signedIn={!!account.session} septims={account.septims} onNeedsAccount={() => setAccountOpen(true)} onSpent={() => void account.refresh()} />}
               {!trip.gps && <button type="button" className="em-btn em-btn-ghost" onClick={nextStep}>NEXT</button>}
               <button type="button" className="em-btn" onClick={endTrip}>END</button>
             </div>

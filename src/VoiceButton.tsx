@@ -1,38 +1,79 @@
-import { useRef, useState } from 'react';
-import { ROAD_VOICES, ownedVoices, roadVoice, setRoadVoice } from './lib/voice';
+import { useEffect, useRef, useState } from 'react';
+import { ROAD_VOICES, VOICE_COST_SEPTIMS, ownedVoices, rememberOwnedVoices, roadVoice, setRoadVoice, speak } from './lib/voice';
+import { voiceBuy, voiceStatus } from './lib/voicePacks';
 
-/** The road's voice: tap to turn it on or off, hold to open the list of voices (release on one to choose it; voices not yet bought show a lock). */
-export default function VoiceButton({ on, onToggle, onNote }: { on: boolean; onToggle: () => void; onNote: (t: string) => void }) {
+interface Props { on: boolean; onToggle: () => void; onNote: (t: string) => void; signedIn: boolean; septims: number; onNeedsAccount: () => void; onSpent: () => void }
+
+/** The road's voice: tap to turn it on or off; hold to open the list of voices, slide to one and let go to choose it (or open it, then tap one). A voice not yet bought offers its pack. */
+export default function VoiceButton({ on, onToggle, onNote, signedIn, septims, onNeedsAccount, onSpent }: Props) {
   const [open, setOpen] = useState(false);
+  const [hover, setHover] = useState('');
+  const [offer, setOffer] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
   const [, bump] = useState(0);
   const timer = useRef<number | undefined>(undefined);
   const held = useRef(false);
   const owned = ownedVoices();
 
+  useEffect(() => { if (signedIn) void voiceStatus().then((o) => { if (o) bump((n) => n + 1); }); }, [signedIn]);
+
   const pick = (id: string) => {
-    if (!owned.includes(id)) { onNote('THIS VOICE PACK IS NOT YET YOURS. VOICE PACKS OF EVERY RACE ARE COMING TO THE SHOP.'); return; }
-    setRoadVoice(id); bump((n) => n + 1); setOpen(false);
+    if (!ownedVoices().includes(id)) { setOffer(id); return; }
+    setRoadVoice(id); setOffer(null); setOpen(false); bump((n) => n + 1);
+    window.setTimeout(() => speak('Take to the road, traveller.'), 100);
   };
-  const down = () => { held.current = false; window.clearTimeout(timer.current); timer.current = window.setTimeout(() => { held.current = true; setOpen(true); }, 450); };
-  const up = () => { window.clearTimeout(timer.current); };
+  const buy = async (id: string) => { // (one pack holds every voice: the one asked for is chosen once it is bought)
+    if (!signedIn) { onNeedsAccount(); return; }
+    setBusy(true);
+    const r = await voiceBuy();
+    setBusy(false);
+    if (!r.ok) { onNote(r.reason === 'no_credits' ? `THE VOICE PACK COSTS ${VOICE_COST_SEPTIMS.toLocaleString('en-US')} SEPTIMS: YOU DO NOT HAVE ENOUGH` : 'THAT DID NOT GO THROUGH: NOTHING WAS TAKEN'); return; }
+    rememberOwnedVoices(true);
+    onSpent(); setRoadVoice(id); setOffer(null); setOpen(false); bump((n) => n + 1);
+    window.setTimeout(() => speak('Take to the road, traveller.'), 100);
+  };
+
+  // the menu is open while the finger or mouse is still down: sliding over a voice marks it, letting go on it chooses it
+  const voiceAt = (x: number, y: number): string => (document.elementFromPoint(x, y)?.closest('[data-voice]') as HTMLElement | null)?.dataset.voice ?? '';
+  const down = () => {
+    held.current = false;
+    window.clearTimeout(timer.current);
+    timer.current = window.setTimeout(() => {
+      held.current = true; setOpen(true); setOffer(null);
+      const move = (e: PointerEvent) => setHover(voiceAt(e.clientX, e.clientY));
+      const up = (e: PointerEvent) => {
+        window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up);
+        const v = voiceAt(e.clientX, e.clientY); setHover('');
+        if (v) pick(v);
+      };
+      window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
+    }, 450);
+  };
+  const cancel = () => { window.clearTimeout(timer.current); };
+  const offered = ROAD_VOICES.find((v) => v.id === offer);
 
   return (
     <span className="em-voice">
       <button type="button" className={'em-btn em-voice-btn' + (on ? ' on' : ' em-btn-ghost')} aria-pressed={on} aria-label="Road voice: tap to switch on or off, hold to choose a voice"
-        onPointerDown={down} onPointerUp={up} onPointerLeave={up} onContextMenu={(e) => e.preventDefault()}
-        onClick={() => { if (held.current) { held.current = false; return; } if (open) { setOpen(false); return; } onToggle(); }}>
+        onPointerDown={down} onPointerUp={cancel} onContextMenu={(e) => e.preventDefault()}
+        onClick={() => { if (held.current) { held.current = false; return; } if (open) { setOpen(false); setOffer(null); return; } onToggle(); }}>
         <span aria-hidden="true">♪</span> {roadVoice().name}
       </button>
       {open && (
-        <ul className="em-voice-menu" role="listbox" aria-label="Voices of the road">
-          {ROAD_VOICES.map((v) => (
-            <li key={v.id}>
-              <button type="button" role="option" aria-selected={roadVoice().id === v.id} className={roadVoice().id === v.id ? 'on' : ''} onClick={() => pick(v.id)} onPointerUp={(e) => { if (e.pointerType !== 'mouse') pick(v.id); }}>
-                {v.name}{owned.includes(v.id) ? '' : ' 🔒'}
-              </button>
-            </li>
+        <div className="em-voice-menu" role="listbox" aria-label="Voices of the road">
+          {offered ? (
+            <div className="em-voice-offer">
+              <b>THE VOICE PACK</b>
+              <i>One pack gives every race's voice: Nord, Breton, Redguard, Dunmer, Altmer, Bosmer, Orsimer, Khajiit and Argonian. {offered.name}: {offered.blurb}.</i>
+              <span>{VOICE_COST_SEPTIMS.toLocaleString('en-US')} SEPTIMS · you hold {septims.toLocaleString('en-US')}</span>
+              <div><button type="button" disabled={busy} onClick={() => void buy(offered.id)}>{busy ? 'BUYING…' : 'BUY'}</button><button type="button" onClick={() => setOffer(null)}>BACK</button></div>
+            </div>
+          ) : ROAD_VOICES.map((v) => (
+            <button key={v.id} type="button" role="option" data-voice={v.id} aria-selected={roadVoice().id === v.id} className={(roadVoice().id === v.id ? 'on' : '') + (hover === v.id ? ' hover' : '')} onClick={() => pick(v.id)}>
+              {v.name}{owned.includes(v.id) ? '' : ' 🔒'}
+            </button>
           ))}
-        </ul>
+        </div>
       )}
     </span>
   );

@@ -15,25 +15,30 @@ export function setVoiceEnabled(on: boolean): void {
   if (!on) stopSpeaking();
 }
 
-/** The voices of the road: the Imperial guide comes free, the other races' voice packs are to be bought. (A browser has one deep English voice; the races differ in pitch and pace until real recordings arrive.) */
-export interface RoadVoice { id: string; name: string; pitch: number; rate: number; free: boolean }
+/** The voices of the road: the Imperial guide comes free; one voice pack (the price of a Town Legend) gives all the other races. A browser has no Elder Scrolls voices, so each race is the
+ * nearest the device offers: an accent (lang), a man's or a woman's voice, and its own pitch and pace. */
+export interface RoadVoice { id: string; name: string; pitch: number; rate: number; free: boolean; lang: RegExp; gender: 'm' | 'f'; blurb: string }
 export const ROAD_VOICES: RoadVoice[] = [
-  { id: 'imperial', name: 'IMPERIAL', pitch: 0.72, rate: 0.9, free: true },
-  { id: 'nord', name: 'NORD', pitch: 0.55, rate: 0.85, free: false },
-  { id: 'breton', name: 'BRETON', pitch: 0.9, rate: 0.95, free: false },
-  { id: 'redguard', name: 'REDGUARD', pitch: 0.65, rate: 1.0, free: false },
-  { id: 'dunmer', name: 'DUNMER', pitch: 0.8, rate: 0.8, free: false },
-  { id: 'altmer', name: 'ALTMER', pitch: 1.1, rate: 0.92, free: false },
-  { id: 'bosmer', name: 'BOSMER', pitch: 1.0, rate: 1.08, free: false },
-  { id: 'orsimer', name: 'ORSIMER', pitch: 0.45, rate: 0.8, free: false },
-  { id: 'khajiit', name: 'KHAJIIT', pitch: 1.0, rate: 0.85, free: false },
-  { id: 'argonian', name: 'ARGONIAN', pitch: 0.6, rate: 0.75, free: false },
+  { id: 'imperial', name: 'IMPERIAL', pitch: 0.72, rate: 0.9, free: true, lang: /en-GB/i, gender: 'm', blurb: 'a measured, deep Cyrodiilic guide' },
+  { id: 'nord', name: 'NORD', pitch: 0.5, rate: 0.85, free: false, lang: /en-US/i, gender: 'm', blurb: 'a booming northern voice' },
+  { id: 'breton', name: 'BRETON', pitch: 1.0, rate: 0.95, free: false, lang: /en-(IE|GB)/i, gender: 'f', blurb: 'a lilting, courtly voice' },
+  { id: 'redguard', name: 'REDGUARD', pitch: 0.75, rate: 1.0, free: false, lang: /en-(ZA|AU|IN)/i, gender: 'm', blurb: 'a warm, swift desert voice' },
+  { id: 'dunmer', name: 'DUNMER', pitch: 0.62, rate: 0.8, free: false, lang: /en-(ZA|IE)/i, gender: 'm', blurb: 'a dry, grim ash-land rasp' },
+  { id: 'altmer', name: 'ALTMER', pitch: 1.15, rate: 0.9, free: false, lang: /en-GB/i, gender: 'f', blurb: 'a high, haughty golden voice' },
+  { id: 'bosmer', name: 'BOSMER', pitch: 1.1, rate: 1.1, free: false, lang: /en-(AU|NZ)/i, gender: 'f', blurb: 'a quick, playful forest voice' },
+  { id: 'orsimer', name: 'ORSIMER', pitch: 0.3, rate: 0.8, free: false, lang: /en-US/i, gender: 'm', blurb: 'a low, growling stronghold voice' },
+  { id: 'khajiit', name: 'KHAJIIT', pitch: 1.25, rate: 0.85, free: false, lang: /en-IN|en-US/i, gender: 'f', blurb: 'a soft, purring caravan voice' },
+  { id: 'argonian', name: 'ARGONIAN', pitch: 0.45, rate: 0.7, free: false, lang: /en-US|en-ZA/i, gender: 'm', blurb: 'a slow, hissing marsh voice' },
 ];
+/** The price of a voice pack, the same as a Town Legend: 48 credits, 4,800 septims. */
+export const VOICE_COST_SEPTIMS = 4800;
 const VOICE_KEY = 'eldermaps:voice-id';
 /** The voice packs this device owns (the free Imperial guide always). */
 export const ownedVoices = (): string[] => {
-  try { return ['imperial', ...JSON.parse(localStorage.getItem('eldermaps:voices-owned') ?? '[]')]; } catch { return ['imperial']; }
+  try { return localStorage.getItem('eldermaps:voices-owned') === '1' ? ROAD_VOICES.map((v) => v.id) : ['imperial']; } catch { return ['imperial']; }
 };
+/** Remembers which packs the server says this person owns. */
+export const rememberOwnedVoices = (pack: boolean): void => { try { localStorage.setItem('eldermaps:voices-owned', pack ? '1' : '0'); } catch { /* fine */ } };
 export function roadVoice(): RoadVoice {
   let id = 'imperial';
   try { id = localStorage.getItem(VOICE_KEY) ?? 'imperial'; } catch { /* fine */ }
@@ -42,10 +47,16 @@ export function roadVoice(): RoadVoice {
 }
 export function setRoadVoice(id: string): void { try { localStorage.setItem(VOICE_KEY, id); } catch { /* fine */ } }
 
-function pickVoice(): SpeechSynthesisVoice | undefined {
+const FEMALE = /female|zira|hazel|susan|samantha|karen|moira|tessa|fiona|catherine|linda|heera|libby|sonia|natasha|victoria|serena|kate|jenny|aria|clara|emma/i;
+function pickVoice(rv: RoadVoice): SpeechSynthesisVoice | undefined {
   const voices = window.speechSynthesis.getVoices().filter((v) => /^en/i.test(v.lang));
+  const isF = (v: SpeechSynthesisVoice) => FEMALE.test(v.name);
+  const sex = (v: SpeechSynthesisVoice) => (rv.gender === 'f' ? isF(v) : !isF(v));
   const deep = (v: SpeechSynthesisVoice) => /daniel|ryan|george|arthur|oliver|thomas|google uk english male|male/i.test(v.name);
-  return voices.find((v) => /en-GB/i.test(v.lang) && deep(v)) ?? voices.find((v) => /en-(IE|GB)/i.test(v.lang)) ?? voices.find(deep) ?? voices[0];
+  return voices.find((v) => rv.lang.test(v.lang.replace('_', '-')) && sex(v) && (rv.gender === 'f' || deep(v)))
+    ?? voices.find((v) => rv.lang.test(v.lang.replace('_', '-')) && sex(v))
+    ?? voices.find((v) => sex(v) && (rv.gender === 'f' || deep(v)))
+    ?? voices.find(sex) ?? voices[0];
 }
 
 export function stopSpeaking(): void {
@@ -60,7 +71,7 @@ export function speak(text: string): void {
   const rv = roadVoice();
   u.pitch = rv.pitch;
   u.rate = rv.rate;
-  const voice = pickVoice();
+  const voice = pickVoice(rv);
   if (voice) { u.voice = voice; u.lang = voice.lang; } else u.lang = 'en-GB';
   synth.speak(u);
 }
