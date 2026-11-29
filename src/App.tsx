@@ -29,6 +29,7 @@ import { createVivid, type Vivid } from './lib/vivid';
 import AccountModal from './Account';
 import { accountsEnabled, db, loadFound, reportDiscovery, setHearth, useAccount } from './lib/account';
 import { hapticsEnabled, setHapticsEnabled } from './lib/haptics';
+import VoiceButton from './VoiceButton';
 import { nordify, setVoiceEnabled, speak, spokenDistance, stopSpeaking, voiceAvailable, voiceEnabled } from './lib/voice';
 import { loadWorld, type Metro, type World } from './lib/world';
 import TornFrame from './TornFrame';
@@ -160,6 +161,8 @@ export default function App() {
   const [glimpsed, setGlimpsed] = useState<Set<string>>(new Set());
   const [purgeNow, setPurgeNow] = useState(false);
   const [legendsOwned, setLegendsOwned] = useState<Set<string>>(new Set());
+  const legendsRef = useRef<Set<string>>(new Set());
+  legendsRef.current = legendsOwned;
   const clearedRef = useRef(cleared);
   // the Town Legend (the map of a whole city) that is open, if any
   const [legend, setLegend] = useState<Metro | null>(null);
@@ -311,6 +314,8 @@ export default function App() {
   // ---- what is on the map at this view ----
   const refresh = useCallback(() => {
     const map = mapRef.current;
+    // the [Gates Cleared] / [Purged] marks only show from the 4th level in (zoom 6): the far map keeps just the shields
+    if (map) mapBox.current?.setAttribute('data-far', (map.getZoom() ?? 4) < 6 ? '1' : '0');
     if (!map || !world || tripRef.current || localRef.current) return;
     const zoom = Math.round(map.getZoom() ?? 4);
     setZoomShown(zoom);
@@ -517,6 +522,7 @@ export default function App() {
         const p = progressAlong(t.route, here);
         setTrip({ ...t, step: p.step, toTurn: p.toTurn, remaining: p.remaining, gps: true });
         roadLayers.current.me?.setPosition(here);
+        aimRef.current(here);
         if (followCam.current) mapRef.current?.panTo(here);
         if (lastHere.current && distanceMeters(lastHere.current, here) > 4) { faceRider(bearingBetween(lastHere.current, here)); lastHere.current = here; } else if (!lastHere.current) lastHere.current = here;
         if (p.remaining < 60) arrive(t.to);
@@ -530,11 +536,21 @@ export default function App() {
   const localRef = useRef(false);
   const [local, setLocal] = useState(false);
   const fogCv = useRef<HTMLCanvasElement>(null);
+  // the road: the map layer that turns heading-up, the fog beyond the road, which of the two maps (large / city) shows, and where the rider is
+  const rotBox = useRef<HTMLDivElement>(null);
+  const heading = useRef(0);
+  const navLevel = useRef<'wide' | 'city' | null>(null);
+  const overviewUntil = useRef(0);
+  const navRegion = useRef('cyrodiil');
+  const fogRoute = useRef<LatLng[]>([]);
+  const navFogRef = useRef(false);
+  const [navFog, setNavFog] = useState(false);
+  const riderPos = useRef<LatLng | null>(null);
   const fogCircles = useRef<{ lat: number; lng: number; r: number }[]>([]);
   const fogMetro = useRef<Metro | null>(null);
   const drawFog = useCallback(() => {
     const map = mapRef.current, cv = fogCv.current, box = mapBox.current;
-    if (!map || !cv || !box || !localRef.current) return;
+    if (!map || !cv || !box || (!localRef.current && !navFogRef.current)) return;
     const proj = map.getProjection(), bounds = map.getBounds();
     if (!proj || !bounds) return;
     const W = box.clientWidth, H = box.clientHeight, dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -557,8 +573,19 @@ export default function App() {
       gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
       g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
     }
-    // the zoom buttons stay clear of the fog
-    g.fillStyle = '#000'; g.fillRect(W - 112, H - 130, 100, 112);
+    // on the road: the way ahead stays clear, with a soft edge, and the fog closes in on both sides
+    const way = fogRoute.current;
+    if (way.length > 1) {
+      const lat0 = way[0].lat, pxm = scale / (156543.03392 * Math.cos((lat0 * Math.PI) / 180));
+      const px = way.map((p) => { const pt = proj.fromLatLngToPoint(new google.maps.LatLng(p.lat, p.lng)); return pt ? { x: (pt.x - nw.x) * scale, y: (pt.y - nw.y) * scale } : null; });
+      g.lineCap = 'round'; g.lineJoin = 'round';
+      for (const [wm, a] of [[420, 0.22], [310, 0.3], [220, 0.5], [150, 0.9]] as [number, number][]) {
+        g.strokeStyle = `rgba(0,0,0,${a})`; g.lineWidth = Math.max(6, wm * pxm);
+        g.beginPath(); let pen = false;
+        for (const q of px) { if (!q) { pen = false; continue; } if (!pen) { g.moveTo(q.x, q.y); pen = true; } else g.lineTo(q.x, q.y); }
+        g.stroke();
+      }
+    }
     g.globalCompositeOperation = 'source-over';
   }, []);
   const leaveLocal = useCallback(() => {
@@ -607,8 +634,9 @@ export default function App() {
   };
   /** How the open fogged view behaves: whether it may be panned, where it is held, and how it came about. */
   const fogCtx = useRef<{ canPan: boolean; lock: { lat: number; lng: number } | null; mode: 'me' | 'lookup' | 'card'; lastNote: number }>({ canPan: false, lock: null, mode: 'me', lastNote: 0 });
-  const GATE_NOTE = 'CLEAR THE ENEMIES GUARDING THE CITY GATES FIRST, BEFORE YOU CAN WANDER THE TOWN FREELY';
-  const NAV_NOTE = 'TO SEE BEYOND, START NAVIGATION OR BUY THE TOWN LEGEND';
+  const fogBar = !!local && !!fogMetro.current && !legendsOwned.has(fogMetro.current.id);
+  const GATE_NOTE = 'THE HAZE OF WAR CLOUDS THE CITY. PURCHASE THE TOWN LEGEND OR BEGIN A QUEST TO MOVE WITHIN THIS MAP.';
+  const NAV_NOTE = 'THE HAZE OF WAR CLOUDS THE CITY. PURCHASE THE TOWN LEGEND OR BEGIN A QUEST TO MOVE WITHIN THIS MAP.';
   const flashNote = (text: string) => { const now = Date.now(); if (now - fogCtx.current.lastNote > 3500) { fogCtx.current.lastNote = now; say(text); } };
 
   /** Opens the fogged city: ME (your neighbourhood), a looked-up address, or the city's card. The Town Legend, if bought, opens the whole city instead. */
@@ -637,7 +665,7 @@ export default function App() {
     localRef.current = true; setLocal(true);
     map.setCenter(center); map.setZoom(mode === 'lookup' ? 17 : 15);
     if (address) setSelected(address);
-    if (mode === 'me' && !canPan) say('YOUR NEIGHBOURHOOD ONLY: CLEAR THE ENEMIES AT THE CITY GATES, OR START NAVIGATION, OR BUY THE TOWN LEGEND, TO SEE MORE');
+    if (mode === 'me' && !canPan) say('YOUR CURRENT BEARINGS. THE ENEMY AT THE GATES STILL CLOUDS THE CITY WITH ASH AND SMOKE. YOU MAY EMBARK ON A QUEST AND LET THE VOICE GUIDE YOUR PATH, OR PURCHASE THE TOWN LEGEND TO CLEAR THE HAZE OF WAR.');
   };
 
   useEffect(() => { if (local && fogCtx.current.mode === 'lookup' && !fogCtx.current.canPan && !selected && !viewing && !legend) leaveLocal(); }, [local, selected, viewing, legend, leaveLocal]);
@@ -664,6 +692,87 @@ export default function App() {
   /** Once the whole road has been shown, the map comes in to street level and follows the rider. */
   const followCam = useRef(false);
   const NAV_ZOOM = 17;
+  const CITY_ZOOM = 12; // from here in the city's own map shows, below it the large map
+  /** Fewer points of a long road (every n-th), for drawing the whole of it at once. */
+  const thin = (path: LatLng[], max: number): LatLng[] => { if (path.length <= max) return path; const k = Math.ceil(path.length / max); const out = path.filter((_, i) => i % k === 0); out.push(path[path.length - 1]); return out; };
+  /** Shows the large map (the look the traveller chose) or the city's map (with its streets) under the road. */
+  const navApply = (level: 'wide' | 'city') => {
+    const map = mapRef.current;
+    if (!map || navLevel.current === level) return;
+    navLevel.current = level;
+    if (level === 'city') {
+      const kit = roadKitFor(navRegion.current);
+      map.setOptions({ styles: world ? localStyleFor(navRegion.current) : LOCAL_STYLE, maxZoom: 19, backgroundColor: kit.ground });
+      map.setMapTypeId('roadmap');
+      map.overlayMapTypes.clear();
+      streets.current?.detach();
+      streets.current = createStreetLayer(map, kit, roadKitName(navRegion.current));
+    } else {
+      streets.current?.detach(); streets.current = null;
+      map.setOptions({ styles: WORLD_STYLES[lookRef.current], maxZoom: 19, backgroundColor: PALETTE[lookRef.current].backdrop });
+      if (lookRef.current === 'vivid' && vividRef.current) { map.mapTypes.set('vivid', vividRef.current.base); map.setMapTypeId('vivid'); map.overlayMapTypes.clear(); } else { map.setMapTypeId('terrain'); map.overlayMapTypes.clear(); }
+    }
+    map.data.setStyle(() => ({ visible: false, clickable: false }));
+  };
+  /** What follows the map's level: the fog beyond the road (inside a city whose Town Legend is not owned), and the turned, heading-up layer (city map, once the overview is over). */
+  const navSettle = () => {
+    const map = mapRef.current, box = rotBox.current;
+    if (!map || !box || !tripRef.current) return;
+    const city = navLevel.current === 'city';
+    let fog = false;
+    const c = map.getCenter();
+    if (city && c && world) {
+      let best = Infinity, owned = false;
+      for (const m of world.metros) { const d = distanceMeters({ lat: c.lat(), lng: c.lng() }, { lat: m.lat, lng: m.lng }) / 1000; if (d <= m.radiusKm && d < best) { best = d; owned = legendsRef.current.has(m.id); fog = !owned; } }
+    }
+    if (navFogRef.current !== fog) { navFogRef.current = fog; setNavFog(fog); }
+    if (fog) window.setTimeout(drawFog, 30);
+    const want = city && Date.now() >= overviewUntil.current;
+    if (box.classList.contains('em-nav-rot') !== want) {
+      box.classList.toggle('em-nav-rot', want);
+      window.setTimeout(() => { google.maps.event.trigger(map, 'resize'); const p = riderPos.current; if (p) map.setCenter(p); drawFog(); }, 80);
+    }
+  };
+  /** The map turns so the way ahead is straight up the screen, and the fog's clear path is cut along the road ahead of the rider. */
+  const aimMap = (pos: LatLng) => {
+    riderPos.current = pos;
+    const t = tripRef.current, box = rotBox.current;
+    if (!t || !box || Date.now() < overviewUntil.current) return;
+    const path = t.route.path;
+    const ky = 110_540, kx = 111_320 * Math.cos((pos.lat * Math.PI) / 180);
+    let from = 0, bestD = Infinity;
+    for (let j = 0; j + 1 < path.length; j++) {
+      const ax = (path[j].lng - pos.lng) * kx, ay = (path[j].lat - pos.lat) * ky, bx = (path[j + 1].lng - pos.lng) * kx, by = (path[j + 1].lat - pos.lat) * ky;
+      const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy, u = l2 === 0 ? 0 : Math.max(0, Math.min(1, -(ax * dx + ay * dy) / l2));
+      const dd = Math.hypot(ax + dx * u, ay + dy * u);
+      if (dd < bestD - 1e-6) { bestD = dd; from = j + 1; }
+    }
+    let target: LatLng | null = null, walked = 0, last = pos;
+    const ahead: LatLng[] = [pos];
+    for (let j = from; j < path.length; j++) {
+      const q = path[j];
+      walked += distanceMeters(last, q); last = q;
+      if (walked < 7000) ahead.push(q);
+      if (!target && walked >= 35 && distanceMeters(pos, q) >= 25) target = q;
+      if (target && walked >= 7000) break;
+    }
+    fogRoute.current = ahead;
+    fogCircles.current = [{ lat: pos.lat, lng: pos.lng, r: 350 }];
+    if (navFogRef.current) drawFog();
+    if (!target) return;
+    const r = Math.PI / 180;
+    const y = Math.sin((target.lng - pos.lng) * r) * Math.cos(target.lat * r);
+    const x = Math.cos(pos.lat * r) * Math.sin(target.lat * r) - Math.sin(pos.lat * r) * Math.cos(target.lat * r) * Math.cos((target.lng - pos.lng) * r);
+    const bearing = (Math.atan2(y, x) / r + 360) % 360;
+    faceRider(bearing); // the rider faces the way ahead, which the turned map shows as up
+    let delta = ((bearing - (heading.current % 360)) % 360 + 540) % 360 - 180;
+    if (Math.abs(delta) < 1.5) delta = 0;
+    heading.current += delta * 0.6;
+    box.style.setProperty('--nav-rot', `${(-heading.current).toFixed(1)}deg`);
+    box.style.setProperty('--nav-unrot', `${heading.current.toFixed(1)}deg`);
+  };
+  const aimRef = useRef(aimMap);
+  aimRef.current = aimMap;
   const faceRider = (deg: number) => { riderEl.current?.style.setProperty('--turn', `${deg.toFixed(0)}deg`); };
   const clearRoad = useCallback(() => {
     streets.current?.detach();
@@ -680,6 +789,7 @@ export default function App() {
     setTrip(null);
     tripRef.current = null;
     followCam.current = false;
+    navLevel.current = null; overviewUntil.current = 0; heading.current = 0; fogRoute.current = []; fogCircles.current = []; navFogRef.current = false; setNavFog(false);
     if (map) {
       map.setOptions({ styles: WORLD_STYLES[lookRef.current], maxZoom: MAX_ZOOM, backgroundColor: PALETTE[lookRef.current].backdrop });
       // back to the map the look calls for (the vivid relief with its clouds, or Google's terrain)
@@ -724,18 +834,21 @@ export default function App() {
     setSelected(null);
     // the flat map
     // the streets are drawn in the style of the region the journey starts in (cold stone tracks in the north, cobbles in the heartland, ash roads, sand, mud...)
+    if (localRef.current) { localRef.current = false; setLocal(false); }
     const region = world ? world.provinceAt(from.lat, from.lng) : 'cyrodiil';
-    const kit = roadKitFor(region);
-    map.setOptions({ styles: world ? localStyleFor(region) : LOCAL_STYLE, maxZoom: 19, backgroundColor: kit.ground });
-    map.setMapTypeId('roadmap');
-    map.overlayMapTypes.clear();
-    map.data.setStyle(() => ({ visible: false, clickable: false }));
-    // the real streets and buildings of the view, redrawn in the region's style on top (cobbles, ruts, ash, sand, mud)
-    streets.current?.detach();
-    streets.current = createStreetLayer(map, kit, roadKitName(region));
+    navRegion.current = region;
+    // the whole road is shown first: inside one city it is the city's map zoomed out to hold the route; to somewhere beyond, the large map at a zoom that holds it all
+    const inMetro = !!world && world.metros.some((m) => distanceMeters(from, { lat: m.lat, lng: m.lng }) / 1000 <= m.radiusKm && distanceMeters(dest, { lat: m.lat, lng: m.lng }) / 1000 <= m.radiusKm);
+    navLevel.current = null;
+    overviewUntil.current = Date.now() + 3600;
+    heading.current = 0;
+    navApply(inMetro ? 'city' : 'wide');
     const bounds = new google.maps.LatLngBounds();
     route.path.forEach((p) => bounds.extend(p));
     map.fitBounds(bounds, 90);
+    fogRoute.current = thin(route.path, 1500);
+    fogCircles.current = [{ lat: (route.path[0] ?? from).lat, lng: (route.path[0] ?? from).lng, r: 350 }];
+    riderPos.current = route.path[0] ?? from;
     // the way is a pale trail with hoofprints pressed along it (a line of paired prints, turned to follow the road)
     roadLayers.current.halo = new google.maps.Polyline({ map, path: route.path, strokeColor: '#f1e4bd', strokeWeight: 11, strokeOpacity: 0.62, zIndex: 3 });
     const print = { path: 'M-2.2 -1.4 Q-1.4 -2.2 -0.6 -1.4 L-0.6 1.4 Q-1.4 2 -2.2 1.4 Z M0.6 -1.4 Q1.4 -2.2 2.2 -1.4 L2.2 1.4 Q1.4 2 0.6 1.4 Z', fillColor: '#4a2a14', fillOpacity: 0.9, strokeOpacity: 0, scale: 2.1 };
@@ -759,13 +872,18 @@ export default function App() {
     setFollowing(!!here);
     // the whole road is shown for a moment, then the map comes in to street level on the rider and follows
     followCam.current = false;
+    window.setTimeout(() => navSettle(), 60);
     window.setTimeout(() => {
       const m = mapRef.current;
       if (!m || !tripRef.current) return;
-      m.panTo(route.path[0] ?? from);
+      overviewUntil.current = 0;
+      navApply('city');
       m.setZoom(NAV_ZOOM);
+      m.setCenter(route.path[0] ?? from);
+      for (let i = 0; i < 10; i++) aimMap(route.path[0] ?? from); // the map swings to face the way at once (each call turns it most of the way)
+      navSettle();
       followCam.current = true;
-    }, 3200);
+    }, 3600);
   };
 
   if (import.meta.env.DEV) (window as unknown as { __travel?: typeof startTravel }).__travel = startTravel; // for taking screenshots
@@ -795,11 +913,60 @@ export default function App() {
     const stepPath = t.route.steps[next].path.length > 1 ? t.route.steps[next].path : [t.route.steps[next].start, t.route.steps[next].end];
     faceRider(bearingBetween(stepPath[0], stepPath[Math.min(3, stepPath.length - 1)]));
     roadLayers.current.me?.setPosition(from);
+    for (let i = 0; i < 6; i++) aimMap(from);
     mapRef.current?.panTo(from);
     if ((mapRef.current?.getZoom() ?? 0) < NAV_ZOOM) mapRef.current?.setZoom(NAV_ZOOM);
     const rest = t.route.steps.slice(next).reduce((a, s) => a + s.meters, 0);
     setTrip({ ...t, step: next, toTurn: t.route.steps[next].meters, remaining: rest });
   };
+
+  // while on the road: the layer is made big enough to turn without its corners showing, one finger cannot drag the map off the rider, two fingers zoom (between the large map and the city's)
+  const navigatingNow = !!trip;
+  useEffect(() => {
+    const map = mapRef.current, box = rotBox.current, stage = box?.parentElement;
+    if (!map || !box || !stage || !navigatingNow) return;
+    const size = () => {
+      const w = stage.clientWidth, h = stage.clientHeight, shift = Math.round(h * 0.18);
+      box.style.setProperty('--nav-d', `${Math.ceil(Math.hypot(w, h) + 2 * shift)}px`);
+      box.style.setProperty('--nav-shift', `${shift}px`);
+    };
+    size();
+    const resized = () => { size(); window.setTimeout(() => { google.maps.event.trigger(map, 'resize'); const p = riderPos.current; if (p) map.setCenter(p); }, 120); };
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(resized) : null;
+    ro?.observe(stage);
+    map.setOptions({ gestureHandling: 'none' });
+    const pts = new Map<number, { x: number; y: number }>();
+    let base = 0;
+    const gap = () => { const [a, b] = [...pts.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+    const down = (e: PointerEvent) => { pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (pts.size === 2) base = gap(); };
+    const move = (e: PointerEvent) => {
+      if (!pts.has(e.pointerId)) return;
+      pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pts.size !== 2 || base <= 0) return;
+      const ratio = gap() / base, z = map.getZoom() ?? NAV_ZOOM;
+      if (ratio > 1.28 && z < 19) { map.setZoom(z + 1); base = gap(); } else if (ratio < 0.78 && z > 4) { map.setZoom(z - 1); base = gap(); }
+    };
+    const up = (e: PointerEvent) => { pts.delete(e.pointerId); base = 0; };
+    stage.addEventListener('pointerdown', down, true); stage.addEventListener('pointermove', move, true);
+    stage.addEventListener('pointerup', up, true); stage.addEventListener('pointercancel', up, true);
+    stage.style.touchAction = 'none';
+    // pinching out leaves the city's map for the large one, and in again returns to it
+    const level = () => { if (Date.now() < overviewUntil.current) return; navApply((map.getZoom() ?? NAV_ZOOM) >= CITY_ZOOM ? 'city' : 'wide'); navSettle(); };
+    const hs = [map.addListener('zoom_changed', level), map.addListener('bounds_changed', () => { if (navFogRef.current) drawFog(); }), map.addListener('idle', () => { if (navFogRef.current) drawFog(); })];
+    return () => {
+      hs.forEach((h) => h.remove());
+      ro?.disconnect();
+      stage.removeEventListener('pointerdown', down, true); stage.removeEventListener('pointermove', move, true);
+      stage.removeEventListener('pointerup', up, true); stage.removeEventListener('pointercancel', up, true);
+      stage.style.touchAction = '';
+      box.classList.remove('em-nav-rot');
+      box.style.removeProperty('--nav-d'); box.style.removeProperty('--nav-shift'); box.style.removeProperty('--nav-rot'); box.style.removeProperty('--nav-unrot');
+      map.setOptions({ gestureHandling: 'greedy' });
+      window.setTimeout(() => { google.maps.event.trigger(map, 'resize'); const v = savedView.current; if (v) { map.setCenter(v.center); map.setZoom(Math.min(MAX_ZOOM, v.zoom)); } }, 120);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [navigatingNow]);
+  useEffect(() => { if (navFog) drawFog(); }, [navFog, drawFog]);
 
   const pal = PALETTE[look];
   const step = trip?.route.steps[trip.step];
@@ -808,12 +975,14 @@ export default function App() {
   const hint = useMemo(() => (zoomShown >= MAX_ZOOM ? 'THE MAP ENDS AT THE CITY GATES' : ''), [zoomShown]);
 
   return (
-    <div className={`em-app em-${look}${trip ? ' em-road' : ''}`} style={{ background: pal.backdrop }}>
+    <div className={`em-app em-${look}${trip ? (look === 'oblivion' ? ' em-trip em-road' : ' em-trip') : ''}`} style={{ background: pal.backdrop, ['--zoom-lift' as string]: trip ? '92px' : (local && fogBar ? '34px' : '0px') }}>
       <div className="em-stage">
-        <div ref={mapBox} className="em-map" />
-        {local && <canvas ref={fogCv} className="em-fog" aria-hidden="true" />}
-        {local && fogMetro.current && (
-          <div className="em-fog-note"><span>YOUR NEIGHBOURHOOD, AND WHAT YOU HAVE HAD PICTURED. THE REST OF {fogMetro.current.name.toUpperCase()} LIES IN FOG.</span><button type="button" className="em-btn" onClick={() => { const m = fogMetro.current; if (m) setLegend(m); }}>TOWN LEGEND</button></div>
+        <div ref={rotBox} className="em-maprot">
+          <div ref={mapBox} className="em-map" />
+          {(local || navFog) && <canvas ref={fogCv} className="em-fog" aria-hidden="true" />}
+        </div>
+        {local && fogBar && fogMetro.current && (
+          <div className="em-fog-note"><span>THE REST OF {fogMetro.current.name.toUpperCase()} LIES IN FOG</span><button type="button" className="em-btn" onClick={() => { const m = fogMetro.current; if (m) setLegend(m); }}>TOWN LEGEND</button></div>
         )}
         {ready && world && !trip && <TintLayer map={mapRef.current} world={world} look={look} styleMap={styleMap} />}
         <div className="em-vignette" aria-hidden="true" />
@@ -892,13 +1061,15 @@ export default function App() {
               <span className="em-nav-arrow" aria-hidden="true">{turnArrow(step.text)}</span>
               <div className="em-nav-text"><b>{step.text}</b><i>{formatDistance(trip.toTurn)}</i></div>
             </div>
-            <div className="em-nav-foot">
-              <small>{formatDistance(trip.remaining)} · {formatMinutes((trip.remaining / Math.max(1, trip.route.meters)) * trip.route.seconds)} to {trip.to.name}</small>
-              <div className="em-nav-buttons">
-                {!trip.gps && <button type="button" className="em-btn em-btn-ghost" onClick={nextStep}>NEXT</button>}
-                {voiceAvailable() && <button type="button" className="em-btn em-btn-ghost" onClick={() => { setVoiceEnabled(!voiceOn); setVoiceOn(!voiceOn); }}>{voiceOn ? '♪' : '♪ OFF'}</button>}
-                <button type="button" className="em-btn" onClick={endTrip}>END</button>
-              </div>
+          </div>
+        )}
+        {trip && step && (
+          <div className="em-nav-bottom">
+            <small>{formatDistance(trip.remaining)} · {formatMinutes((trip.remaining / Math.max(1, trip.route.meters)) * trip.route.seconds)} to {trip.to.name}</small>
+            <div className="em-nav-buttons">
+              {voiceAvailable() && <VoiceButton on={voiceOn} onToggle={() => { setVoiceEnabled(!voiceOn); setVoiceOn(!voiceOn); }} onNote={say} />}
+              {!trip.gps && <button type="button" className="em-btn em-btn-ghost" onClick={nextStep}>NEXT</button>}
+              <button type="button" className="em-btn" onClick={endTrip}>END</button>
             </div>
           </div>
         )}

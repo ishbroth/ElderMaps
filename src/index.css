@@ -28,7 +28,7 @@ button { font: inherit; }
 .em-oblivion .em-map { filter: sepia(0.25) contrast(0.95); }
 .em-torn { position: absolute; inset: 0; pointer-events: none; z-index: 5; }
 .em-torn svg { display: block; }
-.em-road .em-vignette { opacity: 0.35; }
+.em-trip .em-vignette { opacity: 0.35; }
 
 /* ---- the header ---- */
 .em-head {
@@ -49,7 +49,7 @@ button { font: inherit; }
 .em-tools button:hover { border-color: var(--sky-ink); }
 
 .em-compass { position: absolute; right: max(34px, calc(env(safe-area-inset-right) + 22px)); top: 120px; width: 54px; height: 54px; z-index: 6; color: var(--sky-ink); opacity: 0.85; pointer-events: none; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.6)); }
-.em-count { position: absolute; left: max(14px, env(safe-area-inset-left)); bottom: max(12px, env(safe-area-inset-bottom)); z-index: 6; font-size: 11px; letter-spacing: 0.3em; text-transform: uppercase; color: var(--sky-dim); text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8); pointer-events: none; }
+.em-count { position: absolute; left: 0; right: 0; bottom: 0; padding: 3px max(14px, env(safe-area-inset-left)) max(3px, env(safe-area-inset-bottom)); line-height: 1.2; background: rgba(11, 13, 16, 0.55); z-index: 6; font-size: 10px; letter-spacing: 0.3em; text-transform: uppercase; color: var(--sky-dim); text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8); pointer-events: none; }
 .em-oblivion .em-count { text-shadow: none; }
 
 .em-loading { position: absolute; inset: 0; z-index: 20; display: grid; place-items: center; background: #0b0d10; color: var(--sky-ink); font-size: 18px; letter-spacing: 0.4em; text-align: center; padding: 20px; }
@@ -98,15 +98,24 @@ button { font: inherit; }
 .em-oblivion .em-btn-ghost { color: var(--sky-ink); }
 
 /* ---- the road: the flat sketched map with its turn-by-turn banner ---- */
-.em-road { --sky-ink: #3b2a1a; --sky-dim: #6b563a; --sky-panel: rgba(233, 220, 184, 0.96); --sky-line: rgba(90, 65, 40, 0.6); }
-.em-nav { position: absolute; left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); top: 12px; z-index: 14; max-width: 560px; padding: 12px 14px; background: var(--sky-panel); border: 2px solid #3b2a1a; box-shadow: 0 6px 24px rgba(40, 25, 8, 0.4); color: #3b2a1a; }
+.em-trip { --nv-ink: #f2f2ee; --nv-dim: #b3bcc0; --nv-on: #0c1014; }
+.em-road { --nv-ink: #3b2a1a; --nv-dim: #6b563a; --nv-on: #e9dcb8; --sky-ink: #3b2a1a; --sky-dim: #6b563a; --sky-panel: rgba(233, 220, 184, 0.96); --sky-line: rgba(90, 65, 40, 0.6); }
+.em-nav { position: absolute; left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); top: 12px; z-index: 14; max-width: 560px; padding: 12px 14px; background: var(--sky-panel); border: 2px solid var(--nv-ink); box-shadow: 0 6px 24px rgba(40, 25, 8, 0.4); color: var(--nv-ink); }
 .em-nav-turn { display: flex; align-items: center; gap: 14px; }
 .em-nav-arrow { font-size: 42px; line-height: 1; width: 52px; text-align: center; flex: none; }
 .em-nav-text { display: flex; flex-direction: column; min-width: 0; }
 .em-nav-text b { font-family: var(--font-old); font-weight: 700; font-size: 20px; line-height: 1.15; }
-.em-nav-text i { font-style: normal; font-size: 14px; letter-spacing: 0.1em; color: #6b563a; }
-.em-nav-foot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 8px; padding-top: 8px; border-top: 1px solid rgba(59, 42, 26, 0.35); flex-wrap: wrap; }
-.em-nav-foot small { font-size: 12px; letter-spacing: 0.08em; color: #6b563a; }
+.em-nav-text i { font-style: normal; font-size: 14px; letter-spacing: 0.1em; color: var(--nv-dim); }
+.em-nav-bottom { position: absolute; left: max(12px, env(safe-area-inset-left)); right: max(12px, env(safe-area-inset-right)); bottom: max(12px, env(safe-area-inset-bottom)); z-index: 14; max-width: 560px; display: flex; flex-direction: column; gap: 8px; padding: 10px 12px; background: var(--sky-panel); border: 2px solid var(--nv-ink); box-shadow: 0 -4px 18px rgba(40, 25, 8, 0.35); color: var(--nv-ink); }
+.em-nav-bottom small { font-size: 12px; letter-spacing: 0.08em; color: var(--nv-dim); }
+.em-nav-bottom .em-nav-buttons { display: flex; flex-direction: row; justify-content: space-between; align-items: center; }
+.em-voice { position: relative; display: inline-block; }
+.em-voice-btn { touch-action: manipulation; -webkit-touch-callout: none; user-select: none; }
+.em-voice-btn.on { background: #3b2a1a; color: #e9dcb8; }
+.em-voice-menu { position: absolute; left: 100%; bottom: 100%; margin: 0 0 4px 4px; padding: 0; list-style: none; background: var(--sky-panel); border: 2px solid var(--nv-ink); z-index: 20; min-width: 130px; }
+.em-voice-menu button { display: block; width: 100%; text-align: left; padding: 8px 10px; background: transparent; color: var(--nv-ink); border: 0; border-bottom: 1px solid rgba(59, 42, 26, 0.25); font: inherit; font-size: 12px; letter-spacing: 0.12em; cursor: pointer; }
+.em-voice-menu button.on { background: var(--nv-ink); color: var(--nv-on); }
+.em-nav-foot small { font-size: 12px; letter-spacing: 0.08em; color: var(--nv-dim); }
 .em-nav-buttons { display: flex; gap: 8px; }
 .em-road .em-btn { background: #3b2a1a; color: #e9dcb8; border-color: #3b2a1a; }
 .em-road .em-btn-ghost { background: transparent; color: #3b2a1a; border-color: rgba(59, 42, 26, 0.6); }
@@ -223,6 +232,7 @@ button { font: inherit; }
 .em-wheel-magic { grid-column: 1 / 3; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 
 /* [Cleared]: small, under the mark of a place the traveller has cleared */
+[data-far="1"] .em-cleared { display: none; }
 .em-cleared { font-size: 8px; letter-spacing: 1px; line-height: 1; margin-top: -1px; color: var(--pin, #f2f2ee); text-shadow: 0 0 3px #000, 0 0 2px #000; pointer-events: none; white-space: nowrap; }
 
 /* the forge and the alchemist */
@@ -291,7 +301,7 @@ button { font: inherit; }
 .em-quill { background: transparent; border: 0; color: inherit; cursor: pointer; padding: 2px; vertical-align: middle; }
 
 /* the zoom buttons: dark with light signs, so they can be seen against the map */
-.em-map .gm-bundled-control { margin: 0 max(32px, calc(env(safe-area-inset-right) + 22px)) 52px 0 !important; }
+.em-map .gm-bundled-control { margin: 0 max(32px, calc(env(safe-area-inset-right) + 22px)) calc(52px + var(--zoom-lift, 0px)) 0 !important; }
 .em-map .gm-bundled-control .gm-control-active { width: 46px !important; height: 46px !important; background-color: rgba(12, 16, 20, 0.94) !important; border: 1px solid rgba(201, 194, 176, 0.7) !important; border-radius: 0 !important; box-shadow: none !important; }
 .em-map .gm-bundled-control .gm-control-active img { filter: invert(1) brightness(1.3); width: 22px !important; height: 22px !important; }
 .em-map .gm-bundled-control > div { background: transparent !important; box-shadow: none !important; }
@@ -324,8 +334,8 @@ button { font: inherit; }
 /* the switches and the cities to try, under the search */
 .em-ledger-switches { display: flex; gap: 6px; flex: 0 0 auto; margin: 4px 10px 2px; }
 .em-ledger-switches button { background: transparent; color: var(--sky-dim, #9aa3a8); border: 1px solid var(--sky-line, rgba(201, 194, 176, 0.45)); font-family: inherit; font-size: 11px; letter-spacing: 0.14em; padding: 8px 10px; cursor: pointer; }
-.em-ledger-switches button.on { color: var(--sky-ink, #f2f2ee); border-color: var(--sky-ink, #f2f2ee); }
-.em-switch-wide { flex: 1 1 auto; text-align: left; border-style: dashed !important; }
+.em-ledger-switches button.on { background: var(--sky-ink, #f2f2ee); color: var(--sky-on, #0c1014); border-color: var(--sky-ink, #f2f2ee); }
+.em-switch-wide { flex: 1 1 auto; text-align: left; }
 .em-switch { width: 42px; font-size: 16px !important; letter-spacing: 0 !important; padding: 6px 0 !important; }
 .em-try { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; margin: 4px 10px 6px; font-size: 11px; letter-spacing: 0.2em; color: var(--sky-dim, #9aa3a8); }
 .em-try-row { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; flex: 1; min-width: 0; }
@@ -333,7 +343,7 @@ button { font: inherit; }
 .em-try-row button { flex: 0 0 auto; background: transparent; color: var(--sky-ink, #f2f2ee); border: 1px solid var(--sky-line, rgba(201, 194, 176, 0.45)); font-family: inherit; font-size: 12px; padding: 6px 10px; cursor: pointer; white-space: nowrap; }
 
 /* the ME locator sits on the map above the zoom buttons */
-.em-locate { position: absolute; z-index: 8; right: max(27px, calc(env(safe-area-inset-right) + 17px)); bottom: 186px; width: 46px; height: 46px; display: grid; place-items: center; gap: 0; padding: 4px 0 2px; background: rgba(12, 16, 20, 0.94); color: var(--sky-ink, #f2f2ee); border: 1px solid rgba(201, 194, 176, 0.7); cursor: pointer; font-family: inherit; }
+.em-locate { position: absolute; z-index: 8; right: max(27px, calc(env(safe-area-inset-right) + 17px)); bottom: calc(186px + var(--zoom-lift, 0px)); width: 46px; height: 46px; display: grid; place-items: center; gap: 0; padding: 4px 0 2px; background: rgba(12, 16, 20, 0.94); color: var(--sky-ink, #f2f2ee); border: 1px solid rgba(201, 194, 176, 0.7); cursor: pointer; font-family: inherit; }
 .em-locate svg { width: 20px; height: 20px; }
 .em-locate span { font-size: 9px; letter-spacing: 0.18em; line-height: 1; }
 .em-locate.on { color: #0c1014; background: var(--sky-ink, #f2f2ee); }
@@ -398,7 +408,7 @@ button { font: inherit; }
 .em-septims { display: flex; align-items: center; justify-content: center; gap: 6px; }
 
 /* on the road the ledger is gone: the map fills the whole screen (and does not change size when the road starts) */
-.em-road .em-stage { flex: 1 1 auto; min-height: 0; }
+.em-trip .em-stage { flex: 1 1 auto; min-height: 0; }
 
 .em-look-switch { display: flex; border: 1px solid var(--sky-line); background: var(--sky-panel); }
 .em-look-switch button { padding: 8px 12px; background: transparent; color: var(--sky-dim); border: 0; cursor: pointer; font-size: 12px; letter-spacing: 0.22em; text-transform: uppercase; font-family: inherit; }
@@ -434,11 +444,12 @@ button { font: inherit; }
 
 /* the local view: the fog over the city beyond what the traveller may see */
 .em-fog { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 5; pointer-events: none; }
-.em-fog-note { position: absolute; left: 12px; right: 12px; top: 112px; z-index: 3; display: flex; align-items: center; gap: 10px; padding: 8px 10px; background: rgba(11, 13, 16, 0.88); border: 1px solid var(--sky-line, rgba(201, 194, 176, 0.45)); color: var(--sky-ink, #f2f2ee); font-size: 10px; letter-spacing: 0.14em; }
+.em-fog-note { position: absolute; left: 0; right: 0; bottom: 26px; z-index: 6; display: flex; align-items: center; gap: 8px; padding: 3px 10px; line-height: 1.2; background: rgba(11, 13, 16, 0.88); border: 1px solid var(--sky-line, rgba(201, 194, 176, 0.45)); color: var(--sky-ink, #f2f2ee); font-size: 10px; letter-spacing: 0.14em; }
 .em-fog-note span { flex: 1; }
-.em-fog-note .em-btn { flex: 0 0 auto; padding: 8px 10px; font-size: 10px; }
+.em-fog-note .em-btn { flex: 0 0 auto; padding: 3px 8px; font-size: 9px; }
 
-.em-ledger-tips { list-style: none; margin: 0 10px 4px; padding: 0; border: 1px solid var(--sky-line, rgba(201, 194, 176, 0.45)); background: var(--sky-panel, #0c1014); max-height: 190px; overflow-y: auto; }
+.em-ledger-searchwrap { position: relative; flex: 0 0 auto; z-index: 20; }
+.em-ledger-tips { position: absolute; left: 10px; right: 10px; top: 100%; z-index: 30; box-shadow: 0 8px 18px rgba(0, 0, 0, 0.5); list-style: none; margin: 0; padding: 0; border: 1px solid var(--sky-line, rgba(201, 194, 176, 0.45)); background: var(--sky-panel, #0c1014); max-height: 190px; overflow-y: auto; }
 .em-ledger-tips button { display: block; width: 100%; text-align: left; padding: 9px 10px; background: transparent; color: var(--sky-ink, #f2f2ee); border: 0; border-bottom: 1px solid rgba(201, 194, 176, 0.2); font: inherit; font-size: 14px; cursor: pointer; }
 .em-ledger-tips li:last-child button { border-bottom: 0; }
 
@@ -464,7 +475,12 @@ button { font: inherit; }
 /* the buttons of a place's card (FAST TRAVEL, PURGE, LEGEND) all on one line, however narrow the phone */
 .em-card-buttons-one { flex-wrap: nowrap; gap: 6px; }
 .em-card-buttons-one .em-btn { flex: 1 1 auto; min-width: 0; padding: 8px 6px; font-size: 10px; letter-spacing: 0.06em; white-space: nowrap; text-align: center; }
-@media (min-width: 700px) { .em-fog-note { top: 76px; } }
+
 .em-house-style { max-width: 100%; }
 .em-style-btn { flex: none; padding: 5px 9px; font-size: 10px; letter-spacing: 0.1em; white-space: nowrap; }
 .em-style-btn.on { background: var(--sky-ink, #f2f2ee); color: var(--sky-on, #0c1014); }
+
+/* the map layer: turned heading-up on the road (made larger than the screen so its corners never show; the shields are turned back upright) */
+.em-maprot { position: absolute; inset: 0; }
+.em-maprot.em-nav-rot { inset: auto; width: var(--nav-d); height: var(--nav-d); left: calc(50% - var(--nav-d) / 2); top: calc(50% - var(--nav-d) / 2); transform: translateY(var(--nav-shift, 0)) rotate(var(--nav-rot, 0deg)); transition: transform 0.7s linear; will-change: transform; }
+.em-maprot.em-nav-rot .em-pin { rotate: var(--nav-unrot, 0deg); }

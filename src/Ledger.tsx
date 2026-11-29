@@ -141,15 +141,17 @@ export default function Ledger({ account, found, cleared, selected, onOpenSpot, 
 
   return (
     <aside className="em-ledger" aria-label="The ledger">
-      <form className="em-ledger-search" onSubmit={(e) => { setTips([]); onSearch(e); }}>
-        <input value={placeQuery} onChange={(e) => onQuery(e.target.value)} placeholder="Seek a city, a keep, a waterfall…" aria-label="Search for a place" />
-        <button type="submit" aria-label="Search">⌕</button>
-      </form>
-      {tips.length > 0 && (
-        <ul className="em-ledger-tips" role="listbox" aria-label="Suggestions">
-          {tips.map((t) => <li key={t}><button type="button" role="option" aria-selected="false" onClick={() => { setTips([]); onPick(t); }}>{t}</button></li>)}
-        </ul>
-      )}
+      <div className="em-ledger-searchwrap">
+        <form className="em-ledger-search" onSubmit={(e) => { setTips([]); onSearch(e); }}>
+          <input value={placeQuery} onChange={(e) => onQuery(e.target.value)} placeholder="Seek a city, a keep, a waterfall…" aria-label="Search for a place" />
+          <button type="submit" aria-label="Search">⌕</button>
+        </form>
+        {tips.length > 0 && (
+          <ul className="em-ledger-tips" role="listbox" aria-label="Suggestions">
+            {tips.map((t) => <li key={t}><button type="button" role="option" aria-selected="false" onClick={() => { setTips([]); onPick(t); }}>{t}</button></li>)}
+          </ul>
+        )}
+      </div>
       <div className="em-ledger-switches">
         <button type="button" className={'em-switch-wide' + (following ? ' on' : '')} aria-pressed={following} onClick={onToggleFollow} title="Find places as you walk, drive or ride">{following ? '◉ AUTO-DISCOVER ON' : '○ AUTO-DISCOVER OFF'}</button>
         {voiceAvailable() && <button type="button" className={'em-switch' + (voiceOn ? ' on' : '')} aria-pressed={voiceOn} aria-label={voiceOn ? 'Mute the road\'s voice' : 'Unmute the road\'s voice'} title={voiceOn ? 'Mute the voice' : 'Unmute the voice'} onClick={onToggleVoice}>{voiceOn ? '♪' : '♪̸'}</button>}
