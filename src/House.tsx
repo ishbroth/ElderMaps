@@ -115,7 +115,7 @@ export default function House({ account, onClose, local, vaultKey, title }: { ac
   if (!vault) {
     return (
       <div className="em-house" role="dialog" aria-modal="true" aria-label="Your house">
-        <header className="em-house-head"><h2>{title ? title.toUpperCase() : 'YOUR HOUSE'}</h2><button type="button" className="em-card-x" onClick={onClose} aria-label="Close">×</button></header>
+        <header className="em-house-head"><h2>{title ? title.toUpperCase() : 'YOUR HOUSE'}</h2><button type="button" className="em-depart" onClick={onClose}>DEPART</button></header>
         <p className="em-fine em-house-note">{note || 'OPENING THE DOOR…'}</p>
       </div>
     );
@@ -136,7 +136,7 @@ export default function House({ account, onClose, local, vaultKey, title }: { ac
             <button type="button" aria-label="Down" disabled={menuAt >= STYLE_LIST.length - 3} onClick={() => setMenuAt(Math.min(STYLE_LIST.length - 3, menuAt + 1))}>▼</button>
           </div>
         </div>
-        <button type="button" className="em-card-x" onClick={onClose} aria-label="Close" title="Close">×</button>
+        <button type="button" className="em-depart" onClick={onClose} title="Leave your hearth">DEPART</button>
       </header>
       <p className="em-fine em-house-loot">IN YOUR BAG: {describe(account.loot as LootBag) || 'NOTHING YET: CLEAR PLACES AND VISIT THEM IN PERSON'}</p>
       {note && <p className="em-note em-house-note">{note}</p>}

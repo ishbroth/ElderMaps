@@ -62,7 +62,7 @@ export const PROVINCES: Record<ProvinceId, Province> = {
   telvanni: { id: 'telvanni', name: 'Telvanni', real: 'Russia and the far north', tint: '#5f9a9c', ink: '#e0f0ee', blurb: 'Towers grown from living fungus, and wizard-lords who plan in centuries.', patterns: ['Tel {b}', '{b} Mora', '{b}ruhn', 'Tel {b}ora', '{b}vos', 'Tel {b}naga'] },
   redoran: { id: 'redoran', name: 'Redoran', real: 'The mountains of the Caucasus and Central Asia', tint: '#8c6040', ink: '#f3dcd2', blurb: 'Domed halls of dark shell and mudbrick, and a people who put duty before comfort.', patterns: ['Ald {b}', '{b} Gan', 'Maar {b}', '{b}nis', "Ald'{b}", '{b}ruhn Gan'] },
   hlaalu: { id: 'hlaalu', name: 'Hlaalu', real: 'The trading coasts and borderlands', tint: '#c49a78', ink: '#2e2012', blurb: 'Plank walkways, canals and counting-houses, where everything is for sale at a fair price.', patterns: ['Hla {b}', '{b} Oad', 'Gnaar {b}', '{b}mora', '{b}ran', 'Port {b}'] },
-  velothi: { id: 'velothi', name: 'Velothi', real: 'The old temple lands', tint: '#58566f', ink: '#e4e2ee', blurb: 'Vast smooth-walled cantons of ochre stone, canals, braziers and the long memory of the ancestors.', patterns: ['Ald {b}', '{b}vec', 'Molag {b}', '{b} Mar', 'Sad {b}', 'Ald {b}vec'] },
+  velothi: { id: 'velothi', name: 'Velothi', real: 'The old temple lands', tint: '#58566f', ink: '#e4e2ee', blurb: 'Vast smooth-walled cantons of ochre stone, canals, braziers and the long memory of the ancestors.', patterns: ['Ald {b}', '{b}vec', 'Molag {b}', '{b} Mar', 'Ald {b}vec'] },
 };
 
 /** The realm a place's style belongs to when it is at home: the great houses of the ash country are Morrowind, and the icy north's lands (Solstheim, Atmora) are Skyrim's. */

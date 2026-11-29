@@ -233,7 +233,7 @@ export default function AccountModal({ account, onClose }: { account: Account; o
               </div>
             )}
             {note && <p className="em-note">{note}</p>}
-            <div className="em-card-buttons"><button type="button" className="em-btn" disabled={busy} onClick={() => void saveEdit()}>{busy ? 'SAVING…' : 'SAVE'}</button></div>
+            <div className="em-card-buttons"><button type="button" className="em-btn" disabled={busy} onClick={() => void saveEdit()}>{busy ? 'SAVING…' : 'SAVE'}</button><button type="button" className="em-btn em-btn-ghost" disabled={busy} onClick={onClose}>CANCEL</button></div>
           </>
         )}
       </article>

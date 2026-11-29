@@ -662,3 +662,5 @@ button { font: inherit; }
 .em-exchange p { margin: 0 0 4px; }
 .em-exchange small { color: var(--sky-dim, #9aa3a8); }
 .em-exchange > div { display: flex; gap: 8px; margin-top: 8px; }
+
+.em-depart { position: static; padding: 5px 10px; font: inherit; font-size: 11px; letter-spacing: 0.2em; background: rgba(12, 16, 20, 0.85); color: var(--sky, #e8e4d8); border: 1px solid var(--sky-line, rgba(201, 194, 176, 0.6)); cursor: pointer; }

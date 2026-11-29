@@ -1154,7 +1154,7 @@ export default function App() {
             {selected.kind === 'crest' && <p className="em-card-note">{selected.note}</p>}
             <p className="em-card-blurb">{placeLine(province.id, regionName)}</p>
             <div className="em-card-buttons em-card-buttons-one">
-              <button type="button" className="em-btn" onClick={() => void startTravel(selected)}>VENTURE</button>
+              <button type="button" className="em-btn" onClick={() => void startTravel(selected)}>EMBARK</button>
               {selected.pic === 'hearth' && (cleared.has(selected.id) || vacations.some((v) => v.placeId === selected.id)) ? <button type="button" className="em-btn" onClick={() => openHouse(vacations.some((v) => v.placeId === selected.id) ? selected.id : null)}>ENTER</button> : glimpsed.has(selected.id) && !cleared.has(selected.id) && <button type="button" className="em-btn" onClick={() => { setPurgeNow(true); setViewing(selected); }}>PURGE</button>}
               <button type="button" className="em-btn em-btn-ghost" onClick={() => { setPurgeNow(false); setViewing(selected); }}>LEGEND</button>
             </div>
