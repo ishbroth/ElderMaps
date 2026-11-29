@@ -153,7 +153,7 @@ export default function SceneView({ style = null, gateCleared = false, purged = 
 /** The picture arriving: a wave of light rolls out from the middle, and the real photograph of the place dissolves into the realm's version of it. */
 /** The photograph holds a moment, then a rift tears open in it like the gate of Oblivion: cracks of white fire fan out from the middle, the picture rips open along a jagged edge, a red-gold vortex
  *  of fire turns inside, throws embers, and fades to show the realm's own picture beneath. */
-const HOLD_MS = 1100, CRACK_MS = 1500, OPEN_MS = 2300, STAND_MS = 800, REVEAL_MS = 1500;
+const HOLD_MS = 1100, CRACK_MS = 0, OPEN_MS = 2300, STAND_MS = 800, REVEAL_MS = 1500;
 const ease = (x: number): number => (x < 0 ? 0 : x > 1 ? 1 : x * x * (3 - 2 * x));
 const lerp = (p: number, q: number, t: number): number => p + (q - p) * t;
 export function Reveal({ glimpse, name }: { glimpse: Glimpse; name: string }) {
@@ -191,12 +191,11 @@ export function Reveal({ glimpse, name }: { glimpse: Glimpse; name: string }) {
     const halfH = H * 0.4, halfW = Math.min(W * 0.17, H * 0.26);
     const N = 90;
     const jag = Array.from({ length: N }, () => 0.94 + 0.12 * Math.random());
-    // the crack: a jagged vertical line with small fissures off it
-    const crack: [number, number][] = [];
-    for (let i = 0; i <= 28; i++) crack.push([(Math.random() - 0.5) * 14, (i / 28 - 0.5) * 2]);
-    const fissures = Array.from({ length: 9 }, () => { const at = Math.floor(3 + Math.random() * 22), dir = Math.random() < 0.5 ? -1 : 1; const pts: [number, number][] = []; let x = crack[at][0], y = crack[at][1]; for (let k = 0; k < 4; k++) { x += dir * (6 + Math.random() * 14); y += (Math.random() - 0.5) * 0.06; pts.push([x, y]); } return { at, pts }; });
     const embers: { x: number; y: number; vx: number; vy: number; life: number; size: number }[] = [];
-    const tendrils = Array.from({ length: 14 }, (_, i) => ({ side: i % 2 ? 1 : -1, y: (Math.random() - 0.5) * 0.8, len: 0.07 + Math.random() * 0.09, seed: Math.random() * 10, w: 1.2 + Math.random() * 1.6 }));
+    const tendrils = Array.from({ length: 22 }, (_, i) => ({ side: i % 2 ? 1 : -1, y: (Math.random() - 0.5) * 0.9, len: 0.17 + Math.random() * 0.16, seed: Math.random() * 10, w: 0.5 + Math.random() * 0.9 }));
+    // the magma inside: drifting cells of fire that swirl round the middle, and bubbles that swell and burst
+    const cells = Array.from({ length: 30 }, () => ({ rf: 0.08 + Math.random() * 0.92, a0: Math.random() * Math.PI * 2, size: 0.2 + Math.random() * 0.22, seed: Math.random() * 10 }));
+    const bubbles: { u: number; v: number; born: number; life: number; r: number }[] = [];
     let raf = 0;
     const t0 = performance.now();
     /** One frame of the whole thing drawn on the recording canvas (when one is being made): the photograph, the new picture where it has been revealed, and the fire over both. */
@@ -221,9 +220,9 @@ export function Reveal({ glimpse, name }: { glimpse: Glimpse; name: string }) {
       const yy = cy + tn.y * B, k = Math.sqrt(Math.max(0, 1 - ((yy - cy) / B) ** 2));
       const x0 = cx + tn.side * A * k * 0.98, y0 = yy;
       const len = tn.len * W * (0.94 + 0.06 * Math.sin(t * 0.0035 + tn.seed));
-      const sway = Math.sin(t * 0.0028 + tn.seed) * len * 0.035;
-      const wd = Math.max(3, len * 0.15 + tn.w * 1.6);
-      const tx = x0 + tn.side * len, ty = y0 - len * 0.2 + sway;
+      const sway = Math.sin(t * 0.0028 + tn.seed) * len * 0.05;
+      const wd = Math.max(1.4, len * 0.03 + tn.w * 0.8);
+      const tx = x0 + tn.side * len, ty = y0 - len * 0.22 + sway;
       g.save(); g.globalCompositeOperation = 'lighter';
       for (const [scale, a1] of [[1.5, 0.35], [1, 0.8], [0.45, 0.9]] as const) {
         const w2 = wd * scale;
@@ -250,17 +249,46 @@ export function Reveal({ glimpse, name }: { glimpse: Glimpse; name: string }) {
       const fill = g.createRadialGradient(cx, cy, 0, cx, cy, Math.max(A, B * 0.9));
       fill.addColorStop(0, '#fff2b8'); fill.addColorStop(0.3, '#ffb53a'); fill.addColorStop(0.65, '#e5560e'); fill.addColorStop(1, '#8a1604');
       g.fillStyle = fill; g.fillRect(cx - A * 1.3, cy - B * 1.3, A * 2.6, B * 2.6);
-      g.globalCompositeOperation = 'lighter';
-      for (let r = 0; r < 8; r++) {
+      // dark crust turning slowly in spiral arms, so the fire has something to burn through
+      for (let arm = 0; arm < 3; arm++) {
         g.beginPath();
-        for (let yy = -B; yy <= B; yy += 7) {
-          const x = cx + (r - 3.5) * A * 0.26 + Math.sin(yy * 0.021 + t * 0.0045 * (1 + r * 0.17) + r * 1.9) * A * 0.2;
-          if (yy === -B) g.moveTo(x, cy + yy); else g.lineTo(x, cy + yy - ((t * 0.05 * (1 + r * 0.1)) % 12));
+        for (let k = 0; k <= 36; k++) {
+          const r = 0.04 + (k / 36) * 1.0, ang = arm * 2.094 + r * 3.4 - t * 0.0007;
+          const x = cx + Math.cos(ang) * A * r, y = cy + Math.sin(ang) * B * r;
+          if (k) g.lineTo(x, y); else g.moveTo(x, y);
         }
-        g.strokeStyle = `rgba(255,${190 + (r % 3) * 20},90,0.2)`; g.lineWidth = Math.max(1.5, A * 0.13); g.stroke();
+        g.strokeStyle = 'rgba(70,8,0,0.38)'; g.lineWidth = Math.max(3, A * 0.2); g.lineCap = 'round'; g.stroke();
+      }
+      g.globalCompositeOperation = 'lighter';
+      // cells of molten fire carried round by the swirl (the middle turns faster than the rim), swelling and dimming as they go
+      for (const c of cells) {
+        const ang = c.a0 + t * 0.0009 * (1.7 - c.rf) , pulse = 0.6 + 0.4 * Math.sin(t * 0.003 + c.seed);
+        const x = cx + Math.cos(ang) * A * c.rf * 0.92, y = cy + Math.sin(ang) * B * c.rf * 0.92 + Math.sin(t * 0.002 + c.seed) * B * 0.03;
+        const rr = A * c.size * (0.8 + 0.4 * pulse);
+        const hot = 0.5 + 0.5 * Math.sin(t * 0.0021 + c.seed * 3);
+        const cg = g.createRadialGradient(x, y, 0, x, y, rr);
+        cg.addColorStop(0, `rgba(255,${200 + Math.floor(hot * 50)},${90 + Math.floor(hot * 90)},${0.5 * pulse})`); cg.addColorStop(0.5, `rgba(255,120,20,${0.22 * pulse})`); cg.addColorStop(1, 'rgba(200,40,0,0)');
+        g.fillStyle = cg; g.beginPath(); g.arc(x, y, rr, 0, Math.PI * 2); g.fill();
+      }
+      // bubbles rising in it: each swells, thins to a bright skin, and bursts
+      if (Math.random() < 0.45 && bubbles.length < 26) { const u = Math.random() * Math.PI * 2, v = Math.sqrt(Math.random()) * 0.88; bubbles.push({ u, v, born: t, life: 700 + Math.random() * 900, r: A * (0.05 + Math.random() * 0.13) }); }
+      for (let i = bubbles.length - 1; i >= 0; i--) {
+        const b = bubbles[i], p = (t - b.born) / b.life;
+        if (p >= 1.25) { bubbles.splice(i, 1); continue; }
+        const x = cx + Math.cos(b.u) * A * b.v, y = cy + Math.sin(b.u) * B * b.v - p * B * 0.08;
+        if (p < 1) {
+          const rr = b.r * (0.25 + 0.75 * ease(p));
+          const bg = g.createRadialGradient(x, y, rr * 0.2, x, y, rr);
+          bg.addColorStop(0, 'rgba(255,120,20,0.05)'); bg.addColorStop(0.8, `rgba(255,190,70,${0.3 * (1 - p * 0.4)})`); bg.addColorStop(1, `rgba(255,245,190,${0.8 * (1 - p * 0.3)})`);
+          g.fillStyle = bg; g.beginPath(); g.arc(x, y, rr, 0, Math.PI * 2); g.fill();
+          g.strokeStyle = `rgba(255,240,170,${0.6 * (1 - p * 0.5)})`; g.lineWidth = 1.2; g.stroke();
+        } else {
+          const q = (p - 1) / 0.25, rr = b.r * (1 + q * 0.9);   // the burst: a bright ring flung outward, and gone
+          g.strokeStyle = `rgba(255,235,160,${0.7 * (1 - q)})`; g.lineWidth = 2 * (1 - q) + 0.5; g.beginPath(); g.arc(x, y, rr, 0, Math.PI * 2); g.stroke();
+        }
       }
       const core = g.createRadialGradient(cx, cy, 0, cx, cy, A * 0.7);
-      core.addColorStop(0, 'rgba(255,250,215,0.75)'); core.addColorStop(1, 'rgba(255,200,80,0)');
+      core.addColorStop(0, 'rgba(255,250,215,0.5)'); core.addColorStop(1, 'rgba(255,200,80,0)');
       g.fillStyle = core; g.fillRect(cx - A, cy - B, A * 2, B * 2);
       g.restore();
       // the rim burns
@@ -279,24 +307,6 @@ export function Reveal({ glimpse, name }: { glimpse: Glimpse; name: string }) {
       const reveal = ease((tc - CRACK_MS - OPEN_MS - STAND_MS) / REVEAL_MS);
       const shake = tc < CRACK_MS + OPEN_MS * 0.6 ? Math.min(1, tc / 500) * 2.4 : 0;
       box.style.transform = shake ? `translate(${(Math.random() - 0.5) * shake}px, ${(Math.random() - 0.5) * shake}px)` : '';
-
-      if (tc < CRACK_MS) {
-        // the crack: a thin line of white-gold light tearing the picture, longer and brighter as it goes, with fissures off it
-        const p = ease(tc / CRACK_MS), len = lerp(0.04, 0.5, p) * halfH * 2, n = Math.max(2, Math.floor(crack.length * Math.min(1, p * 1.15)));
-        const halo = g.createRadialGradient(cx, cy, 0, cx, cy, len);
-        halo.addColorStop(0, `rgba(255,120,30,${0.4 * p})`); halo.addColorStop(1, 'rgba(120,10,0,0)');
-        g.fillStyle = halo; g.fillRect(0, 0, W, H);
-        const at = (k: [number, number]): [number, number] => [cx + k[0] * (0.4 + p), cy + k[1] * len * 0.5];
-        for (const fz of fissures) {
-          if (fz.at >= n) continue;
-          const [x0, y0] = at(crack[fz.at]); g.beginPath(); g.moveTo(x0, y0);
-          for (const [dx, dy] of fz.pts) g.lineTo(x0 + dx * p, y0 + dy * len);
-          g.shadowColor = '#ff5a00'; g.shadowBlur = 10; g.strokeStyle = `rgba(255,235,190,${0.85 * p})`; g.lineWidth = 1.1; g.stroke(); g.shadowBlur = 0;
-        }
-        g.beginPath(); crack.slice(0, n).forEach((k, i) => { const [x, y] = at(k); if (i) g.lineTo(x, y); else g.moveTo(x, y); });
-        g.shadowColor = '#ff7a10'; g.shadowBlur = 18; g.strokeStyle = 'rgba(255,255,235,0.95)'; g.lineWidth = 1.2 + 1.8 * p; g.stroke(); g.shadowBlur = 0;
-        compose(); raf = requestAnimationFrame(draw); return;
-      }
 
       // the gate: as wide as `open` allows, and (once the standing moment has passed) growing until it is the whole picture
       const grow = 1 + reveal * 7;
