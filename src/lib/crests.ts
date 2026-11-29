@@ -86,10 +86,14 @@ export function crestSvg(name: string, iso2 = '', discovered = true): string {
   const parts = (EMBLEMS[c.e] ?? EMBLEMS.star ?? []).map((q) => (q.line
     ? `<path d="${q.d}" fill="none" stroke="${outline}" stroke-width="${q.line + 1.5}" stroke-linecap="round" stroke-linejoin="round"/><path d="${q.d}" fill="none" stroke="${col.ink}" stroke-width="${q.line}" stroke-linecap="round" stroke-linejoin="round"/>`
     : `<path d="${q.d}" fill="${col.ink}" fill-rule="evenodd" stroke="${outline}" stroke-width="0.9" stroke-linejoin="round" paint-order="stroke"/>`)).join('');
-  return `<svg viewBox="0 0 24 24" width="100%" height="100%" aria-hidden="true"><defs><clipPath id="${id}"><path d="${shape}"/></clipPath></defs>`
+  // Round the shield, two thin black lines run side by side with a hollow gap between them (the first on the shield's own edge, the second a band's width out); once the place is discovered
+  // the gap fills in white. The band lies wholly outside the shield, so the colours of the field are never covered.
+  const B = 1.7, L = 0.6, black = 'rgba(8,9,11,0.95)';
+  const ring = `<mask id="${id}m" maskUnits="userSpaceOnUse" x="-6" y="-6" width="36" height="36"><rect x="-6" y="-6" width="36" height="36" fill="#fff"/><path d="${shape}" fill="#000" stroke="#000" stroke-width="${2 * (B + L / 2) - L}" stroke-linejoin="round"/></mask>`;
+  return `<svg viewBox="0 0 24 24" width="100%" height="100%" overflow="visible" style="overflow:visible" aria-hidden="true"><defs><clipPath id="${id}"><path d="${shape}"/></clipPath>${ring}</defs>`
+    + (discovered ? `<path d="${shape}" fill="none" stroke="#f6f0e0" stroke-width="${2 * (B + L / 2)}" stroke-linejoin="round"/>` : '')
+    + `<path d="${shape}" fill="none" stroke="${black}" stroke-width="${2 * (B + L / 2) + L}" stroke-linejoin="round" mask="url(#${id}m)"/>`
     + `<path d="${shape}" fill="${col.main}"/><g clip-path="url(#${id})">${patternSvg(c.p, col.second)}</g>`
-    + (discovered
-      ? `<path d="${shape}" fill="none" stroke="currentColor" stroke-width="3" stroke-linejoin="round"/>`
-      : `<path d="${shape}" fill="none" stroke="currentColor" stroke-width="0.8" stroke-linejoin="round" opacity="0.8"/>`)
+    + `<path d="${shape}" fill="none" stroke="${black}" stroke-width="${L}" stroke-linejoin="round"/>`
     + `${parts}</svg>`;
 }

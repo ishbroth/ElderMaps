@@ -332,6 +332,7 @@ export default function App() {
     const proj = map.getProjection();
     const scale = 256 * 2 ** (map.getZoom() ?? zoom);
     const taken: { x: number; y: number; room: number }[] = [];
+    const grow = 1 + 0.5 * Math.min(1, Math.max(0, ((map.getZoom() ?? 3) - 3) / (MAX_ZOOM - 3))); // (the icons grow as you come in)
     const written: { x: number; y: number; w: number }[] = [];
     // the map shows only icons and shields: a place's name is on its card when it is tapped
     const add = (spot: Spot, _wantsName: boolean) => {
@@ -341,8 +342,9 @@ export default function App() {
       if (proj) {
         const pt = proj.fromLatLngToPoint(new google.maps.LatLng(spot.lat, spot.lng));
         if (pt) { x = pt.x * scale; y = pt.y * scale; }
-        const room = spot.kind === 'crest' ? 40 : 19;
-        if (taken.some((q) => Math.abs(q.x - x) < Math.max(room, q.room) && Math.abs(q.y - y) < Math.max(room, q.room))) return; // (a city's shield is bigger: what lies under it gives way)
+        // how big this icon is drawn (the shield 44, a town 27, a village 20, the rest 22), so two icons are kept apart by half of each, with a little to spare
+        const room = (spot.kind === 'crest' ? 44 : spot.kind === 'town' ? 29 : spot.kind === 'village' ? 22 : 24) * grow;
+        if (taken.some((q) => Math.abs(q.x - x) < (room + q.room) / 2 && Math.abs(q.y - y) < (room + q.room) / 2)) return; // (what lies under a city's icon gives way: the cities are placed first)
         taken.push({ x, y, room });
         const w = Math.min(190, spot.name.length * 9);
         if (labelled && written.some((q) => Math.abs(q.x - x) < (q.w + w) / 2 + 8 && Math.abs(q.y - y) < 25)) labelled = false;
@@ -418,7 +420,7 @@ export default function App() {
       if (pins.current.has(id)) continue;
       const isSeen = seenRef.current.has(id);
       const isCleared = clearedRef.current.has(id);
-      const handle = createHtmlMarker({ position: { lat: spot.lat, lng: spot.lng }, element: pinElement(spot, ink, isSeen, labelled, isCleared, () => { setSelected(spot); showMap(); }), zIndex: spot.kind === 'crest' ? 8 : 5 });
+      const handle = createHtmlMarker({ position: { lat: spot.lat, lng: spot.lng }, element: pinElement(spot, ink, isSeen, labelled, isCleared, () => { setSelected(spot); showMap(); }), zIndex: spot.kind === 'crest' ? 9 : spot.kind === 'town' ? 8 : spot.kind === 'village' ? 7 : 5 }); // (a city's icon is above everything round it)
       handle.setMap(map);
       pins.current.set(id, { handle, key: `${labelled}|${isSeen}|${isCleared}|${lookRef.current}` });
     }
