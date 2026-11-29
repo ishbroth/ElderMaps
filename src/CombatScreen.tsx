@@ -24,6 +24,8 @@ interface Props {
   spell?: ItemCls | null;
   /** The Ebony Pair is made: with ebony one-handed weapon equipped, both hands may hold it. */
   pair?: boolean;
+  /** A street-level picture (a home or an address): the ground is the lower part of it, whatever the picture seems to show. */
+  streetLevel?: boolean;
   /** Both hands bought: two weapons or spells at once. */
   dual?: boolean;
   level: number;
@@ -38,7 +40,7 @@ interface Props {
 const SPELL_COLOR: Record<string, string> = { shock: '#bfe6ff', frost: '#9fd8ff', fire: '#ff9a3c', drain: '#c0386e' };
 
 /** The fight: the place's picture, the enemies walking out of its ground, and the traveller's hands. Hold to charge, let go to strike. */
-export default function CombatScreen({ title, imageUrl, plan, spawns, arsenal, pair = false, dual = false, level, homeCity = false, potions, shouts, onDone, onExit }: Props) {
+export default function CombatScreen({ title, imageUrl, plan, spawns, arsenal, pair = false, streetLevel = false, dual = false, level, homeCity = false, potions, shouts, onDone, onExit }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const game = useRef<Game | null>(null);
@@ -71,7 +73,12 @@ export default function CombatScreen({ title, imageUrl, plan, spawns, arsenal, p
       const ids = [...new Set([...plan.enemies, ...(plan.boss ? [plan.boss] : []), 'dragon', 'dragonb', 'dragonc', 'dragong', ...(plan.boss === 'giantchief' ? ['giant'] : [])].map((id) => (id === 'giantchief' ? 'giant' : id)))];
       assets.current = await loadCombatAssets(ids, ITEM_CLASSES.map((c) => weaponAt(c, (arsenal[c] || 1) as 1 | 2 | 3 | 4).art));
       if (off) return;
-      const looked = analyzeSpawns(img, { ...spawns, ...DEFAULT_SPAWNS, ...spawns });
+      let looked = analyzeSpawns(img, { ...spawns, ...DEFAULT_SPAWNS, ...spawns });
+      // a street-level picture: the road and the pavement are the lower part of the picture and the horizon near its middle, whatever the walls and the sky of the street seemed to the analysis; foes come up only from there
+      if (streetLevel && looked) {
+        const low = looked.points.filter((p) => p.v >= 0.62);
+        looked = { ...looked, horizon: Math.min(0.6, Math.max(0.42, looked.horizon)), points: low.length >= 4 ? low : DEFAULT_SPAWNS.points, edges: looked.edges?.filter((p) => p.v >= 0.55), high: (looked.high ?? []).filter((p) => p.v >= 0.55) };
+      }
       // a big city with sky in its picture is a dragon at once, in the sky (and the plan's ground enemies are the fallback when there is no sky)
       const skyPlan = plan.dragonSky && looked?.sky && looked.sky.fraction >= 0.12;
       const usedPlan: RaidPlan = skyPlan ? { worth: plan.worth, enemies: [], boss: 'dragon', waves: [], total: 1, dragonSky: true } : plan;
