@@ -20,6 +20,7 @@ const PERSON_HEIGHT = 0.3;
 const STRIKE_V = 1.2;
 /** The attack timings of the dragon close up (seconds): when the blow lands, when a breath starts to blast, and how long the whole attack is. */
 export const ATTACK = { bite: { hit: 1.12, total: 2.0 }, tail: { hit: 1.2, total: 2.1 }, breath: { hit: 0, blast: 0.95, total: 3.0 } }; // the feet are below the bottom of the screen when it is on you: you see the chest, not the whole body
+const lerpN = (a: number, b: number, t: number): number => a + (b - a) * t;
 const strikeHeight = (size: number) => Math.min(1.3, 0.85 * Math.pow(size, 0.6));
 export const SLOW_FACTOR = 0.3;
 export const SLOW_SECONDS = 8;
@@ -59,6 +60,8 @@ export interface Enemy {
     atk?: 'bite' | 'tail' | 'breath' | null; /** Seconds into that attack. */ atkT?: number; /** What a breath is made of. */ kind?: 'fire' | 'ice'; /** The attack before this one (never the same twice running). */ last?: string; /** Seconds before the next attack. */ cool?: number; /** The blow of this attack has landed. */ dealt?: boolean;
     /** Breathing fire or frost down onto the city while it circles far off (for show): its kind and the seconds it has been going, and when the next is. */
     far?: { kind: 'fire' | 'ice'; t: number } | null; nextFar?: number;
+    /** The angle round the circle it flies (kept going through a swoop, a hover and a retreat so it rejoins the circle where it would be), and where a swoop or retreat started from. */
+    ph?: number; u0?: number; p0?: number; dv?: number;
   };
 }
 
@@ -353,16 +356,24 @@ export class Game {
   private flyDragon(e: Enemy, dt: number) {
     const s = e.sky as NonNullable<Enemy['sky']>;
     s.t += dt; e.gait += dt * 4.5;
+    const amp = Math.min(0.34, Math.max(0.1, (this.view.u1 - this.view.u0) / 2 - 0.08));
+    // the circle: it flies a ring seen from a little above, across the front going one way (nearer, lower, bigger) and across the back coming the other (farther, higher, smaller)
+    const ring = (ph: number) => ({ u: 0.5 + amp * Math.sin(ph), v: s.baseV + 0.035 * Math.cos(ph), p: 0.125 + 0.02 * Math.cos(ph) });
+    if (s.ph === undefined) s.ph = 0;
+    if (s.mode !== 'hover') s.ph += dt * 0.45;
     if (s.mode === 'circle') {
-      e.p = 0.12 + 0.02 * Math.sin(s.t * 0.8);
-      e.u = 0.5 + Math.min(0.34, Math.max(0.1, (this.view.u1 - this.view.u0) / 2 - 0.08)) * Math.sin(s.t * 0.45); e.v = s.baseV + 0.03 * Math.sin(s.t * 0.9);
+      const r = ring(s.ph);
+      // (arriving from a retreat or a swoop it is drawn onto the ring, not set down on it)
+      const k = Math.min(1, dt * 3);
+      e.p += (r.p - e.p) * k; e.u += (r.u - e.u) * k; e.v += (r.v - e.v) * k;
       // now and then it breathes fire or frost down onto the city, for show
       if (s.far) { s.far.t += dt; if (s.far.t >= 2.8) { s.far = null; s.nextFar = s.t + 3 + this.random() * 4; } }
       else if (s.t >= (s.nextFar ?? 2.2) && s.next - s.t > 4) s.far = { kind: this.random() < 0.5 ? 'fire' : 'ice', t: 0 };
-      if (s.t >= s.next && !s.far) { s.mode = 'swoop'; s.t = 0; s.far = null; }
+      if (s.t >= s.next && !s.far) { s.mode = 'swoop'; s.t = 0; s.far = null; s.p0 = e.p; s.dv = e.v - (s.baseV + (0.84 - s.baseV) * ((e.p - 0.12) / 0.74)); }
     } else if (s.mode === 'swoop') {
       e.p = Math.min(0.86, e.p + dt / 2.4);
-      e.u += (0.5 - e.u) * Math.min(1, dt * 2.2); e.v = s.baseV + (0.84 - s.baseV) * ((e.p - 0.12) / 0.74);
+      e.u += (0.5 - e.u) * Math.min(1, dt * 2.2);
+      { const prog = Math.min(1, Math.max(0, (e.p - (s.p0 ?? 0.12)) / (0.86 - (s.p0 ?? 0.12)))); e.v = s.baseV + (0.84 - s.baseV) * ((e.p - 0.12) / 0.74) + (s.dv ?? 0) * (1 - prog * prog * (3 - 2 * prog)); }
       if (e.p >= 0.86) { s.mode = 'hover'; s.t = 0; s.hit = 0; }
     } else if (s.mode === 'hover') {
       // it holds in front, in reach of a sword, and attacks: a bite, a tail whip or a breath, picked at random (never the same twice running)
@@ -388,11 +399,16 @@ export class Game {
       }
       s.attacking = !!s.atk; s.bite = s.atk === 'bite' ? Math.min(1, (s.atkT ?? 0) / 1.2) : 0;
       // it leaves when it has had its few attacks (never half way through one)
-      if (!s.atk && s.t >= 8.5) { s.mode = 'retreat'; s.t = 0; s.attacking = false; s.bite = 0; }
+      if (!s.atk && s.t >= 8.5) { s.mode = 'retreat'; s.t = 0; s.attacking = false; s.bite = 0; s.u0 = e.u; s.p0 = e.p; s.ph = Math.asin(Math.max(-1, Math.min(1, (e.u - 0.5) / amp))); }
     } else {
-      e.p = Math.max(0.12, e.p - dt / 2.2);
-      e.v = s.baseV + (0.84 - s.baseV) * ((e.p - 0.12) / 0.74); e.u += (0.5 + 0.34 * Math.sin(s.t) - e.u) * Math.min(1, dt);
-      if (e.p <= 0.121) { s.mode = 'circle'; s.t = 0; s.next = 11 + this.random() * 6; }
+      // it climbs away along a curve that ends on the ring, at the point of the ring it would be at: the same path, so there is nothing to jump when it joins the circle
+      const r = ring(s.ph);
+      e.p = Math.max(r.p, e.p - dt / 2.4);
+      const prog = Math.min(1, Math.max(0, ((s.p0 ?? 0.86) - e.p) / Math.max(0.01, (s.p0 ?? 0.86) - r.p)));
+      const q = prog * prog * (3 - 2 * prog);
+      const vLine = s.baseV + (0.84 - s.baseV) * ((e.p - 0.12) / 0.74);
+      e.v = lerpN(vLine, r.v, q * q); e.u = lerpN(s.u0 ?? 0.5, r.u, q);
+      if (e.p <= r.p + 0.002) { s.mode = 'circle'; s.t = 0; s.next = 11 + this.random() * 6; }
     }
   }
 

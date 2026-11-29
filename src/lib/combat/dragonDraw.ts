@@ -39,20 +39,99 @@ function rigOf(img: HTMLImageElement): Rig {
   return r;
 }
 
-/** A glide picture drawn with the wings at the given angles (radians, wing tips up when positive), bottom centre at the origin. */
-function drawRigged(ctx: CanvasRenderingContext2D, img: HTMLImageElement, w: number, dh: number, up: number, alpha: number) {
+/** How the wings beat: the glide angle, the size of the beat, where in the beat it is, and how late the beat reaches the wing tip (so the wing bends, the tip trailing the shoulder). */
+interface Flap { glide: number; amp: number; phase: number; lag: number }
+const STRIPS = 16;
+/** One beat's shape: a strong down-stroke and a slower recovery, not a plain sine. */
+const stroke = (p: number): number => Math.sin(p) + 0.22 * Math.sin(2 * p + 0.7);
+
+/** A glide picture drawn with each wing as a chain of narrow strips (the shoulder end hardly turning, the tip turning most and a little late), so the wing bends as it beats. Bottom centre at the origin. */
+function drawRigged(ctx: CanvasRenderingContext2D, img: HTMLImageElement, w: number, dh: number, flap: Flap, alpha: number) {
   const r = rigOf(img);
   ctx.save(); ctx.globalAlpha *= alpha;
-  const side = (cv: HTMLCanvasElement, px: number, ang: number) => {
-    ctx.save();
-    const X = px * w - w / 2, Y = SHOULDER.y * dh - dh;
-    ctx.translate(X, Y); ctx.rotate(ang); ctx.scale(Math.cos(ang * 0.8), 1); ctx.translate(-X, -Y);
-    ctx.drawImage(cv, -w / 2, -dh, w, dh);
-    ctx.restore();
+  const f = w / r.w;
+  const side = (cv: HTMLCanvasElement, px: number, sign: 1 | -1) => {
+    // sign 1: the left wing (it reaches toward -x and turns clockwise to lift its tip); -1: the right wing
+    const shoulderX = px * r.w, span = sign === 1 ? shoulderX : r.w - shoulderX, sw = span / STRIPS;
+    let x = px * w - w / 2, y = SHOULDER.y * dh - dh;
+    for (let i = 0; i < STRIPS; i++) {
+      const sN = (i + 0.5) / STRIPS;
+      const ang = (flap.glide * (0.45 + 0.9 * sN) + flap.amp * stroke(flap.phase - flap.lag * sN) * (0.2 + 0.8 * sN)) * sign;
+      const sx = sign === 1 ? shoulderX - (i + 1) * sw : shoulderX + i * sw;
+      ctx.save();
+      ctx.translate(x, y); ctx.rotate(ang);
+      const dw = sw * f;
+      // (a hair of overlap, so no seam shows between strips)
+      if (sign === 1) ctx.drawImage(cv, sx, 0, sw + 1, r.h, -dw - 0.6, -SHOULDER.y * dh, dw + 1.2, dh);
+      else ctx.drawImage(cv, sx, 0, sw + 1, r.h, -0.6, -SHOULDER.y * dh, dw + 1.2, dh);
+      ctx.restore();
+      const step = sign === 1 ? -dw : dw;
+      x += Math.cos(ang) * step; y += Math.sin(ang) * step;
+    }
   };
-  side(r.left, SHOULDER.lx, up); side(r.right, SHOULDER.rx, -up);
+  side(r.left, SHOULDER.lx, 1); side(r.right, SHOULDER.rx, -1);
   ctx.drawImage(r.body, -w / 2, -dh, w, dh);
   ctx.restore();
+}
+
+// ---- the pictures of the dragon, brought to one colour and one contrast, so no pose looks lit or painted differently from the next
+const evened = new WeakMap<object, HTMLImageElement[]>();
+function stats(img: HTMLImageElement): { m: number[]; sd: number[] } | null {
+  const w = Math.min(256, img.naturalWidth), h = Math.round(img.naturalHeight * (w / img.naturalWidth));
+  const c = document.createElement('canvas'); c.width = w; c.height = h;
+  const g = c.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D;
+  g.drawImage(img, 0, 0, w, h);
+  const d = g.getImageData(0, 0, w, h).data;
+  const sum = [0, 0, 0], sq = [0, 0, 0]; let n = 0;
+  for (let i = 0; i < d.length; i += 4) { if (d[i + 3] < 200) continue; n++; for (let k = 0; k < 3; k++) { sum[k] += d[i + k]; sq[k] += d[i + k] * d[i + k]; } }
+  if (n < 50) return null;
+  const m = sum.map((x) => x / n), sd = sq.map((x, k) => Math.sqrt(Math.max(1, x / n - m[k] * m[k])));
+  return { m, sd };
+}
+/** The frames of the dragon (every body and close-up picture) matched to their common average colour and contrast. */
+function evenOut(sets: HTMLImageElement[][]): HTMLImageElement[][] {
+  const key = sets[0];
+  const have = evened.get(key);
+  if (have) { let o = 0; return sets.map((x) => { const r = have.slice(o, o + x.length); o += x.length; return r; }); }
+  const all = sets.flat();
+  const st = all.map(stats);
+  const ok = st.filter((x): x is { m: number[]; sd: number[] } => !!x);
+  if (!ok.length) return sets;
+  const tm = [0, 1, 2].map((k) => ok.reduce((a, x) => a + x.m[k], 0) / ok.length), ts = [0, 1, 2].map((k) => ok.reduce((a, x) => a + x.sd[k], 0) / ok.length);
+  const out = all.map((img, i) => {
+    const sti = st[i];
+    if (!sti) return img;
+    const c = document.createElement('canvas'); c.width = img.naturalWidth; c.height = img.naturalHeight;
+    const g = c.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D;
+    g.drawImage(img, 0, 0);
+    const id = g.getImageData(0, 0, c.width, c.height), d = id.data;
+    const gain = [0, 1, 2].map((k) => Math.min(1.3, Math.max(0.77, ts[k] / sti.sd[k])));
+    for (let p = 0; p < d.length; p += 4) { if (d[p + 3] === 0) continue; for (let k = 0; k < 3; k++) { const v = (d[p + k] - sti.m[k]) * gain[k] + tm[k]; d[p + k] = v < 0 ? 0 : v > 255 ? 255 : v; } }
+    g.putImageData(id, 0, 0);
+    const cc = c as unknown as HTMLImageElement; // (a canvas draws like a picture; it is given the picture's size names)
+    Object.defineProperty(cc, 'naturalWidth', { value: c.width }); Object.defineProperty(cc, 'naturalHeight', { value: c.height });
+    return cc;
+  });
+  evened.set(key, out);
+  let o = 0; return sets.map((x) => { const r = out.slice(o, o + x.length); o += x.length; return r; });
+}
+
+/** A value along a smooth curve through keyframes [time, value] (a monotone cubic: no overshoot, and the speed never drops to nothing between keys). */
+function curve(keys: [number, number][], t: number): number {
+  if (t <= keys[0][0]) return keys[0][1];
+  const n = keys.length;
+  if (t >= keys[n - 1][0]) return keys[n - 1][1];
+  let i = 0; while (t > keys[i + 1][0]) i++;
+  const slope = (j: number) => (keys[j + 1][1] - keys[j][1]) / (keys[j + 1][0] - keys[j][0]);
+  const tan = (j: number): number => {
+    if (j === 0) return slope(0); if (j === n - 1) return slope(n - 2);
+    const a = slope(j - 1), b = slope(j);
+    return a * b <= 0 ? 0 : 2 / (1 / a + 1 / b);
+  };
+  const [t0, v0] = keys[i], [t1, v1] = keys[i + 1], h = t1 - t0, u = (t - t0) / h;
+  const m0 = tan(i) * h, m1 = tan(i + 1) * h;
+  const u2 = u * u, u3 = u2 * u;
+  return (2 * u3 - 3 * u2 + 1) * v0 + (u3 - 2 * u2 + u) * m0 + (-2 * u3 + 3 * u2) * v1 + (u3 - u2) * m1;
 }
 
 // ---- the colours of the flames
@@ -157,26 +236,28 @@ function attackPose(kind: 'bite' | 'breath', t: number): AttackPose {
   const w = { r: 0, c0: 0, c1: 0, c2: 0, c3: 0 };
   let scale = 1, toward = 0, rot = 0;
   if (kind === 'bite') {
-    // it rears back, then the whole body comes forward at you, the face turned to you and tilting as the jaws open, and bites
-    const into = seg(t, 0, 0.2), lunge = seg(t, 0.8, 0.95), swap = seg(t, 0.87, 0.91), snap = seg(t, 1.13, 1.17), out = seg(t, 1.55, 1.63), home = seg(t, 1.85, 1.97);
+    // it rears back, then the whole body comes forward at you, the face turned to you and tilting as the jaws open, and bites. Every picture melts into the next quickly (two different poses shown together look like a ghost, so it is only a moment)
+    // and the movement (how big, how near, how tilted) runs along one smooth curve, so nothing starts or stops between the stances.
+    const into = seg(t, 0, 0.3), swap = seg(t, 0.82, 0.96), snap = seg(t, 1.1, 1.18), out = seg(t, 1.45, 1.63), home = seg(t, 1.8, 1.96);
     w.r = (1 - into) + home; w.c0 = into * (1 - swap) + out * (1 - home); w.c1 = swap * (1 - snap); w.c2 = snap * (1 - out);
-    scale = 1 - 0.1 * seg(t, 0.15, 0.8) + 0.6 * lunge + 0.08 * seg(t, 0.95, 1.12) - 0.45 * seg(t, 1.2, 1.5) - 0.05 * out + 0.05 * home;
-    toward = lunge * (1 - seg(t, 1.25, 1.55));
-    rot = t < 1.12 ? lerp(-0.16, 0.16, seg(t, 0.9, 1.12)) * lunge : lerp(0.06, 0, seg(t, 1.18, 1.5));
+    scale = curve([[0, 1], [0.3, 0.95], [0.75, 0.92], [0.98, 1.5], [1.12, 1.6], [1.3, 1.45], [1.6, 1.12], [2, 1.05]], t);
+    toward = curve([[0, 0], [0.7, 0], [0.98, 1], [1.2, 1], [1.62, 0.05], [2, 0]], t);
+    rot = curve([[0, 0], [0.75, 0], [0.92, -0.1], [1.12, 0.16], [1.6, 0.02], [2, 0]], t);
   } else {
     // it stays reared back, and only the head comes forward a little and drops as the mouth opens to breathe
-    const into = seg(t, 0, 0.25), open = seg(t, 0.45, 0.9), close = seg(t, 2.4, 2.7), home = seg(t, 2.75, 3.0);
+    const into = seg(t, 0, 0.3), open = seg(t, 0.45, 0.75), close = seg(t, 2.3, 2.55), home = seg(t, 2.65, 2.9);
     w.r = (1 - into) + home; w.c0 = into * (1 - open) + close * (1 - home); w.c3 = open * (1 - close);
-    scale = 1 - 0.05 * seg(t, 0.2, 0.5) + 0.12 * open - 0.1 * close + 0.04 * home;
-    toward = 0.18 * open * (1 - close);
+    scale = curve([[0, 1], [0.35, 0.96], [0.95, 1.08], [2.3, 1.08], [2.75, 0.99], [3, 1.01]], t);
+    toward = curve([[0, 0], [0.4, 0], [0.95, 0.18], [2.3, 0.18], [2.8, 0], [3, 0]], t);
   }
   return { w, scale, toward, rot };
 }
 
 /** Draws the dragon. Returns false when its pictures are not there (the caller then draws the old way). */
 export function drawDragon(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, art: CombatAssets, W: number, H: number, time: number): boolean {
-  const body = art.enemies.dragonb?.frames, big = art.enemies.dragonc?.frames, old = art.enemies.dragon?.frames;
-  const s = e.sky; if (!s || !body || body.length < 4 || !big || big.length < 4 || !old) return false;
+  const body0 = art.enemies.dragonb?.frames, big0 = art.enemies.dragonc?.frames, old = art.enemies.dragon?.frames;
+  const s = e.sky; if (!s || !body0 || body0.length < 4 || !big0 || big0.length < 4 || !old) return false;
+  const [body, big] = evenOut([body0.slice(0, 4), big0.slice(0, 4)]);
   const hgt = g.heightOf(e) * H;
   const k = (hgt / old[0].naturalHeight) * 1.1;                       // one scale for the whole dragon
   const gw = body[0].naturalWidth * k, gh = body[0].naturalHeight * k;
@@ -187,13 +268,14 @@ export function drawDragon(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, art
   const mode = s.mode;
   const cycle = 6.4, ph = t % cycle;
   const burst = mode === 'hover' || mode === 'retreat' ? 1 : mode === 'swoop' ? 0 : seg(ph, 0, 0.5) * (1 - seg(ph, 3.3, 3.9));
-  const beat = Math.sin(t * Math.PI * 2 * (mode === 'hover' ? 1.45 : 1.15));
-  const gliding = 0.14 + Math.sin(t * 0.55) * 0.05;
-  const dive = mode === 'swoop' ? -0.32 * Math.min(1, s.t / 0.5) : 0;
-  const wingUp = lerp(gliding, 0.16 + 0.5 * beat, burst) + dive;
+  const phase = t * Math.PI * 2 * (mode === 'hover' ? 1.45 : 1.15);
+  const beat = stroke(phase);
+  const dive = mode === 'swoop' ? -0.3 * Math.min(1, s.t / 0.6) : 0;
+  // gliding, the wings are held a little up, and ripple very slowly; beating, they beat with the tip arriving a little after the shoulder
+  const flap: Flap = { glide: 0.16 + Math.sin(t * 0.55) * 0.05 + dive, amp: 0.5 * burst, phase, lag: 1.15 };
   const bob = -beat * burst * gh * 0.022 + Math.sin(t * 0.9) * gh * 0.008;
-  // it banks into its turns
-  const bank = mode === 'circle' ? Math.cos(t * 0.45) * 0.13 : 0;
+  // it banks into its turns: leaning in at the ends of the circle, level as it passes across
+  const bank = mode === 'circle' && s.ph !== undefined ? -Math.sin(s.ph) * 0.15 : mode === 'swoop' ? 0 : mode === 'retreat' ? Math.sin(t * 0.9) * 0.05 : 0;
 
   const atk = mode === 'hover' ? s.atk : null, at = s.atkT ?? 0;
   const farK = s.far ? seg(s.far.t, 0, 0.45) * (1 - seg(s.far.t, 2.35, 2.8)) : 0;
@@ -222,7 +304,7 @@ export function drawDragon(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, art
     if (alpha <= 0.005) return;
     const w = img.naturalWidth * k * boost, dh = img.naturalHeight * k * boost;
     ctx.save(); ctx.translate(cx, cy); ctx.rotate(tilt); ctx.scale(sx, 1);
-    if (rigged) drawRigged(ctx, img, w, dh, wingUp, alpha); else { ctx.globalAlpha *= alpha; ctx.drawImage(img, -w / 2, -dh, w, dh); }
+    if (rigged) drawRigged(ctx, img, w, dh, flap, alpha); else { ctx.globalAlpha *= alpha; ctx.drawImage(img, -w / 2, -dh, w, dh); }
     ctx.restore();
   };
   // a shadow on the ground

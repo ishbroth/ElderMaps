@@ -192,7 +192,9 @@ export function Reveal({ glimpse, name }: { glimpse: Glimpse; name: string }) {
     const N = 90;
     const jag = Array.from({ length: N }, () => 0.94 + 0.12 * Math.random());
     const embers: { x: number; y: number; vx: number; vy: number; life: number; size: number }[] = [];
-    const tendrils = Array.from({ length: 22 }, (_, i) => ({ side: i % 2 ? 1 : -1, y: (Math.random() - 0.5) * 0.9, len: 0.17 + Math.random() * 0.16, seed: Math.random() * 10, w: 0.5 + Math.random() * 0.9 }));
+    const tendrils = Array.from({ length: 14 }, (_, i) => ({ side: i % 2 ? 1 : -1, y: (Math.random() - 0.5) * 0.8, len: 0.07 + Math.random() * 0.09, seed: Math.random() * 10, w: 1.2 + Math.random() * 1.6 }));
+    // and the six great spikes of fire, three on each side, standing out from the middle of the gate (long, thin and curling up at the tip, like the thorns of an Oblivion gate)
+    const spikes = [-1, 1].flatMap((side) => [[-0.3, -0.1, 0.36], [0, 0, 0.46], [0.3, 0.1, 0.34]].map(([ang, yo, len], j) => ({ side, ang, yo, len, seed: Math.random() * 10 + j })));
     // the magma inside: drifting cells of fire that swirl round the middle, and bubbles that swell and burst
     const cells = Array.from({ length: 30 }, () => ({ rf: 0.08 + Math.random() * 0.92, a0: Math.random() * Math.PI * 2, size: 0.2 + Math.random() * 0.22, seed: Math.random() * 10 }));
     const bubbles: { u: number; v: number; born: number; life: number; r: number }[] = [];
@@ -220,9 +222,9 @@ export function Reveal({ glimpse, name }: { glimpse: Glimpse; name: string }) {
       const yy = cy + tn.y * B, k = Math.sqrt(Math.max(0, 1 - ((yy - cy) / B) ** 2));
       const x0 = cx + tn.side * A * k * 0.98, y0 = yy;
       const len = tn.len * W * (0.94 + 0.06 * Math.sin(t * 0.0035 + tn.seed));
-      const sway = Math.sin(t * 0.0028 + tn.seed) * len * 0.05;
-      const wd = Math.max(1.4, len * 0.03 + tn.w * 0.8);
-      const tx = x0 + tn.side * len, ty = y0 - len * 0.22 + sway;
+      const sway = Math.sin(t * 0.0028 + tn.seed) * len * 0.035;
+      const wd = Math.max(3, len * 0.15 + tn.w * 1.6);
+      const tx = x0 + tn.side * len, ty = y0 - len * 0.2 + sway;
       g.save(); g.globalCompositeOperation = 'lighter';
       for (const [scale, a1] of [[1.5, 0.35], [1, 0.8], [0.45, 0.9]] as const) {
         const w2 = wd * scale;
@@ -232,6 +234,30 @@ export function Reveal({ glimpse, name }: { glimpse: Glimpse; name: string }) {
         g.closePath();
         const gr = g.createLinearGradient(x0, y0, tx, ty);
         gr.addColorStop(0, `rgba(255,205,100,${a1 * alpha})`); gr.addColorStop(0.45, `rgba(240,110,20,${a1 * alpha * 0.8})`); gr.addColorStop(1, 'rgba(150,30,0,0)');
+        g.fillStyle = gr; g.fill();
+      }
+      g.restore();
+    };
+
+    /** One great spike of fire from the edge of the gate at the middle of its height: a long, thin, tapering blade of the gate's own fire that leaves almost level and curls up toward its tip, burning white-gold at the root and dark red at the point. */
+    const spike = (A: number, B: number, sp: (typeof spikes)[number], t: number, alpha: number, grow: number) => {
+      const x0 = cx + sp.side * A * 0.97, y0 = cy + sp.yo * B;
+      const len = sp.len * W * grow * (0.97 + 0.03 * Math.sin(t * 0.003 + sp.seed));
+      const lift = sp.ang - 0.18, flick = Math.sin(t * 0.0026 + sp.seed) * 0.03;
+      const dirx = sp.side * Math.cos(lift), diry = Math.sin(lift);
+      const wd = Math.max(2.6, W * 0.011);
+      // the spine: out along its direction, then bending up toward the tip
+      const bx = x0 + dirx * len * 0.55, by = y0 + diry * len * 0.55;
+      const tx = x0 + sp.side * len * 0.97, ty = y0 + diry * len * 0.5 - len * (0.2 + flick);
+      g.save(); g.globalCompositeOperation = 'lighter';
+      for (const [scale, a1] of [[1.7, 0.3], [1, 0.75], [0.45, 0.95]] as const) {
+        const w2 = wd * scale;
+        g.beginPath(); g.moveTo(x0, y0 - w2);
+        g.quadraticCurveTo(bx, by - w2 * 0.8, tx, ty);
+        g.quadraticCurveTo(bx, by + w2 * 0.8, x0, y0 + w2);
+        g.closePath();
+        const gr = g.createLinearGradient(x0, y0, tx, ty);
+        gr.addColorStop(0, `rgba(255,215,120,${a1 * alpha})`); gr.addColorStop(0.4, `rgba(240,100,18,${a1 * alpha * 0.85})`); gr.addColorStop(1, `rgba(110,15,0,${a1 * alpha * 0.2})`);
         g.fillStyle = gr; g.fill();
       }
       g.restore();
@@ -325,6 +351,8 @@ export function Reveal({ glimpse, name }: { glimpse: Glimpse; name: string }) {
         // the tendrils of flame curling off the sides, near the middle, appearing as the gate opens and drawn in as the picture takes over
         const ta = ease((open - 0.3) / 0.5) * (1 - ease(reveal * 2));
         if (ta > 0.02) for (const tn of tendrils) tendril(A, B, tn, t, ta);
+        const sa = ease((open - 0.25) / 0.55) * (1 - ease(reveal * 2));
+        if (sa > 0.02) for (const sp of spikes) spike(A, B, sp, t, sa, Math.min(1, 0.25 + 0.75 * ease((open - 0.25) / 0.6)));
       }
       compose();
       for (const e of embers) { e.x += e.vx; e.y += e.vy; e.vy += 0.012; e.life -= 0.016; }
