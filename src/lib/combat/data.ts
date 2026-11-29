@@ -19,6 +19,8 @@ export interface EnemyType {
   ranged?: boolean;
   /** What the journal says about it living in the place. */
   now: string;
+  /** How big it comes to be when it strikes, as a share of the usual size for its kind (the sabre tiger's pictures fill the frame, so it is held smaller). */
+  strike?: number;
   /** The id of the pictures to draw it with, when it shares them with another (the giant chieftain is a bigger giant). */
   art?: string;
 }
@@ -37,7 +39,7 @@ export const ENEMIES: Record<EnemyId, EnemyType> = {
   brasssphere: { id: 'brasssphere', name: 'Brassphere', plural: 'brasspheres', hp: Math.round(90 * S), speed: 0.07, every: 1.2, size: 0.9, now: 'Brasspheres roll the halls and unfold into whirling blades.' },
   vampire: { id: 'vampire', name: 'Vampire', plural: 'vampires', hp: Math.round(110 * S), speed: 0.055, every: 1.6, size: 1.1, ranged: true, now: 'Vampires keep court in it, elegant and starving.' },
   sorcerer: { id: 'sorcerer', name: 'Sorcerer', plural: 'sorcerers', hp: Math.round(95 * S), speed: 0.05, every: 1.7, size: 1.05, ranged: true, now: 'A sorcerer has made it a tower of experiments, and the experiments walk.' },
-  sabretiger: { id: 'sabretiger', name: 'Sabre Tiger', plural: 'sabre tigers', hp: Math.round(160 * S), speed: 0.09, every: 1.2, size: 1.5, now: 'Sabre tigers hunt the slopes around it, and they hunt in pairs.' },
+  sabretiger: { id: 'sabretiger', name: 'Sabre Tiger', plural: 'sabre tigers', hp: Math.round(160 * S), speed: 0.09, every: 1.2, size: 1.5, strike: 0.58, now: 'Sabre tigers hunt the slopes around it, and they hunt in pairs.' },
   troll: { id: 'troll', name: 'Troll', plural: 'trolls', hp: Math.round(200 * S), speed: 0.055, every: 1.6, size: 1.8, now: 'A troll has taken it for a den and guards its bones.' },
   mammoth: { id: 'mammoth', name: 'Mammoth', plural: 'mammoths', hp: Math.round(380 * S), speed: 0.05, every: 1.9, size: 2.4, now: 'Mammoths graze round it, and they are not gentle when disturbed.' },
   giant: { id: 'giant', name: 'Giant', plural: 'giants', hp: Math.round(470 * S), speed: 0.05, every: 2, size: 2.8, now: 'A giant stands in the middle of it with a club the size of a tree.' },

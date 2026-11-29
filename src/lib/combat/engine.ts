@@ -21,7 +21,7 @@ const STRIKE_V = 1.2;
 /** The attack timings of the dragon close up (seconds): when the blow lands, when a breath starts to blast, and how long the whole attack is. */
 export const ATTACK = { bite: { hit: 1.12, total: 2.0 }, tail: { hit: 1.2, total: 2.1 }, breath: { hit: 0, blast: 0.95, total: 3.0 } }; // the feet are below the bottom of the screen when it is on you: you see the chest, not the whole body
 const lerpN = (a: number, b: number, t: number): number => a + (b - a) * t;
-const strikeHeight = (size: number) => Math.min(1.3, 0.85 * Math.pow(size, 0.6));
+const strikeHeight = (size: number) => Math.min(1.1, 0.7 * Math.pow(size, 0.55)); // (a fifth less than before: foes had been coming up too large)
 export const SLOW_FACTOR = 0.3;
 export const SLOW_SECONDS = 8;
 /** How close an enemy must be (how far along its walk) for a sword or axe to reach it. */
@@ -328,7 +328,7 @@ export class Game {
     const start = pr
       ? Math.max(0.016, pr.h * Math.max(0, vv - this.spawns.horizon) / Math.max(0.05, pr.v - this.spawns.horizon)) * Math.pow(e.type.size, 0.55)
       : Math.max(0.035 * Math.max(1, scale * 0.7), PERSON_HEIGHT * Math.min(1, Math.max(0, (e.v0 - this.spawns.horizon) / (1 - this.spawns.horizon))) * scale * Math.pow(e.type.size, 0.55));
-    const end = Math.max(start, strikeHeight(e.type.size));
+    const end = Math.max(start, strikeHeight(e.type.size) * (e.type.strike ?? 1));
     const lunge = e.state === 'striking' ? 1 + 0.12 * Math.min(1, e.t / 0.35) : 1;
     return start * Math.pow(end / start, Math.min(1, Math.max(0, e.p))) * lunge;
   }

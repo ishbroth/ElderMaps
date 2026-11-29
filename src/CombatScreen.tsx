@@ -376,6 +376,48 @@ function drawEffect(ctx: CanvasRenderingContext2D, f: Effect, W: number, H: numb
   ctx.restore();
 }
 
+/** Where the wrist is (shares of the picture) and which way the forearm runs (degrees below straight right), for the one-handed pictures: the forearm is bent about the wrist so it runs more steeply down toward the bottom of the screen
+ * (the sword and the hand stay as they are), instead of off to the side and cut at the edge of the picture. */
+const ARMS: Record<string, { x: number; y: number; a: number }> = {
+  steel1h: { x: 0.34, y: 0.655, a: 40 }, iron1h: { x: 0.375, y: 0.64, a: 37 }, gilded1h: { x: 0.47, y: 0.53, a: 50 }, night1h: { x: 0.41, y: 0.57, a: 41 },
+};
+const ARM_TO = 76;                 // the forearm's new direction, degrees below straight right
+const bentCache = new Map<string, { cv: HTMLCanvasElement; hk: number } | null>();
+function bentArm(img: HTMLImageElement, art: string, cls: string): { cv: HTMLCanvasElement; hk: number } | null {
+  if (cls !== 'onehand') return null;
+  const p = ARMS[art];
+  if (!p) return null;
+  if (bentCache.has(art)) return bentCache.get(art) ?? null;
+  const w0 = img.naturalWidth, h0 = img.naturalHeight, hk = 2.4;
+  const cv = document.createElement('canvas'); cv.width = w0; cv.height = Math.round(h0 * hk);
+  const g = cv.getContext('2d') as CanvasRenderingContext2D;
+  const wx = p.x * w0, wy = p.y * h0, al = (p.a * Math.PI) / 180, theta = ((ARM_TO - p.a) * Math.PI) / 180;
+  const R = Math.hypot(w0, h0 * hk) * 1.2, sw = 22;
+  // how long the forearm is in the picture (from the wrist to the picture's edge); beyond that the last of the sleeve is repeated, so the arm runs on off the bottom of the screen and is never cut off short
+  const L0 = Math.min((w0 - wx) / Math.cos(al), (h0 - wy) / Math.sin(al)) - 4, kMax = Math.max(1, Math.floor((0.72 * L0) / sw));
+  const N = Math.ceil((L0 + h0 * 1.3) / sw), rampN = (0.35 * L0) / sw;
+  // the hand and the sword, as they are: everything on the shoulder-ward side of the wrist line
+  const withImage = () => { g.rotate(-al); g.translate(-wx, -wy); g.drawImage(img, 0, 0); };
+  g.save(); g.translate(wx, wy); g.rotate(al);
+  g.beginPath(); g.rect(-R, -R, R + 1.5, 2 * R); g.clip(); withImage(); g.restore();
+  // the forearm: a chain of narrow strips, each turned a little more than the one before until the forearm points the new way
+  let px = 0, py = 0;   // where the strip's near edge is, in the frame that runs along the old forearm (origin at the wrist)
+  for (let k = 0; k < N; k++) {
+    const u = Math.min(1, (k + 0.5) / rampN), bend = theta * (u * u * (3 - 2 * u));
+    g.save();
+    g.translate(wx, wy); g.rotate(al);
+    g.translate(px, py); g.rotate(bend);
+    if (k <= kMax) { g.translate(-k * sw, 0); g.beginPath(); g.rect(k * sw - 0.8, -R, sw + 1.6, 2 * R); g.clip(); }
+    else { const S = kMax * sw; g.scale(sw / 2, 1); g.translate(-S, 0); g.beginPath(); g.rect(S, -R, 2, 2 * R); g.clip(); } // (past the picture's forearm, one thin slice of the sleeve is drawn out along it)
+    withImage();
+    g.restore();
+    px += Math.cos(bend) * sw; py += Math.sin(bend) * sw;
+  }
+  const out = { cv, hk };
+  bentCache.set(art, out);
+  return out;
+}
+
 function drawHands(ctx: CanvasRenderingContext2D, g: Game, art: CombatAssets, W: number, H: number) {
   const pair = g.slots.length > 1;
   g.slots.forEach((s, i) => {
@@ -385,18 +427,18 @@ function drawHands(ctx: CanvasRenderingContext2D, g: Game, art: CombatAssets, W:
     const bothInPicture = s.weapon.cls === 'twohand' || s.weapon.cls === 'bow';
     const left = pair && i === 1;
     const baseX = bothInPicture ? W * 0.5 : pair ? (left ? W * 0.27 : W * 0.73) : W * 0.7;
-    const w = (bothInPicture ? 0.44 : pair ? 0.31 : 0.34) * Math.min(W, H * 0.8);
+    const w = (bothInPicture ? 0.52 : pair ? 0.4 : 0.44) * Math.min(W, H * 0.8);
     const h = img ? w * (img.naturalHeight / img.naturalWidth) : w * 0.9;
     // pulled back while charging, then a quick swing through
     // at rest only the tops of the hands show above the bottom edge; they rise as the weapon is readied and come up fully into a strike
     let rot = -0.08 * s.charge, dy = 0, dx = 0;
-    const rest = 0.5 * h - 0.18 * h * s.charge;
+    const rest = 0.14 * h - 0.14 * h * s.charge; // at rest the hand and the weapon's grip show above the bottom edge, and they come up as the weapon is readied
     if (s.swing > 0) { const k = s.swing; const a = Math.sin(k * Math.PI); rot = (s.weapon.melee ? -0.7 : -0.12) * a * (1 - k * 0.2); dy = -0.4 * h * a; dx = s.weapon.melee ? -0.1 * w * a : 0; }
     ctx.save();
     // lower on the screen: the forearms rise from the bottom edge, with the hand and weapon in the lower part of the picture
     ctx.translate(baseX + (left ? -dx : dx), H + rest + dy); ctx.rotate(left ? -rot : rot);
     if (left && !bothInPicture) ctx.scale(-1, 1);
-    if (img) ctx.drawImage(img, -w / 2, -h * 0.92, w, h);
+    if (img) { const bent = bentArm(img, s.weapon.art, s.weapon.cls); if (bent) ctx.drawImage(bent.cv, -w / 2, -h * 0.92, w, h * bent.hk); else ctx.drawImage(img, -w / 2, -h * 0.92, w, h); }
     else { ctx.fillStyle = isSpell(s.weapon.cls) ? SPELL_COLOR[s.weapon.cls] : '#aaa'; ctx.fillRect(-w * 0.1, -h * 0.9, w * 0.2, h * 0.9); }
     ctx.restore();
   });
