@@ -386,14 +386,28 @@ function drawEffect(ctx: CanvasRenderingContext2D, f: Effect, W: number, H: numb
   ctx.save();
   if (f.kind === 'slash') {
     ctx.strokeStyle = `rgba(255,255,255,${1 - k})`; ctx.lineWidth = 7 * f.size * (1 - k); ctx.lineCap = 'round'; ctx.shadowColor = '#fff'; ctx.shadowBlur = 10;
-    ctx.beginPath(); ctx.arc(x1, y1, 60 * f.size, -2.4 + k * 1.2, -0.8 + k * 1.6); ctx.stroke();
+    if (f.pose === 'sweep') {
+      // a wide level sweep across the screen
+      ctx.lineWidth = 9 * (1 - k * 0.6); const span = W * 0.34 * f.size * 0.55;
+      ctx.beginPath(); ctx.ellipse(x1, y1, span, span * 0.28, 0, Math.PI * (1.05 + 0.1 * k), Math.PI * (1.05 + 0.1 * k + 1.1 * Math.min(1, k * 1.6))); ctx.stroke();
+    } else if (f.pose === 'overhead') {
+      // a heavy chop falling from above onto the foe
+      const ky = Math.min(1, k * 1.8), top = y1 - H * 0.42; ctx.lineWidth = 14 * (1 - k * 0.7);
+      ctx.beginPath(); ctx.moveTo(x1 + 6, top); ctx.lineTo(x1, top + (y1 - top) * ky); ctx.stroke();
+      ctx.globalAlpha = 0.5 * (1 - k); ctx.lineWidth = 30 * (1 - k); ctx.beginPath(); ctx.moveTo(x1 + 6, top); ctx.lineTo(x1, top + (y1 - top) * ky); ctx.stroke();
+    } else if (f.pose === 'dual') {
+      // both weapons crossing at once
+      ctx.lineWidth = 8 * (1 - k * 0.6); const a = 70 * f.size * Math.min(1, k * 2.2);
+      ctx.beginPath(); ctx.moveTo(x1 - a, y1 - a); ctx.lineTo(x1 + a, y1 + a); ctx.moveTo(x1 + a, y1 - a); ctx.lineTo(x1 - a, y1 + a); ctx.stroke();
+    } else { ctx.beginPath(); ctx.arc(x1, y1, 60 * f.size, -2.4 + k * 1.2, -0.8 + k * 1.6); ctx.stroke(); }
   } else if (f.kind === 'miss') {
     ctx.strokeStyle = `rgba(255,255,255,${0.5 * (1 - k)})`; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(x1, y1, 50, -2.4 + k, -0.8 + k * 1.4); ctx.stroke();
   } else if (f.kind === 'arrow') {
     // it arcs a little: the middle of its flight is higher than a straight line
-    const x = x0 + (x1 - x0) * k, y = y0 + (y1 - y0) * k - Math.sin(k * Math.PI) * 0.09 * H;
-    const k2 = Math.min(1, k + 0.04), xb = x0 + (x1 - x0) * k2, yb = y0 + (y1 - y0) * k2 - Math.sin(k2 * Math.PI) * 0.09 * H;
-    ctx.strokeStyle = '#e9dcb8'; ctx.lineWidth = 3; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - (xb - x) * 5, y - (yb - y) * 5); ctx.stroke();
+    const hgt = (f.arc ?? 0.09) * H;
+    const x = x0 + (x1 - x0) * k, y = y0 + (y1 - y0) * k - Math.sin(k * Math.PI) * hgt;
+    const k2 = Math.min(1, k + 0.04), xb = x0 + (x1 - x0) * k2, yb = y0 + (y1 - y0) * k2 - Math.sin(k2 * Math.PI) * hgt;
+    ctx.strokeStyle = '#e9dcb8'; ctx.lineWidth = 2 + 2 * Math.min(1, f.size); ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - (xb - x) * 5, y - (yb - y) * 5); ctx.stroke();
   } else if (f.kind === 'bolt') {
     ctx.strokeStyle = `rgba(190,230,255,${1 - k})`; ctx.lineWidth = 3 + 3 * f.size; ctx.shadowColor = '#8fd0ff'; ctx.shadowBlur = 16; ctx.beginPath(); ctx.moveTo(x0, y0);
     for (let i = 1; i <= 10; i++) { const t = i / 10; ctx.lineTo(x0 + (x1 - x0) * t + (Math.random() - 0.5) * 26 * (1 - t * 0.4), y0 + (y1 - y0) * t + (Math.random() - 0.5) * 26 * (1 - t * 0.4)); }

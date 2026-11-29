@@ -32,6 +32,12 @@ const REACH_P = 0.45;
 const DRAIN_REST = 1.5;
 const DRAIN_REST_WITH_BLOW = 0.8;
 const TAP_STRENGTH = 0.2;
+/** A touch shorter than this (seconds) is a tap; longer is a drawn bow, an overhead blow. */
+const TAP_SECONDS = 0.3;
+/** A tapped arrow only reaches an enemy that is closer than about two steps off. */
+const WEAK_P = 0.3;
+/** Both one-handed weapons drawn back this long (seconds) strike together. */
+const DUAL_HOLD = 1;
 
 export interface Enemy {
   id: number;
@@ -77,6 +83,8 @@ export interface Effect {
   t: number; life: number; size: number;
   /** A number to show (damage), and whether it was a full-strength blow. */
   value?: number; crit?: boolean;
+  /** How high an arrow's arc rises (a share of the screen's height), and the kind of a slash (a wide sweep, an overhead chop, or both weapons crossing). */
+  arc?: number; pose?: 'sweep' | 'overhead' | 'dual';
 }
 
 export type Outcome = 'fighting' | 'won' | 'lost';
@@ -91,6 +99,8 @@ export interface Slot {
   /** 0 to 1: how far through the swing it is (for the picture of the hands), and 0 when it is not swinging. */
   swing: number;
   charging: boolean;
+  /** Seconds the finger has been down on this hand (how long it was drawn back). */
+  held: number;
   /** Which hand it is in: the left (always magic), the right (always the one-handed weapon), or both (a two-handed weapon or the bow). */
   hand: 'left' | 'right' | 'both';
   /** This hand's own finger: down or not, and where it points. */
@@ -206,7 +216,7 @@ export class Game {
   setHands(classes: ItemCls[]) {
     const owned = classes.filter((c) => this.arsenal[c] > 0);
     const list = owned.length ? owned : (['onehand'] as ItemCls[]);
-    const mk = (c: ItemCls, hand: Slot['hand']): Slot => ({ weapon: weaponAt(c, (this.arsenal[c] || 1) as 1 | 2 | 3 | 4), charge: 0, cd: 0, swing: 0, charging: false, hand, holding: false, aim: { u: 0.5, v: 0.6 } });
+    const mk = (c: ItemCls, hand: Slot['hand']): Slot => ({ weapon: weaponAt(c, (this.arsenal[c] || 1) as 1 | 2 | 3 | 4), charge: 0, cd: 0, swing: 0, charging: false, held: 0, hand, holding: false, aim: { u: 0.5, v: 0.6 } });
     const first = list[0];
     if (first === 'twohand' || first === 'bow') { this.slots = [mk(first, 'both')]; return; }
     // the right hand holds the one-handed weapon and the left hand holds magic, always; a hand with nothing for it stays empty
@@ -217,7 +227,7 @@ export class Game {
 
   /** Arms the hands as the wheel chose: a two-handed weapon or the bow (both), or an item in the left and/or the right hand (each a one-handed weapon or a school of magic, at the tier given). */
   arm(choice: { both?: { cls: ItemCls; tier: number } | null; left?: { cls: ItemCls; tier: number } | null; right?: { cls: ItemCls; tier: number } | null }) {
-    const mk = (it: { cls: ItemCls; tier: number }, hand: Slot['hand']): Slot => ({ weapon: weaponAt(it.cls, Math.max(1, Math.min(4, it.tier)) as 1 | 2 | 3 | 4), charge: 0, cd: 0, swing: 0, charging: false, hand, holding: false, aim: { u: 0.5, v: 0.6 } });
+    const mk = (it: { cls: ItemCls; tier: number }, hand: Slot['hand']): Slot => ({ weapon: weaponAt(it.cls, Math.max(1, Math.min(4, it.tier)) as 1 | 2 | 3 | 4), charge: 0, cd: 0, swing: 0, charging: false, held: 0, hand, holding: false, aim: { u: 0.5, v: 0.6 } });
     if (choice.both) { this.slots = [mk(choice.both, 'both')]; return; }
     const slots: Slot[] = [];
     if (choice.right) slots.push(mk(choice.right, 'right'));
@@ -237,13 +247,19 @@ export class Game {
   press(u: number, v: number, side: 'left' | 'right' = 'right') {
     if (this.outcome !== 'fighting' || this.paused || this.downed) return;
     this.aim = { u, v };
-    for (const s of this.handsFor(side)) { s.holding = true; s.aim = { u, v }; if (s.weapon.cls !== 'drain' && s.cd <= 0) { s.charging = true; s.charge = 0; } }
+    for (const s of this.handsFor(side)) { s.holding = true; s.aim = { u, v }; if (s.weapon.cls !== 'drain' && s.cd <= 0) { s.charging = true; s.charge = 0; s.held = 0; } }
   }
   move(u: number, v: number, side: 'left' | 'right' = 'right') { this.aim = { u, v }; for (const s of this.handsFor(side)) if (s.holding) s.aim = { u, v }; }
   /** Lifts the finger: whatever was charging strikes, with a strength by how long it was held. */
   release(side: 'left' | 'right' = 'right') {
     const hands = this.handsFor(side).filter((s) => s.holding);
     if (!hands.length) return;
+    // both one-handed weapons drawn back a full second: they come down together
+    const pair = this.slots.filter((s) => s.weapon.cls === 'onehand' && s.holding && s.charging);
+    if (this.slots.length > 1 && pair.length === 2 && pair.every((s) => s.held >= DUAL_HOLD)) {
+      for (const s of pair) { s.holding = false; s.charging = false; this.strike(s, 1, 'dual'); s.charge = 0; }
+      return;
+    }
     let struck = false;
     for (const s of hands) {
       s.holding = false;
@@ -288,26 +304,24 @@ export class Game {
     if (e.hp <= 0) { e.state = 'dying'; e.t = 0; this.killed++; this.killedBy[e.type.id] = (this.killedBy[e.type.id] ?? 0) + 1; }
   }
 
-  private strike(slot: Slot, strength: number) {
+  private strike(slot: Slot, strength: number, mode?: 'dual') {
     const w = slot.weapon;
     const crit = strength >= 0.98;
     const dmg = w.damage * (0.25 + 0.75 * strength) * (crit ? 1.25 : 1);
     const target = this.pick(slot.aim.u, slot.aim.v, w.melee);
     slot.cd = w.swing; slot.swing = 0.0001;
     const fromU = slot.hand === 'both' ? 0.5 : slot.hand === 'right' ? (this.slots.length > 1 ? 0.65 : 0.6) : (this.slots.length > 1 ? 0.35 : 0.4);
-    if (!target) { this.effects.push({ kind: w.melee ? 'miss' : w.cls === 'bow' ? 'arrow' : w.cls === 'shock' ? 'bolt' : w.cls === 'frost' ? 'spike' : 'fireball', u0: fromU, v0: 1, u: slot.aim.u, v: slot.aim.v, t: 0, life: w.melee ? 0.3 : 0.4, size: strength }); return; }
+    if (w.cls === 'bow' || w.cls === 'twohand' || mode === 'dual') { this.special(slot, strength, mode, fromU); return; }
+    if (!target) { this.effects.push({ kind: w.melee ? 'miss' : w.cls === 'shock' ? 'bolt' : w.cls === 'frost' ? 'spike' : 'fireball', u0: fromU, v0: 1, u: slot.aim.u, v: slot.aim.v, t: 0, life: w.melee ? 0.3 : 0.4, size: strength }); return; }
     const tu = target.u, tv = target.v - this.heightOf(target) * 0.55;
     const id = target.id;
     const alive = () => this.enemies.find((x) => x.id === id && x.state !== 'dying');
     if (w.melee) {
-      this.effects.push({ kind: 'slash', u0: fromU, v0: 1, u: tu, v: tv, t: 0, life: 0.32, size: w.cls === 'twohand' ? 1.5 : 1 });
-      this.pending.push({ t: w.swing * 0.5, run: () => { const e = alive(); if (e) { this.damage(e, dmg, crit); this.shake = Math.max(this.shake, w.cls === 'twohand' ? 0.35 : 0.15); } if (w.cls === 'twohand') for (const o of this.alive) if (o.id !== id && Math.hypot(o.u - tu, o.v - tv) < 0.12 && o.p >= REACH_P) this.damage(o, dmg * 0.5); } });
+      this.effects.push({ kind: 'slash', u0: fromU, v0: 1, u: tu, v: tv, t: 0, life: 0.32, size: 1 });
+      this.pending.push({ t: w.swing * 0.5, run: () => { const e = alive(); if (e) { this.damage(e, dmg, crit); this.shake = Math.max(this.shake, 0.15); } } });
       return;
     }
-    if (w.cls === 'bow') {
-      this.effects.push({ kind: 'arrow', u0: 0.5, v0: 1, u: tu, v: tv, t: 0, life: 0.34, size: strength });
-      this.pending.push({ t: 0.34, run: () => { const e = alive(); if (e) this.damage(e, dmg, crit); this.effects.push({ kind: 'burst', u0: tu, v0: tv, u: tu, v: tv, t: 0, life: 0.25, size: 0.5 }); } });
-    } else if (w.cls === 'shock') {
+    if (w.cls === 'shock') {
       this.effects.push({ kind: 'bolt', u0: fromU, v0: 1, u: tu, v: tv, t: 0, life: 0.3, size: strength });
       this.pending.push({ t: 0.06, run: () => { const e = alive(); if (e) this.damage(e, dmg, crit); } });
       // it leaps to the nearest others: one at the first two tiers, two from the third
@@ -330,6 +344,61 @@ export class Game {
         for (const o of this.alive) if (o.id !== id && Math.hypot(o.u - tu, (o.v - tv) * 1.2) < 0.13 + 0.07 * strength) this.damage(o, dmg * 0.5);
         this.effects.push({ kind: 'burst', u0: tu, v0: tv, u: tu, v: tv, t: 0, life: 0.45, size: 1 + strength }); this.shake = Math.max(this.shake, 0.2);
       } });
+    }
+  }
+
+  /** The blows that differ by how the finger was used: a tapped bow is a weak arrow that reaches only near enemies and a drawn one lobs in an arc to where it was let go; a two-handed
+   *  weapon sweeps when tapped and brings an overhead blow down on an enemy when held; two one-handed weapons drawn back together strike as one. */
+  private special(slot: Slot, strength: number, mode: 'dual' | undefined, fromU: number) {
+    const w = slot.weapon, tap = slot.held < TAP_SECONDS, crit = strength >= 0.98, au = slot.aim.u, av = slot.aim.v;
+    const later = (t: number, run: () => void) => this.pending.push({ t, run });
+    if (w.cls === 'bow') {
+      if (tap) {
+        const t = this.pick(au, av), dmg = w.damage * 0.12;
+        if (t && t.p >= WEAK_P) {
+          const id = t.id, tu = t.u, tv = t.v - this.heightOf(t) * 0.55;
+          this.effects.push({ kind: 'arrow', u0: 0.5, v0: 1, u: tu, v: tv, t: 0, life: 0.22, size: 0.3, arc: 0 });
+          later(0.22, () => { const e = this.enemies.find((x) => x.id === id && x.state !== 'dying'); if (e) this.damage(e, dmg); });
+        } else {
+          // too far off: it flies a little way and drops
+          this.effects.push({ kind: 'arrow', u0: 0.5, v0: 1, u: 0.5 + (au - 0.5) * 0.35, v: 1 + (av - 1) * 0.35, t: 0, life: 0.25, size: 0.3, arc: 0 });
+        }
+        return;
+      }
+      const dmg = w.damage * (0.3 + 0.7 * strength) * (crit ? 1.25 : 1), flight = 0.8;
+      this.effects.push({ kind: 'arrow', u0: 0.5, v0: 1, u: au, v: av, t: 0, life: flight, size: 0.6 + 0.4 * strength, arc: 0.3 });
+      later(flight, () => {
+        const e = this.pick(au, av);
+        if (e) this.damage(e, dmg, crit);
+        this.effects.push({ kind: 'burst', u0: au, v0: av, u: au, v: av, t: 0, life: 0.25, size: e ? 0.6 : 0.3 });
+      });
+      return;
+    }
+    if (w.cls === 'twohand') {
+      if (tap) {
+        // a sweep: it takes in the near enemies on both sides of where it was aimed, for a modest blow each
+        const hit = this.alive.filter((e) => e.p >= REACH_P && Math.abs(e.u - au) < 0.32).map((e) => e.id);
+        this.effects.push({ kind: 'slash', u0: fromU, v0: 1, u: au, v: av, t: 0, life: 0.4, size: 1.9, pose: 'sweep' });
+        later(w.swing * 0.5, () => { for (const id of hit) { const e = this.enemies.find((x) => x.id === id && x.state !== 'dying'); if (e) this.damage(e, w.damage * 0.45); } this.shake = Math.max(this.shake, 0.25); });
+        return;
+      }
+      const t = this.pick(au, av, true);
+      if (!t) { this.effects.push({ kind: 'miss', u0: fromU, v0: 1, u: au, v: av, t: 0, life: 0.35, size: 1 }); return; }
+      const id = t.id, tu = t.u, tv = t.v - this.heightOf(t) * 0.55, dmg = w.damage * (0.6 + 0.9 * strength) * (crit ? 1.25 : 1);
+      this.effects.push({ kind: 'slash', u0: tu, v0: 0, u: tu, v: tv, t: 0, life: 0.38, size: 1.8, pose: 'overhead' });
+      later(w.swing * 0.55, () => {
+        const e = this.enemies.find((x) => x.id === id && x.state !== 'dying'); if (e) this.damage(e, dmg, crit);
+        for (const o of this.alive) if (o.id !== id && Math.hypot(o.u - tu, o.v - tv) < 0.14 && o.p >= REACH_P) this.damage(o, dmg * 0.5);
+        this.shake = Math.max(this.shake, 0.55);
+      });
+      return;
+    }
+    if (mode === 'dual') {
+      const t = this.pick(au, av, true);
+      if (!t) { this.effects.push({ kind: 'miss', u0: fromU, v0: 1, u: au, v: av, t: 0, life: 0.35, size: 1.3 }); return; }
+      const id = t.id, tu = t.u, tv = t.v - this.heightOf(t) * 0.55, dmg = w.damage * 1.7;
+      this.effects.push({ kind: 'slash', u0: fromU, v0: 1, u: tu, v: tv, t: 0, life: 0.36, size: 1.5, pose: 'dual' });
+      later(w.swing * 0.5, () => { const e = this.enemies.find((x) => x.id === id && x.state !== 'dying'); if (e) this.damage(e, dmg, true); this.shake = Math.max(this.shake, 0.45); });
     }
   }
 
@@ -477,6 +546,7 @@ export class Game {
     for (const s of this.slots) {
       if (s.cd > 0) s.cd = Math.max(0, s.cd - dt);
       if (s.swing > 0) { s.swing += dt / Math.max(0.05, s.weapon.swing); if (s.swing >= 1) s.swing = 0; }
+      if (s.charging) s.held += dt;
       if (s.charging && s.weapon.charge > 0) s.charge = Math.min(1, s.charge + dt / s.weapon.charge);
     }
     // the drain: a stream while the finger is down and it is not resting
