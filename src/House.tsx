@@ -1,12 +1,13 @@
 import ScrollRow from './ScrollRow';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Account } from './lib/account';
 import { db } from './lib/account';
 import {
-  COLS, LEVELS, ROOM_DEFS, ROWS, applyBuild, applyDemolish, applyFurnish, applyPlace, buildRecipe, checkIn, hasWayDown, hasWayUp, newVault, slotOf, INSTRUMENTS, INSTRUMENT_NAMES, furnishRecipe, furnitureOf, hasDecon, isDoorCell, normalize, roomAt, roomDef, slotsOf, stairOptions, whyNotBuild, whyNotDemolish,
+  COLS, LEVELS, ROOM_DEFS, ROWS, applyBuild, applyDemolish, applyFurnish, applyPlace, buildRecipe, checkIn, hasWayDown, hasWayUp, newVault, slotOf, INSTRUMENTS, INSTRUMENT_NAMES, furnishRecipe, furnitureOf, hasDecon, isDoorCell, normalize, roomAt, roomDef, stairOptions, whyNotBuild, whyNotDemolish,
   type Face, type LootBag, type RoomType, type StairDir, type StairShape, type VaultHome, type VaultRoom,
 } from './lib/house';
 import { LOOT } from './lib/loot';
+import { CELL, KX, KY, P, armsOf, doorsOf, type Rect } from './lib/houseLayout';
 
 const BASE = import.meta.env.BASE_URL;
 /** The painted room is a cutaway of this size, with the floor a diamond in it (see _tools/make-room-template.mjs): furniture is placed by the floor's own coordinates. */
@@ -37,19 +38,19 @@ const WIDTH: Record<string, number> = {
   armorstand: 95, craftingtable: 190, fishtank: 70, weaponrack: 105, statue: 90, plant: 90, corn: 165, tatoes: 165, mutfruit: 165, bookshelf: 130, desk: 185, guitar: 92, instrument: 92, piano: 150, harp: 105, drums: 125, easel: 100,
 };
 const SMALL = new Set(['entry', 'stairs', 'hallway', 'laundry', 'bathroom']);
-const SHORT: Record<string, string> = { entry: 'GATE', stairs: 'STAIR', hallway: 'HALL', garden: 'GARD', study: 'STUDY', living: 'GREAT', dining: 'FEAST', kitchen: 'KITCH', bedroom: 'BED', laundry: 'WASH', bathroom: 'BATH', entertainment: 'BARD', game: 'TAVERN', workshop: 'FORGE' };
-const TINT: Record<string, string> = { entry: '#c9a45c', stairs: '#6c7480', hallway: '#4a5058', garden: '#4f7a45', study: '#7a5a8a', living: '#9a6a3a', dining: '#8a4a3a', kitchen: '#a08a4a', bedroom: '#4a6a8a', laundry: '#4a8a8a', bathroom: '#5a8aa0', entertainment: '#a05a7a', game: '#7a7a3a', workshop: '#8a4a2a' };
 
 const lootName = (id: string): string => LOOT.find((l) => l.id === id)?.name ?? id;
 const describe = (bag: LootBag): string => Object.entries(bag).filter(([, n]) => (n ?? 0) > 0).map(([k, n]) => `${n} ${lootName(k)}`).join(', ');
 const canPay = (bag: LootBag, loot: Record<string, number>): boolean => Object.entries(bag).every(([k, n]) => (loot[k] ?? 0) >= (n ?? 0));
 const REASONS: Record<string, string> = { no_home: 'Finish making your character first: the house stands in your home city.', stale: 'The house changed somewhere else: it has been reloaded.', loot: 'You do not have the loot for that.' };
 
-type Style = 'nordic' | 'imperial' | 'hlaalu' | 'redoran' | 'telvanni' | 'velothi';
-const STYLE_LIST: [Style, string][] = [['nordic', 'NORDIC'], ['imperial', 'IMPERIAL'], ['hlaalu', 'HLAALU'], ['redoran', 'REDORAN'], ['telvanni', 'TELVANNI'], ['velothi', 'VELOTHI']];
+type Style = 'nordic' | 'imperial' | 'hlaalu' | 'redoran' | 'telvanni' | 'velothi' | 'breton' | 'argonian' | 'redguard' | 'altmer' | 'ayleid' | 'orcish';
+const STYLE_LIST: [Style, string][] = [['nordic', 'NORDIC'], ['imperial', 'IMPERIAL'], ['breton', 'BRETON'], ['hlaalu', 'HLAALU'], ['redoran', 'REDORAN'], ['telvanni', 'TELVANNI'], ['velothi', 'VELOTHI'], ['argonian', 'ARGONIAN'], ['redguard', 'REDGUARD'], ['altmer', 'ALTMER'], ['ayleid', 'SHIVERING ISLES'], ['orcish', 'ORCISH']];
+/** A picture that is not painted yet in a style shows the northern one in its place. */
+const fallback = (e: React.SyntheticEvent<HTMLImageElement>): void => { const im = e.currentTarget; if (!im.dataset.fb) { im.dataset.fb = '1'; im.src = im.src.replace(/house\/[a-z]+\//, 'house/nordic/'); } };
 interface Answer { ok?: boolean; reason?: string; vault?: VaultHome; version?: number; refund?: LootBag; error?: string }
 
-/** The house: the floorplan of each level, the rooms (painted, with their furniture placed by dragging), and building more of both out of loot. */
+/** The house: each level seen whole (the rooms side by side, the way WastelandMaps lays out its vault), the rooms (painted, with their furniture placed by dragging), and building more of both out of loot. */
 export default function House({ account, onClose, local }: { account: Account; onClose: () => void; local?: boolean }) {
   const [vault, setVault] = useState<VaultHome | null>(null);
   /** A house kept in the page alone, with the same rules and no loot needed (the ?housetest page, for trying the screen without an account). */
@@ -97,9 +98,6 @@ export default function House({ account, onClose, local }: { account: Account; o
     return ok;
   };
 
-  // the house opens inside its entrance hall
-  const opened = useRef(false);
-  useEffect(() => { if (vault && !opened.current) { opened.current = true; const i = vault.rooms.findIndex((r) => r.type === 'entry'); if (i >= 0) setRoomIdx(i); } }, [vault]);
   if (!vault) {
     return (
       <div className="em-house" role="dialog" aria-modal="true" aria-label="Your house">
@@ -117,7 +115,7 @@ export default function House({ account, onClose, local }: { account: Account; o
         <ScrollRow className="em-house-style" label="Style of the rooms">
           {STYLE_LIST.map(([id, label]) => <button key={id} type="button" className={'em-btn em-btn-ghost em-style-btn' + (style === id ? ' on' : '')} onClick={() => chooseStyle(id)}>{label}</button>)}
         </ScrollRow>
-        <button type="button" className="em-card-x" onClick={() => (room ? setRoomIdx(null) : onClose())} aria-label={room ? 'Back to the floorplan' : 'Close'} title={room ? 'The floorplan: add rooms' : 'Close'}>{room ? 'FLOORPLAN ›' : '×'}</button>
+        <button type="button" className="em-card-x" onClick={() => (room ? setRoomIdx(null) : onClose())} aria-label={room ? 'Back to the house' : 'Close'} title={room ? 'Back to the whole house' : 'Close'}>{room ? '‹ HOUSE' : '×'}</button>
       </header>
       <p className="em-fine em-house-loot">IN YOUR BAG: {describe(account.loot as LootBag) || 'NOTHING YET: CLEAR PLACES AND VISIT THEM IN PERSON'}</p>
       {note && <p className="em-note em-house-note">{note}</p>}
@@ -125,52 +123,152 @@ export default function House({ account, onClose, local }: { account: Account; o
       {room && roomIdx !== null ? (
         <RoomView vault={vault} index={roomIdx} room={room} style={style} loot={account.loot} busy={busy} act={act} onGone={() => setRoomIdx(null)} />
       ) : (
-        <Floorplan vault={vault} level={level} setLevel={setLevel} cell={cell} setCell={setCell} loot={account.loot} busy={busy} act={act} openRoom={(i) => { setRoomIdx(i); setCell(null); }} />
+        <Building style={style} vault={vault} level={level} setLevel={setLevel} cell={cell} setCell={setCell} loot={account.loot} busy={busy} act={act} openRoom={(i) => { setRoomIdx(i); setCell(null); }} />
       )}
     </div>
   );
 }
 
-// ---- the floorplan ----
+// ---- the house, whole ----
 
-function Floorplan({ vault, level, setLevel, cell, setCell, loot, busy, act, openRoom }: {
-  vault: VaultHome; level: number; setLevel: (l: number) => void; cell: { col: number; row: number } | null; setCell: (c: { col: number; row: number } | null) => void;
+/** Where a piece stands in a room until its owner moves it, as a part of the floor (the same spots as inside the room). */
+function spotFor(room: VaultRoom, item: string): { u: number; v: number; swap: boolean } {
+  const p = room.put?.[item];
+  if (p) return { u: p.u, v: p.v, swap: !!p.swap };
+  const d = SPOT[item] ?? { u: 0.5, v: 0.5 };
+  let u = stretch(d.u), v = stretch(d.v);
+  if (d.wall === 'x') u = Math.max(u, 0.1);
+  if (d.wall === 'y') v = Math.max(v, 0.1);
+  return { u, v, swap: false };
+}
+/** The painted walls are taller than the walls of the vault diorama, so they are cut down to this share of their height, with a stone cap along the cut. */
+const WALL_KEEP = 0.55;
+
+/** One level of the house, the way the vault is laid out in WastelandMaps: the rooms side by side and joined by doorways and hallways (which run on and turn), a + at every place a room can be built, and a tap on a room to go into it. */
+function Building({ style, vault, level, setLevel, cell, setCell, loot, busy, act, openRoom }: {
+  style: Style; vault: VaultHome; level: number; setLevel: (l: number) => void; cell: { col: number; row: number } | null; setCell: (c: { col: number; row: number } | null) => void;
   loot: Record<string, number>; busy: boolean; act: (b: Record<string, unknown>) => Promise<boolean>; openRoom: (i: number) => void;
 }) {
   const decon = hasDecon(vault);
-  // an arrow shows only where a stairwell leads: up to the next floor, or back down (a floor whose stairwell was torn down is left)
   const canUp = hasWayDown(vault, level);
   const canDown = level > 0 && hasWayUp(vault, level);
   useEffect(() => { if (level > 0 && !hasWayUp(vault, level)) setLevel(0); }, [vault, level, setLevel]);
   const entryIdx = vault.rooms.findIndex((r) => r.type === 'entry');
+  const has = useCallback((lv: number, col: number, row: number) => !!roomAt(vault, lv, col, row), [vault]);
+  const at = useCallback((col: number, row: number) => roomAt(vault, level, col, row), [vault, level]);
   const buildable = useMemo(() => {
-    const set = new Set<string>();
-    // (before the Hearthstone is lit, the places that WOULD take a room are still shown: the sheet says why nothing can be built yet)
+    const list: { col: number; row: number }[] = [];
     const probe = decon ? vault : { ...vault, legacy: true };
     for (let row = 0; row < ROWS; row++) for (let col = 0; col < COLS; col++) {
       if (roomAt(vault, level, col, row) || isDoorCell(vault, level, col, row)) continue;
-      if (ROOM_DEFS.some((d) => d.buildable !== false && whyNotBuild(probe, d.id, level, col, row) === null)) set.add(`${col},${row}`);
+      if (ROOM_DEFS.some((d) => d.buildable !== false && whyNotBuild(probe, d.id, level, col, row) === null)) list.push({ col, row });
     }
-    return set;
+    return list;
   }, [vault, level, decon]);
 
-  const cells: React.ReactElement[] = [];
-  for (let row = 0; row < ROWS; row++) {
-    for (let col = 0; col < COLS; col++) {
-      const r = roomAt(vault, level, col, row);
-      if (r) {
-        if (r.col !== col) continue; // the second slot of a wide room is drawn by its first
-        const idx = vault.rooms.indexOf(r);
-        cells.push(
-          <button key={`${col},${row}`} type="button" className="em-cell em-cell-room" style={{ gridColumn: `${col + 1} / span ${slotsOf(r)}`, gridRow: row + 1, background: TINT[r.type] ?? '#555' }} onClick={() => openRoom(idx)} title={roomDef(r.type).name}>
-            {r.type !== 'entry' && <b>{SHORT[r.type] ?? r.type.slice(0, 4).toUpperCase()}</b>}
-            {r.type === 'entry' && <b className="em-door" aria-label="Entrance hall">▭</b>}
-            {r.type !== 'stairs' && r.type !== 'hallway' && <small>{r.furniture.length}/{r.type === 'entry' ? furnitureOf(r.type).length : furnitureOf(r.type).length}</small>}
-          </button>,
-        );
-      } else if (buildable.has(`${col},${row}`)) {
-        cells.push(<button key={`${col},${row}`} type="button" className={`em-cell em-cell-free${cell && cell.col === col && cell.row === row ? ' on' : ''}`} style={{ gridColumn: col + 1, gridRow: row + 1 }} onClick={() => setCell({ col, row })} aria-label="Build here">+</button>);
-      } else cells.push(<span key={`${col},${row}`} className="em-cell em-cell-none" style={{ gridColumn: col + 1, gridRow: row + 1 }} />);
+  const wrap = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(360);
+  // how far the whole floor is zoomed (1 fits it to the screen; the buttons or two fingers go in and out), and the room being zoomed onto
+  const [mult, setMult] = useState(1);
+  const anchor = useRef<{ fx: number; fy: number } | null>(null);
+  const [focus, setFocus] = useState<{ idx: number; tx: number; ty: number; k: number } | null>(null);
+  const zoomTo = (m: number) => {
+    const el = wrap.current; const next = Math.max(0.5, Math.min(3.2, m));
+    if (el && el.scrollWidth > 0) anchor.current = { fx: (el.scrollLeft + el.clientWidth / 2) / el.scrollWidth, fy: (el.scrollTop + el.clientHeight / 2) / el.scrollHeight };
+    setMult(next);
+  };
+  const pinch = useRef(new Map<number, { x: number; y: number }>());
+  const pinchBase = useRef<{ gap: number; mult: number } | null>(null);
+  useEffect(() => {
+    const el = wrap.current; if (!el) return;
+    const ro = new ResizeObserver(() => setWidth(el.clientWidth || 360));
+    ro.observe(el); setWidth(el.clientWidth || 360);
+    return () => ro.disconnect();
+  }, []);
+
+  const rooms = vault.rooms.map((r, idx) => ({ r, idx })).filter((x) => x.r.level === level);
+  const shaped = rooms.map(({ r, idx }) => ({ r, idx, arms: armsOf(r, has) }));
+  // the box that holds everything drawn (at scale 1), then the scale that fits it to the screen
+  const corners: [number, number][] = [];
+  const box = (rc: Rect) => { for (const [x, y, z] of [[rc.x, rc.y, 70], [rc.x + rc.w, rc.y, 0], [rc.x, rc.y + rc.d, 0], [rc.x + rc.w, rc.y + rc.d, -4]] as [number, number, number][]) corners.push(P(x, y, z)); };
+  shaped.forEach((x) => x.arms.forEach(box));
+  buildable.forEach((c) => box({ x: c.col * CELL, y: c.row * CELL, w: CELL, d: CELL }));
+  const x0 = Math.min(...corners.map((c) => c[0])), x1 = Math.max(...corners.map((c) => c[0])), y0 = Math.min(...corners.map((c) => c[1])), y1 = Math.max(...corners.map((c) => c[1]));
+  const PAD = 24;
+  const fitZ = Math.max(0.3, Math.min(1.05, (width - 2 * PAD) / Math.max(1, x1 - x0)));
+  const Z = fitZ * mult;
+  const sw = (x1 - x0) * Z + 2 * PAD, sh = (y1 - y0) * Z + 2 * PAD;
+  const S = (x: number, y: number, z = 0): [number, number] => { const [a, b] = P(x, y, z); return [(a - x0) * Z + PAD, (b - y0) * Z + PAD]; };
+  const pts = (list: [number, number][]) => list.map((q) => q.join(',')).join(' ');
+
+  // after a zoom the view stays on what it was looking at
+  useLayoutEffect(() => {
+    const el = wrap.current, a = anchor.current; if (!el || !a) return;
+    el.scrollLeft = a.fx * el.scrollWidth - el.clientWidth / 2; el.scrollTop = a.fy * el.scrollHeight - el.clientHeight / 2; anchor.current = null;
+  }, [mult]);
+  // the entrance hall is brought to the middle of the view when it is first shown
+  useEffect(() => {
+    const el = wrap.current; if (!el || entryIdx < 0) return;
+    const e = vault.rooms[entryIdx]; const rc = armsOf(e, has)[0];
+    const [cx] = S(rc.x + rc.w / 2, rc.y + rc.d / 2);
+    el.scrollLeft = Math.max(0, cx - el.clientWidth / 2);
+  }, [level, width]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // the order of drawing: farthest back first
+  const order = [...shaped].sort((a, b) => {
+    const ka = a.arms[0].x + a.arms[0].y + (a.arms[0].w + a.arms[0].d) / 2, kb = b.arms[0].x + b.arms[0].y + (b.arms[0].w + b.arms[0].d) / 2;
+    return ka - kb;
+  });
+
+  const art = (type: string, rc: Rect, key: string) => {
+    // the painted room (its floor a diamond, its two back walls) is stretched onto this floor: the floor diamond becomes the rectangle seen from the corner
+    const w = rc.w, d = rc.d;
+    const a = Z * KX * (w + d) / 2 / 400, b = Z * KY * (w - d) / 2 / 400, c = Z * KX * (w - d) / 2 / 200, dd = Z * KY * (w + d) / 2 / 200;
+    const [ox, oy] = S(rc.x, rc.y);
+    const keep = 280 * WALL_KEEP;
+    const clip = `polygon(0px ${560 - keep}px, 112px ${560 - keep}px, 512px ${360 - keep}px, 912px ${560 - keep}px, 1024px ${560 - keep}px, 1024px 820px, 0px 820px)`;
+    const cap = [[112, 560 - keep], [512, 360 - keep], [912, 560 - keep]].map(([px, py]) => [ox + a * (px - 512) + c * (py - 360), oy + b * (px - 512) + dd * (py - 360)] as [number, number]);
+    return (
+      <div key={key} className="em-bldg-art">
+        <img src={`${BASE}house/${style}/${type}.webp`} onError={fallback} alt="" draggable={false}
+          style={{ left: ox - 512, top: oy - 360, transformOrigin: '512px 360px', transform: `matrix(${a},${b},${c},${dd},0,0)`, clipPath: clip }} />
+        <svg className="em-bldg-cap" width={sw} height={sh} aria-hidden="true"><polyline points={pts(cap)} fill="none" stroke="#3a3128" strokeWidth={Math.max(2, 5 * Z)} strokeLinejoin="round" strokeLinecap="round" /></svg>
+      </div>
+    );
+  };
+
+  /** Zooms the picture onto a room (it grows to fill the view), and then opens it. */
+  const zoomOnto = (idx: number, arms: Rect[]) => {
+    const el = wrap.current;
+    if (!el || focus) { openRoom(idx); return; }
+    const pts2 = arms.flatMap((rc) => [S(rc.x, rc.y, 70), S(rc.x + rc.w, rc.y), S(rc.x, rc.y + rc.d), S(rc.x + rc.w, rc.y + rc.d, -4)]);
+    const rx0 = Math.min(...pts2.map((q) => q[0])), rx1 = Math.max(...pts2.map((q) => q[0])), ry0 = Math.min(...pts2.map((q) => q[1])), ry1 = Math.max(...pts2.map((q) => q[1]));
+    const k = Math.max(1, Math.min(6, Math.min(el.clientWidth / (rx1 - rx0 + 30), el.clientHeight / (ry1 - ry0 + 30))));
+    const cx = (rx0 + rx1) / 2, cy = (ry0 + ry1) / 2;
+    setFocus({ idx, k, tx: el.clientWidth / 2 + el.scrollLeft - cx * k, ty: el.clientHeight / 2 + el.scrollTop - cy * k });
+    window.setTimeout(() => { setFocus(null); openRoom(idx); }, 520);
+  };
+
+  const scene: React.ReactElement[] = [];
+  for (const { r, idx, arms } of order) {
+    const type = r.type;
+    arms.forEach((rc, i) => scene.push(art(type, rc, `a${idx}-${i}`)));
+    // the doorways: a dark opening in the wall where this room joins the one beside it
+    const { doorsL, doorsR } = doorsOf(r, at, has);
+    const rc = arms[0];
+    const DH = 38, DW = 17;
+    const door = (poly: [number, number][], key: string) => <svg key={key} className="em-bldg-door" width={sw} height={sh} aria-hidden="true"><polygon points={pts(poly)} fill="rgba(10,7,4,0.9)" stroke="#d6b87a" strokeWidth={Math.max(1.5, 2.5 * Z)} strokeLinejoin="round" /></svg>;
+    doorsL.forEach((y, i) => scene.push(door([S(rc.x, y - DW, 0), S(rc.x, y + DW, 0), S(rc.x, y + DW, DH * 0.9), S(rc.x, y, DH * 1.12), S(rc.x, y - DW, DH * 0.9)], `dl${idx}-${i}`)));
+    doorsR.forEach((x, i) => scene.push(door([S(x - DW, rc.y, 0), S(x + DW, rc.y, 0), S(x + DW, rc.y, DH * 0.9), S(x, rc.y, DH * 1.12), S(x - DW, rc.y, DH * 0.9)], `dr${idx}-${i}`)));
+    // the furniture: each piece where it stands in the room, at the room's scale
+    if (r.furniture.length && type !== 'hallway' && type !== 'stairs') {
+      const w = rc.w, d = rc.d, k = Z * KX * (w + d) / 2 / 400;
+      const small = SMALL.has(type);
+      const placed = r.furniture.map((item) => { const p = spotFor(r, item); const [px, py] = S(rc.x + p.u * w, rc.y + p.v * d); return { item, p, px, py }; }).sort((q, z) => q.py - z.py);
+      for (const { item, p, px, py } of placed) {
+        const wd = (WIDTH[item] ?? 120) * (small ? 0.86 : 1) * k;
+        scene.push(<img key={`f${idx}-${item}`} className="em-bldg-piece" src={`${BASE}house/${style}/f/${item}.webp`} onError={fallback} alt="" draggable={false} style={{ left: px, top: py, width: wd, transform: `translate(-50%, -70%)${p.swap ? ' scaleX(-1)' : ''}` }} />);
+      }
     }
   }
 
@@ -183,8 +281,37 @@ function Floorplan({ vault, level, setLevel, cell, setCell, loot, busy, act, ope
           {canUp ? <button type="button" className="em-lv" onClick={() => { setLevel(level + 1); setCell(null); }} aria-label="Up one floor">▲</button> : <span className="em-lv-gap" />}
         </div>
       )}
-      <div className="em-plan" style={{ gridTemplateColumns: `repeat(${COLS}, 1fr)`, gridTemplateRows: `repeat(${ROWS}, 1fr)` }}>{cells}</div>
-      <p className="em-fine">Tap a room to go in. Tap a + to build next to what you have. Build a stairwell to go up: an arrow appears once there is one.</p>
+      <div className="em-bldg-zoom" role="group" aria-label="Zoom the floor">
+        <button type="button" onClick={() => zoomTo(mult * 1.4)} aria-label="Zoom in" disabled={mult >= 3.2}>+</button>
+        <button type="button" onClick={() => zoomTo(1)} aria-label="The whole floor" title="The whole floor">▣</button>
+        <button type="button" onClick={() => zoomTo(mult / 1.4)} aria-label="Zoom out" disabled={mult <= 0.5}>−</button>
+      </div>
+      <div className="em-bldg" ref={wrap} style={focus ? { overflow: 'hidden' } : undefined}
+        onPointerDown={(e) => { pinch.current.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (pinch.current.size === 2) { const [p, q] = [...pinch.current.values()]; pinchBase.current = { gap: Math.hypot(p.x - q.x, p.y - q.y), mult }; } }}
+        onPointerMove={(e) => { if (!pinch.current.has(e.pointerId)) return; pinch.current.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (pinch.current.size === 2 && pinchBase.current && pinchBase.current.gap > 10) { const [p, q] = [...pinch.current.values()]; zoomTo(pinchBase.current.mult * (Math.hypot(p.x - q.x, p.y - q.y) / pinchBase.current.gap)); } }}
+        onPointerUp={(e) => { pinch.current.delete(e.pointerId); pinchBase.current = null; }} onPointerCancel={(e) => { pinch.current.delete(e.pointerId); pinchBase.current = null; }}
+        onWheel={(e) => { if (e.ctrlKey || e.metaKey) { e.preventDefault(); zoomTo(mult * (e.deltaY < 0 ? 1.15 : 1 / 1.15)); } }}>
+        <div className="em-bldg-in" style={{ width: sw, height: sh, ...(focus ? { transformOrigin: '0 0', transform: `translate(${focus.tx}px, ${focus.ty}px) scale(${focus.k})`, transition: 'transform 0.5s ease-in-out' } : {}) }}>
+          {scene}
+          <svg className="em-bldg-hit" width={sw} height={sh}>
+            {shaped.map(({ r, idx, arms }) => arms.map((rc, i) => (
+              <polygon key={`h${idx}-${i}`} className="em-bldg-room" points={pts([S(rc.x, rc.y), S(rc.x + rc.w, rc.y), S(rc.x + rc.w, rc.y + rc.d), S(rc.x, rc.y + rc.d)])} onClick={() => zoomOnto(idx, arms)}><title>{roomDef(r.type).name}</title></polygon>
+            )))}
+            {buildable.map((c) => {
+              const on = !!cell && cell.col === c.col && cell.row === c.row;
+              const m = 14, rc = { x: c.col * CELL + m, y: c.row * CELL + m, w: CELL - 2 * m, d: CELL - 2 * m };
+              const [mx, my] = S(rc.x + rc.w / 2, rc.y + rc.d / 2);
+              return (
+                <g key={`b${c.col},${c.row}`} className={'em-bldg-free' + (on ? ' on' : '')} onClick={() => setCell({ col: c.col, row: c.row })} role="button" aria-label="Build a room here">
+                  <polygon points={pts([S(rc.x, rc.y), S(rc.x + rc.w, rc.y), S(rc.x + rc.w, rc.y + rc.d), S(rc.x, rc.y + rc.d)])} />
+                  <text x={mx} y={my + 8 * Z + 4} textAnchor="middle" fontSize={Math.max(18, 34 * Z)}>+</text>
+                </g>
+              );
+            })}
+          </svg>
+        </div>
+      </div>
+      <p className="em-fine">Tap a room to go in. Tap a + to build a room next to what you have: it joins the room beside it by a doorway, and hallways run on and turn to join rooms. Build a stairwell to go up: an arrow appears once there is one.</p>
       {cell && <BuildSheet vault={vault} level={level} cell={cell} loot={loot} busy={busy} act={act} done={() => setCell(null)} toHearth={entryIdx >= 0 ? () => openRoom(entryIdx) : undefined} />}
     </div>
   );
@@ -249,6 +376,7 @@ function RoomView({ vault, index, room, style, loot, busy, act, onGone }: { vaul
   const dragging = useRef<number | null>(null);
   const hold = useRef<{ x: number; y: number; id: number; timer: number; item: string } | null>(null);
   const [say, setSay] = useState('');
+  const [menuOpen, setMenuOpen] = useState(true);
   const pieces = furnitureOf(room.type);
   const placed = room.furniture;
   const small = SMALL.has(room.type);
@@ -327,7 +455,7 @@ function RoomView({ vault, index, room, style, loot, busy, act, onGone }: { vaul
         onPointerUp={(e) => { if (hold.current) { window.clearTimeout(hold.current.timer); hold.current = null; } if (dragging.current === e.pointerId) dragging.current = null; }}
         onPointerCancel={() => { if (hold.current) window.clearTimeout(hold.current.timer); hold.current = null; dragging.current = null; }}
       >
-        <img className="em-roomart" src={`${BASE}house/${style}/${room.type}.webp`} alt="" draggable={false} />
+        <img className="em-roomart" src={`${BASE}house/${style}/${room.type}.webp`} onError={fallback} alt="" draggable={false} />
         {placing && pp && (
           <svg className="em-footprint" viewBox={`0 0 ${G.w} ${G.h}`} aria-hidden="true">
             {(() => {
@@ -344,7 +472,7 @@ function RoomView({ vault, index, room, style, loot, busy, act, onGone }: { vaul
           const mine = placing?.item === item;
           return (
             <img
-              key={item} className={`em-piece${mine ? ' on' : ''}`} src={`${BASE}house/${style}/f/${item}.webp`} alt={furnitureOf(room.type).find((f) => slotOf(item) === f.id)?.name ?? item} draggable={false}
+              key={item} className={`em-piece${mine ? ' on' : ''}`} src={`${BASE}house/${style}/f/${item}.webp`} onError={fallback} alt={furnitureOf(room.type).find((f) => slotOf(item) === f.id)?.name ?? item} draggable={false}
               style={{ left: `${(p.x / G.w) * 100}%`, top: `${(p.y / G.h) * 100}%`, width: `${(w / G.w) * 100}%`, zIndex: Math.round(p.y) + (mine ? 2000 : 0), transform: `translate(-50%, -70%)${s.swap ? ' scaleX(-1)' : ''}`, opacity: mine ? 0.92 : 1 }}
               onPointerDown={(e) => {
                 if (placingRef.current || !canMove || busy) return;
@@ -365,8 +493,8 @@ function RoomView({ vault, index, room, style, loot, busy, act, onGone }: { vaul
       </div>
       {say ? <p className="em-fine">{say}</p> : canMove && placed.length > 0 ? <p className="em-fine">Hold a finger on a piece to pick it up and move it.</p> : null}
 
-      <h3>FURNISHINGS</h3>
-      <ul className="em-build-list">
+      <button type="button" className="em-furn-head" onClick={() => setMenuOpen(!menuOpen)} aria-expanded={menuOpen}><span>FURNISHINGS</span><i>{menuOpen ? '▾ HIDE' : '▴ SHOW'}</i></button>
+      {menuOpen && <ul className="em-build-list">
         {pieces.map((f) => {
           const placedItem = placed.find((x) => slotOf(x) === f.id);
           const have = !!placedItem;
@@ -392,9 +520,9 @@ function RoomView({ vault, index, room, style, loot, busy, act, onGone }: { vaul
             </li>
           );
         })}
-      </ul>
+      </ul>}
 
-      {room.type !== 'entry' && (
+      {menuOpen && room.type !== 'entry' && (
         <div className="em-house-demolish">
           {!sure
             ? <button type="button" className="em-btn em-btn-ghost em-danger" disabled={!!whyNo || busy} title={whyNo ?? ''} onClick={() => setSure(true)}>{whyNo ? `CANNOT TEAR DOWN: ${whyNo.toUpperCase()}` : 'TEAR THIS ROOM DOWN'}</button>

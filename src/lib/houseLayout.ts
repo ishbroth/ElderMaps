@@ -1,0 +1,97 @@
+// How the house is laid out on its level, the same as in WastelandMaps: every room is a box with its top taken off, seen from above and from a corner; the rooms sit side by side in a grid of cells, each room
+// centred in its cell (a few shapes and sizes for each kind of room, picked from where it is built), hallways run through the middle of their cells the way their neighbours are (a line, an elbow, a tee or a
+// crossing), a stairwell is a dead-end corridor, and a doorway is cut in the wall wherever a room joins the one beside it.
+//
+// World units: a standard room is CELL by CELL on the floor; x runs toward the lower right of the screen, y toward the lower left, z up.
+
+import { roomDef, type Face, type RoomType, type VaultRoom } from './house';
+
+export const CELL = 168;
+/** How tall the walls stand in the picture. */
+export const WALL_H = 54;
+export const SMALL = 115;
+export const KX = 0.866;
+export const KY = 0.5;
+export const HALL_W = 60;
+
+/** A point of the world on the screen. */
+export const P = (x: number, y: number, z = 0): [number, number] => [(x - y) * KX, (x + y) * KY - z];
+
+export interface Rect { x: number; y: number; w: number; d: number; /** Where a corridor's middle line runs, when it is not the middle of the box. */ xc?: number; yc?: number }
+
+interface Variant { w: number; d: number }
+const VARIANTS: Partial<Record<RoomType, Variant[]>> = {
+  living: [{ w: 1, d: 1 }, { w: 0.92, d: 0.96 }, { w: 1, d: 0.84 }],
+  dining: [{ w: 1, d: 0.7 }, { w: 0.72, d: 1 }, { w: 0.92, d: 0.68 }],
+  kitchen: [{ w: 0.92, d: 0.88 }, { w: 1, d: 0.8 }, { w: 0.86, d: 0.96 }],
+  bedroom: [{ w: 0.86, d: 0.86 }, { w: 1, d: 0.8 }, { w: 0.8, d: 1 }],
+  bathroom: [{ w: 0.58, d: 0.7 }, { w: 0.7, d: 0.58 }, { w: 0.62, d: 0.62 }],
+  laundry: [{ w: 0.6, d: 0.66 }, { w: 0.68, d: 0.58 }, { w: 0.6, d: 0.6 }],
+  entertainment: [{ w: 0.98, d: 0.9 }, { w: 0.92, d: 1 }, { w: 0.9, d: 0.8 }],
+  game: [{ w: 0.96, d: 0.84 }, { w: 0.9, d: 0.95 }, { w: 1, d: 0.78 }],
+  workshop: [{ w: 0.94, d: 1 }, { w: 0.98, d: 0.86 }, { w: 0.9, d: 0.9 }],
+  garden: [{ w: 0.96, d: 0.9 }, { w: 0.92, d: 1 }, { w: 1, d: 0.84 }],
+  study: [{ w: 1, d: 1 }, { w: 1, d: 0.96 }, { w: 0.98, d: 1 }],
+};
+const hashOf = (s: string): number => {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619) >>> 0;
+  h ^= h >>> 15; h = Math.imul(h, 2246822519) >>> 0; h ^= h >>> 13;
+  return h >>> 0;
+};
+
+type Has = (level: number, col: number, row: number) => boolean;
+type Shaped = { type: RoomType; col: number; row: number; level?: number; face?: Face; shape?: 'u'; entry?: 0 | 1 };
+
+/** The arms of a hallway: it runs the way its neighbours are (a line, an elbow, a tee or a crossing); a dead end runs the whole cell. */
+function hallArms(r: Shaped, has: Has): Rect[] {
+  const level = r.level ?? 0;
+  const h = (dc: number, dr: number) => has(level, r.col + dc, r.row + dr);
+  let al = h(-1, 0), ar = h(1, 0), ab = h(0, -1), af = h(0, 1);
+  const horiz = al || ar, vert = ab || af;
+  if (horiz && !vert) { al = true; ar = true; } else if (vert && !horiz) { ab = true; af = true; } else if (!horiz && !vert) { al = true; ar = true; }
+  const X0 = r.col * CELL, Y0 = r.row * CELL, cx = X0 + CELL / 2, cy = Y0 + CELL / 2, hw = HALL_W / 2;
+  const arms: Rect[] = [];
+  if (al || ar) { const x = al ? X0 : cx - hw, x1 = ar ? X0 + CELL : cx + hw; arms.push({ x, y: cy - hw, w: x1 - x, d: HALL_W, xc: cx, yc: cy }); }
+  if (ab || af) { const y = ab ? Y0 : cy - hw, y1 = af ? Y0 + CELL : cy + hw; arms.push({ x: cx - hw, y, w: HALL_W, d: y1 - y, xc: cx, yc: cy }); }
+  return arms;
+}
+
+/** The floor(s) of a room, each a rectangle: a standard room fills most of its cell(s), a wide one two cells along x, a small one sits in the middle of its cell, and a hallway has an arm for each way it runs. */
+export function armsOf(r: Shaped, has: Has): Rect[] {
+  const def = roomDef(r.type);
+  const cx = r.col * CELL, cy = r.row * CELL, X0 = cx, Y0 = cy, mx = X0 + CELL / 2, my = Y0 + CELL / 2, hw = HALL_W / 2;
+  if (r.type === 'hallway') return hallArms(r, has);
+  if (r.type === 'stairs') {
+    if (r.shape === 'u') {
+      const m = (CELL - 120) / 2, off = (r.entry ?? 0) === 1 ? 30 : -30, sideways = r.face === 'l' || r.face === 'r';
+      return [sideways ? { x: X0, y: Y0 + m, w: CELL, d: 120, xc: mx, yc: my + off } : { x: X0 + m, y: Y0, w: 120, d: CELL, xc: mx + off, yc: my }];
+    }
+    const face = r.face ?? 'l';
+    return [face === 'l' || face === 'r' ? { x: X0, y: my - hw, w: CELL, d: HALL_W, xc: mx, yc: my } : { x: mx - hw, y: Y0, w: HALL_W, d: CELL, xc: mx, yc: my }];
+  }
+  const list = VARIANTS[r.type];
+  if (!list) return [{ x: cx + (CELL - SMALL) / 2, y: cy + (CELL - SMALL) / 2, w: SMALL, d: SMALL }];
+  const v = list[hashOf(`${r.type}:${r.col}:${r.row}`) % list.length];
+  const w = def.slots * CELL * v.w, d = CELL * v.d;
+  return [{ x: cx + (def.slots * CELL - w) / 2, y: cy + (CELL - d) / 2, w, d }];
+}
+/** The main floor of a room (its first arm). */
+export const roomRect = (r: Shaped, has: Has): Rect => armsOf(r, has)[0];
+
+/** Where the doorways are cut: in the left back wall (for a neighbour on the left), and in the right back wall (for the neighbours behind), as the position along the wall. */
+export function doorsOf(room: VaultRoom, at: (col: number, row: number) => VaultRoom | undefined, has: Has): { doorsL: number[]; doorsR: number[] } {
+  const me = roomRect(room, has);
+  const slots = roomDef(room.type).slots;
+  const doorsL: number[] = [], doorsR: number[] = [];
+  const left = at(room.col - 1, room.row);
+  if (left) { const l = roomRect(left, has); doorsL.push(l.yc ?? (Math.max(me.y, l.y) + Math.min(me.y + me.d, l.y + l.d)) / 2); }
+  for (let c = room.col; c < room.col + slots; c++) {
+    const back = at(c, room.row - 1);
+    if (!back) continue;
+    const b = roomRect(back, has);
+    const lo = Math.max(me.x, b.x, c * CELL), hi = Math.min(me.x + me.w, b.x + b.w, (c + 1) * CELL);
+    doorsR.push(b.xc ?? (lo + hi) / 2);
+  }
+  return { doorsL, doorsR };
+}

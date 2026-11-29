@@ -384,14 +384,6 @@ button { font: inherit; }
 .em-levels button { flex: 1 0 auto; font-family: inherit; font-size: 10px; letter-spacing: 0.15em; padding: 7px 8px; background: transparent; color: var(--sky-dim, #9aa3a8); border: 1px solid var(--sky-line, rgba(201, 194, 176, 0.45)); cursor: pointer; }
 .em-levels button.on { color: var(--sky-ink, #f2f2ee); border-color: var(--sky-ink, #f2f2ee); }
 .em-levels button small { margin-left: 5px; opacity: 0.7; }
-.em-plan { display: grid; gap: 2px; width: 100%; max-width: 520px; margin: 0 auto; aspect-ratio: 1 / 1; }
-.em-cell { border: 0; padding: 0; display: grid; place-items: center; align-content: center; font-family: inherit; color: #fff; }
-.em-cell-room { cursor: pointer; font-size: 9px; letter-spacing: 0.08em; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.35); min-width: 0; overflow: hidden; }
-.em-cell-room b { font-weight: 600; text-shadow: 0 1px 2px #000; }
-.em-cell-room small { font-size: 8px; opacity: 0.85; }
-.em-cell-free { background: transparent; border: 1px dashed rgba(201, 194, 176, 0.5); color: rgba(201, 194, 176, 0.8); cursor: pointer; font-size: 16px; }
-.em-cell-free.on { background: rgba(201, 194, 176, 0.2); }
-.em-cell-none { background: rgba(255, 255, 255, 0.025); }
 .em-sheet { position: relative; margin: 14px 0; padding: 12px; border: 1px solid var(--sky-line, rgba(201, 194, 176, 0.45)); background: #11151a; }
 .em-sheet .em-card-x { position: absolute; top: 4px; right: 6px; }
 .em-sheet h3 { margin-top: 0; }
@@ -508,3 +500,25 @@ button { font: inherit; }
 .em-loadout { margin: 8px 0 12px; }
 .em-loadout h4 { margin: 8px 0 4px; font-size: 11px; letter-spacing: 0.14em; color: var(--sky-dim, #9aa3a8); }
 .em-loadout-row { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* the house, whole: the rooms laid out side by side as in the vault of the other game */
+.em-bldg { position: relative; width: 100%; overflow: auto; max-height: calc(100dvh - 250px); background: radial-gradient(circle at 50% 50%, #1a1d22, #0b0d10 75%); border: 1px solid var(--sky-line, rgba(201, 194, 176, 0.4)); }
+.em-bldg-in { position: relative; margin: 0 auto; }
+.em-bldg-art, .em-bldg-door, .em-bldg-cap { position: absolute; left: 0; top: 0; pointer-events: none; }
+.em-bldg-art img { position: absolute; width: 1024px; height: 820px; max-width: none; pointer-events: none; }
+.em-bldg-door, .em-bldg-cap { overflow: visible; }
+.em-bldg-piece { position: absolute; height: auto; max-width: none; pointer-events: none; filter: drop-shadow(0 3px 3px rgba(0, 0, 0, 0.55)); }
+.em-bldg-hit { position: absolute; left: 0; top: 0; }
+.em-bldg-room { fill: transparent; cursor: pointer; }
+.em-bldg-room:hover { fill: rgba(255, 244, 200, 0.12); }
+.em-bldg-free polygon { fill: rgba(201, 194, 176, 0.08); stroke: rgba(201, 194, 176, 0.75); stroke-width: 1.5; stroke-dasharray: 6 4; cursor: pointer; }
+.em-bldg-free text { fill: rgba(240, 232, 210, 0.95); pointer-events: none; font-family: inherit; }
+.em-bldg-free.on polygon { fill: rgba(240, 232, 210, 0.25); stroke-dasharray: none; }
+
+.em-bldg-zoom { position: absolute; right: 8px; top: 8px; z-index: 5; display: grid; gap: 4px; }
+.em-bldg-zoom button { width: 38px; height: 38px; font-size: 20px; background: rgba(12, 16, 20, 0.9); color: var(--sky-ink, #f2f2ee); border: 1px solid var(--sky-line, rgba(201, 194, 176, 0.6)); cursor: pointer; }
+.em-bldg-zoom button:disabled { opacity: 0.4; }
+.em-bldg { touch-action: pan-x pan-y; }
+.em-house-body { position: relative; }
+.em-furn-head { display: flex; width: 100%; align-items: center; justify-content: space-between; margin: 10px 0 4px; padding: 10px 12px; background: transparent; color: var(--sky-ink, #f2f2ee); border: 1px solid var(--sky-line, rgba(201, 194, 176, 0.5)); font-family: inherit; font-size: 13px; letter-spacing: 0.14em; cursor: pointer; }
+.em-furn-head i { font-style: normal; font-size: 11px; color: var(--sky-dim, #9aa3a8); }
