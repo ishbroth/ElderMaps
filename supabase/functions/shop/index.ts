@@ -93,7 +93,7 @@ Deno.serve(async (req) => {
     if (r.kind === 'dual' && !hasMagic(s.arsenal)) return reply(req, { error: 'need_magic' }, 409);
     if (r.kind === 'pair' && s.pack.pair) return reply(req, { error: 'owned' }, 409);
     if (r.kind === 'pair' && !(s.pack.dual && (s.arsenal.onehand ?? 1) >= 4)) return reply(req, { error: 'need_previous' }, 409);
-    const { data: paid } = await db.rpc('spend_loot', { p_user: user, p_cost: r.cost, p_herbs: 0, p_herb_ids: HERBS });
+    const { data: paid } = await db.rpc('spend_loot', { p_user: user, p_cost: r.cost, p_herbs: 0, p_herb_ids: HERBS, p_pay_short: b.payShort === true });
     if (!paid) return reply(req, { error: 'cannot_pay' }, 402);
     if (r.kind === 'weapon') await db.from('arsenal').upsert({ user_id: user, cls: r.cls, tier: r.tier }, { onConflict: 'user_id,cls' });
     else {

@@ -6,6 +6,7 @@ import {
   type Face, type LootBag, type RoomType, type StairDir, type StairShape, type VaultHome, type VaultRoom,
 } from './lib/house';
 import { LOOT } from './lib/loot';
+import { shortOf } from './Shop';
 import { CELL, KX, KY, P, armsOf, doorsOf, type Rect } from './lib/houseLayout';
 
 const BASE = import.meta.env.BASE_URL;
@@ -202,6 +203,12 @@ function Scene({ style, homeStyle, ownsStyle, septims, onBuyStyle, vault, level,
   /** A room being tried before it is built: its kind and the cell. Flipping the style menu shows it in each style; setting it asks for the plans if the style is not yet theirs. */
   const [preview, setPreview] = useState<{ type: RoomType; col: number; row: number; extra: Record<string, unknown> } | null>(null);
   const [plans, setPlans] = useState(false);
+  /** The question when a thing is short of loot: pay 400 septims for each missing piece. */
+  const [ex, setEx] = useState<{ cost: LootBag; run: (pay: boolean) => Promise<boolean> } | null>(null);
+  const ask = (cost: LootBag, run: (pay: boolean) => Promise<boolean>): Promise<boolean> => {
+    if (shortOf(cost as Record<string, number>, loot).length === 0) return run(false);
+    setEx({ cost, run }); return Promise.resolve(false);
+  };
   useEffect(() => { if (level > 0 && !hasWayUp(vault, level)) setLevel(0); }, [vault, level, setLevel]);
   useEffect(() => { setMode('layout'); setFocus(null); setCell(null); setPlacing(null); }, [level]);
 
@@ -336,8 +343,8 @@ function Scene({ style, homeStyle, ownsStyle, septims, onBuyStyle, vault, level,
     if (!p || busy || focus === null) return;
     if (!fits(p)) { setSay('It does not fit there: it is over another piece or off the floor.'); return; }
     const at2 = { u: p.u, v: p.v, ...(p.swap ? { swap: true } : {}) };
-    const ok = await act(p.isNew ? { action: 'furnish', room: focus, item: p.item, at: at2 } : { action: 'place', room: focus, item: p.item, at: at2 });
-    if (ok) { setPlacing(null); setSay(''); }
+    const run = async (pay: boolean) => { const ok = await act(p.isNew ? { action: 'furnish', room: focus, item: p.item, at: at2, ...(pay ? { payShort: true } : {}) } : { action: 'place', room: focus, item: p.item, at: at2 }); if (ok) { setPlacing(null); setSay(''); } return ok; };
+    if (p.isNew) await ask(furnishRecipe(vault, focus, p.item), run); else await run(false);
   };
   const cancel = () => { setPlacing(null); dragging.current = null; setSay(''); };
 
@@ -526,10 +533,24 @@ function Scene({ style, homeStyle, ownsStyle, septims, onBuyStyle, vault, level,
             <small>Flip the styles in the menu above to see it in each. Setting it builds it.</small>
             <div>
               <button type="button" className="em-placebar-x" onClick={() => setPreview(null)} aria-label="Cancel: nothing is spent">×</button>
-              <button type="button" className="em-placebar-ok" disabled={busy} onClick={async () => { if (!ownsStyle) { setPlans(true); return; } const ok = await act({ action: 'build', type: preview.type, level, col: preview.col, row: preview.row, style, ...preview.extra }); if (ok) setPreview(null); }} aria-label="Set it: build the room">✓</button>
+              <button type="button" className="em-placebar-ok" disabled={busy} onClick={async () => { if (!ownsStyle) { setPlans(true); return; } await ask(buildRecipe(vault, preview.type), async (pay) => { const ok = await act({ action: 'build', type: preview.type, level, col: preview.col, row: preview.row, style, ...(pay ? { payShort: true } : {}), ...preview.extra }); if (ok) setPreview(null); return ok; }); }} aria-label="Set it: build the room">✓</button>
             </div>
           </div>
         )}
+        {ex && (() => {
+          const short = shortOf(ex.cost as Record<string, number>, loot);
+          const price = short.reduce((n, x) => n + x.n, 0) * 400;
+          return (
+            <div className="em-previewbar em-plansask" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
+              <b>EXCHANGE {price.toLocaleString('en-US')} SEPTIMS FOR {short.map((x) => `${x.n} ${(LOOT.find((l) => l.id === x.id)?.name ?? x.id).toUpperCase()}`).join(', ')}?</b>
+              <small>You hold {septims.toLocaleString('en-US')} septims. Each missing piece costs 400.</small>
+              <div>
+                <button type="button" className="em-btn em-btn-ghost" onClick={() => setEx(null)}>NOT NOW</button>
+                <button type="button" className="em-btn" disabled={busy || septims < price} onClick={async () => { const run = ex.run; setEx(null); await run(true); }}>{septims < price ? 'NEED ' + price.toLocaleString('en-US') + ' SEPTIMS' : 'EXCHANGE'}</button>
+              </div>
+            </div>
+          );
+        })()}
         {preview && plans && (
           <div className="em-previewbar em-plansask" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
             <b>PURCHASE {style.toUpperCase()} BUILDING PLANS?</b>
@@ -552,7 +573,6 @@ function Scene({ style, homeStyle, ownsStyle, septims, onBuyStyle, vault, level,
                   const have = !!placedItem;
                   const makeItem = f.id === 'instrument' ? inst : f.id;
                   const recipe = furnishRecipe(vault, focus, makeItem);
-                  const affordable = canPay(recipe, loot);
                   const full = room.type === 'hallway' && room.furniture.length >= 1;
                   const name = placedItem && f.id === 'instrument' ? INSTRUMENT_NAMES[placedItem] ?? f.name : f.name;
                   return (
@@ -566,8 +586,8 @@ function Scene({ style, homeStyle, ownsStyle, septims, onBuyStyle, vault, level,
                       </div>
                       {!have && (
                         room.type === 'hallway'
-                          ? <button type="button" className="em-btn" disabled={busy || full || !affordable} onClick={() => void act({ action: 'furnish', room: focus, item: makeItem })}>{affordable ? 'MAKE' : 'NEED LOOT'}</button>
-                          : <button type="button" className="em-btn" disabled={busy || full || !affordable || !!placing} onClick={() => startNew(makeItem)}>{affordable ? 'MAKE' : 'NEED LOOT'}</button>
+                          ? <button type="button" className="em-btn" disabled={busy || full} onClick={() => void ask(recipe, (pay) => act({ action: 'furnish', room: focus, item: makeItem, ...(pay ? { payShort: true } : {}) }))}>MAKE</button>
+                          : <button type="button" className="em-btn" disabled={busy || full || !!placing} onClick={() => startNew(makeItem)}>MAKE</button>
                       )}
                     </li>
                   );
@@ -628,7 +648,7 @@ function BuildSheet({ onPreview, style, ownsStyle, vault, level, cell, loot, bus
               <div><b>{d.name.toUpperCase()}</b><small>{d.slots > 1 ? `${d.slots} SLOTS · ` : ''}{why ? why : describe(recipe)}</small></div>
               <button type="button" className="em-btn" disabled={!!why || !affordable || busy} title={why ?? (affordable ? '' : 'Not enough loot')}
                 onClick={() => onPreview(d.id, stairs ? { dir, shape, side: chosenSide } : {})}>
-                {why ? '—' : affordable ? 'PREVIEW' : 'NEED LOOT'}
+                {why ? '—' : 'PREVIEW'}
               </button>
             </li>
           );

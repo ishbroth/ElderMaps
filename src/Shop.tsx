@@ -7,13 +7,32 @@ import { SPELL_ORDER, equip, equippedTier, getLoadout } from './lib/loadout';
 
 const BASE = import.meta.env.BASE_URL;
 
-/** What a cost asks for, written with the names of the region the traveller is in (materials first, then herbs). */
-const describeCost = (cost: Record<string, number>, region: string | null | undefined): string => {
-  const entries = Object.entries(cost).filter(([, n]) => n > 0);
-  entries.sort((a, b) => Number(isHerb(a[0])) - Number(isHerb(b[0])) || LOOT.findIndex((l) => l.id === a[0]) - LOOT.findIndex((l) => l.id === b[0]));
-  return entries.map(([k, n]) => `${n} ${lootNameIn(k, region)}`).join(', ');
-};
 const canPay = (cost: Record<string, number>, loot: Record<string, number>): boolean => Object.entries(cost).every(([k, n]) => (loot[k] ?? 0) >= n);
+/** The pieces of a cost that the bag is short of. Each costs 400 septims, if the traveller agrees to pay it. */
+export const shortOf = (cost: Record<string, number>, loot: Record<string, number>): { id: string; n: number }[] => Object.entries(cost).map(([id, n]) => ({ id, n: n - (loot[id] ?? 0) })).filter((x) => x.n > 0);
+export const SHORT_PRICE = 400;
+
+/** What a cost asks for, each part bright where the bag has enough of it. */
+function CostLine({ cost, loot, region }: { cost: Record<string, number>; loot: Record<string, number>; region: string | null | undefined }) {
+  const entries = Object.entries(cost).filter(([, n]) => n > 0).sort((a, b) => Number(isHerb(a[0])) - Number(isHerb(b[0])) || LOOT.findIndex((l) => l.id === a[0]) - LOOT.findIndex((l) => l.id === b[0]));
+  return <div className="em-gun-cost">{entries.map(([k, n], i) => <span key={k} className={(loot[k] ?? 0) >= n ? 'has' : 'lack'}>{i ? ', ' : ''}{n} {lootNameIn(k, region)}</span>)}</div>;
+}
+
+/** The question when a craft is short of loot: pay 400 septims for each piece that is missing. */
+function Exchange({ item, loot, septims, region, busy, onYes, onNo }: { item: ShopItem; loot: Record<string, number>; septims: number; region: string | null | undefined; busy: boolean; onYes: () => void; onNo: () => void }) {
+  const short = shortOf(item.cost, loot);
+  const price = short.reduce((n, x) => n + x.n, 0) * SHORT_PRICE;
+  return (
+    <div className="em-exchange" role="dialog" aria-label="Exchange septims for loot">
+      <p><b>EXCHANGE {price.toLocaleString('en-US')} SEPTIMS FOR {short.map((x) => `${x.n} ${lootNameIn(x.id, region).toUpperCase()}`).join(', ')}?</b></p>
+      <small>You hold {septims.toLocaleString('en-US')} septims. Each missing piece costs {SHORT_PRICE}.</small>
+      <div>
+        <button type="button" className="em-btn em-btn-ghost" onClick={onNo}>NOT NOW</button>
+        <button type="button" className="em-btn" disabled={busy || septims < price} onClick={onYes}>{septims < price ? `NEED ${price.toLocaleString('en-US')} SEPTIMS` : 'EXCHANGE'}</button>
+      </div>
+    </div>
+  );
+}
 
 /** An open spellbook with the sign of its school floating over it: a flame, a snowflake, a bolt of lightning, or a hollow heart half filled for the draining of life. */
 export function SpellIcon({ school, size = 64 }: { school: ItemCls; size?: number }) {
@@ -90,9 +109,9 @@ function GunCard({ cls, state, region, busy, onCraft, label, noBack }: { cls: It
         <div className="em-gun-main">
           <div className="em-gun-name"><b>{w.name.toUpperCase()}</b>{equipped ? <span>EQUIPPED</span> : null}</div>
           <div className="em-gun-stats"><span>DAMAGE <b>{w.damage}</b></span><span>TIER <b>{shown}</b></span></div>
-          {!have && item && <div className="em-gun-cost">{describeCost(item.cost, region)}</div>}
+          {!have && item && <CostLine cost={item.cost} loot={state.loot} region={region} />}
           {!have && (next
-            ? <button type="button" className="em-btn" disabled={!affordable || busy === item?.id} onClick={() => item && onCraft(item)}>{busy === item?.id ? '…' : 'CRAFT'}</button>
+            ? <button type="button" className="em-btn" disabled={busy === item?.id} onClick={() => item && onCraft(item)}>{busy === item?.id ? '…' : 'CRAFT'}</button>
             : <small>CRAFT {weaponAt(cls, Math.max(1, shown - 1) as 1 | 2 | 3).name.toUpperCase()} FIRST</small>)}
           {have && <button type="button" className="em-btn em-btn-ghost" disabled>{equipped ? 'EQUIPPED' : 'EQUIPPING…'}</button>}
         </div>
@@ -114,8 +133,8 @@ function Draught({ item, state, region, busy, onCraft, icon, count, name }: { it
     <div className={`em-gun-card em-draught ${can ? 'can' : 'dim'}`}>
       <div className="em-gun-main">
         <div className="em-gun-name"><b>{name}</b><span>× {count}</span></div>
-        <div className="em-gun-cost">{describeCost(item.cost, region)}</div>
-        <button type="button" className="em-btn" disabled={!can || busy === item.id} onClick={() => onCraft(item)}>{busy === item.id ? '…' : 'CRAFT'}</button>
+        <CostLine cost={item.cost} loot={state.loot} region={region} />
+        <button type="button" className="em-btn" disabled={busy === item.id} onClick={() => onCraft(item)}>{busy === item.id ? '…' : 'CRAFT'}</button>
       </div>
       <div className="em-gun-pic em-draught-ico">{icon}</div>
     </div>
@@ -126,7 +145,7 @@ const MAGIC_NAMES: Partial<Record<ItemCls, string>> = { fire: 'FLAME', frost: 'F
 const untilText = (ms: number): string => { const m = Math.max(0, Math.round(ms / 60000)); return `${Math.floor(m / 60)}h ${String(m % 60).padStart(2, '0')}m`; };
 
 /** The forge and the alchemist: what the loot in the bag buys (the list itself, to sit in a page or a popup). */
-export function ShopBody({ onBought, region, preview }: { onBought: () => void; region?: string | null; /** (dev only) a made-up shop to look at without an account */ preview?: ShopState }) {
+export function ShopBody({ onBought, region, preview, septims = 0 }: { onBought: () => void; region?: string | null; /** The septims held (a missing piece of loot can be paid for with 400 of them). */ septims?: number; /** (dev only) a made-up shop to look at without an account */ preview?: ShopState }) {
   const [state, setState] = useState<ShopState | null>(null);
   const [busy, setBusy] = useState('');
   const [note, setNote] = useState('');
@@ -136,14 +155,17 @@ export function ShopBody({ onBought, region, preview }: { onBought: () => void; 
   // when the board changes, the asks are fetched again
   useEffect(() => { if (state?.windowEnds && now >= state.windowEnds) void loadShop().then((s) => s && setState(s)); }, [now, state?.windowEnds]);
 
-  const craft = async (item: ShopItem) => {
-    setBusy(item.id); setNote('');
-    const r = await buyItem(item.id);
+  const [exchange, setExchange] = useState<ShopItem | null>(null);
+  /** Crafting: if the bag is short of some pieces the question of paying septims for them comes first. */
+  const craft = (item: ShopItem) => { if (state && shortOf(item.cost, state.loot).length > 0) { setExchange(item); return; } void doCraft(item, false); };
+  const doCraft = async (item: ShopItem, payShort: boolean) => {
+    setBusy(item.id); setNote(''); setExchange(null);
+    const r = await buyItem(item.id, payShort);
     setBusy('');
     if (r === 'ok') {
       if (item.kind === 'weapon' && item.cls && item.tier) equip(item.cls as ItemCls, item.tier);
       setState(await loadShop()); onBought();
-    } else setNote(r === 'cannot_pay' ? 'NOT ENOUGH LOOT' : r === 'owned' ? 'YOU HAVE THAT ALREADY' : r === 'need_previous' ? 'CRAFT THE EARLIER ONE FIRST' : r === 'need_magic' ? 'LEARN A SCHOOL OF MAGIC FIRST' : 'THAT DID NOT GO THROUGH: NOTHING WAS TAKEN');
+    } else setNote(r === 'cannot_pay' ? 'NOT ENOUGH LOOT OR SEPTIMS' : r === 'owned' ? 'YOU HAVE THAT ALREADY' : r === 'need_previous' ? 'CRAFT THE EARLIER ONE FIRST' : r === 'need_magic' ? 'LEARN A SCHOOL OF MAGIC FIRST' : 'THAT DID NOT GO THROUGH: NOTHING WAS TAKEN');
   };
   if (!state) return <p className="em-fine">OPENING THE FORGE…</p>;
   const itemOf = (id: string) => state.items.find((i) => i.id === id);
@@ -154,6 +176,7 @@ export function ShopBody({ onBought, region, preview }: { onBought: () => void; 
   return (
     <div className="em-forge">
       {note && <p className="em-note">{note}</p>}
+      {exchange && <Exchange item={exchange} loot={state.loot} septims={septims} region={region} busy={!!busy} onYes={() => void doCraft(exchange, true)} onNo={() => setExchange(null)} />}
       <h2 className="em-forge-title">VITALITY</h2>
       <section>
         <h3><ItemIcon kind="potion" size={20} /> HEALTH POTION</h3>
@@ -174,8 +197,8 @@ export function ShopBody({ onBought, region, preview }: { onBought: () => void; 
               ? <small>BOTH HANDS COME UP IN A FIGHT</small>
               : magic && dual
                 ? <>
-                    <div className="em-gun-cost">{describeCost(dual.cost, region)}</div>
-                    <button type="button" className="em-btn" disabled={!dualCan || busy === 'dual'} onClick={() => craft(dual)}>{busy === 'dual' ? '…' : 'CRAFT'}</button>
+                    <CostLine cost={dual.cost} loot={state.loot} region={region} />
+                    <button type="button" className="em-btn" disabled={busy === 'dual'} onClick={() => craft(dual)}>{busy === 'dual' ? '…' : 'CRAFT'}</button>
                   </>
                 : <small>LEARN MAGIC FIRST</small>}
           </div>
@@ -187,7 +210,7 @@ export function ShopBody({ onBought, region, preview }: { onBought: () => void; 
             <div className={`em-gun-card em-dual ${state.pack.pair ? 'have' : can ? 'can' : 'dim'}`}>
               <div className="em-gun-main">
                 <div className="em-gun-name"><b>EBONY PAIR</b>{state.pack.pair ? <span>UNLOCKED</span> : <Hint text="The last craft of the one-handed weapon: both hands may hold the ebony weapon (it must be the one equipped above). Its price changes with the board." />}</div>
-                {state.pack.pair ? <small>BOTH HANDS MAY HOLD EBONY</small> : pair && <><div className="em-gun-cost">{describeCost(pair.cost, region)}</div><button type="button" className="em-btn" disabled={!can || busy === 'pair'} onClick={() => craft(pair)}>{busy === 'pair' ? '…' : 'CRAFT'}</button></>}
+                {state.pack.pair ? <small>BOTH HANDS MAY HOLD EBONY</small> : pair && <><CostLine cost={pair.cost} loot={state.loot} region={region} /><button type="button" className="em-btn" disabled={busy === 'pair'} onClick={() => craft(pair)}>{busy === 'pair' ? '…' : 'CRAFT'}</button></>}
               </div>
               <div className="em-gun-pic em-dual-ico"><i className="em-dual-sword" style={{ backgroundImage: `url(${BASE}combat/weapons/${weaponAt('onehand', 4).art}.webp)` }} aria-hidden="true" /><i className="em-dual-sword" style={{ backgroundImage: `url(${BASE}combat/weapons/${weaponAt('onehand', 4).art}.webp)`, transform: 'scaleX(-1)' }} aria-hidden="true" /></div>
             </div>
@@ -206,13 +229,13 @@ export function ShopBody({ onBought, region, preview }: { onBought: () => void; 
 }
 
 /** The forge and the alchemist as a popup. */
-export default function Shop({ onClose, onBought }: { onClose: () => void; onBought: () => void }) {
+export default function Shop({ onClose, onBought, septims = 0 }: { onClose: () => void; onBought: () => void; septims?: number }) {
   return (
     <div className="em-scene-back" role="dialog" aria-modal="true" aria-label="The forge and the alchemist" onClick={onClose}>
       <article className="em-scene em-shop" onClick={(e) => e.stopPropagation()}>
         <button type="button" className="em-card-x" onClick={onClose} aria-label="Close">×</button>
         <h2>FORGE & ALCHEMIST</h2>
-        <ShopBody onBought={onBought} />
+        <ShopBody onBought={onBought} septims={septims} />
       </article>
     </div>
   );

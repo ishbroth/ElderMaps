@@ -255,7 +255,7 @@ export default function Ledger({ account, found, cleared, selected, onOpenSpot, 
                   ); })}
                 </div>
               </div>
-              <ShopBody onBought={() => void account.refresh()} region={region} />
+              <ShopBody onBought={() => void account.refresh()} region={region} septims={account.septims} />
               <Legal />
               <DeleteLine onDeleted={() => void account.refresh()} />
             </div>

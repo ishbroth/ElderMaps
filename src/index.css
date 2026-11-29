@@ -655,3 +655,10 @@ button { font: inherit; }
 .em-previewbar > div { display: flex; gap: 10px; margin-top: 4px; }
 .em-previewbar .em-placebar-x, .em-previewbar .em-placebar-ok { width: 54px; height: 44px; font-size: 24px; border: 1px solid rgba(201, 194, 176, 0.7); background: rgba(12, 16, 20, 0.95); color: #f2f2ee; cursor: pointer; }
 .em-previewbar .em-placebar-ok { background: #2f7a4a; border-color: #7fe0a0; }
+
+.em-gun-cost .has { color: #f2d98a; font-weight: 600; }
+.em-gun-cost .lack { color: var(--sky-dim, #9aa3a8); }
+.em-exchange { position: sticky; top: 0; z-index: 8; margin: 8px 0; padding: 10px 12px; background: #151a20; border: 1px solid #c9a45c; font-size: 12px; letter-spacing: 0.06em; }
+.em-exchange p { margin: 0 0 4px; }
+.em-exchange small { color: var(--sky-dim, #9aa3a8); }
+.em-exchange > div { display: flex; gap: 8px; margin-top: 8px; }

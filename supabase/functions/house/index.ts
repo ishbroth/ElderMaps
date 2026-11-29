@@ -25,7 +25,7 @@ Deno.serve(async (req) => {
   const user = await callerId(req);
   if (!user) return reply(req, { error: 'sign_in' }, 401);
 
-  const b = (await req.json().catch(() => ({}))) as { style?: string; vault?: string; action?: string; type?: string; level?: number; col?: number; row?: number; room?: number; item?: string; kind?: string; at?: unknown; dir?: string; shape?: string; side?: string };
+  const b = (await req.json().catch(() => ({}))) as { payShort?: boolean; style?: string; vault?: string; action?: string; type?: string; level?: number; col?: number; row?: number; room?: number; item?: string; kind?: string; at?: unknown; dir?: string; shape?: string; side?: string };
   const db = serviceClient();
 
   // only their own home, once it is set (it has to be cleared first once personal addresses are in: that comes with them)
@@ -139,7 +139,7 @@ Deno.serve(async (req) => {
   // a demolished room's refund is paid in the same step that saves the vault (the loot is kept to 99 of each)
   const { data, error } = refund
     ? await db.rpc('house_demolish', { p_user: user, p_state: next, p_refund: refund, p_version: version, p_key: key })
-    : await db.rpc('house_commit', { p_user: user, p_state: next, p_cost: spend, p_version: version, p_key: key });
+    : await db.rpc('house_commit', { p_user: user, p_state: next, p_cost: spend, p_version: version, p_key: key, p_pay: b.payShort === true });
   if (error) return reply(req, { error: 'server' }, 500);
   const res = data as { ok: boolean; version?: number; reason?: string };
   if (!res.ok) return reply(req, { ok: false, reason: res.reason });

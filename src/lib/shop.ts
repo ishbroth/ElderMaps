@@ -10,8 +10,8 @@ export async function loadShop(): Promise<ShopState | null> {
   return error || !data ? null : (data as ShopState);
 }
 
-export async function buyItem(id: string): Promise<'ok' | 'cannot_pay' | 'owned' | 'need_previous' | 'need_magic' | 'failed'> {
-  const { error } = await db().functions.invoke('shop', { body: { action: 'buy', id } });
+export async function buyItem(id: string, payShort = false): Promise<'ok' | 'cannot_pay' | 'owned' | 'need_previous' | 'need_magic' | 'failed'> {
+  const { error } = await db().functions.invoke('shop', { body: { action: 'buy', id, ...(payShort ? { payShort: true } : {}) } });
   if (!error) return 'ok';
   let reason = 'failed';
   const response = (error as { context?: Response }).context;
