@@ -665,8 +665,42 @@ export default function App() {
       if (!c.canPan && c.lock) { map.setCenter(c.lock); flashNote(c.mode === 'me' ? NAV_NOTE : GATE_NOTE); } else flashNote(NAV_NOTE);
     }), map.addListener('zoom_changed', () => { if ((map.getZoom() ?? 15) < 12) leaveLocal(); else drawFog(); }), map.addListener('bounds_changed', drawFog), map.addListener('idle', drawFog)];
     drawFog();
-    return () => hs.forEach((h) => h.remove());
+    // a finger held on a house or a building (without moving) asks what stands there: the address, with its card
+    const box = mapBox.current;
+    let timer = 0, down: { x: number; y: number } | null = null;
+    const cancel = () => { window.clearTimeout(timer); down = null; };
+    const onDown = (e: PointerEvent) => {
+      if ((e.target as HTMLElement | null)?.closest('button, .em-fog-note')) return;
+      down = { x: e.clientX, y: e.clientY };
+      window.clearTimeout(timer);
+      timer = window.setTimeout(() => { if (down) void whatStandsAt(down.x, down.y); down = null; }, 650);
+    };
+    const onMove = (e: PointerEvent) => { if (down && Math.hypot(e.clientX - down.x, e.clientY - down.y) > 10) cancel(); };
+    box?.addEventListener('pointerdown', onDown); box?.addEventListener('pointermove', onMove); box?.addEventListener('pointerup', cancel); box?.addEventListener('pointercancel', cancel);
+    return () => { hs.forEach((h) => h.remove()); cancel(); box?.removeEventListener('pointerdown', onDown); box?.removeEventListener('pointermove', onMove); box?.removeEventListener('pointerup', cancel); box?.removeEventListener('pointercancel', cancel); };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [local, leaveLocal, drawFog]);
+
+  /** What stands at a point of the screen on the city's map: its address, as a card (the same as one looked up in the address bar). */
+  const whatStandsAt = async (clientX: number, clientY: number) => {
+    const map = mapRef.current, box = mapBox.current, proj = map?.getProjection(), c = map?.getCenter();
+    if (!map || !box || !proj || !c || !world) return;
+    const r = box.getBoundingClientRect();
+    const scale = 2 ** (map.getZoom() ?? 15), wc = proj.fromLatLngToPoint(c);
+    if (!wc) return;
+    const pt = proj.fromPointToLatLng(new google.maps.Point(wc.x + (clientX - r.left - r.width / 2) / scale, wc.y + (clientY - r.top - r.height / 2) / scale));
+    if (!pt) return;
+    const { results } = await new google.maps.Geocoder().geocode({ location: pt }).catch(() => ({ results: [] as google.maps.GeocoderResult[] }));
+    const hit = results.find((x) => x.types.includes('street_address') || x.types.includes('premise')) ?? results[0];
+    if (!hit) { say('NOTHING IS KNOWN OF THAT SPOT'); return; }
+    const center = { lat: hit.geometry.location.lat(), lng: hit.geometry.location.lng() };
+    const m = fogMetro.current;
+    const province = m ? world.provinceOfSpot('', m.lat, m.lng, m.country) : world.provinceAt(center.lat, center.lng);
+    const name = hit.formatted_address;
+    const addr: Spot = { id: `a:${center.lat.toFixed(5)},${center.lng.toFixed(5)}:${encodeURIComponent(name.slice(0, 80))}`, kind: 'house', real: name, name: name.split(',')[0], province, lat: center.lat, lng: center.lng, fame: 0, note: name };
+    setSelected(addr);
+    showMap();
+  };
 
   /** The rules of the fogged city for this person: the Town Legend bought; the city's own glimpse paid and its guard (the dragon or foes it gave) cleared; and the bubbles of what they have paid to have pictured. */
   const gateOf = async (metro: Metro) => {
@@ -1080,6 +1114,7 @@ export default function App() {
             <p className="em-card-blurb">{placeLine(province.id, regionName)}</p>
             <div className="em-card-buttons em-card-buttons-one">
               <button type="button" className="em-btn" onClick={() => void startTravel(selected)}>VENTURE</button>
+              {selected.kind === 'house' && selected.pic !== 'hearth' && account.session && !account.home?.placeId && <button type="button" className="em-btn em-btn-ghost" onClick={async () => { const r = await setHearth(selected.id); if (r) say(r); else { setSelected(null); say('YOUR HEARTH IS ESTABLISHED'); void account.refresh(); } }}>ESTABLISH HEARTH</button>}
               {selected.pic === 'hearth' ? <button type="button" className="em-btn" onClick={() => setHouseOpen(true)}>ENTER</button> : glimpsed.has(selected.id) && !cleared.has(selected.id) && <button type="button" className="em-btn" onClick={() => { setPurgeNow(true); setViewing(selected); }}>PURGE</button>}
               <button type="button" className="em-btn em-btn-ghost" onClick={() => { setPurgeNow(false); setViewing(selected); }}>LEGEND</button>
             </div>

@@ -11,7 +11,7 @@ const HERBS = ['herb_a', 'herb_b', 'herb_c'];
 /** The asks of the potion, the shout and Dual Agony change with the board, every four hours (as in WastelandMaps); the weapons' asks stay as they are for each traveller. */
 const WINDOW_MS = 4 * 3_600_000;
 
-interface Recipe { id: string; name: string; kind: 'weapon' | 'potion' | 'shout' | 'dual'; cls?: string; tier?: number; cost: Record<string, number>; herbs: number; /** How many pieces are materials and how many herbs (the asks of potions, shouts and Dual Agony are random mixes of these). */ mats?: number; herbPieces?: number }
+interface Recipe { id: string; name: string; kind: 'weapon' | 'potion' | 'shout' | 'dual' | 'pair'; cls?: string; tier?: number; cost: Record<string, number>; herbs: number; /** How many pieces are materials and how many herbs (the asks of potions, shouts and Dual Agony are random mixes of these). */ mats?: number; herbPieces?: number }
 const W = (cls: string, tier: number, name: string, cost: Record<string, number>): Recipe => ({ id: `${cls}${tier}`, name, kind: 'weapon', cls, tier, cost, herbs: 0 });
 const RECIPES: Recipe[] = [
   // the one-handed weapon is where everyone begins (tier 1 is free)
@@ -26,6 +26,7 @@ const RECIPES: Recipe[] = [
   { id: 'potion', name: 'Health Potion', kind: 'potion', cost: {}, herbs: 0, mats: 0, herbPieces: 3 },
   { id: 'shout', name: 'Shout', kind: 'shout', cost: {}, herbs: 0, mats: 0, herbPieces: 3 },
   { id: 'dual', name: 'Dual Agony', kind: 'dual', cost: {}, herbs: 0, mats: 3, herbPieces: 3 },
+  { id: 'pair', name: 'Ebony Pair', kind: 'pair', cost: {}, herbs: 0, mats: 8, herbPieces: 0 },
 ];
 
 const KINDS = ['wood', 'stone', 'leather', 'iron', 'dwarven', 'gold', 'ebony'];
@@ -55,13 +56,13 @@ Deno.serve(async (req) => {
     const [{ data: bag }, { data: arsenalRows }, { data: pack }] = await Promise.all([
       db.from('loot_bag').select('loot_id,qty').eq('user_id', user),
       db.from('arsenal').select('cls,tier').eq('user_id', user),
-      db.from('pack').select('potions,shouts,dual').eq('user_id', user).maybeSingle(),
+      db.from('pack').select('potions,shouts,dual,pair').eq('user_id', user).maybeSingle(),
     ]);
     const loot: Record<string, number> = {};
     for (const r of bag ?? []) loot[r.loot_id as string] = r.qty as number;
     const arsenal: Record<string, number> = { onehand: 1 };
     for (const r of arsenalRows ?? []) arsenal[r.cls as string] = Math.max(arsenal[r.cls as string] ?? 0, r.tier as number);
-    return { loot, arsenal, pack: { potions: pack?.potions ?? 0, shouts: pack?.shouts ?? 0, dual: pack?.dual ?? false } };
+    return { loot, arsenal, pack: { potions: pack?.potions ?? 0, shouts: pack?.shouts ?? 0, dual: pack?.dual ?? false, pair: pack?.pair ?? false } };
   };
   const windowNo = Math.floor(Date.now() / WINDOW_MS);
   const windowEnds = (windowNo + 1) * WINDOW_MS;
@@ -72,8 +73,8 @@ Deno.serve(async (req) => {
     const s = await state();
     const items = RECIPES.map((r0) => {
       const r: Recipe = { ...r0, cost: mixCost(user, r0, windowNo) };
-      const owned = r.kind === 'weapon' ? (s.arsenal[r.cls as string] ?? 0) >= (r.tier as number) : r.kind === 'dual' ? s.pack.dual : false;
-      const previous = r.kind === 'dual' ? hasMagic(s.arsenal) : r.kind !== 'weapon' || (r.tier as number) <= 1 || (s.arsenal[r.cls as string] ?? 0) >= (r.tier as number) - 1;
+      const owned = r.kind === 'weapon' ? (s.arsenal[r.cls as string] ?? 0) >= (r.tier as number) : r.kind === 'dual' ? s.pack.dual : r.kind === 'pair' ? s.pack.pair : false;
+      const previous = r.kind === 'pair' ? s.pack.dual && (s.arsenal.onehand ?? 1) >= 4 : r.kind === 'dual' ? hasMagic(s.arsenal) : r.kind !== 'weapon' || (r.tier as number) <= 1 || (s.arsenal[r.cls as string] ?? 0) >= (r.tier as number) - 1;
       return { id: r.id, name: r.name, kind: r.kind, cls: r.cls, tier: r.tier, cost: r.cost, herbs: r.herbs, owned, locked: !previous, canBuy: !owned && previous && canPay(r, s.loot) };
     });
     return reply(req, { items, ...s, windowEnds });
@@ -90,12 +91,14 @@ Deno.serve(async (req) => {
     }
     if (r.kind === 'dual' && s.pack.dual) return reply(req, { error: 'owned' }, 409);
     if (r.kind === 'dual' && !hasMagic(s.arsenal)) return reply(req, { error: 'need_magic' }, 409);
+    if (r.kind === 'pair' && s.pack.pair) return reply(req, { error: 'owned' }, 409);
+    if (r.kind === 'pair' && !(s.pack.dual && (s.arsenal.onehand ?? 1) >= 4)) return reply(req, { error: 'need_previous' }, 409);
     const { data: paid } = await db.rpc('spend_loot', { p_user: user, p_cost: r.cost, p_herbs: 0, p_herb_ids: HERBS });
     if (!paid) return reply(req, { error: 'cannot_pay' }, 402);
     if (r.kind === 'weapon') await db.from('arsenal').upsert({ user_id: user, cls: r.cls, tier: r.tier }, { onConflict: 'user_id,cls' });
     else {
       const now = s.pack;
-      await db.from('pack').upsert({ user_id: user, potions: now.potions + (r.kind === 'potion' ? 1 : 0), shouts: now.shouts + (r.kind === 'shout' ? 1 : 0), dual: now.dual || r.kind === 'dual' }, { onConflict: 'user_id' });
+      await db.from('pack').upsert({ user_id: user, potions: now.potions + (r.kind === 'potion' ? 1 : 0), shouts: now.shouts + (r.kind === 'shout' ? 1 : 0), dual: now.dual || r.kind === 'dual', pair: ((now as { pair?: boolean }).pair ?? false) || r.kind === 'pair' }, { onConflict: 'user_id' });
     }
     return reply(req, { ok: true });
   }

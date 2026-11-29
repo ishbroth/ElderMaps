@@ -612,3 +612,18 @@ button { font: inherit; }
 /* the hearth: a large castle, about the size of a shield, bigger as you come in */
 .em-k-house.em-hearth .em-ico { width: 46px; height: 46px; opacity: 1; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.85)); }
 .em-hearth { z-index: 10; }
+
+/* the expanding menu of what a hand may hold: it grows out of the wheel on that hand's side */
+.em-wheel-sub { position: absolute; top: 50%; transform: translateY(-50%); display: flex; flex-direction: column; align-items: center; gap: 6px; z-index: 3; }
+.em-wheel-sub-left { right: calc(100% + 8px); }
+.em-wheel-sub-right { left: calc(100% + 8px); }
+.em-wheel-opt { width: 74px; height: 74px; border-radius: 50%; position: relative; overflow: hidden; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding: 0 0 5px; background: rgba(8, 10, 14, 0.9); border: 2px solid rgba(201, 194, 176, 0.7); color: var(--sky-ink, #f2f2ee); cursor: pointer; }
+.em-wheel-opt i { position: absolute; inset: 0; background-size: cover; background-position: 28% 38%; }
+.em-wheel-opt svg { position: absolute; top: 6px; }
+.em-wheel-opt small { position: relative; font-size: 8px; letter-spacing: 0.08em; text-shadow: 0 1px 3px #000, 0 0 6px #000; }
+.em-wheel-arrow { width: 40px; height: 24px; background: rgba(8, 10, 14, 0.85); color: var(--sky-ink, #f2f2ee); border: 1px solid rgba(201, 194, 176, 0.6); cursor: pointer; }
+.em-wheel-arrow:disabled { opacity: 0.3; }
+.em-wheel-slot svg { position: absolute; top: 12px; }
+.em-wheel-ring { transition: transform 0.25s ease; }
+.em-wheel-shift-right { transform: translateX(-60px); }
+.em-wheel-shift-left { transform: translateX(60px); }

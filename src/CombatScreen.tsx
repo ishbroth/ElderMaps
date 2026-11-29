@@ -7,6 +7,8 @@ import { CLASS_NAME, ENEMIES, BOSSES, ITEM_CLASSES, isSpell, weaponAt, type Arse
 import { drawDragon } from './lib/combat/dragonDraw';
 import { ShoutIcon } from './Shop';
 import ItemIcon from './ItemIcon';
+import { SpellIcon } from './Shop';
+import { defaultHands, optionsFor, type HandItem } from './lib/hands';
 import { DEFAULT_SPAWNS, Game, type Effect, type Enemy, type Spawns } from './lib/combat/engine';
 
 export interface CombatResult { won: boolean; kills: Record<string, number>; killed: number; escaped: number; potionsUsed: number; shoutsUsed: number }
@@ -20,6 +22,8 @@ interface Props {
   arsenal: Arsenal;
   /** The spell in the left hand (chosen in the inventory), if any is known. */
   spell?: ItemCls | null;
+  /** The Ebony Pair is made: with ebony one-handed weapon equipped, both hands may hold it. */
+  pair?: boolean;
   /** Both hands bought: two weapons or spells at once. */
   dual?: boolean;
   level: number;
@@ -34,7 +38,7 @@ interface Props {
 const SPELL_COLOR: Record<string, string> = { shock: '#bfe6ff', frost: '#9fd8ff', fire: '#ff9a3c', drain: '#c0386e' };
 
 /** The fight: the place's picture, the enemies walking out of its ground, and the traveller's hands. Hold to charge, let go to strike. */
-export default function CombatScreen({ title, imageUrl, plan, spawns, arsenal, spell = null, dual = false, level, homeCity = false, potions, shouts, onDone, onExit }: Props) {
+export default function CombatScreen({ title, imageUrl, plan, spawns, arsenal, pair = false, dual = false, level, homeCity = false, potions, shouts, onDone, onExit }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const game = useRef<Game | null>(null);
@@ -71,8 +75,9 @@ export default function CombatScreen({ title, imageUrl, plan, spawns, arsenal, s
       // a big city with sky in its picture is a dragon at once, in the sky (and the plan's ground enemies are the fallback when there is no sky)
       const skyPlan = plan.dragonSky && looked?.sky && looked.sky.fraction >= 0.12;
       const usedPlan: RaidPlan = skyPlan ? { worth: plan.worth, enemies: [], boss: 'dragon', waves: [], total: 1, dragonSky: true } : plan;
-      const g = new Game({ plan: usedPlan, dragonSky: skyPlan && looked?.sky ? { v: looked.sky.v } : undefined, spawns: looked ?? { ...DEFAULT_SPAWNS, ...spawns }, arsenal, hands: dual && spell ? ['onehand', spell] : ['onehand'], level, homeDragon: homeCity, potions, shouts, ratio: (e: Enemy) => { const f = assets.current.enemies[e.type.id]?.frames[0]; return f ? f.naturalWidth / f.naturalHeight : 0.45; } });
+      const g = new Game({ plan: usedPlan, dragonSky: skyPlan && looked?.sky ? { v: looked.sky.v } : undefined, spawns: looked ?? { ...DEFAULT_SPAWNS, ...spawns }, arsenal, hands: ['onehand'], level, homeDragon: homeCity, potions, shouts, ratio: (e: Enemy) => { const f = assets.current.enemies[e.type.id]?.frames[0]; return f ? f.naturalWidth / f.naturalHeight : 0.45; } });
       g.onBuzz = buzz;
+      { const d = defaultHands(arsenal, dual, pair); g.arm({ left: d.left, right: d.right }); }
       game.current = g; if (import.meta.env.DEV) (window as unknown as { __game?: Game }).__game = g; setHands(g.slots.map((s) => s.weapon.cls));
       setPhase('fighting');
     })();
@@ -119,32 +124,49 @@ export default function CombatScreen({ title, imageUrl, plan, spawns, arsenal, s
   const up = (e: React.PointerEvent) => { const side = fingers.current.get(e.pointerId); fingers.current.delete(e.pointerId); if (side) game.current?.release(side); };
 
   const g = game.current;
-  // The wheel of four, as in the other game: the two-handed weapon on top, the one-handed weapon to the right, magic to the left and the bow below. What is on it is what the forge has given you, and the
-  // right and left hands are what the inventory chose (the right hand always a one-handed weapon, the left always magic). Tapping the right arms the right hand, the left the left; once both hands are bought, either
-  // brings up both (the left magic, the right the weapon). A two-handed weapon or the bow takes both hands.
-  const closeWheel = () => { setWheel(false); if (g) g.paused = false; };
-  const arm = (which: 'twohand' | 'bow' | 'right' | 'left') => {
+  // The weapon wheel: the two-handed weapon above, the bow below, and a place at each side for a hand. Tapping a side opens a menu of what that hand may hold (the one-handed weapon you have equipped in the forge,
+  // and each school of magic at its latest level), which grows out from the wheel. Without Dual Agony one hand comes up. With it both do: once the first is chosen the other side opens at once, offering only what
+  // is really available for it (see lib/hands.ts).
+  const [side, setSide] = useState<'left' | 'right' | null>(null);
+  const [pend, setPend] = useState<{ left: HandItem | null; right: HandItem | null }>({ left: null, right: null });
+  const [from, setFrom] = useState(0);
+  const closeWheel = () => { setWheel(false); setSide(null); if (g) g.paused = false; };
+  const openWheel = () => { if (wheel) { closeWheel(); return; } if (g) g.paused = true; setPend({ left: null, right: null }); setSide(null); setFrom(0); setWheel(true); };
+  const armBoth = (cls: ItemCls) => { if (!g) return; g.arm({ both: { cls, tier: arsenal[cls] as number } }); setHands(g.slots.map((x) => x.weapon.cls)); closeWheel(); };
+  const itemOf = (it: HandItem | null) => (it ? weaponAt(it.cls, Math.max(1, it.tier) as 1 | 2 | 3 | 4) : null);
+  const thumbOf = (it: HandItem): string | null => { const w = itemOf(it); return w ? `${import.meta.env.BASE_URL}combat/weapons/${w.art}.webp` : null; };
+  const labelOf = (it: HandItem): string => (isSpell(it.cls) ? CLASS_NAME[it.cls].replace('LIFE ', '').replace('FIRE', 'FLAME') : 'WEAPON');
+  const openSide = (sd: 'left' | 'right') => { setSide(sd); setFrom(0); };
+  const pickHand = (sd: 'left' | 'right', it: HandItem) => {
     if (!g) return;
-    const list: ItemCls[] = which === 'twohand' || which === 'bow' ? [which] : dual ? ['onehand', ...(spell ? [spell] : [])] : which === 'left' ? (spell ? [spell] : ['onehand']) : ['onehand'];
-    g.setHands(list); setHands(g.slots.map((s) => s.weapon.cls));
-    closeWheel();
+    const other = sd === 'left' ? 'right' : 'left';
+    const next = { ...pend, [sd]: it };
+    setPend(next);
+    if (!dual) { g.arm({ [sd]: it }); setHands(g.slots.map((x) => x.weapon.cls)); closeWheel(); return; }
+    if (!next[other]) { setSide(other); setFrom(0); return; }              // (the other hand is chosen now, from what is left for it)
+    g.arm({ left: next.left, right: next.right }); setHands(g.slots.map((x) => x.weapon.cls)); closeWheel();
   };
-  const openWheel = () => { if (wheel) { closeWheel(); return; } if (g) g.paused = true; setWheel(true); };
-  const thumb = (cls: ItemCls): string | null => (arsenal[cls] ? `${import.meta.env.BASE_URL}combat/weapons/${weaponAt(cls, arsenal[cls] as 1 | 2 | 3 | 4).art}.webp` : null);
-  const slot = (which: 'twohand' | 'bow' | 'right' | 'left', where: 'top' | 'right' | 'left' | 'bottom') => {
-    const cls: ItemCls | null = which === 'right' ? 'onehand' : which === 'left' ? spell : which;
-    const owned = !!cls && !!arsenal[cls];
-    const w = owned && cls ? weaponAt(cls, arsenal[cls] as 1 | 2 | 3 | 4) : null;
-    const src = cls ? thumb(cls) : null;
-    const on = !!cls && hands.includes(cls);
-    const label = which === 'left' && cls ? CLASS_NAME[cls].replace('LIFE ', '') : w?.name;
+  const handSlot = (sd: 'left' | 'right') => {
+    const it = pend[sd];
+    const src = it ? thumbOf(it) : null;
     return (
-      <button key={where} type="button" className={`em-wheel-slot em-wheel-${where}${on ? ' on' : ''}${owned ? '' : ' locked'}`} disabled={!owned} onClick={() => arm(which)}
-        title={w ? w.name : `${which === 'left' ? 'MAGIC' : which === 'right' ? 'ONE-HANDED' : CLASS_NAME[which]}: not yet forged`}>
-        {w && src ? <><i style={{ backgroundImage: `url(${src})` }} aria-hidden="true" /><small>{label}</small></> : <span aria-hidden="true">🔒</span>}
+      <button key={sd} type="button" className={`em-wheel-slot em-wheel-${sd}${side === sd ? ' on' : ''}`} onClick={() => openSide(sd)} title={sd === 'left' ? 'The left hand' : 'The right hand'}>
+        {it ? (isSpell(it.cls) ? <SpellIcon school={it.cls} size={52} /> : (src ? <i style={{ backgroundImage: `url(${src})` }} aria-hidden="true" /> : null)) : <span aria-hidden="true">{sd === 'left' ? '◀' : '▶'}</span>}
+        <small>{it ? labelOf(it) : sd === 'left' ? 'LEFT HAND' : 'RIGHT HAND'}</small>
       </button>
     );
   };
+  const fixedSlot = (cls: 'twohand' | 'bow', where: 'top' | 'bottom') => {
+    const owned = !!arsenal[cls];
+    const w = owned ? weaponAt(cls, arsenal[cls] as 1 | 2 | 3 | 4) : null;
+    return (
+      <button key={where} type="button" className={`em-wheel-slot em-wheel-${where}${hands.includes(cls) ? ' on' : ''}${owned ? '' : ' locked'}`} disabled={!owned} onClick={() => armBoth(cls)} title={w ? w.name : `${CLASS_NAME[cls]}: not yet forged`}>
+        {w ? <><i style={{ backgroundImage: `url(${import.meta.env.BASE_URL}combat/weapons/${w.art}.webp)` }} aria-hidden="true" /><small>{w.name}</small></> : <span aria-hidden="true">🔒</span>}
+      </button>
+    );
+  };
+  const menu = side ? optionsFor(arsenal, dual, pair, pend[side === 'left' ? 'right' : 'left']) : [];
+  const shownMenu = menu.slice(from, from + 3);
 
   return createPortal(
     <div className="em-combat" role="dialog" aria-modal="true" aria-label={`The fight at ${title}`}>
@@ -169,9 +191,21 @@ export default function CombatScreen({ title, imageUrl, plan, spawns, arsenal, s
           </div>
           {wheel && (
             <div className="em-wheel-overlay" onClick={closeWheel}>
-              <div className="em-wheel-ring" role="group" aria-label="Choose what is in your hands" onClick={(e) => e.stopPropagation()}>
-                {slot('twohand', 'top')}{slot('right', 'right')}{slot('left', 'left')}{slot('bow', 'bottom')}
-                <div className="em-wheel-hub"><small>{dual ? 'BOTH HANDS COME UP' : 'ONE HAND AT A TIME'}</small></div>
+              <div className={"em-wheel-ring" + (side ? " em-wheel-shift-" + side : "")} role="group" aria-label="Choose what is in your hands" onClick={(e) => e.stopPropagation()}>
+                {fixedSlot('twohand', 'top')}{handSlot('right')}{handSlot('left')}{fixedSlot('bow', 'bottom')}
+                {side && (
+                  <div className={'em-wheel-sub em-wheel-sub-' + side} role="menu" aria-label={side === 'left' ? 'The left hand' : 'The right hand'}>
+                    {menu.length > 3 && <button type="button" className="em-wheel-arrow" aria-label="Earlier" disabled={from <= 0} onClick={() => setFrom(Math.max(0, from - 1))}>▲</button>}
+                    {shownMenu.map((it) => (
+                      <button key={it.cls + it.tier} type="button" role="menuitem" className="em-wheel-opt" onClick={() => pickHand(side, it)} title={itemOf(it)?.name}>
+                        {isSpell(it.cls) ? <SpellIcon school={it.cls} size={50} /> : <i style={{ backgroundImage: `url(${thumbOf(it)})` }} aria-hidden="true" />}
+                        <small>{labelOf(it)}</small>
+                      </button>
+                    ))}
+                    {menu.length > 3 && <button type="button" className="em-wheel-arrow" aria-label="More" disabled={from + 3 >= menu.length} onClick={() => setFrom(Math.min(menu.length - 3, from + 1))}>▼</button>}
+                  </div>
+                )}
+                <div className="em-wheel-hub"><small>{dual ? 'BOTH HANDS COME UP' : 'ONE HAND'}</small></div>
               </div>
             </div>
           )}

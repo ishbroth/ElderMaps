@@ -181,6 +181,18 @@ export function ShopBody({ onBought, region, preview }: { onBought: () => void; 
           </div>
           <div className="em-gun-pic em-dual-ico"><SpellIcon school="fire" size={46} /><i className="em-dual-sword" style={{ backgroundImage: `url(${BASE}combat/weapons/${weaponAt('onehand', 2).art}.webp)` }} aria-hidden="true" /></div>
         </div>
+        {state.pack.dual && (Number(state.arsenal.onehand) || 1) >= 4 && (() => {
+          const pair = itemOf('pair'); const can = !!pair && !state.pack.pair && canPay(pair.cost, state.loot);
+          return (
+            <div className={`em-gun-card em-dual ${state.pack.pair ? 'have' : can ? 'can' : 'dim'}`}>
+              <div className="em-gun-main">
+                <div className="em-gun-name"><b>EBONY PAIR</b>{state.pack.pair ? <span>UNLOCKED</span> : <Hint text="The last craft of the one-handed weapon: both hands may hold the ebony weapon (it must be the one equipped above). Its price changes with the board." />}</div>
+                {state.pack.pair ? <small>BOTH HANDS MAY HOLD EBONY</small> : pair && <><div className="em-gun-cost">{describeCost(pair.cost, region)}</div><button type="button" className="em-btn" disabled={!can || busy === 'pair'} onClick={() => craft(pair)}>{busy === 'pair' ? '…' : 'CRAFT'}</button></>}
+              </div>
+              <div className="em-gun-pic em-dual-ico"><i className="em-dual-sword" style={{ backgroundImage: `url(${BASE}combat/weapons/${weaponAt('onehand', 4).art}.webp)` }} aria-hidden="true" /><i className="em-dual-sword" style={{ backgroundImage: `url(${BASE}combat/weapons/${weaponAt('onehand', 4).art}.webp)`, transform: 'scaleX(-1)' }} aria-hidden="true" /></div>
+            </div>
+          );
+        })()}
       </section>
       <section><h3><ItemIcon kind="twohand" size={20} /> TWO-HANDED</h3><GunCard cls="twohand" state={state} region={region} busy={busy} onCraft={craft} /></section>
       <section><h3><ItemIcon kind="bow" size={20} /> BOW</h3><GunCard cls="bow" state={state} region={region} busy={busy} onCraft={craft} /></section>

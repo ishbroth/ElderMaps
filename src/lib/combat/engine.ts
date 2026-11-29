@@ -206,6 +206,16 @@ export class Game {
     if (!this.slots.length) this.slots = [mk('onehand', 'right')];
   }
 
+  /** Arms the hands as the wheel chose: a two-handed weapon or the bow (both), or an item in the left and/or the right hand (each a one-handed weapon or a school of magic, at the tier given). */
+  arm(choice: { both?: { cls: ItemCls; tier: number } | null; left?: { cls: ItemCls; tier: number } | null; right?: { cls: ItemCls; tier: number } | null }) {
+    const mk = (it: { cls: ItemCls; tier: number }, hand: Slot['hand']): Slot => ({ weapon: weaponAt(it.cls, Math.max(1, Math.min(4, it.tier)) as 1 | 2 | 3 | 4), charge: 0, cd: 0, swing: 0, charging: false, hand, holding: false, aim: { u: 0.5, v: 0.6 } });
+    if (choice.both) { this.slots = [mk(choice.both, 'both')]; return; }
+    const slots: Slot[] = [];
+    if (choice.right) slots.push(mk(choice.right, 'right'));
+    if (choice.left) slots.push(mk(choice.left, 'left'));
+    this.slots = slots.length ? slots : [mk({ cls: 'onehand', tier: 1 }, 'right')];
+  }
+
   get totalEnemies(): number { return this.waves.reduce((a, b) => a + b, 0) + (this.finalBoss ? 1 : 0); }
   get remaining(): number { return Math.max(0, this.totalEnemies - this.killed - this.escaped); }
   get alive(): Enemy[] { return this.enemies.filter((e) => e.state !== 'dying' && e.state !== 'leaving'); }

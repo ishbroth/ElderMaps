@@ -2,8 +2,8 @@
 
 import { db } from './account';
 
-export interface ShopItem { id: string; name: string; kind: 'weapon' | 'potion' | 'shout' | 'dual'; cls?: string; tier?: number; cost: Record<string, number>; herbs: number; owned: boolean; locked: boolean; canBuy: boolean }
-export interface ShopState { items: ShopItem[]; loot: Record<string, number>; pack: { potions: number; shouts: number; dual: boolean }; arsenal: Record<string, number>; /** When the asks of the potion, the shout and Dual Agony change (milliseconds since 1970). */ windowEnds?: number }
+export interface ShopItem { id: string; name: string; kind: 'weapon' | 'potion' | 'shout' | 'dual' | 'pair'; cls?: string; tier?: number; cost: Record<string, number>; herbs: number; owned: boolean; locked: boolean; canBuy: boolean }
+export interface ShopState { items: ShopItem[]; loot: Record<string, number>; pack: { potions: number; shouts: number; dual: boolean; pair?: boolean }; arsenal: Record<string, number>; /** When the asks of the potion, the shout and Dual Agony change (milliseconds since 1970). */ windowEnds?: number }
 
 export async function loadShop(): Promise<ShopState | null> {
   const { data, error } = await db().functions.invoke('shop', { body: { action: 'catalog' } });
