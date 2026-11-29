@@ -273,6 +273,8 @@ function attackPose(kind: 'bite' | 'breath', t: number): AttackPose {
 }
 
 const glideState = new WeakMap<object, { k: number; dir: number; last: number }>();
+/** Which picture of the dragon is on show, and the change to another: the one on show folds in (the wings tuck, the body narrows and sinks), the next one is put in its place at the narrowest moment, and it opens out again. Two paintings are never seen over each other. */
+const director = new WeakMap<object, { pose: string; next: string | null; phase: 'idle' | 'close' | 'open'; q: number; t: number; /** Where the last picture stood on screen and how tall it was, and the carry-over that moves the next one from there to its own place. */ lp?: [number, number]; lh?: number; carry?: { dx: number; dy: number; sc: number; t: number } | null }>();
 
 /** Draws the dragon. Returns false when its pictures are not there (the caller then draws the old way). */
 export function drawDragon(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, art: CombatAssets, W: number, H: number, time: number): boolean {
@@ -344,14 +346,14 @@ export function drawDragon(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, art
   gs.dir += (faceDir - gs.dir) * Math.min(1, dtG * 4);
   glideState.set(e, gs);
   const glideW = a0 * gs.k;
-  const parts: { w: number; draw: (a: number) => void }[] = [];
-  parts.push({ w: a0 * (1 - farK) * rw * (1 - gs.k), draw: (al) => place(body[0], al, true) });
-  parts.push({ w: a0 * farK * rw * (1 - gs.k), draw: (al) => place(body[1], al, true) });
-  parts.push({ w: a2, draw: (al) => place(body[2], al, false) });
-  parts.push({ w: a3, draw: (al) => place(body[3], al, false) });
+  const parts: { key: string; w: number; draw: (a: number) => void }[] = [];
+  parts.push({ key: 'flap', w: a0 * (1 - farK) * rw * (1 - gs.k), draw: (al) => place(body[0], al, true) });
+  parts.push({ key: 'far', w: a0 * farK * rw * (1 - gs.k), draw: (al) => place(body[1], al, true) });
+  parts.push({ key: 'side', w: a2, draw: (al) => place(body[2], al, false) });
+  parts.push({ key: 'whip', w: a3, draw: (al) => place(body[3], al, false) });
   if (glideW > 0.005 && glidePic[0]) {
     const gimg = glidePic[0];
-    parts.push({ w: glideW, draw: (al) => {
+    parts.push({ key: 'glide', w: glideW, draw: (al) => {
       const gk = (gh * 0.82) / gimg.naturalHeight, gw2 = gimg.naturalWidth * gk, gh2 = gimg.naturalHeight * gk;
       ctx.save(); ctx.globalAlpha *= al; ctx.translate(cx, cy + gh2 * 0.06); ctx.rotate(tilt * 1.6); ctx.scale(gs.dir * (mode === 'swoop' ? 1.06 : 1), 1);
       ctx.drawImage(gimg, -gw2 / 2, -gh2, gw2, gh2); ctx.restore();
@@ -363,14 +365,55 @@ export function drawDragon(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, art
     const wts = [ap.w.c0, ap.w.c1, ap.w.c2, ap.w.c3, ap.w.c4, ap.w.c5];
     for (let i = 0; i < Math.min(6, big.length); i++) {
       const img = big[i];
-      parts.push({ w: wts[i], draw: (alpha) => { const w = img.naturalWidth * kc * ap.scale, h2 = img.naturalHeight * kc * ap.scale; ctx.save(); ctx.globalAlpha *= alpha; ctx.translate(px, py); ctx.rotate(ap.rot); ctx.drawImage(img, -w / 2, -h2 / 2, w, h2); ctx.restore(); } });
+      parts.push({ key: 'c' + i, w: wts[i], draw: (alpha) => { const w = img.naturalWidth * kc * ap.scale, h2 = img.naturalHeight * kc * ap.scale; ctx.save(); ctx.globalAlpha *= alpha; ctx.translate(px, py); ctx.rotate(ap.rot); ctx.drawImage(img, -w / 2, -h2 / 2, w, h2); ctx.restore(); } });
     }
   }
   {
-    // smallest weight first at full strength, each heavier one over it by its share: the weights add to one, so the dragon is never half see-through during a change of picture
-    const shown = parts.filter((p) => p.w > 0.005).sort((p, q) => p.w - q.w);
-    let cum = 0;
-    shown.forEach((p, i) => { cum += p.w; p.draw(i === 0 ? 1 : p.w / cum); });
+    const pivotOf = (key: string): { x: number; y: number; h: number } => key.startsWith('c') ? { x: px, y: py, h: (big[0].naturalHeight * kc * (ap ? ap.scale : 1)) } : { x: cx, y: cy, h: gh * boost };
+    const live = parts.filter((p) => p.w > 0.005).sort((p, q) => q.w - p.w);
+    const want = live[0]?.key ?? 'flap';
+    const ds = director.get(e) ?? { pose: want, next: null, phase: 'idle' as const, q: 0, t: time };
+    const dtd = Math.min(0.1, Math.max(0, time - ds.t)); ds.t = time;
+    if (atk === 'tail') {
+      // the tail's turn already goes edge-on and out again by itself: its pictures are simply followed (the two that meet at the lash melt into each other quickly)
+      ds.pose = want; ds.next = null; ds.phase = 'idle'; ds.q = 0;
+      const shown = live.slice(0, 2).sort((p, q) => p.w - q.w); let cum = 0;
+      shown.forEach((p, i) => { cum += p.w; p.draw(i === 0 ? 1 : p.w / cum); });
+    } else {
+      const close = (a: string, b2: string) => a.startsWith('c') && b2.startsWith('c');
+      const dur = (a: string, b2: string) => (close(a, b2) ? 0.075 : 0.16);
+      if (ds.phase === 'idle' && want !== ds.pose) { ds.phase = 'close'; ds.next = want; ds.q = 0; }
+      else if (ds.phase === 'open' && want !== ds.pose) { ds.phase = 'close'; ds.next = want; }
+      if (ds.phase === 'close') {
+        ds.q += dtd / dur(ds.pose, ds.next ?? want);
+        if (ds.q >= 1) {
+          ds.q = 1; ds.pose = ds.next ?? want; ds.next = null; ds.phase = 'open';
+          // the new picture starts where the old one stood, as big as it was, and flies to its own place: a rearing dragon that is done breathing wheels up and away, not cut to a small one somewhere else
+          const np = pivotOf(ds.pose);
+          if (ds.lp && ds.lh) ds.carry = { dx: ds.lp[0] - np.x, dy: ds.lp[1] - np.y, sc: Math.min(2.6, Math.max(0.4, ds.lh / np.h)), t: 0 };
+        }
+      } else if (ds.phase === 'open') {
+        ds.q -= dtd / dur(ds.pose, want);
+        if (ds.q <= 0) { ds.q = 0; ds.phase = 'idle'; }
+      }
+      director.set(e, ds);
+      const part = parts.find((p) => p.key === ds.pose) ?? live[0];
+      if (ds.carry) { ds.carry.t += dtd; if (ds.carry.t >= 0.6) ds.carry = null; }
+      if (part) {
+        // folding in: the dragon narrows (the wings tuck against it), sinks a little and leans toward the way it is going; the narrower it gets the less the picture shows
+        const fold = ease(ds.q), cl = ds.pose.startsWith('c') && (ds.next ?? want).startsWith('c');
+        const tx = lerp(1, cl ? 0.8 : 0.5, fold), ty = lerp(1, cl ? 0.97 : 0.93, fold), lean = fold * (cl ? 0 : 0.1) * (s.dir ?? 1);
+        const [pvx, pvy] = ds.pose.startsWith('c') ? [px, py] : [cx, cy];
+        const cr = ds.carry, ce = cr ? 1 - ease(cr.t / 0.6) : 0;
+        ctx.save();
+        if (cr) { ctx.translate(pvx, pvy); ctx.translate(cr.dx * ce, cr.dy * ce); ctx.scale(lerp(1, cr.sc, ce), lerp(1, cr.sc, ce)); ctx.translate(-pvx, -pvy); }
+        ctx.translate(pvx, pvy); ctx.rotate(lean); ctx.scale(tx, ty); ctx.translate(-pvx, -pvy + fold * gh * 0.02);
+        part.draw(1);
+        ctx.restore();
+        // (where it stands now, for the next change)
+        const here = pivotOf(ds.pose); ds.lp = [here.x + (cr ? cr.dx * ce : 0), here.y + (cr ? cr.dy * ce : 0)]; ds.lh = here.h * (cr ? lerp(1, cr.sc, ce) : 1);
+      }
+    }
   }
   if (a3 > 0.4 && sx === 1) { ctx.save(); ctx.translate(-22 * a3, 0); place(body[3], 0.14 * a3, false); ctx.restore(); } // a streak behind the lash
 
