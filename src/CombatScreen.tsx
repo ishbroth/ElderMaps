@@ -327,7 +327,12 @@ function drawEnemy(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, art: Combat
   const scaleOf = (img: HTMLImageElement | undefined) => (img && base ? h / base.naturalHeight : 1) * (1 + 1.5 * biteK);
   const sc0 = scaleOf(first);
   const w = first ? first.naturalWidth * sc0 : h * 0.45;
-  const walkBob = e.state === 'walking' ? Math.abs(Math.sin(e.gait * Math.PI)) * h * 0.012 : 0;
+  // its gait: while it walks or runs it BOUNCES with each step, rocks from foot to foot, and its two sides take turns lifting a foot (the lower part of the picture is drawn in halves, each lifted in its turn); running is deeper and quicker
+  const moving = !dying && !e.sky && !e.type.flying && (e.state === 'walking' || e.state === 'advance' || e.state === 'retreat');
+  const run = Math.max(0, Math.min(1, e.run ?? 0));
+  const lp = e.gait * Math.PI;
+  const walkBob = moving ? Math.abs(Math.sin(lp)) * h * (0.012 + 0.03 * run) : 0;
+  const sway = moving ? Math.sin(lp) : 0;
   const x = (e.u + (0.5 - e.u) * biteK * 0.8) * W, y = (e.v - e.lift) * H + biteK * H * 0.2 - walkBob;
   // its shadow stays on the ground
   ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(x, e.v * H, w * 0.4, h * 0.06, 0, 0, Math.PI * 2); ctx.fill();
@@ -335,12 +340,26 @@ function drawEnemy(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, art: Combat
   if (dying) ctx.globalAlpha = Math.max(0, 1 - Math.max(0, e.t - 0.7) / 0.9);
   else if (e.state === 'leaving') ctx.globalAlpha = Math.max(0, 1 - e.t / 1.1);
   if (e.hurt > 0 && Math.floor(e.hurt * 40) % 2 === 0) ctx.globalAlpha *= 0.65;
-  const lean = e.state === 'walking' ? Math.sin(e.gait * Math.PI) * 0.03 : 0;
-  ctx.translate(x + (bite > 0.9 ? (Math.random() - 0.5) * 10 : 0), y); ctx.rotate(lean + (biteK > 0 ? Math.sin(biteK * 14) * 0.03 : 0));
+  const lean = moving ? sway * (0.02 + 0.035 * run) : 0;
+  ctx.translate(x + sway * w * (0.015 + 0.025 * run) + (bite > 0.9 ? (Math.random() - 0.5) * 10 : 0), y); ctx.rotate(lean + (biteK > 0 ? Math.sin(biteK * 14) * 0.03 : 0));
+  // it squashes a little as each foot lands and breathes while it stands
+  if (moving) ctx.scale(1, 1 + Math.cos(lp * 2) * 0.012 * (1 + 2 * run));
+  else if (e.state === 'ready' && !e.sky) ctx.scale(1, 1 + 0.012 * Math.sin(e.t * 2.4 + e.phase));
   const put = (img: HTMLImageElement, a: number) => {
     if (a <= 0.004) return;
     const sc = scaleOf(img), iw = img.naturalWidth * sc, ih = img.naturalHeight * sc;
-    ctx.save(); ctx.globalAlpha *= a; ctx.drawImage(img, -iw / 2, -ih, iw, ih); ctx.restore();
+    ctx.save(); ctx.globalAlpha *= a;
+    if (moving && e.type.id !== 'brasssphere') {
+      // the body above, then the legs in two halves that take turns stepping (the overlap hides the join)
+      const lift = ih * (0.022 + 0.05 * run), split = ih * 0.36, ov = Math.max(2, ih * 0.02);
+      ctx.save(); ctx.beginPath(); ctx.rect(-iw / 2 - 4, -ih * 1.2, iw + 8, ih * 1.2 - split + ov); ctx.clip(); ctx.drawImage(img, -iw / 2, -ih, iw, ih); ctx.restore();
+      for (const [side, up] of [[-1, Math.max(0, Math.sin(lp))], [1, Math.max(0, -Math.sin(lp))]] as const) {
+        ctx.save(); ctx.translate(side * up * iw * 0.01, -up * lift);
+        ctx.beginPath(); ctx.rect(side < 0 ? -iw / 2 - 4 : 0, -split - ov, iw / 2 + 4, split + ov + 6); ctx.clip();
+        ctx.drawImage(img, -iw / 2, -ih, iw, ih); ctx.restore();
+      }
+    } else ctx.drawImage(img, -iw / 2, -ih, iw, ih);
+    ctx.restore();
   };
   if (first) {
     if (dying) put(first, 1);

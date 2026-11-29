@@ -69,17 +69,21 @@ export default function SceneView({ vacationOffer = false, onEstablish, onEnter,
   const [problem, setProblem] = useState('');
   // already glimpsed (paid for before): the button then shows no price, only an open lock
   const [owned, setOwned] = useState(!!already);
-  useEffect(() => { if (already) setOwned(true); }, [already]);
+  /** Whether it is known yet if this place was glimpsed before: until it is, a loading bar stands where the buttons will be (no lock that then unlocks). */
+  const [known, setKnown] = useState(!signedIn || !!already);
+  useEffect(() => { if (already) { setOwned(true); setKnown(true); } }, [already]);
   useEffect(() => {
     if (!signedIn) return;
     let live = true;
-    void (async () => { const { data: u } = await db().auth.getUser(); const id = u.user?.id; if (!id) return; const { data } = await db().from('unlocks').select('place_id').eq('user_id', id).eq('place_id', spot.id).maybeSingle(); if (live && data) setOwned(true); })();
+    void (async () => { try { const { data: u } = await db().auth.getUser(); const id = u.user?.id; if (!id) return; const { data } = await db().from('unlocks').select('place_id').eq('user_id', id).eq('place_id', spot.id).maybeSingle(); if (live && data) setOwned(true); } finally { if (live) setKnown(true); } })();
     return () => { live = false; };
   }, [signedIn, spot.id]);
   // clearing the place: the fight, and what it paid
   const [run, setRun] = useState<RunStart | null>(null);
   const [xpLine, setXpLine] = useState('');
   const [paidLine, setPaidLine] = useState('');
+  /** Opened by PURGE on a place already glimpsed: nothing of the card, the photograph or the opening is shown, only the loading bar, and then the fight; once the fight is over (or something went wrong) the card is shown as it is. */
+  const [fought, setFought] = useState(false);
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
 
@@ -90,7 +94,7 @@ export default function SceneView({ vacationOffer = false, onEstablish, onEnter,
     for (let attempt = 0; attempt < 40 && alive.current; attempt++) {
       const r = await requestGlimpse({ id: spot.id, name: spot.real || spot.name, kind: spot.kind, lat: spot.lat, lng: spot.lng, province: province.id, style });
       if (!alive.current) return;
-      if (r.kind === 'ready') { setGlimpse(r.glimpse); setState('ready'); setOwned(true); onGlimpsed?.(spot.id); if (r.glimpse.charged) onSpent(); return; }
+      if (r.kind === 'ready') { setGlimpse(r.glimpse); setState('ready'); setOwned(true); setKnown(true); onGlimpsed?.(spot.id); if (r.glimpse.charged) onSpent(); return; }
       if (r.kind === 'error') { setProblem(GLIMPSE_MESSAGES[r.reason] ?? GLIMPSE_MESSAGES.failed); setState('idle'); return; }
       await new Promise((res) => setTimeout(res, 4000));
     }
@@ -111,6 +115,7 @@ export default function SceneView({ vacationOffer = false, onEstablish, onEnter,
     if (!r.ok) { setProblem(r.reason === 'cleared' ? 'YOU HAVE ALREADY PURGED THIS PLACE' : r.reason === 'locked' ? 'GLIMPSE THE PLACE FIRST' : 'THE FIGHT COULD NOT BEGIN: TRY AGAIN'); return; }
     setRun(r.run);
   };
+  const hush = autoPurge && !fought && !problem;
   const lootName = (id: string) => lootNameIn(id, province.id);
   const worth = run?.worth ?? worthFor(spot.kind, 10);
 
@@ -118,8 +123,8 @@ export default function SceneView({ vacationOffer = false, onEstablish, onEnter,
     <div className="em-scene-back" role="dialog" aria-modal="true" aria-label={`${spot.name}: its story`} onClick={onClose}>
       <article className="em-scene" style={{ ['--prov' as string]: readableInk(province) }} onClick={(e) => e.stopPropagation()}>
         <button type="button" className="em-card-x" onClick={onClose} aria-label="Close">×</button>
-        {state === 'ready' && glimpse ? (
-          <Reveal glimpse={glimpse} name={spot.name} />
+        {hush ? null : state === 'ready' && glimpse ? (
+          <Reveal glimpse={glimpse} name={spot.name} instant={autoPurge} />
         ) : (
           <>
             <div className="em-card-icon" dangerouslySetInnerHTML={{ __html: icon }} />
@@ -128,7 +133,7 @@ export default function SceneView({ vacationOffer = false, onEstablish, onEnter,
             <div className="em-scene-lore">{lines.map((l, i) => <p key={i}>{l}</p>)}</div>
           </>
         )}
-        {state === 'working' && <GlimpseProgress long={spot.kind === 'crest' || spot.kind === 'town'} />}
+        {(state === 'working' || (hush && !run) || (!known && state === 'idle')) && <GlimpseProgress long={state === 'working' && (spot.kind === 'crest' || spot.kind === 'town')} fast={state !== 'working' && !hush} />}
         {paidLine && <p className="em-fine">{paidLine}</p>}
         {xpLine && <p className="em-fine">{xpLine}</p>}
         {run && glimpse && (
@@ -139,10 +144,10 @@ export default function SceneView({ vacationOffer = false, onEstablish, onEnter,
               if (res.won) onCleared(spot.id);
               if (res.won && end?.loot) setPaidLine(`${end.paid ? 'LOOT: ' : 'HELD UNTIL YOU VISIT IN PERSON: '}${Object.entries(end.loot).map(([id, n]) => `${n} ${lootName(id).toUpperCase()}`).join(', ')}`);
             }}
-            onExit={() => setRun(null)} />
+            onExit={() => { setRun(null); setFought(true); }} />
         )}
         {problem && <p className="em-note">{problem}</p>}
-        <div className="em-card-buttons em-scene-buttons">
+        {!hush && known && <div className="em-card-buttons em-scene-buttons">
           {state !== 'ready' && (
             <button type="button" className="em-btn em-glimpse-btn" disabled={state === 'working'} onClick={() => void look()} title="See this place as it might stand in the realm">
               {state === 'working' ? <span className="em-glimpsing">GLIMPSING…</span> : owned ? <span className="em-nowrap">GLIMPSE <Padlock open size={14} /></span> : <><span className="em-nowrap">GLIMPSE <Padlock size={14} /></span><span className="em-nowrap"><Coin size={13} /> {cost}</span></>}
@@ -159,7 +164,7 @@ export default function SceneView({ vacationOffer = false, onEstablish, onEnter,
           {state === 'ready' && <button type="button" className="em-btn em-btn-ghost" onClick={() => setState('idle')}>LEGEND</button>}
           {state === 'ready' && vacationOffer && onEstablish && <button type="button" className="em-btn em-btn-ghost" onClick={onEstablish} title="Make a house of your own here (it costs a mix of loot)">ESTABLISH HEARTH</button>}
           {state === 'ready' && spot.kind === 'house' && onHearth && <button type="button" className="em-btn em-btn-ghost" onClick={onHearth} title="Make this address your home hearth">ESTABLISH HEARTH</button>}
-        </div>
+        </div>}
       </article>
     </div>
   );
@@ -170,7 +175,8 @@ export default function SceneView({ vacationOffer = false, onEstablish, onEnter,
  *  of fire turns inside, throws embers, and fades to show the realm's own picture beneath. */
 const HOLD_MS = 1100, GROW_MS = 4400, FLASH_MS = 140, RECEDE_MS = 700;
 const ease = (x: number): number => (x < 0 ? 0 : x > 1 ? 1 : x * x * (3 - 2 * x));
-export function Reveal({ glimpse, name }: { glimpse: Glimpse; name: string }) {
+export function Reveal({ glimpse, name, instant = false }: { glimpse: Glimpse; name: string; instant?: boolean }) {
+  const instantRef = useRef(instant);
   const [loaded, setLoaded] = useState(false);
   const frame = useRef<HTMLDivElement>(null);
   const after = useRef<HTMLImageElement>(null);
@@ -193,7 +199,7 @@ export function Reveal({ glimpse, name }: { glimpse: Glimpse; name: string }) {
     const box = frame.current, img = after.current, cv = canvas.current;
     if (!loaded || !box || !img || !cv) return;
     const still = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    if (still || !glimpse.before) { img.style.opacity = '1'; img.style.clipPath = 'none'; setPhase('done'); return; }
+    if (still || (instantRef.current && playId === 0) || !glimpse.before) { img.style.opacity = '1'; img.style.clipPath = 'none'; setPhase('done'); return; }
     setPhase('playing'); img.style.opacity = '0'; img.style.clipPath = 'none';
     let clipNow: [number, number][] | 'all' | null = null; // what shows of the new picture (for the video)
     const dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -352,13 +358,13 @@ export function Reveal({ glimpse, name }: { glimpse: Glimpse; name: string }) {
 }
 
 /** A bar that fills while the picture is being made. The server does not report its progress, so it fills toward the end the way a typical wait goes (a big city takes longer), and waits at the end until the picture arrives. */
-function GlimpseProgress({ long }: { long: boolean }) {
+export function GlimpseProgress({ long, fast = false }: { long: boolean; fast?: boolean }) {
   const [p, setP] = useState(0.02);
   useEffect(() => {
-    const t0 = performance.now(), tau = long ? 38 : 20;
+    const t0 = performance.now(), tau = fast ? 1.2 : long ? 38 : 20;
     const timer = window.setInterval(() => setP(Math.min(0.96, 1 - Math.exp(-((performance.now() - t0) / 1000) / tau))), 250);
     return () => window.clearInterval(timer);
-  }, [long]);
+  }, [long, fast]);
   return (
     <div className="em-progress-wrap">
       <div className="em-progress" role="progressbar" aria-label="The picture is being made" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(p * 100)}><i style={{ width: `${Math.round(p * 100)}%` }} /></div>

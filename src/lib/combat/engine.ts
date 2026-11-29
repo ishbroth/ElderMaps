@@ -36,6 +36,10 @@ const TAP_STRENGTH = 0.2;
 const TAP_SECONDS = 0.3;
 /** A tapped arrow only reaches an enemy that is closer than about two steps off. */
 const WEAK_P = 0.3;
+/** How close (how far along its walk) an enemy must be for magic to land: well short of a sword's reach, and a bow drawn back fully reaches the farthest of all. A dragon in the sky is a big mark, so its magic reach is a bit nearer. */
+const MAGIC_P = 0.16;
+const MAGIC_P_SKY = 0.32;
+const smooth01 = (x: number): number => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 /** Both one-handed weapons drawn back this long (seconds) strike together. */
 const DUAL_HOLD = 1;
 
@@ -62,6 +66,8 @@ export interface Enemy {
   /** Seconds it is slowed by frost, and its walking pose clock. */
   chill: number;
   gait: number;
+  /** Where it stops to fight, how far along its walk (a bow stops farthest out, magic nearer, a blade at the usual place), and how hard it is running (0 a walk, 1 flat out). */
+  hold: number; run: number;
   lift: number;
   /** A dragon in the sky of a city picture: circling far off, swooping in close and pausing to strike, then back up. */
   sky?: {
@@ -72,6 +78,8 @@ export interface Enemy {
     far?: { kind: 'fire' | 'ice'; t: number } | null; nextFar?: number;
     /** The angle round the circle it flies (kept going through a swoop, a hover and a retreat so it rejoins the circle where it would be), and where a swoop or retreat started from. */
     ph?: number; u0?: number; p0?: number; dv?: number;
+    /** The circle's other motions: how near it comes round (a slow wave), the way it turns, how fast it turns now and the seconds until it changes direction. */
+    dp?: number; dir?: number; vel?: number; dirT?: number;
   };
 }
 
@@ -314,6 +322,11 @@ export class Game {
     if (w.cls === 'bow' || w.cls === 'twohand' || mode === 'dual') { this.special(slot, strength, mode, fromU); return; }
     if (!target) { this.effects.push({ kind: w.melee ? 'miss' : w.cls === 'shock' ? 'bolt' : w.cls === 'frost' ? 'spike' : 'fireball', u0: fromU, v0: 1, u: slot.aim.u, v: slot.aim.v, t: 0, life: w.melee ? 0.3 : 0.4, size: strength }); return; }
     const tu = target.u, tv = target.v - this.heightOf(target) * 0.55;
+    // magic only lands on what has come within its (middling) reach: farther off it fizzles out on the way
+    if (!w.melee && target.p < (target.sky ? MAGIC_P_SKY : MAGIC_P)) {
+      this.effects.push({ kind: w.cls === 'shock' ? 'bolt' : w.cls === 'frost' ? 'spike' : 'fireball', u0: fromU, v0: 1, u: fromU + (tu - fromU) * 0.38, v: 1 + (tv - 1) * 0.38, t: 0, life: 0.3, size: strength * 0.6 });
+      return;
+    }
     const id = target.id;
     const alive = () => this.enemies.find((x) => x.id === id && x.state !== 'dying');
     if (w.melee) {
@@ -367,8 +380,10 @@ export class Game {
       }
       const dmg = w.damage * (0.3 + 0.7 * strength) * (crit ? 1.25 : 1), flight = 0.8;
       this.effects.push({ kind: 'arrow', u0: 0.5, v0: 1, u: au, v: av, t: 0, life: flight, size: 0.6 + 0.4 * strength, arc: 0.3 });
+      // the farther it was drawn the farther it carries: a fully drawn bow reaches the smallest, farthest foe the moment it appears
+      const reach = WEAK_P * Math.pow(1 - Math.min(1, strength), 1.5);
       later(flight, () => {
-        const e = this.pick(au, av);
+        const e0 = this.pick(au, av), e = e0 && e0.p >= reach ? e0 : null;
         if (e) this.damage(e, dmg, crit);
         this.effects.push({ kind: 'burst', u0: au, v0: av, u: au, v: av, t: 0, life: 0.25, size: e ? 0.6 : 0.3 });
       });
@@ -445,7 +460,7 @@ export class Game {
   private spawn(type: EnemyType, boss: boolean) {
     if (this.dragonSky && type.id === 'dragon') {
       const v = Math.max(0.12, Math.min(0.5, this.dragonSky.v * 0.5));
-      this.enemies.push({ id: this.nextId++, type, boss: true, u0: 0.5, v0: v, toU: 0.5, u: 0.5, v, p: 0.12, travel: 1, hp: Math.max(40, Math.round(type.hp * 1.4 * this.strength * this.easyBoss)), maxHp: Math.max(40, Math.round(type.hp * 1.4 * this.strength * this.easyBoss)), state: 'walking', t: 0, hurt: 0, phase: 0, exit: 1, chill: 0, gait: 0, lift: 0, sky: { mode: 'circle', t: 0, next: 10 + this.random() * 6, baseV: v, hit: 0, attacking: false, bite: 0 } });
+      this.enemies.push({ id: this.nextId++, type, boss: true, u0: 0.5, v0: v, toU: 0.5, u: 0.5, v, p: 0.12, travel: 1, hp: Math.max(40, Math.round(type.hp * 1.4 * this.strength * this.easyBoss)), maxHp: Math.max(40, Math.round(type.hp * 1.4 * this.strength * this.easyBoss)), state: 'walking', t: 0, hurt: 0, phase: 0, exit: 1, chill: 0, gait: 0, lift: 0, hold: HOLD, run: 0, sky: { mode: 'circle', t: 0, next: 10 + this.random() * 6, baseV: v, hit: 0, attacking: false, bite: 0 } });
       return;
     }
     const pts = this.spawns.points;
@@ -455,8 +470,11 @@ export class Game {
     const v0 = Math.max(this.spawns.horizon + 0.02, point.v, this.view.v0 + 0.1);
     const wavePace = Math.max(0.65, 1.2 - 0.07 * Math.max(0, this.wave));
     const travel = Math.min(24, Math.max(8, 6.5 * (0.065 / type.speed) * wavePace * (boss ? 1.2 : 1) * 1.7)) * (0.88 + this.random() * 0.24);
+    const archer = !boss && /^bandit/.test(type.id) && this.random() < 0.4;
+    // a bow stands farthest back, magic nearer, a blade comes up to the usual place
+    const hold = archer ? 0.3 : type.ranged ? 0.46 : HOLD;
     this.enemies.push({
-      id: this.nextId++, type, boss, u0: point.u, v0, toU: this.slotFor(vu0 + pad, vu1 - pad), slotU: undefined, u: point.u, v: v0, p: 0, travel, aim: 0, archer: !boss && /^bandit/.test(type.id) && this.random() < 0.4,
+      id: this.nextId++, type, boss, u0: point.u, v0, toU: this.slotFor(vu0 + pad, vu1 - pad), slotU: undefined, u: point.u, v: v0, p: 0, travel, aim: 0, archer, hold, run: 0,
       hp: Math.max(8, Math.round(type.hp * this.strength * (boss ? this.easyBoss : this.easy))), maxHp: Math.max(8, Math.round(type.hp * this.strength * (boss ? this.easyBoss : this.easy))), state: 'walking', t: 0, hurt: 0, phase: this.random() * 6.28, exit: this.random() < 0.5 ? -1 : 1, chill: 0, gait: 0, lift: 0,
     });
   }
@@ -467,11 +485,20 @@ export class Game {
     s.t += dt; e.gait += dt * 4.5;
     const amp = Math.min(0.34, Math.max(0.1, (this.view.u1 - this.view.u0) / 2 - 0.08));
     // the circle: it flies a ring seen from a little above, across the front going one way (nearer, lower, bigger) and across the back coming the other (farther, higher, smaller)
-    const ring = (ph: number) => ({ u: 0.5 + amp * Math.sin(ph), v: s.baseV + 0.035 * Math.cos(ph), p: 0.125 + 0.02 * Math.cos(ph) });
     if (s.ph === undefined) s.ph = 0;
-    if (s.mode !== 'hover') s.ph += dt * 0.45;
+    if (s.dp === undefined) { s.dp = this.random() * 6; s.dir = this.random() < 0.5 ? 1 : -1; s.vel = 0.4 * s.dir; s.dirT = 4 + this.random() * 4; }
+    // it comes round nearer and then farther on a slow, uneven wave (so magic can reach it now and then, before it attacks), and turns about now and then
+    const depth = (dp: number) => Math.max(0.1, Math.min(0.54, 0.31 + 0.19 * Math.sin(dp) + 0.045 * Math.sin(2.3 * dp + 1)));
+    const ring = (ph: number, dp: number) => { const p = depth(dp), line = Math.max(0, (p - 0.12) / 0.74); return { u: 0.5 + amp * Math.sin(ph) * (1 - 0.25 * line), v: s.baseV + (0.84 - s.baseV) * line * 0.9 + 0.03 * Math.cos(ph), p }; };
+    if (s.mode !== 'hover') {
+      s.dirT = (s.dirT ?? 5) - dt;
+      if (s.dirT <= 0) { s.dir = -(s.dir ?? 1); s.dirT = 4.5 + this.random() * 5; }
+      const want = (s.dir ?? 1) * (0.34 + 0.2 * (0.5 + 0.5 * Math.sin(s.t * 0.37)));
+      s.vel = (s.vel ?? 0.4) + (want - (s.vel ?? 0.4)) * Math.min(1, dt * 0.9);
+      s.ph += s.vel * dt; s.dp += dt * 0.31;
+    }
     if (s.mode === 'circle') {
-      const r = ring(s.ph);
+      const r = ring(s.ph, s.dp);
       // (arriving from a retreat or a swoop it is drawn onto the ring, not set down on it)
       const k = Math.min(1, dt * 3);
       e.p += (r.p - e.p) * k; e.u += (r.u - e.u) * k; e.v += (r.v - e.v) * k;
@@ -508,10 +535,10 @@ export class Game {
       }
       s.attacking = !!s.atk; s.bite = s.atk === 'bite' ? Math.min(1, (s.atkT ?? 0) / 1.2) : 0;
       // it leaves when it has had its few attacks (never half way through one)
-      if (!s.atk && s.t >= 8.5) { s.mode = 'retreat'; s.t = 0; s.attacking = false; s.bite = 0; s.u0 = e.u; s.p0 = e.p; s.ph = Math.asin(Math.max(-1, Math.min(1, (e.u - 0.5) / amp))); }
+      if (!s.atk && s.t >= 8.5) { s.mode = 'retreat'; s.t = 0; s.attacking = false; s.bite = 0; s.u0 = e.u; s.p0 = e.p; s.ph = Math.asin(Math.max(-1, Math.min(1, (e.u - 0.5) / amp))); s.vel = 0.4 * (s.dir ?? 1); }
     } else {
       // it climbs away along a curve that ends on the ring, at the point of the ring it would be at: the same path, so there is nothing to jump when it joins the circle
-      const r = ring(s.ph);
+      const r = ring(s.ph, s.dp);
       // with each beat of its wings it surges upward and between beats it hangs: a few powerful flaps carry it back up
       const surge = 0.35 + 1.3 * Math.max(0, Math.sin(s.t * Math.PI * 2 * 0.95 - 0.6));
       e.p = Math.max(r.p, e.p - (dt / 2.4) * surge);
@@ -519,7 +546,7 @@ export class Game {
       const q = prog * prog * (3 - 2 * prog);
       const vLine = s.baseV + (0.84 - s.baseV) * ((e.p - 0.12) / 0.74);
       e.v = lerpN(vLine, r.v, q * q); e.u = lerpN(s.u0 ?? 0.5, r.u, q);
-      if (e.p <= r.p + 0.002) { s.mode = 'circle'; s.t = 0; s.next = 11 + this.random() * 6; }
+      if (e.p <= r.p + 0.002) { s.mode = 'circle'; s.t = 0; s.next = 8 + this.random() * 6; }
     }
   }
 
@@ -554,7 +581,7 @@ export class Game {
     const drain = this.slots.find((s) => s.weapon.cls === 'drain');
     if (drain && drain.holding && drain.cd <= 0) {
       const t = this.pick(drain.aim.u, drain.aim.v) ?? this.alive.sort((a, b) => b.v - a.v)[0] ?? null;
-      if (t) {
+      if (t && t.p >= (t.sky ? MAGIC_P_SKY : MAGIC_P)) {
         const dealt = drain.weapon.damage * dt;
         this.drainOn = t; t.hp -= dealt; t.hurt = Math.max(t.hurt, 0.05);
         this.health = Math.min(this.maxHealth, this.health + dealt * 0.5);
@@ -588,17 +615,21 @@ export class Game {
       if (e.sky && e.state === 'walking') { this.flyDragon(e, edt); continue; }
       if (e.state === 'walking') {
         // coming up to where it will stand
-        e.p = Math.min(HOLD, e.p + (edt * slow) / e.travel);
-        e.gait += edt * slow * (0.9 + 0.3 / Math.max(0.3, e.type.size));
+        // far off it RUNS, and slows to a walk as it comes into range
+        const mult = lerpN(2.1, 0.8, smooth01((e.p - 0.2) / 0.28));
+        e.p = Math.min(e.hold, e.p + (edt * slow * mult) / e.travel);
+        e.run += (Math.max(0, Math.min(1, (mult - 0.8) / 1.3)) - e.run) * Math.min(1, edt * 5);
+        e.gait += edt * slow * mult * (1.05 / Math.sqrt(Math.max(0.5, e.type.size)));
         e.v = e.v0 + (STRIKE_V - e.v0) * e.p;
-        e.u = e.u0 + (e.toU - e.u0) * Math.min(1, e.p / HOLD) * 0.7 + Math.sin(e.phase + e.p * 6.5) * 0.018 * (1 - e.p);
+        e.u = e.u0 + (e.toU - e.u0) * Math.min(1, e.p / e.hold) * 0.7 + Math.sin(e.phase + e.p * 6.5) * 0.018 * (1 - e.p);
         e.lift = e.type.flying ? 0.02 + 0.015 * Math.sin(e.gait * 2) : Math.abs(Math.sin(e.gait * Math.PI)) * 0.006;
-        if (e.p >= HOLD) { e.state = 'ready'; e.t = 0; e.cd = 0.5 + this.random() * 1.2; e.shots = 0; }
+        if (e.p >= e.hold) { e.state = 'ready'; e.t = 0; e.cd = 0.5 + this.random() * 1.2; e.shots = 0; }
       } else if (e.state === 'ready') {
         // standing its ground: it sways a little, keeps its place in the line, and waits its turn (or, if it fights from a distance, fires)
         e.gait += edt * slow * 0.5;
+        e.run *= 1 - Math.min(1, edt * 6);
         e.cd = (e.cd ?? 0) - edt * slow;
-        e.p += (HOLD + 0.015 * Math.sin(e.t * 1.6 + e.phase) - e.p) * Math.min(1, edt * 4);
+        e.p += (e.hold + 0.015 * Math.sin(e.t * 1.6 + e.phase) - e.p) * Math.min(1, edt * 4);
         e.v = e.v0 + (STRIKE_V - e.v0) * e.p;
         const slotU = e.slotU ?? e.toU;
         e.u += (slotU + Math.sin(e.t * 0.9 + e.phase) * 0.012 - e.u) * Math.min(1, edt * 1.5);
@@ -619,7 +650,8 @@ export class Game {
         }
       } else if (e.state === 'advance') {
         e.p = Math.min(1, e.p + ((1 - HOLD) / 0.65) * edt * slow);
-        e.gait += edt * slow * 1.6;
+        e.gait += edt * slow * 2.4;
+        e.run += (0.75 - e.run) * Math.min(1, edt * 6);
         e.v = e.v0 + (STRIKE_V - e.v0) * e.p;
         e.lift = Math.abs(Math.sin(e.gait * Math.PI)) * 0.008;
         if (e.p >= 1) { e.state = 'striking'; e.t = 0; }
@@ -633,11 +665,12 @@ export class Game {
           if (this.health <= 0) { if (this.potions > 0) { this.health = 0; this.downed = true; } else { this.health = 0; this.outcome = 'lost'; } }
         }
       } else if (e.state === 'retreat') {
-        e.p = Math.max(HOLD, e.p - ((1 - HOLD) / 0.8) * edt * slow);
+        e.p = Math.max(e.hold, e.p - ((1 - HOLD) / 0.8) * edt * slow);
+        e.run *= 1 - Math.min(1, edt * 4);
         e.gait += edt * slow * 1.2;
         e.v = e.v0 + (STRIKE_V - e.v0) * e.p;
         e.lift = Math.abs(Math.sin(e.gait * Math.PI)) * 0.006;
-        if (e.p <= HOLD) {
+        if (e.p <= e.hold) {
           e.state = 'ready'; e.t = 0; e.lastTurn = this.t; this.turn = null;
           e.cd = e.type.every * (0.8 + this.random() * 0.6);
           if (e.type.ranged || e.archer) { e.shots = 1 + (this.random() < 0.5 ? 1 : 0); e.cd = Math.min(e.cd, 0.9); }

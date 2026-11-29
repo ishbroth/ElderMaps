@@ -13,7 +13,7 @@ import { KIND_TITLE, PROVINCES, isOutpost, SEAS, kindTitle, loreName, placeLine,
 import { flightsUrl, formatDistance, formatMinutes, isOverseas, progressAlong, requestRoute, turnArrow, type NavRoute } from './lib/navigation';
 import { LOCAL_STYLE, PALETTE, WORLD_STYLES, localStyleFor, roadKitFor, roadKitName, type LookId } from './lib/styles';
 import { createStreetLayer, type StreetLayer } from './lib/streets';
-import SceneView, { Reveal } from './SceneView';
+import SceneView, { GlimpseProgress, Reveal } from './SceneView';
 import { purgedTag } from './lib/purge';
 import TownLegend from './TownLegend';
 import Shop, { ShopBody } from './Shop';
@@ -195,6 +195,8 @@ export default function App() {
   // the places this person has had glimpsed (their PURGE button shows on the first card until they are cleared)
   const [glimpsed, setGlimpsed] = useState<Set<string>>(new Set());
   const [purgeNow, setPurgeNow] = useState(false);
+  /** Whether this person's ledger (glimpsed, purged, legends) has been read yet: until it has, a loading bar shows where the buttons of a card will be, so nothing locks, unlocks and changes before their eyes. */
+  const [ledgerReady, setLedgerReady] = useState(true);
   const [legendsOwned, setLegendsOwned] = useState<Set<string>>(new Set());
   const legendsRef = useRef<Set<string>>(new Set());
   legendsRef.current = legendsOwned;
@@ -301,10 +303,13 @@ export default function App() {
   useEffect(() => { clearedRef.current = cleared; }, [cleared]);
   useEffect(() => {
     const id = account.session?.user.id;
-    if (!id) { setCleared(new Set()); return; }
-    void db().from('metro_unlocks').select('metro_id').eq('user_id', id).then((r) => setLegendsOwned(new Set(((r.data ?? []) as { metro_id: string }[]).map((x) => x.metro_id))));
-    void db().from('unlocks').select('place_id').eq('user_id', id).then((r) => setGlimpsed(new Set(((r.data ?? []) as { place_id: string }[]).map((x) => x.place_id))));
-    void db().from('raid_runs').select('place_id').eq('user_id', id).eq('won', true).then((r) => setCleared(new Set(((r.data ?? []) as { place_id: string }[]).map((x) => x.place_id))));
+    if (!id) { setCleared(new Set()); setLedgerReady(true); return; }
+    setLedgerReady(false);
+    void Promise.all([
+      db().from('metro_unlocks').select('metro_id').eq('user_id', id).then((r) => setLegendsOwned(new Set(((r.data ?? []) as { metro_id: string }[]).map((x) => x.metro_id)))),
+      db().from('unlocks').select('place_id').eq('user_id', id).then((r) => setGlimpsed(new Set(((r.data ?? []) as { place_id: string }[]).map((x) => x.place_id)))),
+      db().from('raid_runs').select('place_id').eq('user_id', id).eq('won', true).then((r) => setCleared(new Set(((r.data ?? []) as { place_id: string }[]).map((x) => x.place_id)))),
+    ]).catch(() => undefined).finally(() => setLedgerReady(true));
   }, [account.session?.user.id]);
   useEffect(() => { seenRef.current = seen; try { localStorage.setItem(SEEN_KEY, JSON.stringify([...seen])); } catch { /* storage unavailable */ } }, [seen]);
 
@@ -1153,11 +1158,11 @@ export default function App() {
             {selected.real !== selected.name && <p className="em-card-real">in the old tongue: {selected.real}</p>}
             {selected.kind === 'crest' && <p className="em-card-note">{selected.note}</p>}
             <p className="em-card-blurb">{placeLine(province.id, regionName)}</p>
-            <div className="em-card-buttons em-card-buttons-one">
+            {account.session && !ledgerReady ? <GlimpseProgress long={false} fast /> : <div className="em-card-buttons em-card-buttons-one">
               <button type="button" className="em-btn" onClick={() => void startTravel(selected)}>EMBARK</button>
               {selected.pic === 'hearth' && (cleared.has(selected.id) || vacations.some((v) => v.placeId === selected.id)) ? <button type="button" className="em-btn" onClick={() => openHouse(vacations.some((v) => v.placeId === selected.id) ? selected.id : null)}>ENTER</button> : glimpsed.has(selected.id) && !cleared.has(selected.id) && <button type="button" className="em-btn" onClick={() => { setPurgeNow(true); setViewing(selected); }}>PURGE</button>}
               <button type="button" className="em-btn em-btn-ghost" onClick={() => { setPurgeNow(false); setViewing(selected); }}>LEGEND</button>
-            </div>
+            </div>}
           </aside>
         )}
 

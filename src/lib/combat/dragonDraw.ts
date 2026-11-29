@@ -194,6 +194,24 @@ export function drawJet(ctx: CanvasRenderingContext2D, x0: number, y0: number, x
       const s = (time * (0.6 + hash(i) * 0.7) + hash(i * 5)) % 1, ex = end.x + (hash(i * 2.2) - 0.5) * r * 2.6, ey = end.y - s * r * 2.4;
       ctx.fillStyle = flameColour(kind, 0.1 + s * 0.4, (1 - s) * 0.9 * a); ctx.fillRect(ex, ey, 2.5, 2.5);
     }
+    if (kind === 'fire') {
+      // where it lands the city burns: tongues of flame lick up and flicker, and a dark smoke climbs from them and thins
+      for (let i = 0; i < 7; i++) {
+        const bx = end.x + (i - 3) * r * 0.5, hgt = r * (1.1 + hash(i * 1.9) * 0.9 + 0.5 * Math.sin(time * 13 + i * 2.1)), wd = r * (0.32 + hash(i * 4.1) * 0.18);
+        const lean = Math.sin(time * 5 + i) * wd * 0.8;
+        const gr2 = ctx.createLinearGradient(bx, end.y, bx + lean, end.y - hgt);
+        gr2.addColorStop(0, 'rgba(255,230,150,' + (0.8 * a) + ')'); gr2.addColorStop(0.45, 'rgba(255,120,20,' + (0.6 * a) + ')'); gr2.addColorStop(1, 'rgba(160,20,0,0)');
+        ctx.fillStyle = gr2; ctx.beginPath(); ctx.moveTo(bx - wd, end.y); ctx.quadraticCurveTo(bx - wd * 0.6 + lean * 0.4, end.y - hgt * 0.55, bx + lean, end.y - hgt); ctx.quadraticCurveTo(bx + wd * 0.6 + lean * 0.4, end.y - hgt * 0.55, bx + wd, end.y); ctx.closePath(); ctx.fill();
+      }
+      ctx.globalCompositeOperation = 'source-over';
+      for (let i = 0; i < 9; i++) {
+        const sm = (time * (0.16 + hash(i * 1.7) * 0.18) + hash(i * 9.3)) % 1, sx = end.x + (hash(i * 3.3) - 0.5) * r * 2 + Math.sin(time * 1.6 + i) * r * 0.5 * sm, sy = end.y - r * 0.8 - sm * r * 5.5, sr = r * (0.5 + sm * 1.7);
+        const gs2 = ctx.createRadialGradient(sx, sy, 0, sx, sy, sr);
+        gs2.addColorStop(0, 'rgba(34,28,26,' + (0.3 * a * (1 - sm)) + ')'); gs2.addColorStop(1, 'rgba(34,28,26,0)');
+        ctx.fillStyle = gs2; ctx.beginPath(); ctx.arc(sx, sy, sr, 0, Math.PI * 2); ctx.fill();
+      }
+      ctx.globalCompositeOperation = 'lighter';
+    }
   }
   ctx.restore();
 }
