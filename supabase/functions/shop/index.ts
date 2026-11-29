@@ -13,9 +13,9 @@ interface Recipe { id: string; name: string; kind: 'weapon' | 'potion' | 'shout'
 const W = (cls: string, tier: number, name: string, cost: Record<string, number>): Recipe => ({ id: `${cls}${tier}`, name, kind: 'weapon', cls, tier, cost, herbs: 0 });
 const RECIPES: Recipe[] = [
   // the one-handed weapon is where everyone begins (tier 1 is free)
-  W('onehand', 2, 'Steel Sword', { iron: 6, leather: 2 }), W('onehand', 3, 'Gilded Blade', { gold: 5, iron: 4 }), W('onehand', 4, 'Nightglass Blade', { ebony: 5, gold: 3 }),
-  W('twohand', 1, 'Iron Greatsword', { iron: 8, wood: 4, leather: 2 }), W('twohand', 2, 'Steel Battleaxe', { iron: 10, dwarven: 2, leather: 3 }), W('twohand', 3, 'Gilded Warhammer', { gold: 8, iron: 6 }), W('twohand', 4, 'Nightglass Greatblade', { ebony: 7, gold: 4 }),
-  W('bow', 1, 'Hunting Bow', { wood: 6, leather: 3 }), W('bow', 2, 'Longbow', { wood: 8, iron: 3, leather: 2 }), W('bow', 3, 'Gilded Bow', { gold: 4, wood: 6 }), W('bow', 4, 'Nightglass Bow', { ebony: 4, wood: 6 }),
+  W('onehand', 2, 'Steel Sword', { iron: 6, leather: 2 }), W('onehand', 3, 'Gilded Blade', { gold: 5, iron: 4 }), W('onehand', 4, 'Ebony Blade', { ebony: 5, gold: 3 }),
+  W('twohand', 1, 'Iron Greatsword', { iron: 8, wood: 4, leather: 2 }), W('twohand', 2, 'Steel Battleaxe', { iron: 10, dwarven: 2, leather: 3 }), W('twohand', 3, 'Gilded Warhammer', { gold: 8, iron: 6 }), W('twohand', 4, 'Ebony Greatblade', { ebony: 7, gold: 4 }),
+  W('bow', 1, 'Hunting Bow', { wood: 6, leather: 3 }), W('bow', 2, 'Longbow', { wood: 8, iron: 3, leather: 2 }), W('bow', 3, 'Gilded Bow', { gold: 4, wood: 6 }), W('bow', 4, 'Ebony Bow', { ebony: 4, wood: 6 }),
   W('shock', 1, 'Sparks', { stone: 4, gold: 1 }), W('shock', 2, 'Lightning', { stone: 6, gold: 2 }), W('shock', 3, 'Chain Lightning', { stone: 8, gold: 4, dwarven: 1 }), W('shock', 4, 'Thunderstorm', { stone: 10, gold: 6, ebony: 2 }),
   W('frost', 1, 'Ice Spike', { stone: 4, gold: 1 }), W('frost', 2, 'Ice Lance', { stone: 6, gold: 2 }), W('frost', 3, 'Glacier Spear', { stone: 8, gold: 4, dwarven: 1 }), W('frost', 4, "Winter's Fang", { stone: 10, gold: 6, ebony: 2 }),
   W('fire', 1, 'Firebolt', { stone: 4, gold: 1 }), W('fire', 2, 'Fireball', { stone: 6, gold: 2 }), W('fire', 3, 'Inferno', { stone: 8, gold: 4, dwarven: 1 }), W('fire', 4, "Sun's Wrath", { stone: 10, gold: 6, ebony: 2 }),
