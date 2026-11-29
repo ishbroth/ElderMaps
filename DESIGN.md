@@ -43,7 +43,7 @@ Morrowind city details in section 3 are the part to check against screenshots be
 | Vault building game (isometric rooms) | **House building game** with realistic art | Section 8: the biggest art change. |
 | Shooter mini-game (raid) | **Combat mini-game** (swords, bows, magic, hold to charge) | Section 9. |
 | Gallery, discovered-by label, leaderboard, callsign | Same ("Discovered by" keeps working unchanged) | Callsign becomes a "name in the realm". |
-| Fast travel + green arrow route | **Rider on a horse** on a path, parchment route | Section 7. |
+| Venture + green arrow route | **Rider on a horse** on a path, parchment route | Section 7. |
 | Scenes (journal text per place) | Scenes in Elder Scrolls voice | Section 5. |
 | iOS and Android (Capacitor), Supabase | Same architecture, **its own Supabase project** (`spzkqfjdbzdbjemolhlx`) | Section 10. |
 
