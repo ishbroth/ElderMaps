@@ -5,6 +5,8 @@ import { analyzeSpawns } from './lib/combat/analyze';
 import { loadCombatAssets, type CombatAssets } from './lib/combat/art';
 import { CLASS_NAME, ENEMIES, BOSSES, ITEM_CLASSES, isSpell, weaponAt, type Arsenal, type ItemCls, type RaidPlan } from './lib/combat/data';
 import { drawDragon } from './lib/combat/dragonDraw';
+import { ShoutIcon } from './Shop';
+import ItemIcon from './ItemIcon';
 import { DEFAULT_SPAWNS, Game, type Effect, type Enemy, type Spawns } from './lib/combat/engine';
 
 export interface CombatResult { won: boolean; kills: Record<string, number>; killed: number; escaped: number; potionsUsed: number; shoutsUsed: number }
@@ -159,10 +161,11 @@ export default function CombatScreen({ title, imageUrl, plan, spawns, arsenal, s
             <canvas ref={canvas} className="em-combat-canvas" width={960} height={Math.max(200, Math.round((960 * size.h) / size.w))} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onContextMenu={(e) => e.preventDefault()} />
             {g.bannerT > 0 && <div className="em-combat-banner">{g.banner}</div>}
           </div>
-          <div className="em-combat-tools">
-            <button type="button" className="em-btn em-btn-ghost" onClick={openWheel}>{hands.map((h) => CLASS_NAME[h]).join(' + ')} ▾</button>
-            <button type="button" className="em-btn em-btn-ghost" disabled={g.shouts <= 0 || g.shouting} onClick={() => { g.useShout(); tick((n) => n + 1); }} title="Legendary Time: a shout that slows everything">SHOUT ×{g.shouts}</button>
-            <button type="button" className="em-btn em-btn-ghost" onClick={onExit}>FLEE</button>
+          <div className="em-combat-flee"><button type="button" className="em-btn em-btn-ghost" onClick={onExit}>FLEE</button></div>
+          <div className="em-combat-low em-combat-left"><button type="button" className="em-btn em-btn-ghost em-combat-weapon" onClick={openWheel} aria-label="Choose your weapon">WEAPON</button></div>
+          <div className="em-combat-low em-combat-right">
+            <button type="button" className="em-combat-round" disabled={g.potions <= 0 || g.health >= g.maxHealth} onClick={() => { g.quaff(); tick((n) => n + 1); }} aria-label={`Drink a health potion, ${g.potions} left`} title="A health potion"><ItemIcon kind="potion" size={34} /><b>× {g.potions}</b></button>
+            <button type="button" className={'em-combat-round' + (g.shouting ? ' on' : '')} disabled={g.shouts <= 0 || g.shouting} onClick={() => { g.useShout(); tick((n) => n + 1); }} aria-label={`Shout, ${g.shouts} left`} title="A shout: it slows everything"><ShoutIcon size={34} /><b>× {g.shouts}</b></button>
           </div>
           {wheel && (
             <div className="em-wheel-overlay" onClick={closeWheel}>
@@ -443,8 +446,8 @@ function drawHands(ctx: CanvasRenderingContext2D, g: Game, art: CombatAssets, W:
     // Two-handed weapons and the bow hold in the middle with both hands in the picture.
     const bothInPicture = s.hand === 'both';
     const left = s.hand === 'left';
-    const baseX = bothInPicture ? W * 0.5 : pair ? (left ? W * 0.27 : W * 0.73) : left ? W * 0.3 : W * 0.7;
-    const w = (bothInPicture ? 0.52 : pair ? 0.4 : 0.44) * Math.min(W, H * 0.8);
+    const baseX = bothInPicture ? W * 0.5 : pair ? (left ? W * 0.35 : W * 0.65) : left ? W * 0.4 : W * 0.6; // (clear of the buttons in the lower corners)
+    const w = (bothInPicture ? 0.52 : pair ? 0.36 : 0.44) * Math.min(W, H * 0.8);
     const h = img ? w * (img.naturalHeight / img.naturalWidth) : w * 0.9;
     // pulled back while charging, then a quick swing through
     // at rest only the tops of the hands show above the bottom edge; they rise as the weapon is readied and come up fully into a strike

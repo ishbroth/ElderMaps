@@ -595,3 +595,15 @@ button { font: inherit; }
 .em-hint-btn { padding: 2px 4px; background: transparent; border: 0; color: var(--sky-dim, #9aa3a8); cursor: help; }
 .em-hint-text { position: absolute; left: 0; top: 100%; z-index: 5; width: 240px; padding: 8px 10px; font-size: 10px; line-height: 1.4; letter-spacing: 0.03em; background: #11151a; border: 1px solid var(--sky-line, rgba(201, 194, 176, 0.6)); color: var(--sky-ink, #f2f2ee); }
 .em-dual-sword { display: block; width: 46px; height: 60px; background-size: contain; background-position: center; background-repeat: no-repeat; }
+
+/* the fight's controls: the weapon at the lower left, the potion and the shout at the lower right */
+.em-combat-flee { position: absolute; top: 38px; right: 10px; z-index: 5; }
+.em-combat-flee .em-btn { background: rgba(12, 16, 20, 0.7); padding: 6px 12px; font-size: 11px; }
+.em-combat-low { position: absolute; bottom: max(14px, env(safe-area-inset-bottom)); z-index: 6; display: flex; gap: 8px; align-items: flex-end; }
+.em-combat-left { left: 12px; }
+.em-combat-right { right: 12px; }
+.em-combat-weapon { background: rgba(12, 16, 20, 0.78); padding: 12px 16px; letter-spacing: 0.2em; }
+.em-combat-round { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 62px; height: 66px; padding: 4px; background: rgba(12, 16, 20, 0.78); color: var(--sky-ink, #f2f2ee); border: 1px solid var(--sky-line, rgba(201, 194, 176, 0.7)); border-radius: 12px; cursor: pointer; font-family: inherit; }
+.em-combat-round b { font-size: 12px; font-weight: 600; letter-spacing: 0.06em; }
+.em-combat-round:disabled { opacity: 0.4; cursor: default; }
+.em-combat-round.on { background: #e8d9a8; color: #1a1408; }

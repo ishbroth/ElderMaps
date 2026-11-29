@@ -275,7 +275,7 @@ export class Game {
     const dmg = w.damage * (0.25 + 0.75 * strength) * (crit ? 1.25 : 1);
     const target = this.pick(slot.aim.u, slot.aim.v, w.melee);
     slot.cd = w.swing; slot.swing = 0.0001;
-    const fromU = slot.hand === 'both' ? 0.5 : slot.hand === 'right' ? (this.slots.length > 1 ? 0.73 : 0.7) : (this.slots.length > 1 ? 0.27 : 0.3);
+    const fromU = slot.hand === 'both' ? 0.5 : slot.hand === 'right' ? (this.slots.length > 1 ? 0.65 : 0.6) : (this.slots.length > 1 ? 0.35 : 0.4);
     if (!target) { this.effects.push({ kind: w.melee ? 'miss' : w.cls === 'bow' ? 'arrow' : w.cls === 'shock' ? 'bolt' : w.cls === 'frost' ? 'spike' : 'fireball', u0: fromU, v0: 1, u: slot.aim.u, v: slot.aim.v, t: 0, life: w.melee ? 0.3 : 0.4, size: strength }); return; }
     const tu = target.u, tv = target.v - this.heightOf(target) * 0.55;
     const id = target.id;
@@ -325,6 +325,8 @@ export class Game {
     return true;
   }
   /** Drinks a potion when struck down: back to full health, and the fight goes on. */
+  /** Drinks a health potion in the middle of the fight (it fills the health). */
+  quaff() { if (!this.downed && this.potions > 0 && this.health < this.maxHealth && this.outcome === 'fighting') { this.potions--; this.health = this.maxHealth; } }
   drink() { if (this.downed && this.potions > 0) { this.potions--; this.health = this.maxHealth; this.downed = false; } }
   fall() { if (this.downed) { this.downed = false; this.outcome = 'lost'; } }
 
