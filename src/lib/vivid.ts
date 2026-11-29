@@ -124,7 +124,13 @@ async function paintRelief(canvas: HTMLCanvasElement, x: number, y: number, z: n
   for (let i = 0; i < 65536; i++) elev[i] = src[i * 4] * 256 + src[i * 4 + 1] + src[i * 4 + 2] / 256 - 32768;
 
   const land = new Float32Array(65536);
-  for (let i = 0; i < 65536; i++) land[i] = elev[i] > 1.2 ? 1 : 0; // the flat water of sounds and lakes reads as a mix of -0.4 and +0.4 metres in the height data: only above a metre or so is land
+  // Low flat LAND (deltas, marsh, floodplain, coastal plain: a metre or less above the sea) is told from water by what is around it: open water in the height data is a mix of
+  // slightly under and slightly over zero, so its average is nothing, while low land is steadily a little above it. Without this such country turned into patches of sea.
+  const rowSum = new Float32Array(65536), avg = new Float32Array(65536);
+  const WR = 3;
+  for (let y2 = 0; y2 < 256; y2++) for (let x2 = 0; x2 < 256; x2++) { let sum = 0; for (let k = -WR; k <= WR; k++) sum += elev[y2 * 256 + Math.min(255, Math.max(0, x2 + k))]; rowSum[y2 * 256 + x2] = sum; }
+  for (let y2 = 0; y2 < 256; y2++) for (let x2 = 0; x2 < 256; x2++) { let sum = 0; for (let k = -WR; k <= WR; k++) sum += rowSum[Math.min(255, Math.max(0, y2 + k)) * 256 + x2]; avg[y2 * 256 + x2] = sum / ((2 * WR + 1) ** 2); }
+  for (let i = 0; i < 65536; i++) land[i] = elev[i] > 1.2 || (elev[i] > 0.25 && avg[i] > 0.6) ? 1 : 0; // the flat water of sounds and lakes reads as a mix of -0.4 and +0.4 metres in the height data: only above a metre or so is land
   // close up, the sounds and lakes show blocks of "land" a few hundred pixels across that are only noise in the height data: a patch of land that does not touch the tile's edge and is small is dropped
   if (z >= 10) {
     const seen = new Uint8Array(65536);

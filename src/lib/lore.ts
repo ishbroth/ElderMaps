@@ -138,10 +138,12 @@ const NAME_OVERRIDES: Record<string, string> = {
   'Los Angeles|velothi': 'Lus Angelvec',
   'San Antonio|hlaalu': 'Purta Antonio',
   'San Antonio|khajiit': 'Purta Antonio',
+  'Montreal|*': 'Fortreal',
+  'Montréal|*': 'Fortreal',
 };
 
 export function loreName(real: string, province: ProvinceId): string {
-  const chosen = NAME_OVERRIDES[`${real}|${province}`];
+  const chosen = NAME_OVERRIDES[`${real}|${province}`] ?? NAME_OVERRIDES[`${real}|*`];
   if (chosen) return chosen;
   const p = PROVINCES[province];
   const base = stem(real);

@@ -1,4 +1,5 @@
 import { createPortal } from 'react-dom';
+import { createFire } from './lib/portalFx';
 import ScrollRow from './ScrollRow';
 import { downloadImage, saveBlob, shareImage } from './lib/save';
 import Coin from './Coin';
@@ -167,9 +168,8 @@ export default function SceneView({ vacationOffer = false, onEstablish, onEnter,
 /** The picture arriving: a wave of light rolls out from the middle, and the real photograph of the place dissolves into the realm's version of it. */
 /** The photograph holds a moment, then a rift tears open in it like the gate of Oblivion: cracks of white fire fan out from the middle, the picture rips open along a jagged edge, a red-gold vortex
  *  of fire turns inside, throws embers, and fades to show the realm's own picture beneath. */
-const HOLD_MS = 1100, CRACK_MS = 0, OPEN_MS = 2300, STAND_MS = 800, REVEAL_MS = 1500;
+const HOLD_MS = 1100, GROW_MS = 4400, FLASH_MS = 140, RECEDE_MS = 700;
 const ease = (x: number): number => (x < 0 ? 0 : x > 1 ? 1 : x * x * (3 - 2 * x));
-const lerp = (p: number, q: number, t: number): number => p + (q - p) * t;
 export function Reveal({ glimpse, name }: { glimpse: Glimpse; name: string }) {
   const [loaded, setLoaded] = useState(false);
   const frame = useRef<HTMLDivElement>(null);
@@ -187,8 +187,8 @@ export function Reveal({ glimpse, name }: { glimpse: Glimpse; name: string }) {
   const canRecord = typeof MediaRecorder !== 'undefined' && typeof HTMLCanvasElement !== 'undefined' && 'captureStream' in HTMLCanvasElement.prototype;
   const fileName = `${name.replace(/[^A-Za-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'glimpse'}.png`;
 
-  // The gate of Oblivion: a thin line of light cracks the photograph open, widens into a tall churning portal of fire with tendrils of flame curling off its sides, holds, and then the
-  // portal grows to fill the picture and the realm's own version is what is left.
+  // The gate of Oblivion: a thin line of light cracks the photograph open and the portal opens at one steady pace, churning with fire and reaching out with fingers of electric flame, until
+  // it swallows the whole picture; the screen goes white for a split second, then the portal quickly recedes and closes, and the realm's own picture is left.
   useEffect(() => {
     const box = frame.current, img = after.current, cv = canvas.current;
     if (!loaded || !box || !img || !cv) return;
@@ -202,15 +202,8 @@ export function Reveal({ glimpse, name }: { glimpse: Glimpse; name: string }) {
     const g = cv.getContext('2d') as CanvasRenderingContext2D;
     g.scale(dpr, dpr);
     const cx = W * 0.5, cy = H * 0.52;
-    const halfH = H * 0.4, halfW = Math.min(W * 0.17, H * 0.26);
     const N = 90;
     const jag = Array.from({ length: N }, () => 0.94 + 0.12 * Math.random());
-    const embers: { x: number; y: number; vx: number; vy: number; life: number; size: number }[] = [];
-    const tendrils = Array.from({ length: 14 }, (_, i) => ({ side: i % 2 ? 1 : -1, y: (Math.random() - 0.5) * 0.8, len: 0.07 + Math.random() * 0.09, seed: Math.random() * 10, w: 1.2 + Math.random() * 1.6 }));
-    // and the six great spikes of fire, three on each side, standing out from the middle of the gate (long, thin and curling up at the tip, like the thorns of an Oblivion gate)
-    const spikes = [-1, 1].flatMap((side) => [[-0.3, -0.1, 0.36], [0, 0, 0.46], [0.3, 0.1, 0.34]].map(([ang, yo, len], j) => ({ side, ang, yo, len, seed: Math.random() * 10 + j })));
-    // the magma inside: drifting cells of fire that swirl round the middle, and bubbles that swell and burst
-    const cells = Array.from({ length: 30 }, () => ({ rf: 0.08 + Math.random() * 0.92, a0: Math.random() * Math.PI * 2, size: 0.2 + Math.random() * 0.22, seed: Math.random() * 10 }));
     const bubbles: { u: number; v: number; born: number; life: number; r: number }[] = [];
     let raf = 0;
     const t0 = performance.now();
@@ -231,87 +224,18 @@ export function Reveal({ glimpse, name }: { glimpse: Glimpse; name: string }) {
     });
     const trace = (pts: [number, number][]) => { g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); };
 
-    /** A tongue of the portal's own fire leaving its edge at height `yy`: the same colours as the gate, widest where it starts and tapering to a flickering tip, hardly moving. */
-    const tendril = (A: number, B: number, tn: (typeof tendrils)[number], t: number, alpha: number) => {
-      const yy = cy + tn.y * B, k = Math.sqrt(Math.max(0, 1 - ((yy - cy) / B) ** 2));
-      const x0 = cx + tn.side * A * k * 0.98, y0 = yy;
-      const len = tn.len * W * (0.94 + 0.06 * Math.sin(t * 0.0035 + tn.seed));
-      const sway = Math.sin(t * 0.0028 + tn.seed) * len * 0.035;
-      const wd = Math.max(3, len * 0.15 + tn.w * 1.6);
-      const tx = x0 + tn.side * len, ty = y0 - len * 0.2 + sway;
-      g.save(); g.globalCompositeOperation = 'lighter';
-      for (const [scale, a1] of [[1.5, 0.35], [1, 0.8], [0.45, 0.9]] as const) {
-        const w2 = wd * scale;
-        g.beginPath(); g.moveTo(x0, y0 - w2);
-        g.quadraticCurveTo(x0 + tn.side * len * 0.55, y0 - w2 * 0.9 - len * 0.1 + sway * 0.5, tx, ty);
-        g.quadraticCurveTo(x0 + tn.side * len * 0.5, y0 + w2 * 0.8 - len * 0.03, x0, y0 + w2);
-        g.closePath();
-        const gr = g.createLinearGradient(x0, y0, tx, ty);
-        gr.addColorStop(0, `rgba(255,205,100,${a1 * alpha})`); gr.addColorStop(0.45, `rgba(240,110,20,${a1 * alpha * 0.8})`); gr.addColorStop(1, 'rgba(150,30,0,0)');
-        g.fillStyle = gr; g.fill();
-      }
-      g.restore();
-    };
-
-    /** One great spike of fire from the edge of the gate at the middle of its height: a long, thin, tapering blade of the gate's own fire that leaves almost level and curls up toward its tip, burning white-gold at the root and dark red at the point. */
-    const spike = (A: number, B: number, sp: (typeof spikes)[number], t: number, alpha: number, grow: number) => {
-      const x0 = cx + sp.side * A * 0.97, y0 = cy + sp.yo * B;
-      const len = sp.len * W * grow * (0.97 + 0.03 * Math.sin(t * 0.003 + sp.seed));
-      const lift = sp.ang - 0.18, flick = Math.sin(t * 0.0026 + sp.seed) * 0.03;
-      const dirx = sp.side * Math.cos(lift), diry = Math.sin(lift);
-      const wd = Math.max(2.6, W * 0.011);
-      // the spine: out along its direction, then bending up toward the tip
-      const bx = x0 + dirx * len * 0.55, by = y0 + diry * len * 0.55;
-      const tx = x0 + sp.side * len * 0.97, ty = y0 + diry * len * 0.5 - len * (0.2 + flick);
-      g.save(); g.globalCompositeOperation = 'lighter';
-      for (const [scale, a1] of [[1.7, 0.3], [1, 0.75], [0.45, 0.95]] as const) {
-        const w2 = wd * scale;
-        g.beginPath(); g.moveTo(x0, y0 - w2);
-        g.quadraticCurveTo(bx, by - w2 * 0.8, tx, ty);
-        g.quadraticCurveTo(bx, by + w2 * 0.8, x0, y0 + w2);
-        g.closePath();
-        const gr = g.createLinearGradient(x0, y0, tx, ty);
-        gr.addColorStop(0, `rgba(255,215,120,${a1 * alpha})`); gr.addColorStop(0.4, `rgba(240,100,18,${a1 * alpha * 0.85})`); gr.addColorStop(1, `rgba(110,15,0,${a1 * alpha * 0.2})`);
-        g.fillStyle = gr; g.fill();
-      }
-      g.restore();
-    };
-
-    const portal = (A: number, B: number, t: number, o: number, fade: number) => {
+    const fx = createFire();
+    const portal = (A: number, B: number, t: number, dt: number, o: number, fade: number) => {
       const pts = outline(A, B, t);
       // the glow it throws on the air
-      const halo = g.createRadialGradient(cx, cy, 0, cx, cy, Math.max(A, B) * 2.1);
-      halo.addColorStop(0, `rgba(255,150,40,${0.55 * o * fade})`); halo.addColorStop(1, 'rgba(120,10,0,0)');
+      const halo = g.createRadialGradient(cx, cy, 0, cx, cy, Math.max(A, B) * 1.9);
+      halo.addColorStop(0, `rgba(255,140,30,${0.5 * o * fade})`); halo.addColorStop(0.5, `rgba(200,50,5,${0.2 * o * fade})`); halo.addColorStop(1, 'rgba(120,10,0,0)');
       g.fillStyle = halo; g.fillRect(0, 0, W, H);
-      // the fire inside: bright at the heart, red at the rim, with ribbons of flame running up it and a slow turn
       g.save(); trace(pts); g.clip();
-      g.globalAlpha = fade;
-      const fill = g.createRadialGradient(cx, cy, 0, cx, cy, Math.max(A, B * 0.9));
-      fill.addColorStop(0, '#fff2b8'); fill.addColorStop(0.3, '#ffb53a'); fill.addColorStop(0.65, '#e5560e'); fill.addColorStop(1, '#8a1604');
-      g.fillStyle = fill; g.fillRect(cx - A * 1.3, cy - B * 1.3, A * 2.6, B * 2.6);
-      // dark crust turning slowly in spiral arms, so the fire has something to burn through
-      for (let arm = 0; arm < 3; arm++) {
-        g.beginPath();
-        for (let k = 0; k <= 36; k++) {
-          const r = 0.04 + (k / 36) * 1.0, ang = arm * 2.094 + r * 3.4 - t * 0.0007;
-          const x = cx + Math.cos(ang) * A * r, y = cy + Math.sin(ang) * B * r;
-          if (k) g.lineTo(x, y); else g.moveTo(x, y);
-        }
-        g.strokeStyle = 'rgba(70,8,0,0.38)'; g.lineWidth = Math.max(3, A * 0.2); g.lineCap = 'round'; g.stroke();
-      }
+      fx.interior(g, cx, cy, A, B, t, fade);
       g.globalCompositeOperation = 'lighter';
-      // cells of molten fire carried round by the swirl (the middle turns faster than the rim), swelling and dimming as they go
-      for (const c of cells) {
-        const ang = c.a0 + t * 0.0009 * (1.7 - c.rf) , pulse = 0.6 + 0.4 * Math.sin(t * 0.003 + c.seed);
-        const x = cx + Math.cos(ang) * A * c.rf * 0.92, y = cy + Math.sin(ang) * B * c.rf * 0.92 + Math.sin(t * 0.002 + c.seed) * B * 0.03;
-        const rr = A * c.size * (0.8 + 0.4 * pulse);
-        const hot = 0.5 + 0.5 * Math.sin(t * 0.0021 + c.seed * 3);
-        const cg = g.createRadialGradient(x, y, 0, x, y, rr);
-        cg.addColorStop(0, `rgba(255,${200 + Math.floor(hot * 50)},${90 + Math.floor(hot * 90)},${0.5 * pulse})`); cg.addColorStop(0.5, `rgba(255,120,20,${0.22 * pulse})`); cg.addColorStop(1, 'rgba(200,40,0,0)');
-        g.fillStyle = cg; g.beginPath(); g.arc(x, y, rr, 0, Math.PI * 2); g.fill();
-      }
       // bubbles rising in it: each swells, thins to a bright skin, and bursts
-      if (Math.random() < 0.45 && bubbles.length < 26) { const u = Math.random() * Math.PI * 2, v = Math.sqrt(Math.random()) * 0.88; bubbles.push({ u, v, born: t, life: 700 + Math.random() * 900, r: A * (0.05 + Math.random() * 0.13) }); }
+      if (Math.random() < 0.12 && bubbles.length < 9) { const u = Math.random() * Math.PI * 2, v = Math.sqrt(Math.random()) * 0.85; bubbles.push({ u, v, born: t, life: 900 + Math.random() * 900, r: Math.min(A, B) * (0.04 + Math.random() * 0.07) }); }
       for (let i = bubbles.length - 1; i >= 0; i--) {
         const b = bubbles[i], p = (t - b.born) / b.life;
         if (p >= 1.25) { bubbles.splice(i, 1); continue; }
@@ -319,60 +243,50 @@ export function Reveal({ glimpse, name }: { glimpse: Glimpse; name: string }) {
         if (p < 1) {
           const rr = b.r * (0.25 + 0.75 * ease(p));
           const bg = g.createRadialGradient(x, y, rr * 0.2, x, y, rr);
-          bg.addColorStop(0, 'rgba(255,120,20,0.05)'); bg.addColorStop(0.8, `rgba(255,190,70,${0.3 * (1 - p * 0.4)})`); bg.addColorStop(1, `rgba(255,245,190,${0.8 * (1 - p * 0.3)})`);
+          bg.addColorStop(0, 'rgba(255,120,20,0.04)'); bg.addColorStop(0.75, `rgba(255,150,40,${0.14 * (1 - p * 0.4)})`); bg.addColorStop(1, `rgba(255,210,120,${0.45 * (1 - p * 0.3)})`);
           g.fillStyle = bg; g.beginPath(); g.arc(x, y, rr, 0, Math.PI * 2); g.fill();
-          g.strokeStyle = `rgba(255,240,170,${0.6 * (1 - p * 0.5)})`; g.lineWidth = 1.2; g.stroke();
+          g.strokeStyle = `rgba(255,200,110,${0.3 * (1 - p * 0.5)})`; g.lineWidth = 1; g.stroke();
         } else {
-          const q = (p - 1) / 0.25, rr = b.r * (1 + q * 0.9);   // the burst: a bright ring flung outward, and gone
-          g.strokeStyle = `rgba(255,235,160,${0.7 * (1 - q)})`; g.lineWidth = 2 * (1 - q) + 0.5; g.beginPath(); g.arc(x, y, rr, 0, Math.PI * 2); g.stroke();
+          const q = (p - 1) / 0.25, rr = b.r * (1 + q * 0.9);
+          g.strokeStyle = `rgba(255,200,110,${0.4 * (1 - q)})`; g.lineWidth = 1.4 * (1 - q) + 0.4; g.beginPath(); g.arc(x, y, rr, 0, Math.PI * 2); g.stroke();
         }
       }
-      const core = g.createRadialGradient(cx, cy, 0, cx, cy, A * 0.7);
-      core.addColorStop(0, 'rgba(255,250,215,0.5)'); core.addColorStop(1, 'rgba(255,200,80,0)');
-      g.fillStyle = core; g.fillRect(cx - A, cy - B, A * 2, B * 2);
       g.restore();
-      // the rim burns
-      trace(pts); g.shadowColor = '#ff5a00'; g.shadowBlur = 24; g.strokeStyle = `rgba(255,226,150,${0.95 * fade})`; g.lineWidth = 3.2; g.stroke(); g.shadowBlur = 0;
-      g.strokeStyle = `rgba(120,30,5,${0.8 * fade})`; g.lineWidth = 7; g.globalCompositeOperation = 'destination-over'; trace(pts); g.stroke(); g.globalCompositeOperation = 'source-over';
-      for (let i = 0; i < 3; i++) { const [x, y] = pts[Math.floor(Math.random() * N)]; embers.push({ x, y, vx: (x - cx) / A * (0.4 + Math.random() * 0.8), vy: -0.4 - Math.random() * 1.2, life: 1, size: 1 + Math.random() * 2.4 }); }
+      // the rim burns, and flames leap from it
+      trace(pts); g.shadowColor = '#ff5a00'; g.shadowBlur = 22; g.strokeStyle = `rgba(255,226,150,${0.9 * fade})`; g.lineWidth = 2.6; g.stroke(); g.shadowBlur = 0;
+      fx.flames(g, cx, cy, A, B, t, dt, 0.5 * o * fade, 1);
       return pts;
     };
 
+    let last = performance.now();
     const draw = (now: number) => {
-      const t = now - t0;
+      const t = now - t0, dt = Math.min(60, now - last); last = now;
       g.clearRect(0, 0, W, H);
       const tc = t - HOLD_MS;
       if (tc < 0) { compose(); raf = requestAnimationFrame(draw); return; }
-      const open = ease((tc - CRACK_MS) / OPEN_MS);                 // 0 to 1 while the line widens into the gate
-      const reveal = ease((tc - CRACK_MS - OPEN_MS - STAND_MS) / REVEAL_MS);
-      const shake = tc < CRACK_MS + OPEN_MS * 0.6 ? Math.min(1, tc / 500) * 2.4 : 0;
-      box.style.transform = shake ? `translate(${(Math.random() - 0.5) * shake}px, ${(Math.random() - 0.5) * shake}px)` : '';
-
-      // the gate: as wide as `open` allows, and (once the standing moment has passed) growing until it is the whole picture
-      const grow = 1 + reveal * 7;
-      const A = lerp(1.5, halfW, open) * grow, B = lerp(halfH * 0.18, halfH, Math.min(1, open * 1.5)) * grow;
-      const fade = 1 - ease(reveal * 1.6 - 0.1);
-      let pts: [number, number][];
-      if (reveal > 0) {
-        img.style.opacity = '1';
-        const edgeNow = outline(A, B, t);
-        clipNow = reveal >= 1 ? 'all' : edgeNow;
-        img.style.clipPath = reveal >= 1 ? 'none' : 'polygon(' + edgeNow.map(([x, y]) => `${x}px ${y}px`).join(',') + ')';
+      // one steady opening: s climbs at an even pace from the crack until the gate has swallowed the screen
+      const s = Math.min(1, tc / GROW_MS);
+      const tr = tc - GROW_MS - FLASH_MS;                        // the time since the white flash let go
+      const q = tr > 0 ? Math.min(1, tr / RECEDE_MS) : 0;        // 0 to 1 while the gate recedes
+      const growing = tc < GROW_MS;
+      const sz = growing ? s : tr > 0 ? Math.pow(1 - ease(q), 1.2) : 1;   // how big the gate is
+      box.style.transform = growing && s < 0.9 ? `translate(${(Math.random() - 0.5) * Math.min(1, tc / 500) * 2.2}px, ${(Math.random() - 0.5) * Math.min(1, tc / 500) * 2.2}px)` : '';
+      const A = W * (0.004 + 0.9 * Math.pow(sz, 1.5)), B = H * (0.07 + 0.78 * Math.pow(sz, 0.8)) * (tr > 0 ? Math.min(1, sz * 3) : 1);
+      const showNew = !growing;
+      if (showNew) { img.style.opacity = '1'; img.style.clipPath = 'none'; clipNow = 'all'; }
+      const o = ease(Math.min(1, sz / 0.3));
+      let white = growing ? ease((s - 0.86) / 0.14) : tr > 0 ? 1 - ease(q * 2.2) : 1;
+      if (q >= 1) white = 0;
+      if (!(q >= 1)) {
+        portal(A, B, t, dt, Math.max(o, 0.05), 1);
+        const fa = growing ? ease((s - 0.1) / 0.22) * (1 - ease((s - 0.62) / 0.28)) : 0;
+        fx.fingers(g, cx, cy, A, B, W, t, Math.min(1, 0.15 + 0.85 * ease((s - 0.1) / 0.5)), fa);
+      } else {
+        fx.flames(g, cx, cy, 1, 1, t, dt, 0, 1);
       }
-      if (reveal < 1) {
-        pts = portal(A, B, t, Math.max(open, 0.05), reveal > 0 ? Math.max(0, fade) * 0.9 + 0.1 * (1 - reveal) : 1);
-        void pts;
-        // the tendrils of flame curling off the sides, near the middle, appearing as the gate opens and drawn in as the picture takes over
-        const ta = ease((open - 0.3) / 0.5) * (1 - ease(reveal * 2));
-        if (ta > 0.02) for (const tn of tendrils) tendril(A, B, tn, t, ta);
-        const sa = ease((open - 0.25) / 0.55) * (1 - ease(reveal * 2));
-        if (sa > 0.02) for (const sp of spikes) spike(A, B, sp, t, sa, Math.min(1, 0.25 + 0.75 * ease((open - 0.25) / 0.6)));
-      }
+      if (white > 0.002) { g.fillStyle = `rgba(255,252,240,${white})`; g.fillRect(0, 0, W, H); }
       compose();
-      for (const e of embers) { e.x += e.vx; e.y += e.vy; e.vy += 0.012; e.life -= 0.016; }
-      for (let i = embers.length - 1; i >= 0; i--) if (embers[i].life <= 0) embers.splice(i, 1);
-      for (const e of embers) { g.fillStyle = `rgba(255,${120 + Math.floor(e.life * 100)},40,${Math.max(0, e.life)})`; g.beginPath(); g.arc(e.x, e.y, e.size, 0, Math.PI * 2); g.fill(); }
-      if (reveal >= 1 && embers.length === 0) { box.style.transform = ''; g.clearRect(0, 0, W, H); compose(); setPhase('done'); const done = onEndRef.current; onEndRef.current = null; done?.(); return; }
+      if (q >= 1 && fx.alive() === 0) { box.style.transform = ''; g.clearRect(0, 0, W, H); compose(); setPhase('done'); const done = onEndRef.current; onEndRef.current = null; done?.(); return; }
       raf = requestAnimationFrame(draw);
     };
     raf = requestAnimationFrame(draw);
