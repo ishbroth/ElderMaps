@@ -112,15 +112,40 @@ export default function CombatScreen({ title, imageUrl, plan, spawns, arsenal, d
   const up = () => game.current?.release();
 
   const g = game.current;
-  // with both hands bought a second pick fills the other hand (the same kind twice is allowed); a two-handed weapon or the bow always takes both
+  // The wheel of four, as in the other game: the two-handed weapon on top, the one-handed to the right, magic to the left and the bow below. What is on it is what the forge has given you (the best of each kind).
+  // With both hands bought, a first pick fills the sword hand and the wheel stays open for a second pick for the other hand (a one-handed weapon, magic, or the same again); a two-handed weapon or the bow always takes both.
+  const SPELLS: ItemCls[] = ['fire', 'frost', 'shock', 'drain'];
+  const ownedSpells = SPELLS.filter((c) => arsenal[c]);
+  const [second, setSecond] = useState(false);
+  const [spellsOpen, setSpellsOpen] = useState(false);
+  const closeWheel = () => { setWheel(false); setSecond(false); setSpellsOpen(false); if (g) g.paused = false; };
   const pickHands = (cls: ItemCls) => {
     if (!g) return;
-    const two = cls === 'twohand' || cls === 'bow' || hands.some((h) => h === 'twohand' || h === 'bow');
-    const next = !dual || two ? [cls] : hands.length < 2 ? [...hands, cls] : [hands[1], cls];
-    g.setHands(next); setHands(g.slots.map((s) => s.weapon.cls));
-    if (!dual || two || next.length >= 2) { setWheel(false); g.paused = false; }
+    const two = cls === 'twohand' || cls === 'bow';
+    if (!dual || two || !second) {
+      g.setHands([cls]); setHands(g.slots.map((s) => s.weapon.cls));
+      if (!dual || two) { closeWheel(); return; }
+      setSecond(true); setSpellsOpen(false); return;            // (the first hand is armed: the wheel waits for the other)
+    }
+    g.setHands([hands[0], cls]); setHands(g.slots.map((s) => s.weapon.cls));
+    closeWheel();
   };
-  const openWheel = () => { if (g) { g.paused = !wheel; } setWheel(!wheel); };
+  const openWheel = () => { if (wheel) { closeWheel(); return; } if (g) g.paused = true; setSecond(false); setSpellsOpen(false); setWheel(true); };
+  const tapMagic = () => { if (!ownedSpells.length) return; if (ownedSpells.length === 1) pickHands(ownedSpells[0]); else setSpellsOpen((o) => !o); };
+  const thumb = (cls: ItemCls): string | null => (arsenal[cls] ? `${import.meta.env.BASE_URL}combat/weapons/${weaponAt(cls, arsenal[cls] as 1 | 2 | 3 | 4).art}.webp` : null);
+  const slot = (cls: ItemCls | 'magic', where: 'top' | 'right' | 'left' | 'bottom') => {
+    const spell = cls === 'magic' ? (ownedSpells.find((c) => hands.includes(c)) ?? ownedSpells[0]) : cls;
+    const owned = cls === 'magic' ? ownedSpells.length > 0 : !!arsenal[cls];
+    const w = owned && spell ? weaponAt(spell, arsenal[spell] as 1 | 2 | 3 | 4) : null;
+    const on = cls === 'magic' ? hands.some((h) => SPELLS.includes(h)) : hands.includes(cls);
+    const src = spell ? thumb(spell) : null;
+    return (
+      <button key={where} type="button" className={`em-wheel-slot em-wheel-${where}${on ? ' on' : ''}${owned ? '' : ' locked'}`} disabled={!owned}
+        onClick={() => (cls === 'magic' ? tapMagic() : pickHands(cls))} title={w ? w.name : `${cls === 'magic' ? 'MAGIC' : CLASS_NAME[cls]}: not yet forged`}>
+        {w && src ? <><i style={{ backgroundImage: `url(${src})` }} aria-hidden="true" /><small>{cls === 'magic' ? CLASS_NAME[spell as ItemCls].replace('LIFE ', '') : w.name}</small></> : <span aria-hidden="true">🔒</span>}
+      </button>
+    );
+  };
 
   return createPortal(
     <div className="em-combat" role="dialog" aria-modal="true" aria-label={`The fight at ${title}`}>
@@ -143,15 +168,19 @@ export default function CombatScreen({ title, imageUrl, plan, spawns, arsenal, d
             <button type="button" className="em-btn em-btn-ghost" onClick={onExit}>FLEE</button>
           </div>
           {wheel && (
-            <div className="em-wheel" role="menu" aria-label="Choose what is in your hands">
-              {(['twohand', 'bow', 'onehand'] as ItemCls[]).map((c) => (
-                <button key={c} type="button" className={`em-wheel-${c}`} disabled={!arsenal[c]} onClick={() => pickHands(c)}>{CLASS_NAME[c]}<small>{arsenal[c] ? weaponAt(c, arsenal[c] as 1 | 2 | 3 | 4).name : 'NOT YET'}</small></button>
-              ))}
-              {dual && <button type="button" className="em-wheel-twohand" onClick={() => { g.setHands([hands[0]]); setHands(g.slots.map((s) => s.weapon.cls)); }}>ONE HAND ONLY: START THE PICK AGAIN</button>}
-              <div className="em-wheel-magic">
-                {(['shock', 'frost', 'fire', 'drain'] as ItemCls[]).map((c) => (
-                  <button key={c} type="button" disabled={!arsenal[c]} onClick={() => pickHands(c)}>{CLASS_NAME[c]}<small>{arsenal[c] ? weaponAt(c, arsenal[c] as 1 | 2 | 3 | 4).name : 'NOT YET'}</small></button>
-                ))}
+            <div className="em-wheel-overlay" onClick={closeWheel}>
+              <div className="em-wheel-ring" role="group" aria-label="Choose what is in your hands" onClick={(e) => e.stopPropagation()}>
+                {slot('twohand', 'top')}{slot('onehand', 'right')}{slot('magic', 'left')}{slot('bow', 'bottom')}
+                <div className="em-wheel-hub">{dual && second ? <><small>NOW THE OTHER HAND</small><button type="button" onClick={closeWheel}>JUST ONE</button></> : dual ? <small>PICK A HAND, THEN THE OTHER</small> : null}</div>
+                {spellsOpen && (
+                  <div className="em-wheel-spells" role="menu" aria-label="Magic">
+                    {SPELLS.map((c) => (
+                      <button key={c} type="button" className={'em-wheel-spell' + (hands.includes(c) ? ' on' : '') + (arsenal[c] ? '' : ' locked')} disabled={!arsenal[c]} onClick={() => pickHands(c)} title={arsenal[c] ? weaponAt(c, arsenal[c] as 1 | 2 | 3 | 4).name : `${CLASS_NAME[c]}: not yet learned`}>
+                        {arsenal[c] ? <><i style={{ backgroundImage: `url(${thumb(c)})` }} aria-hidden="true" /><small>{CLASS_NAME[c].replace('LIFE ', '')}</small></> : <span aria-hidden="true">🔒</span>}
+                      </button>
+                    ))}
+                  </div>
+                )}
               </div>
             </div>
           )}

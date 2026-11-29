@@ -231,12 +231,25 @@ button { font: inherit; }
 .em-combat-tools { position: absolute; top: 38px; left: 0; right: 0; z-index: 5; display: flex; gap: 8px; justify-content: center; padding: 6px 8px; pointer-events: none; }
 .em-combat-tools button { pointer-events: auto; background: rgba(12, 16, 20, 0.7); }
 .em-combat-over { position: absolute; inset: 0; z-index: 3; display: grid; align-content: center; justify-items: center; gap: 10px; background: rgba(8, 10, 14, 0.8); text-align: center; padding: 20px; }
-.em-wheel { position: absolute; left: 50%; top: 50%; width: min(340px, 92%); transform: translate(-50%, -50%); z-index: 4; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 12px; background: rgba(12, 16, 20, 0.96); border: 1px solid var(--sky-line, rgba(201, 194, 176, 0.45)); }
-.em-wheel button { padding: 10px 6px; background: transparent; color: var(--sky-ink, #f2f2ee); border: 1px solid var(--sky-line, rgba(201, 194, 176, 0.45)); font-size: 12px; letter-spacing: 2px; cursor: pointer; display: grid; gap: 2px; }
-.em-wheel button small { font-size: 10px; letter-spacing: 1px; color: var(--sky-dim, #9aa3a8); }
-.em-wheel button:disabled { opacity: 0.4; cursor: default; }
-.em-wheel-twohand { grid-column: 1 / 3; }
-.em-wheel-magic { grid-column: 1 / 3; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+/* the weapon wheel: four round places (two-handed above, one-handed right, magic left, bow below), the one in hand lit */
+.em-wheel-overlay { position: absolute; inset: 0; z-index: 6; display: grid; place-items: center; background: rgba(0, 0, 0, 0.45); }
+.em-wheel-ring { position: relative; width: 252px; height: 252px; }
+.em-wheel-slot, .em-wheel-spell { position: absolute; width: 94px; height: 94px; border-radius: 50%; background: rgba(8, 10, 14, 0.82); border: 2px solid rgba(201, 194, 176, 0.6); color: var(--sky-ink, #f2f2ee); display: flex; flex-direction: column; align-items: center; justify-content: flex-end; padding: 0 0 7px; cursor: pointer; overflow: hidden; }
+.em-wheel-slot i, .em-wheel-spell i { position: absolute; inset: 0; background-size: cover; background-position: 28% 38%; opacity: 0.95; }
+.em-wheel-slot small, .em-wheel-spell small { position: relative; font-size: 9px; letter-spacing: 0.08em; line-height: 1.1; text-align: center; max-width: 84px; text-shadow: 0 1px 3px #000, 0 0 6px #000; }
+.em-wheel-slot.on, .em-wheel-spell.on { border-color: #fff2b0; box-shadow: 0 0 14px rgba(255, 242, 176, 0.7); }
+.em-wheel-slot.locked, .em-wheel-spell.locked { opacity: 0.5; cursor: default; justify-content: center; padding: 0; font-size: 22px; }
+.em-wheel-slot:disabled { cursor: default; }
+.em-wheel-top { left: 79px; top: 0; }
+.em-wheel-bottom { left: 79px; bottom: 0; }
+.em-wheel-left { left: 0; top: 79px; }
+.em-wheel-right { right: 0; top: 79px; }
+.em-wheel-hub { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 70px; display: grid; gap: 6px; justify-items: center; text-align: center; }
+.em-wheel-hub small { font-size: 9px; letter-spacing: 0.1em; color: var(--sky-dim, #c9c2b0); line-height: 1.2; }
+.em-wheel-hub button { padding: 5px 8px; font-size: 9px; letter-spacing: 0.1em; background: transparent; color: var(--sky-ink, #f2f2ee); border: 1px solid rgba(201, 194, 176, 0.6); cursor: pointer; }
+.em-wheel-spells { position: absolute; right: 100%; top: 50%; transform: translateY(-50%); margin-right: 12px; display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.em-wheel-spells .em-wheel-spell { position: relative; width: 70px; height: 70px; }
+@media (max-width: 460px) { .em-wheel-spells { right: auto; left: 0; top: auto; bottom: calc(100% + 8px); transform: none; margin: 0; grid-template-columns: repeat(4, 1fr); } .em-wheel-spells .em-wheel-spell { width: 58px; height: 58px; } }
 
 /* [Cleared]: small, under the mark of a place the traveller has cleared */
 [data-far="1"] .em-cleared { display: none; }
