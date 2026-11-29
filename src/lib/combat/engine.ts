@@ -87,6 +87,11 @@ export interface Slot {
   /** 0 to 1: how far through the swing it is (for the picture of the hands), and 0 when it is not swinging. */
   swing: number;
   charging: boolean;
+  /** Which hand it is in: the left (always magic), the right (always the one-handed weapon), or both (a two-handed weapon or the bow). */
+  hand: 'left' | 'right' | 'both';
+  /** This hand's own finger: down or not, and where it points. */
+  holding: boolean;
+  aim: { u: number; v: number };
 }
 
 export interface GameOptions {
@@ -136,8 +141,8 @@ export class Game {
   bannerT = 0;
   shake = 0;
   hitFlash = 0;
-  /** The finger: down or up, and where. */
-  holding = false;
+  /** Any finger down, and where the last one pointed (each hand keeps its own, on its slot). */
+  get holding(): boolean { return this.slots.some((s) => s.holding); }
   aim = { u: 0.5, v: 0.6 };
   /** The part of the picture that is on the screen (when it is zoomed in, its sides are cut off): enemies stay inside it. */
   view = { u0: 0, u1: 1, v0: 0 };
@@ -192,9 +197,13 @@ export class Game {
   setHands(classes: ItemCls[]) {
     const owned = classes.filter((c) => this.arsenal[c] > 0);
     const list = owned.length ? owned : (['onehand'] as ItemCls[]);
+    const mk = (c: ItemCls, hand: Slot['hand']): Slot => ({ weapon: weaponAt(c, (this.arsenal[c] || 1) as 1 | 2 | 3 | 4), charge: 0, cd: 0, swing: 0, charging: false, hand, holding: false, aim: { u: 0.5, v: 0.6 } });
     const first = list[0];
-    const picked = first === 'twohand' || first === 'bow' ? [first] : list.filter((c) => c !== 'twohand' && c !== 'bow').slice(0, 2);
-    this.slots = picked.map((c) => ({ weapon: weaponAt(c, (this.arsenal[c] || 1) as 1 | 2 | 3 | 4), charge: 0, cd: 0, swing: 0, charging: false }));
+    if (first === 'twohand' || first === 'bow') { this.slots = [mk(first, 'both')]; return; }
+    // the right hand holds the one-handed weapon and the left hand holds magic, always; a hand with nothing for it stays empty
+    const sword = list.find((c) => c === 'onehand'), spell = list.find((c) => isSpell(c));
+    this.slots = [...(sword ? [mk(sword, 'right')] : []), ...(spell ? [mk(spell, 'left')] : [])];
+    if (!this.slots.length) this.slots = [mk('onehand', 'right')];
   }
 
   get totalEnemies(): number { return this.waves.reduce((a, b) => a + b, 0) + (this.finalBoss ? 1 : 0); }
@@ -204,23 +213,26 @@ export class Game {
 
   // ---- the finger ----
 
-  press(u: number, v: number) {
+  /** The hands a finger on this side of the screen works: with both hands up, the left thumb the left hand and the right thumb the right; a single hand answers a finger on either side. */
+  private handsFor(side: 'left' | 'right'): Slot[] { return this.slots.length === 1 ? this.slots : this.slots.filter((s) => s.hand === side || s.hand === 'both'); }
+  press(u: number, v: number, side: 'left' | 'right' = 'right') {
     if (this.outcome !== 'fighting' || this.paused || this.downed) return;
-    this.holding = true; this.aim = { u, v };
-    for (const s of this.slots) if (!isSpell(s.weapon.cls) || s.weapon.cls !== 'drain') { if (s.cd <= 0) { s.charging = true; s.charge = 0; } }
+    this.aim = { u, v };
+    for (const s of this.handsFor(side)) { s.holding = true; s.aim = { u, v }; if (s.weapon.cls !== 'drain' && s.cd <= 0) { s.charging = true; s.charge = 0; } }
   }
-  move(u: number, v: number) { this.aim = { u, v }; }
+  move(u: number, v: number, side: 'left' | 'right' = 'right') { this.aim = { u, v }; for (const s of this.handsFor(side)) if (s.holding) s.aim = { u, v }; }
   /** Lifts the finger: whatever was charging strikes, with a strength by how long it was held. */
-  release() {
-    if (!this.holding) return;
-    this.holding = false;
+  release(side: 'left' | 'right' = 'right') {
+    const hands = this.handsFor(side).filter((s) => s.holding);
+    if (!hands.length) return;
     let struck = false;
-    for (const s of this.slots) {
+    for (const s of hands) {
+      s.holding = false;
       if (s.weapon.cls === 'drain') continue;
       if (s.charging) { this.strike(s, Math.max(TAP_STRENGTH, s.charge)); s.charging = false; s.charge = 0; struck = true; }
     }
-    for (const s of this.slots) if (s.weapon.cls === 'drain') { s.charging = false; s.cd = struck ? DRAIN_REST_WITH_BLOW : DRAIN_REST; }
-    this.drainOn = null;
+    for (const s of hands) if (s.weapon.cls === 'drain') { s.charging = false; s.cd = struck ? DRAIN_REST_WITH_BLOW : DRAIN_REST; }
+    if (!this.slots.some((s) => s.holding && s.weapon.cls === 'drain')) this.drainOn = null;
   }
 
   // ---- finding what was aimed at ----
@@ -261,10 +273,10 @@ export class Game {
     const w = slot.weapon;
     const crit = strength >= 0.98;
     const dmg = w.damage * (0.25 + 0.75 * strength) * (crit ? 1.25 : 1);
-    const target = this.pick(this.aim.u, this.aim.v, w.melee);
+    const target = this.pick(slot.aim.u, slot.aim.v, w.melee);
     slot.cd = w.swing; slot.swing = 0.0001;
-    const fromU = w.cls === 'bow' ? 0.5 : slot.weapon === this.slots[0]?.weapon && this.slots.length > 1 ? 0.7 : this.slots.length > 1 ? 0.3 : 0.5;
-    if (!target) { this.effects.push({ kind: w.melee ? 'miss' : w.cls === 'bow' ? 'arrow' : w.cls === 'shock' ? 'bolt' : w.cls === 'frost' ? 'spike' : 'fireball', u0: fromU, v0: 1, u: this.aim.u, v: this.aim.v, t: 0, life: w.melee ? 0.3 : 0.4, size: strength }); return; }
+    const fromU = slot.hand === 'both' ? 0.5 : slot.hand === 'right' ? (this.slots.length > 1 ? 0.73 : 0.7) : (this.slots.length > 1 ? 0.27 : 0.3);
+    if (!target) { this.effects.push({ kind: w.melee ? 'miss' : w.cls === 'bow' ? 'arrow' : w.cls === 'shock' ? 'bolt' : w.cls === 'frost' ? 'spike' : 'fireball', u0: fromU, v0: 1, u: slot.aim.u, v: slot.aim.v, t: 0, life: w.melee ? 0.3 : 0.4, size: strength }); return; }
     const tu = target.u, tv = target.v - this.heightOf(target) * 0.55;
     const id = target.id;
     const alive = () => this.enemies.find((x) => x.id === id && x.state !== 'dying');
@@ -438,8 +450,8 @@ export class Game {
     // the drain: a stream while the finger is down and it is not resting
     this.drainOn = null;
     const drain = this.slots.find((s) => s.weapon.cls === 'drain');
-    if (drain && this.holding && drain.cd <= 0) {
-      const t = this.pick(this.aim.u, this.aim.v) ?? this.alive.sort((a, b) => b.v - a.v)[0] ?? null;
+    if (drain && drain.holding && drain.cd <= 0) {
+      const t = this.pick(drain.aim.u, drain.aim.v) ?? this.alive.sort((a, b) => b.v - a.v)[0] ?? null;
       if (t) {
         const dealt = drain.weapon.damage * dt;
         this.drainOn = t; t.hp -= dealt; t.hurt = Math.max(t.hurt, 0.05);

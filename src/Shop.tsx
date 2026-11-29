@@ -3,6 +3,7 @@ import { buyItem, loadShop, type ShopItem, type ShopState } from './lib/shop';
 import { LOOT, REGIONAL_HERBS } from './lib/loot';
 import { CLASS_NAME, type ItemCls } from './lib/combat/data';
 import ItemIcon from './ItemIcon';
+import { SPELL_ORDER, getLoadout, setLoadout, handName } from './lib/loadout';
 
 const nameOf = (id: string): string => LOOT.find((l) => l.id === id)?.name ?? REGIONAL_HERBS.find((h) => h.loot.id === id)?.loot.name ?? id;
 const GROUPS: { title: string; classes: string[] }[] = [
@@ -16,6 +17,8 @@ export function ShopBody({ onBought }: { onBought: () => void }) {
   const [busy, setBusy] = useState('');
   const [note, setNote] = useState('');
   useEffect(() => { void loadShop().then((s) => setState(s ?? null)); }, []);
+  const [load, setLoad] = useState(getLoadout());
+  const choose = (l: { spell: ItemCls | ''; tier: number }) => { setLoadout(l); setLoad(l); };
 
   const buy = async (item: ShopItem) => {
     setBusy(item.id); setNote('');
@@ -41,6 +44,20 @@ export function ShopBody({ onBought }: { onBought: () => void }) {
         <p className="em-fine">IN YOUR BAG: {Object.entries(state.loot).filter(([, n]) => n > 0).map(([k, n]) => `${n} ${nameOf(k).toUpperCase()}`).join(' · ') || 'NOTHING YET: CLEAR PLACES AND VISIT THEM'}</p>
         <p className="em-pack"><span><ItemIcon kind="potion" size={20} /> POTIONS <b>{state.pack.potions}</b></span><span><ItemIcon kind="shout" size={20} /> SHOUTS <b>{state.pack.shouts}</b></span>{state.pack.dual && <span><ItemIcon kind="dual" size={20} /> BOTH HANDS</span>}</p>
         {note && <p className="em-note">{note}</p>}
+        {(() => {
+          const sword = Number(state.arsenal.onehand) || 1, spells = SPELL_ORDER.filter((c) => Number(state.arsenal[c]) > 0);
+          const tier = load.tier >= 1 && load.tier <= sword ? load.tier : sword, spell = load.spell && spells.includes(load.spell) ? load.spell : spells[0] ?? '';
+          return (
+            <section className="em-loadout">
+              <h3>IN YOUR HANDS</h3>
+              <p className="em-fine">The RIGHT hand always holds a one-handed weapon and the LEFT hand always magic. In a fight, tap the right side of the screen for the weapon and the left for magic (with both hands bought, both come up together and work on their own).</p>
+              <h4>RIGHT HAND: WEAPON</h4>
+              <div className="em-loadout-row">{Array.from({ length: sword }, (_, i) => i + 1).map((t) => <button key={t} type="button" className={'em-btn em-btn-ghost em-style-btn' + (tier === t ? ' on' : '')} onClick={() => choose({ ...load, tier: t })}>{handName('onehand', t).toUpperCase()}</button>)}</div>
+              <h4>LEFT HAND: MAGIC</h4>
+              <div className="em-loadout-row">{spells.length ? spells.map((c) => <button key={c} type="button" className={'em-btn em-btn-ghost em-style-btn' + (spell === c ? ' on' : '')} onClick={() => choose({ ...load, spell: c })}>{CLASS_NAME[c].replace('LIFE ', '')}</button>) : <small className="em-fine">NO MAGIC YET: THE FORGE BELOW MAKES IT</small>}</div>
+            </section>
+          );
+        })()}
         <div className="em-shop-list">
           {GROUPS.map((g) => (
             <section key={g.title}>
@@ -54,7 +71,7 @@ export function ShopBody({ onBought }: { onBought: () => void }) {
             </section>
           ))}
           <section><h3><ItemIcon kind="potion" size={20} /> ALCHEMY: POTIONS AND SHOUTS</h3><ul>{state.items.filter((i) => i.kind === 'potion' || i.kind === 'shout').map(row)}</ul></section>
-          <section><h3>BOTH HANDS</h3><p className="em-fine">Hold magic in one hand and a weapon in the other, or two spells, or two one-handed weapons.</p><ul>{state.items.filter((i) => i.kind === 'dual').map(row)}</ul></section>
+          <section><h3>BOTH HANDS</h3><p className="em-fine">Both hands come up in a fight: magic in the left and your weapon in the right, each answering its own thumb.</p><ul>{state.items.filter((i) => i.kind === 'dual').map(row)}</ul></section>
         </div>
       </>
     )}

@@ -16,6 +16,8 @@ interface Props {
   plan: RaidPlan;
   spawns: Spawns;
   arsenal: Arsenal;
+  /** The spell in the left hand (chosen in the inventory), if any is known. */
+  spell?: ItemCls | null;
   /** Both hands bought: two weapons or spells at once. */
   dual?: boolean;
   level: number;
@@ -30,7 +32,7 @@ interface Props {
 const SPELL_COLOR: Record<string, string> = { shock: '#bfe6ff', frost: '#9fd8ff', fire: '#ff9a3c', drain: '#c0386e' };
 
 /** The fight: the place's picture, the enemies walking out of its ground, and the traveller's hands. Hold to charge, let go to strike. */
-export default function CombatScreen({ title, imageUrl, plan, spawns, arsenal, dual = false, level, homeCity = false, potions, shouts, onDone, onExit }: Props) {
+export default function CombatScreen({ title, imageUrl, plan, spawns, arsenal, spell = null, dual = false, level, homeCity = false, potions, shouts, onDone, onExit }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const game = useRef<Game | null>(null);
@@ -67,7 +69,7 @@ export default function CombatScreen({ title, imageUrl, plan, spawns, arsenal, d
       // a big city with sky in its picture is a dragon at once, in the sky (and the plan's ground enemies are the fallback when there is no sky)
       const skyPlan = plan.dragonSky && looked?.sky && looked.sky.fraction >= 0.12;
       const usedPlan: RaidPlan = skyPlan ? { worth: plan.worth, enemies: [], boss: 'dragon', waves: [], total: 1, dragonSky: true } : plan;
-      const g = new Game({ plan: usedPlan, dragonSky: skyPlan && looked?.sky ? { v: looked.sky.v } : undefined, spawns: looked ?? { ...DEFAULT_SPAWNS, ...spawns }, arsenal, hands: ['onehand'], level, homeDragon: homeCity, potions, shouts, ratio: (e: Enemy) => { const f = assets.current.enemies[e.type.id]?.frames[0]; return f ? f.naturalWidth / f.naturalHeight : 0.45; } });
+      const g = new Game({ plan: usedPlan, dragonSky: skyPlan && looked?.sky ? { v: looked.sky.v } : undefined, spawns: looked ?? { ...DEFAULT_SPAWNS, ...spawns }, arsenal, hands: dual && spell ? ['onehand', spell] : ['onehand'], level, homeDragon: homeCity, potions, shouts, ratio: (e: Enemy) => { const f = assets.current.enemies[e.type.id]?.frames[0]; return f ? f.naturalWidth / f.naturalHeight : 0.45; } });
       g.onBuzz = buzz;
       game.current = g; if (import.meta.env.DEV) (window as unknown as { __game?: Game }).__game = g; setHands(g.slots.map((s) => s.weapon.cls));
       setPhase('fighting');
@@ -107,42 +109,37 @@ export default function CombatScreen({ title, imageUrl, plan, spawns, arsenal, d
     if (z !== 1) { const zx = vw.x0 + zoomAt.current.u * vw.pw, zy = vw.y0 + zoomAt.current.v * vw.ph; sx = zx + (sx - zx) / z; sy = zy + (sy - zy) / z; }
     return { u: (sx - vw.x0) / vw.pw, v: (sy - vw.y0) / vw.ph };
   };
-  const down = (e: React.PointerEvent) => { if (wheel) return; try { (e.target as Element).setPointerCapture?.(e.pointerId); } catch { /* a pointer that cannot be captured */ } const p = at(e); zoomAt.current = p; game.current?.press(p.u, p.v); };
-  const move = (e: React.PointerEvent) => { if (game.current?.holding) { const p = at(e); game.current.move(p.u, p.v); } };
-  const up = () => game.current?.release();
+  // two thumbs: a finger on the left half of the screen works the left hand (magic), one on the right half the right hand (the weapon), and both together work both at once, each aiming where its own finger is
+  const fingers = useRef(new Map<number, 'left' | 'right'>());
+  const sideOf = (e: React.PointerEvent): 'left' | 'right' => { const r = canvas.current?.getBoundingClientRect(); return r && e.clientX - r.left < r.width / 2 ? 'left' : 'right'; };
+  const down = (e: React.PointerEvent) => { if (wheel) return; try { (e.target as Element).setPointerCapture?.(e.pointerId); } catch { /* a pointer that cannot be captured */ } const p = at(e); zoomAt.current = p; const side = sideOf(e); fingers.current.set(e.pointerId, side); game.current?.press(p.u, p.v, side); };
+  const move = (e: React.PointerEvent) => { const side = fingers.current.get(e.pointerId); if (side && game.current?.holding) { const p = at(e); game.current.move(p.u, p.v, side); } };
+  const up = (e: React.PointerEvent) => { const side = fingers.current.get(e.pointerId); fingers.current.delete(e.pointerId); if (side) game.current?.release(side); };
 
   const g = game.current;
-  // The wheel of four, as in the other game: the two-handed weapon on top, the one-handed to the right, magic to the left and the bow below. What is on it is what the forge has given you (the best of each kind).
-  // With both hands bought, a first pick fills the sword hand and the wheel stays open for a second pick for the other hand (a one-handed weapon, magic, or the same again); a two-handed weapon or the bow always takes both.
-  const SPELLS: ItemCls[] = ['fire', 'frost', 'shock', 'drain'];
-  const ownedSpells = SPELLS.filter((c) => arsenal[c]);
-  const [second, setSecond] = useState(false);
-  const [spellsOpen, setSpellsOpen] = useState(false);
-  const closeWheel = () => { setWheel(false); setSecond(false); setSpellsOpen(false); if (g) g.paused = false; };
-  const pickHands = (cls: ItemCls) => {
+  // The wheel of four, as in the other game: the two-handed weapon on top, the one-handed weapon to the right, magic to the left and the bow below. What is on it is what the forge has given you, and the
+  // right and left hands are what the inventory chose (the right hand always a one-handed weapon, the left always magic). Tapping the right arms the right hand, the left the left; once both hands are bought, either
+  // brings up both (the left magic, the right the weapon). A two-handed weapon or the bow takes both hands.
+  const closeWheel = () => { setWheel(false); if (g) g.paused = false; };
+  const arm = (which: 'twohand' | 'bow' | 'right' | 'left') => {
     if (!g) return;
-    const two = cls === 'twohand' || cls === 'bow';
-    if (!dual || two || !second) {
-      g.setHands([cls]); setHands(g.slots.map((s) => s.weapon.cls));
-      if (!dual || two) { closeWheel(); return; }
-      setSecond(true); setSpellsOpen(false); return;            // (the first hand is armed: the wheel waits for the other)
-    }
-    g.setHands([hands[0], cls]); setHands(g.slots.map((s) => s.weapon.cls));
+    const list: ItemCls[] = which === 'twohand' || which === 'bow' ? [which] : dual ? ['onehand', ...(spell ? [spell] : [])] : which === 'left' ? (spell ? [spell] : ['onehand']) : ['onehand'];
+    g.setHands(list); setHands(g.slots.map((s) => s.weapon.cls));
     closeWheel();
   };
-  const openWheel = () => { if (wheel) { closeWheel(); return; } if (g) g.paused = true; setSecond(false); setSpellsOpen(false); setWheel(true); };
-  const tapMagic = () => { if (!ownedSpells.length) return; if (ownedSpells.length === 1) pickHands(ownedSpells[0]); else setSpellsOpen((o) => !o); };
+  const openWheel = () => { if (wheel) { closeWheel(); return; } if (g) g.paused = true; setWheel(true); };
   const thumb = (cls: ItemCls): string | null => (arsenal[cls] ? `${import.meta.env.BASE_URL}combat/weapons/${weaponAt(cls, arsenal[cls] as 1 | 2 | 3 | 4).art}.webp` : null);
-  const slot = (cls: ItemCls | 'magic', where: 'top' | 'right' | 'left' | 'bottom') => {
-    const spell = cls === 'magic' ? (ownedSpells.find((c) => hands.includes(c)) ?? ownedSpells[0]) : cls;
-    const owned = cls === 'magic' ? ownedSpells.length > 0 : !!arsenal[cls];
-    const w = owned && spell ? weaponAt(spell, arsenal[spell] as 1 | 2 | 3 | 4) : null;
-    const on = cls === 'magic' ? hands.some((h) => SPELLS.includes(h)) : hands.includes(cls);
-    const src = spell ? thumb(spell) : null;
+  const slot = (which: 'twohand' | 'bow' | 'right' | 'left', where: 'top' | 'right' | 'left' | 'bottom') => {
+    const cls: ItemCls | null = which === 'right' ? 'onehand' : which === 'left' ? spell : which;
+    const owned = !!cls && !!arsenal[cls];
+    const w = owned && cls ? weaponAt(cls, arsenal[cls] as 1 | 2 | 3 | 4) : null;
+    const src = cls ? thumb(cls) : null;
+    const on = !!cls && hands.includes(cls);
+    const label = which === 'left' && cls ? CLASS_NAME[cls].replace('LIFE ', '') : w?.name;
     return (
-      <button key={where} type="button" className={`em-wheel-slot em-wheel-${where}${on ? ' on' : ''}${owned ? '' : ' locked'}`} disabled={!owned}
-        onClick={() => (cls === 'magic' ? tapMagic() : pickHands(cls))} title={w ? w.name : `${cls === 'magic' ? 'MAGIC' : CLASS_NAME[cls]}: not yet forged`}>
-        {w && src ? <><i style={{ backgroundImage: `url(${src})` }} aria-hidden="true" /><small>{cls === 'magic' ? CLASS_NAME[spell as ItemCls].replace('LIFE ', '') : w.name}</small></> : <span aria-hidden="true">🔒</span>}
+      <button key={where} type="button" className={`em-wheel-slot em-wheel-${where}${on ? ' on' : ''}${owned ? '' : ' locked'}`} disabled={!owned} onClick={() => arm(which)}
+        title={w ? w.name : `${which === 'left' ? 'MAGIC' : which === 'right' ? 'ONE-HANDED' : CLASS_NAME[which]}: not yet forged`}>
+        {w && src ? <><i style={{ backgroundImage: `url(${src})` }} aria-hidden="true" /><small>{label}</small></> : <span aria-hidden="true">🔒</span>}
       </button>
     );
   };
@@ -170,17 +167,8 @@ export default function CombatScreen({ title, imageUrl, plan, spawns, arsenal, d
           {wheel && (
             <div className="em-wheel-overlay" onClick={closeWheel}>
               <div className="em-wheel-ring" role="group" aria-label="Choose what is in your hands" onClick={(e) => e.stopPropagation()}>
-                {slot('twohand', 'top')}{slot('onehand', 'right')}{slot('magic', 'left')}{slot('bow', 'bottom')}
-                <div className="em-wheel-hub">{dual && second ? <><small>NOW THE OTHER HAND</small><button type="button" onClick={closeWheel}>JUST ONE</button></> : dual ? <small>PICK A HAND, THEN THE OTHER</small> : null}</div>
-                {spellsOpen && (
-                  <div className="em-wheel-spells" role="menu" aria-label="Magic">
-                    {SPELLS.map((c) => (
-                      <button key={c} type="button" className={'em-wheel-spell' + (hands.includes(c) ? ' on' : '') + (arsenal[c] ? '' : ' locked')} disabled={!arsenal[c]} onClick={() => pickHands(c)} title={arsenal[c] ? weaponAt(c, arsenal[c] as 1 | 2 | 3 | 4).name : `${CLASS_NAME[c]}: not yet learned`}>
-                        {arsenal[c] ? <><i style={{ backgroundImage: `url(${thumb(c)})` }} aria-hidden="true" /><small>{CLASS_NAME[c].replace('LIFE ', '')}</small></> : <span aria-hidden="true">🔒</span>}
-                      </button>
-                    ))}
-                  </div>
-                )}
+                {slot('twohand', 'top')}{slot('right', 'right')}{slot('left', 'left')}{slot('bow', 'bottom')}
+                <div className="em-wheel-hub"><small>{dual ? 'BOTH HANDS COME UP' : 'ONE HAND AT A TIME'}</small></div>
               </div>
             </div>
           )}
@@ -269,11 +257,11 @@ function draw(c: HTMLCanvasElement, img: HTMLImageElement, g: Game, art: CombatA
   // the bow's aim: a dot, and the charge rings of everything charging
   if (g.holding) {
     for (const s of g.slots) {
-      if (!s.charging) continue;
+      if (!s.charging || !s.holding) continue;
       ctx.strokeStyle = isSpell(s.weapon.cls) ? SPELL_COLOR[s.weapon.cls] : '#f4e8c6'; ctx.lineWidth = 4; ctx.globalAlpha = 0.9;
-      ctx.beginPath(); ctx.arc(vw.x0 + g.aim.u * W, vw.y0 + g.aim.v * H, 28 + 6 * g.slots.indexOf(s), -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * s.charge); ctx.stroke(); ctx.globalAlpha = 1;
+      ctx.beginPath(); ctx.arc(vw.x0 + s.aim.u * W, vw.y0 + s.aim.v * H, 28 + 6 * g.slots.indexOf(s), -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * s.charge); ctx.stroke(); ctx.globalAlpha = 1;
     }
-    if (bow) { ctx.fillStyle = '#ff3b3b'; ctx.beginPath(); ctx.arc(vw.x0 + g.aim.u * W, vw.y0 + g.aim.v * H, 3.5, 0, Math.PI * 2); ctx.fill(); }
+    if (bow) { ctx.fillStyle = '#ff3b3b'; ctx.beginPath(); ctx.arc(vw.x0 + bow.aim.u * W, vw.y0 + bow.aim.v * H, 3.5, 0, Math.PI * 2); ctx.fill(); }
   }
   drawHands(ctx, g, art, CW, CH);
 }
@@ -449,13 +437,13 @@ function bentArm(img: HTMLImageElement, art: string, cls: string): { cv: HTMLCan
 
 function drawHands(ctx: CanvasRenderingContext2D, g: Game, art: CombatAssets, W: number, H: number) {
   const pair = g.slots.length > 1;
-  g.slots.forEach((s, i) => {
+  g.slots.forEach((s) => {
     const img = art.weapons[s.weapon.art];
     // a one-handed weapon or a spell is a single right hand (the first), off to the right; the second hand (the left, turned round) appears only with both hands bought.
     // Two-handed weapons and the bow hold in the middle with both hands in the picture.
-    const bothInPicture = s.weapon.cls === 'twohand' || s.weapon.cls === 'bow';
-    const left = pair && i === 1;
-    const baseX = bothInPicture ? W * 0.5 : pair ? (left ? W * 0.27 : W * 0.73) : W * 0.7;
+    const bothInPicture = s.hand === 'both';
+    const left = s.hand === 'left';
+    const baseX = bothInPicture ? W * 0.5 : pair ? (left ? W * 0.27 : W * 0.73) : left ? W * 0.3 : W * 0.7;
     const w = (bothInPicture ? 0.52 : pair ? 0.4 : 0.44) * Math.min(W, H * 0.8);
     const h = img ? w * (img.naturalHeight / img.naturalWidth) : w * 0.9;
     // pulled back while charging, then a quick swing through

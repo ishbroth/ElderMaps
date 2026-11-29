@@ -504,3 +504,7 @@ button { font: inherit; }
 .em-maprot { position: absolute; inset: 0; }
 .em-maprot.em-nav-rot { inset: auto; width: var(--nav-d); height: var(--nav-d); left: calc(50% - var(--nav-d) / 2); top: calc(50% - var(--nav-d) / 2); transform: translateY(var(--nav-shift, 0)) rotate(var(--nav-rot, 0deg)); transition: transform 0.7s linear; will-change: transform; }
 .em-maprot.em-nav-rot .em-pin { rotate: var(--nav-unrot, 0deg); }
+
+.em-loadout { margin: 8px 0 12px; }
+.em-loadout h4 { margin: 8px 0 4px; font-size: 11px; letter-spacing: 0.14em; color: var(--sky-dim, #9aa3a8); }
+.em-loadout-row { display: flex; flex-wrap: wrap; gap: 6px; }
