@@ -17,7 +17,7 @@ export interface Glimpse {
 export type GlimpseOutcome =
   | { kind: 'ready'; glimpse: Glimpse }
   | { kind: 'working' }
-  | { kind: 'error'; reason: 'sign_in' | 'no_credits' | 'no_photo' | 'busy' | 'failed' | 'bad_place'; cost?: number };
+  | { kind: 'error'; reason: 'sign_in' | 'no_credits' | 'no_photo' | 'busy' | 'unavailable' | 'failed' | 'bad_place'; cost?: number };
 
 export async function requestGlimpse(spot: { id: string; name: string; kind: string; lat: number; lng: number; province: string; style?: string | null }): Promise<GlimpseOutcome> {
   const { data, error } = await db().functions.invoke('glimpse', { body: { placeId: spot.id, name: spot.name, kind: spot.kind, lat: spot.lat, lng: spot.lng, province: spot.province, style: spot.style ?? undefined } });
@@ -38,6 +38,7 @@ export const GLIMPSE_MESSAGES: Record<string, string> = {
   no_credits: 'NOT ENOUGH SEPTIMS (BUYING MORE OPENS SOON)',
   no_photo: 'NO PICTURE OF THIS PLACE COULD BE FOUND: NOTHING WAS TAKEN',
   busy: 'THE RIFT IS CROWDED TODAY: TRY AGAIN TOMORROW. NOTHING WAS TAKEN',
+  unavailable: 'THE RIFT IS CLOSED WHILE THE MAGIC OF THE REALM IS RESTORED. NOTHING WAS TAKEN: TRY AGAIN LATER',
   failed: 'THE GLIMPSE FAILED: NOTHING WAS TAKEN. TRY AGAIN IN A MOMENT',
   bad_place: 'THIS PLACE CANNOT BE GLIMPSED',
 };

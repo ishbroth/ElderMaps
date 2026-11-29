@@ -4,10 +4,11 @@
 //
 // POST { placeId, name, kind, lat, lng, province, metroId? }
 //   ->  { status: 'ready', url, before?, credit, discovered: { by, at }, charged }  |  { status: 'working' }  |  { error }
-//   errors: sign_in 401, bad_place 400, no_credits 402, no_photo 404, busy 429 (the day's cap), failed 502
+//   errors: sign_in 401, bad_place 400, no_credits 402, no_photo 404, busy 429 (the day's cap), unavailable 503 (the image model has no credits), failed 502
 // Needs the secrets GEMINI_API_KEY (and STREETVIEW_API_KEY, for the last-resort photo). Optional: GEMINI_MODEL (default gemini-3-pro-image), DAILY_RENDER_CAP (default 600 new pictures a day).
 // Deploy: supabase functions deploy glimpse
 
+import { imageModelError, isOutOfCredits } from '../_shared/modelError.ts';
 import { callerId, corsHeaders, reply, serviceClient } from '../_shared/common.ts';
 import { findPhotoFor, type PhotoHit } from '../_shared/photoSources.ts';
 import { bestStreetView } from '../_shared/streetViews.ts';
@@ -93,7 +94,7 @@ async function generate(photo: { bytes: Uint8Array; mime: string }, prompt: stri
     method: 'POST', headers: { 'x-goog-api-key': key, 'Content-Type': 'application/json' },
     body: JSON.stringify({ contents: [{ parts: [{ text: prompt }, { inline_data: { mime_type: photo.mime, data: toBase64(photo.bytes) } }] }], generationConfig: { responseModalities: ['TEXT', 'IMAGE'], ...(aspectOf(photo.bytes) ? { imageConfig: { aspectRatio: aspectOf(photo.bytes) } } : {}) } }),
   });
-  if (!res.ok) throw new Error(`image model said ${res.status}`);
+  if (!res.ok) throw await imageModelError(res);
   const body = await res.json();
   // deno-lint-ignore no-explicit-any
   const part = (body.candidates?.[0]?.content?.parts ?? []).find((p: any) => p.inlineData?.data || p.inline_data?.data);
@@ -203,6 +204,8 @@ Deno.serve(async (req) => {
     console.error('glimpse failed', e instanceof Error ? e.message : e);
     await db.from('renders').delete().eq('place_id', placeId).neq('status', 'ready');
     await giveBack();
+    // the image model has no credits left: say so (a service problem, not one picture that did not come out)
+    if (isOutOfCredits(e)) return reply(req, { error: 'unavailable' }, 503);
     return reply(req, { error: 'failed' }, 502);
   }
 });
