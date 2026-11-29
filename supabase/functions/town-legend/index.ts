@@ -1,5 +1,5 @@
 // The Town Legend: the map of one whole city (its streets in the style of its land, the villages and mills round it, and every place travellers have glimpsed there). Bought once per
-// metro for 48 credits (4,800 septims).
+// metro for 44 credits (4,400 septims).
 //
 // POST { action: 'status', metroId }  ->  { unlocked, count, cost }      (count: how many glimpsed places there are in that metro)
 // POST { action: 'unlock', metroId }  ->  { ok, charged } | { error: 'no_credits' }
@@ -8,7 +8,7 @@
 
 import { callerId, corsHeaders, reply, serviceClient } from '../_shared/common.ts';
 
-const COST = 48;
+const COST = 44;
 const SITE = 'https://eldermaps.com';
 
 let known: Set<string> | null = null;

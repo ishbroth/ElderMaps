@@ -1,4 +1,4 @@
-// The voice pack of the road's guide: one purchase gives the voices of every race, at the price of a Town Legend (48 credits = 4,800 septims).
+// The voice pack of the road's guide: one purchase gives the voices of every race, at the price of a Town Legend (44 credits = 4,400 septims).
 //
 // POST { action: 'status' }                 ->  { owned: boolean, cost }
 // POST { action: 'unlock' }                 ->  { ok, charged } | { error: 'no_credits' }
@@ -6,7 +6,7 @@
 
 import { callerId, corsHeaders, reply, serviceClient } from '../_shared/common.ts';
 
-const COST = 48;
+const COST = 44;
 const PACK = 'all'; // the one pack holds every voice
 
 Deno.serve(async (req) => {

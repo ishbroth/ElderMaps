@@ -1,9 +1,9 @@
--- ElderMaps: voice packs for the road's guide (one per race), bought once each for the same price as a Town Legend (48 credits, 4,800 septims).
+-- ElderMaps: the voice pack for the road's guide (one purchase, every race's voice), at the price of a Town Legend (44 credits, 4,400 septims).
 
 create table if not exists public.voice_unlocks (
   user_id uuid not null references auth.users (id) on delete cascade,
   voice_id text not null,
-  cost integer not null default 48,
+  cost integer not null default 44,
   created_at timestamptz not null default now(),
   primary key (user_id, voice_id)
 );

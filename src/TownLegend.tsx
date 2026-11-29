@@ -45,11 +45,11 @@ export default function TownLegend({ onPlaces, metro, province, world, signedIn,
   const [problem, setProblem] = useState('');
   const [busy, setBusy] = useState(false);
   const box = useRef<HTMLDivElement>(null);
-  const cost = status?.cost ?? 48;
+  const cost = status?.cost ?? 44;
 
   useEffect(() => {
     // (while developing, ?legendtest opens the map without the server, to look at it)
-    if (import.meta.env.DEV && new URLSearchParams(window.location.search).has('legendtest')) { setStatus({ unlocked: true, count: 0, cost: 48 }); return; }
+    if (import.meta.env.DEV && new URLSearchParams(window.location.search).has('legendtest')) { setStatus({ unlocked: true, count: 0, cost: 44 }); return; }
     if (!signedIn) return;
     let off = false;
     void legendStatus(metro.id).then((r) => { if (!off) { if (r.ok) setStatus(r.data); else setProblem('THE MAP COULD NOT BE READ RIGHT NOW. TRY AGAIN IN A MOMENT'); } });

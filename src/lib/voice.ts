@@ -30,8 +30,8 @@ export const ROAD_VOICES: RoadVoice[] = [
   { id: 'khajiit', name: 'KHAJIIT', pitch: 1.25, rate: 0.85, free: false, lang: /en-IN|en-US/i, gender: 'f', blurb: 'a soft, purring caravan voice' },
   { id: 'argonian', name: 'ARGONIAN', pitch: 0.45, rate: 0.7, free: false, lang: /en-US|en-ZA/i, gender: 'm', blurb: 'a slow, hissing marsh voice' },
 ];
-/** The price of a voice pack, the same as a Town Legend: 48 credits, 4,800 septims. */
-export const VOICE_COST_SEPTIMS = 4800;
+/** The price of a voice pack, the same as a Town Legend: 44 credits, 4,400 septims. */
+export const VOICE_COST_SEPTIMS = 4400;
 const VOICE_KEY = 'eldermaps:voice-id';
 /** The voice packs this device owns (the free Imperial guide always). */
 export const ownedVoices = (): string[] => {
