@@ -448,7 +448,7 @@ function stream(seed: number, key: string): () => number {
  */
 export function recipeFor(seed: number, key: string, pieces: number): LootBag {
   const next = stream(seed, key);
-  const pool = KINDS.map((k) => ({ k, w: pieces <= 8 && (k === 'iron' || k === 'wood') ? 4 : 1 }));
+  const pool = KINDS.map((k) => ({ k, w: 1 })); // every kind is as likely as any other
   const most = Math.max(1, Math.min(pieces, 3 + Math.floor(pieces / 8), 5));
   const least = Math.min(pieces, 2);
   const kinds = least + Math.floor(next() * (most - least + 1));

@@ -32,18 +32,13 @@ export function rollLoot(worth: number, province: string, random: () => number =
   const [min, max] = lootRangeFor(worth);
   const pieces = min + Math.floor(random() * (max - min + 1));
   const all = lootFor(province);
-  // weights: wood, stone, leather and the herbs are common; iron less; the three fine ingots rare (rarer in the small places)
-  const weight = (id: string) => (id === 'iron' ? 0.7 : id === 'gold' ? 0.3 + worth / 200 : id === 'dwarven' || id === 'ebony' ? 0.12 + worth / 250 : 1);
-  const kinds = Math.min(pieces, 1 + Math.floor(random() * 3));
-  const chosen: string[] = [];
-  while (chosen.length < kinds) {
-    const pool = all.filter((i) => !chosen.includes(i));
-    const total = pool.reduce((s, i) => s + weight(i), 0);
-    let r = random() * total;
-    chosen.push(pool.find((i) => (r -= weight(i)) <= 0) ?? pool[0]);
-  }
+  const herbs = all.filter((i) => !MATERIALS.includes(i));
+  // every piece is its own roll: about one in five is a herb (any of the herbs that grow there, equally), the rest are any one of the seven materials and ingots, all equally likely
   const out: Record<string, number> = {};
-  chosen.forEach((i) => { out[i] = 1; });
-  for (let n = chosen.length; n < pieces; n++) { const i = chosen[Math.floor(random() * chosen.length)]; out[i] = (out[i] ?? 0) + 1; }
+  for (let n = 0; n < pieces; n++) {
+    const pool = herbs.length && random() < 0.2 ? herbs : MATERIALS;
+    const id = pool[Math.floor(random() * pool.length)];
+    out[id] = (out[id] ?? 0) + 1;
+  }
   return out;
 }

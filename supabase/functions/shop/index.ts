@@ -26,6 +26,19 @@ const RECIPES: Recipe[] = [
   { id: 'dual', name: 'Both Hands', kind: 'dual', cost: { ebony: 4, gold: 6, leather: 6 }, herbs: 0 },
 ];
 
+const KINDS = ['wood', 'stone', 'leather', 'iron', 'dwarven', 'gold', 'ebony'];
+/** What a recipe asks for, as a random mix: as many pieces as the list above adds up to, each piece any of the seven kinds with the same chance, the same mix every time for the same traveller. */
+function mixCost(user: string, r: Recipe): Record<string, number> {
+  const pieces = Object.values(r.cost).reduce((n, v) => n + v, 0);
+  let h = 2166136261;
+  for (const ch of `${user}:${r.id}`) { h ^= ch.charCodeAt(0); h = Math.imul(h, 16777619); }
+  let a = h >>> 0;
+  const next = () => { a = (a + 0x6d2b79f5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  const out: Record<string, number> = {};
+  for (let i = 0; i < pieces; i++) { const k = KINDS[Math.floor(next() * KINDS.length)]; out[k] = (out[k] ?? 0) + 1; }
+  return out;
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders(req) });
   if (req.method !== 'POST') return reply(req, { error: 'POST only' }, 405);
@@ -50,7 +63,8 @@ Deno.serve(async (req) => {
 
   if (b.action === 'catalog') {
     const s = await state();
-    const items = RECIPES.map((r) => {
+    const items = RECIPES.map((r0) => {
+      const r: Recipe = { ...r0, cost: mixCost(user, r0) };
       const owned = r.kind === 'weapon' ? (s.arsenal[r.cls as string] ?? 0) >= (r.tier as number) : r.kind === 'dual' ? s.pack.dual : false;
       const previous = r.kind !== 'weapon' || (r.tier as number) <= 1 || (s.arsenal[r.cls as string] ?? 0) >= (r.tier as number) - 1;
       return { id: r.id, name: r.name, kind: r.kind, cls: r.cls, tier: r.tier, cost: r.cost, herbs: r.herbs, owned, locked: !previous, canBuy: !owned && previous && canPay(r, s.loot) };
@@ -59,8 +73,9 @@ Deno.serve(async (req) => {
   }
 
   if (b.action === 'buy') {
-    const r = RECIPES.find((x) => x.id === b.id);
-    if (!r) return reply(req, { error: 'bad_item' }, 400);
+    const r0 = RECIPES.find((x) => x.id === b.id);
+    if (!r0) return reply(req, { error: 'bad_item' }, 400);
+    const r: Recipe = { ...r0, cost: mixCost(user, r0) };
     const s = await state();
     if (r.kind === 'weapon') {
       if ((s.arsenal[r.cls as string] ?? 0) >= (r.tier as number)) return reply(req, { error: 'owned' }, 409);
