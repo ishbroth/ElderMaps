@@ -1,4 +1,4 @@
-// Fast travel is real now: with AUTO-DISCOVER on, the map turns into a driving navigation map from where you stand to the place you picked
+// Venture (the journey to a place) is real now: with AUTO-DISCOVER on, the map turns into a driving navigation map from where you stand to the place you picked
 // (Google's directions), and an overseas place opens a flight search instead.
 
 import { getFix, distanceMeters, type LatLng } from './geo';

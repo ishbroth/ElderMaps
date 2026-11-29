@@ -479,7 +479,7 @@ button { font: inherit; }
 .em-reveal-actions { margin: 0 0 8px; }
 .em-reveal-actions .em-btn { flex: none; padding: 5px 10px; font-size: 10.5px; letter-spacing: 0.08em; line-height: 1.2; white-space: nowrap; }
 
-/* the buttons of a place's card (FAST TRAVEL, PURGE, LEGEND) all on one line, however narrow the phone */
+/* the buttons of a place's card (VENTURE, PURGE, LEGEND) all on one line, however narrow the phone */
 .em-card-buttons-one { flex-wrap: nowrap; gap: 6px; }
 .em-card-buttons-one .em-btn { flex: 1 1 auto; min-width: 0; padding: 8px 6px; font-size: 10px; letter-spacing: 0.06em; white-space: nowrap; text-align: center; }
 
