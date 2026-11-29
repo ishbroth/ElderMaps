@@ -132,7 +132,7 @@ export default function SceneView({ vacationOffer = false, onEstablish, onEnter,
         {paidLine && <p className="em-fine">{paidLine}</p>}
         {xpLine && <p className="em-fine">{xpLine}</p>}
         {run && glimpse && (
-          <CombatScreen title={spot.name} imageUrl={glimpse.url} plan={spot.pic === 'hearth' ? { worth, enemies: ['rathide'], boss: null, waves: [3], total: 3, exact: true } : planFor(spot.id, spot.kind, worth, province.id)} spawns={{ horizon: 0.56, points: [], buildingM: 20 }} arsenal={applyLoadout({ ...STARTING_ARSENAL, ...(run.arsenal as Arsenal) }).arsenal} spell={applyLoadout({ ...STARTING_ARSENAL, ...(run.arsenal as Arsenal) }).spell} dual={run.pack.dual} pair={!!run.pack.pair} level={level} homeCity={homeCity} potions={run.pack.potions} shouts={run.pack.shouts}
+          <CombatScreen title={spot.name} imageUrl={glimpse.url} plan={spot.pic === 'hearth' ? { worth, enemies: ['rathide'], boss: null, waves: [3], total: 3, exact: true } : planFor(spot.id, spot.kind, worth, province.id)} spawns={{ horizon: 0.56, points: [], buildingM: 20 }} tags={glimpse.spawns ?? null} arsenal={applyLoadout({ ...STARTING_ARSENAL, ...(run.arsenal as Arsenal) }).arsenal} spell={applyLoadout({ ...STARTING_ARSENAL, ...(run.arsenal as Arsenal) }).spell} dual={run.pack.dual} pair={!!run.pack.pair} level={level} homeCity={homeCity} potions={run.pack.potions} shouts={run.pack.shouts}
             onDone={async (res) => {
               const end = await finishRun(run.runId, res.won, province.id, spot.kind, res.potionsUsed, res.shoutsUsed, res.kills);
               if (end && end.xp) setXpLine('+' + end.xp.toFixed(1) + ' XP FOR THE FIGHT');

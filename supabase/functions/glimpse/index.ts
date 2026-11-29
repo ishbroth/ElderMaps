@@ -13,6 +13,7 @@ import { callerId, corsHeaders, reply, serviceClient } from '../_shared/common.t
 import { findPhotoFor, type PhotoHit } from '../_shared/photoSources.ts';
 import { bestStreetView } from '../_shared/streetViews.ts';
 import { keepsBuilding } from '../_shared/verifyRender.ts';
+import { tagSpawns } from '../_shared/spawnVision.ts';
 import { glimpsePrompt, KIT_OF_PROVINCE, kitFor, kitForStyle, sprinkleKit, STYLE_IDS } from '../_shared/glimpsePrompt.ts';
 import { pickWaterFlavour, waterNear } from '../_shared/waterSetting.ts';
 
@@ -123,7 +124,15 @@ Deno.serve(async (req) => {
     if (row?.status === 'ready' && row.storage_path) {
       const url = await signed(row.storage_path as string);
       if (!url) { await giveBack(); return reply(req, { error: 'failed' }, 502); }
-      return reply(req, { status: 'ready', url, before: row.before_url ?? undefined, credit: row.credit, discovered: await whoFound(row), charged });
+      // a picture made before the tags existed is looked at now, once, and kept
+      let spawns = row.spawns ?? null;
+      if (!spawns) {
+        try {
+          const dl = await db.storage.from('renders').download(row.storage_path as string);
+          if (!dl.error && dl.data) { spawns = await tagSpawns(new Uint8Array(await dl.data.arrayBuffer()), 'a fantasy-art scene from The Elder Scrolls'); if (spawns) await db.from('renders').update({ spawns }).eq('place_id', placeId); }
+        } catch { /* no tags: the fight looks at the picture itself */ }
+      }
+      return reply(req, { status: 'ready', url, before: row.before_url ?? undefined, credit: row.credit, discovered: await whoFound(row), charged, spawns });
     }
     if (row?.status === 'generating' && Date.now() - new Date(row.started_at as string).getTime() < STALE_MS) return reply(req, { status: 'working' });
 
@@ -180,11 +189,13 @@ Deno.serve(async (req) => {
     const path = `${placeId.replace(/[^A-Za-z0-9_-]/g, '_')}.png`;
     const up = await db.storage.from('renders').upload(path, png, { contentType: 'image/png', upsert: true });
     if (up.error) throw new Error('could not keep the picture');
-    await db.from('renders').update({ status: 'ready', storage_path: path, credit, before_url: beforeUrl, created_at: new Date().toISOString() }).eq('place_id', placeId);
+    // the tags for the fighting game: where the enemies come from in this very picture, and how big they start
+    const spawns = await tagSpawns(png, 'a fantasy-art scene from The Elder Scrolls');
+    await db.from('renders').update({ status: 'ready', storage_path: path, credit, before_url: beforeUrl, created_at: new Date().toISOString(), ...(spawns ? { spawns } : {}) }).eq('place_id', placeId);
     const url = await signed(path);
     if (!url) throw new Error('no link');
     const { data: fresh } = await db.from('renders').select('discovered_by,created_at').eq('place_id', placeId).maybeSingle();
-    return reply(req, { status: 'ready', url, before: beforeUrl ?? undefined, credit, discovered: fresh ? await whoFound(fresh) : null, charged });
+    return reply(req, { status: 'ready', url, before: beforeUrl ?? undefined, credit, discovered: fresh ? await whoFound(fresh) : null, charged, spawns });
   } catch (e) {
     console.error('glimpse failed', e instanceof Error ? e.message : e);
     await db.from('renders').delete().eq('place_id', placeId).neq('status', 'ready');

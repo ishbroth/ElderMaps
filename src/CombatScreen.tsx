@@ -19,6 +19,8 @@ interface Props {
   imageUrl: string;
   plan: RaidPlan;
   spawns: Spawns;
+  /** The spots and the size of a person tagged on this picture when it was made: they replace what the fight would work out by looking at the pixels. */
+  tags?: { horizon: number; points: { u: number; v: number }[]; edges: { u: number; v: number }[]; high: { u: number; v: number }[]; person: { v: number; h: number } } | null;
   arsenal: Arsenal;
   /** The spell in the left hand (chosen in the inventory), if any is known. */
   spell?: ItemCls | null;
@@ -38,7 +40,7 @@ interface Props {
 const SPELL_COLOR: Record<string, string> = { shock: '#bfe6ff', frost: '#9fd8ff', fire: '#ff9a3c', drain: '#c0386e' };
 
 /** The fight: the place's picture, the enemies walking out of its ground, and the traveller's hands. Hold to charge, let go to strike. */
-export default function CombatScreen({ title, imageUrl, plan, spawns, arsenal, pair = false, dual = false, level, homeCity = false, potions, shouts, onDone, onExit }: Props) {
+export default function CombatScreen({ title, imageUrl, plan, spawns, tags, arsenal, pair = false, dual = false, level, homeCity = false, potions, shouts, onDone, onExit }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const game = useRef<Game | null>(null);
@@ -71,7 +73,9 @@ export default function CombatScreen({ title, imageUrl, plan, spawns, arsenal, p
       const ids = [...new Set([...plan.enemies, ...(plan.boss ? [plan.boss] : []), 'dragon', 'dragonb', 'dragonc', 'dragong', ...(plan.boss === 'giantchief' ? ['giant'] : [])].map((id) => (id === 'giantchief' ? 'giant' : id)))];
       assets.current = await loadCombatAssets(ids, ITEM_CLASSES.map((c) => weaponAt(c, (arsenal[c] || 1) as 1 | 2 | 3 | 4).art));
       if (off) return;
-      const looked = analyzeSpawns(img, { ...spawns, ...DEFAULT_SPAWNS, ...spawns });
+      const seen = analyzeSpawns(img, { ...spawns, ...DEFAULT_SPAWNS, ...spawns });
+      // the tags made with the picture say where the ground and the doorways are and how big a person looks; the pixels still say where the sky is (for a dragon)
+      const looked = tags && tags.points.length >= 4 ? { ...(seen ?? { ...DEFAULT_SPAWNS, ...spawns, high: [], edges: [] }), horizon: tags.horizon, points: tags.points, edges: tags.edges, high: tags.high, person: tags.person } : seen;
       // a big city with sky in its picture is a dragon at once, in the sky (and the plan's ground enemies are the fallback when there is no sky)
       const skyPlan = plan.dragonSky && looked?.sky && looked.sky.fraction >= 0.12;
       const usedPlan: RaidPlan = skyPlan ? { worth: plan.worth, enemies: [], boss: 'dragon', waves: [], total: 1, dragonSky: true } : plan;

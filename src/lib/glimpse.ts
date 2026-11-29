@@ -12,6 +12,8 @@ export interface Glimpse {
   /** Who paid for the first picture of this place, and when (their character name). */
   discovered?: { by: string | null; at: string } | null;
   charged: boolean;
+  /** Where the enemies come from in this picture, and how big a person looks there (tagged when it was made; none for an older one the server could not look at). */
+  spawns?: { horizon: number; points: { u: number; v: number }[]; edges: { u: number; v: number }[]; high: { u: number; v: number }[]; person: { v: number; h: number } } | null;
 }
 
 export type GlimpseOutcome =
@@ -27,8 +29,8 @@ export async function requestGlimpse(spot: { id: string; name: string; kind: str
     if (response) { try { const body = (await response.json()) as { error?: string; cost?: number }; reason = body.error ?? 'failed'; cost = body.cost; } catch { /* no body */ } }
     return { kind: 'error', reason: reason as 'failed', cost };
   }
-  const d = data as { status?: string; url?: string; before?: string; credit?: Glimpse['credit']; discovered?: Glimpse['discovered']; charged?: boolean };
-  if (d?.status === 'ready' && d.url) return { kind: 'ready', glimpse: { url: d.url, before: d.before, credit: d.credit ?? null, discovered: d.discovered ?? null, charged: !!d.charged } };
+  const d = data as { status?: string; url?: string; before?: string; credit?: Glimpse['credit']; discovered?: Glimpse['discovered']; charged?: boolean; spawns?: Glimpse['spawns'] };
+  if (d?.status === 'ready' && d.url) return { kind: 'ready', glimpse: { url: d.url, before: d.before, credit: d.credit ?? null, discovered: d.discovered ?? null, charged: !!d.charged, spawns: d.spawns ?? null } };
   if (d?.status === 'working') return { kind: 'working' };
   return { kind: 'error', reason: 'failed' };
 }
