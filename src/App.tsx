@@ -488,6 +488,13 @@ export default function App() {
 
   // ---- find myself, and discover what is within reach ----
   const [following, setFollowing] = useState(false);
+  /** AUTO-DISCOVER on or off is kept on the traveller's profile, so it is as they left it the next time (and on another device). */
+  const rememberFollow = (on: boolean) => { const id = accountRef.current?.session?.user.id; if (id) void db().from('profiles').upsert({ user_id: id, auto_discover: on }); };
+  useEffect(() => {
+    const id = account.session?.user.id;
+    if (!id) return;
+    void db().from('profiles').select('auto_discover').eq('user_id', id).maybeSingle().then((r) => { if ((r.data as { auto_discover?: boolean } | null)?.auto_discover) setFollowing(true); });
+  }, [account.session?.user.id]);
   // where you stand, on the map: a shield with a pointer (the horse and rider take its place once a journey begins)
   const youMark = useRef<HtmlMarkerHandle | null>(null);
   const showYou = (here: LatLng | null) => {
@@ -691,7 +698,7 @@ export default function App() {
     try {
       const fix = await getFix();
       const here = { lat: fix.lat, lng: fix.lng };
-      setFollowing(true);
+      setFollowing(true); rememberFollow(true);
       let metro: Metro | null = null, best = Infinity;
       for (const m of world.metros) { const d = distanceMeters(here, { lat: m.lat, lng: m.lng }) / 1000; if (d <= m.radiusKm && d < best) { best = d; metro = m; } }
       if (!metro) { map.setCenter(here); map.setZoom(10); return; }
@@ -1093,7 +1100,7 @@ export default function App() {
       {!trip && (
         <Ledger account={account} found={foundSpots} cleared={cleared} selected={selected} onOpenSpot={(sp) => { setSelected(sp); setViewing(sp); showMap(); mapRef.current?.panTo({ lat: sp.lat, lng: sp.lng }); }}
           onAccount={() => setAccountOpen(true)} onShop={() => setShopOpen(true)} onBuy={() => setBuyOpen(true)} onShareMap={() => void shareMap()} query={query} onQuery={setQuery} onSearch={(e) => void search(e)} onPick={(t) => { setQuery(t); void searchFor(t); }}
-          following={following} onToggleFollow={() => { if (following) setFollowing(false); else void locate(); }} voiceOn={voiceOn} onToggleVoice={() => { setVoiceEnabled(!voiceOn); setVoiceOn(!voiceOn); }}
+          following={following} onToggleFollow={() => { if (following) { setFollowing(false); rememberFollow(false); } else void locate(); }} voiceOn={voiceOn} onToggleVoice={() => { setVoiceEnabled(!voiceOn); setVoiceOn(!voiceOn); }}
           onHouse={() => setHouseOpen(true)} nearby={nearby} legendSpots={legend ? legendSpots : null} legendName={legend && world ? loreName(legend.name, world.provinceOfSpot('', legend.lat, legend.lng, legend.country)) : null} invent={(name, iso) => (world ? loreName(name, world.provinceOfCountry(iso)) : name)} originName={originName} hapticsOn={hapticsOn} onToggleHaptics={() => { setHapticsEnabled(!hapticsOn); setHapticsOn(!hapticsOn); }} onTryCity={(c) => { const m = mapRef.current; if (!m) return; m.panTo({ lat: c.lat, lng: c.lng }); m.setZoom(Math.min(MAX_ZOOM, 9)); }} />
       )}
     </div>
