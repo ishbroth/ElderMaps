@@ -664,3 +664,6 @@ button { font: inherit; }
 .em-exchange > div { display: flex; gap: 8px; margin-top: 8px; }
 
 .em-depart { position: static; padding: 5px 10px; font: inherit; font-size: 11px; letter-spacing: 0.2em; background: rgba(12, 16, 20, 0.85); color: var(--sky, #e8e4d8); border: 1px solid var(--sky-line, rgba(201, 194, 176, 0.6)); cursor: pointer; }
+
+.em-rider::before { content: ''; position: absolute; left: 50%; top: 52%; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; border: 2px solid rgba(140, 210, 255, 0.9); box-shadow: 0 0 12px rgba(90, 180, 255, 0.8), inset 0 0 8px rgba(120, 200, 255, 0.6); animation: em-rider-ring 2.6s ease-out infinite; pointer-events: none; }
+@keyframes em-rider-ring { 0% { transform: scale(0.6); opacity: 0.95; } 100% { transform: scale(5.2); opacity: 0; } }

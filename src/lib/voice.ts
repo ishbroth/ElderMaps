@@ -19,7 +19,7 @@ export function setVoiceEnabled(on: boolean): void {
  * nearest the device offers: an accent (lang), a man's or a woman's voice, and its own pitch and pace. */
 export interface RoadVoice { id: string; name: string; pitch: number; rate: number; free: boolean; lang: RegExp; gender: 'm' | 'f'; blurb: string }
 export const ROAD_VOICES: RoadVoice[] = [
-  { id: 'imperial', name: 'IMPERIAL', pitch: 0.72, rate: 0.9, free: true, lang: /en-GB/i, gender: 'm', blurb: 'a measured, deep Cyrodiilic guide' },
+  { id: 'imperial', name: 'IMPERIAL', pitch: 0.98, rate: 1.1, free: true, lang: /en-GB/i, gender: 'm', blurb: 'a brisk, cheerful Cyrodiilic guide' },
   { id: 'nord', name: 'NORD', pitch: 0.5, rate: 0.85, free: false, lang: /en-US/i, gender: 'm', blurb: 'a booming northern voice' },
   { id: 'breton', name: 'BRETON', pitch: 1.0, rate: 0.95, free: false, lang: /en-(IE|GB)/i, gender: 'f', blurb: 'a lilting, courtly voice' },
   { id: 'redguard', name: 'REDGUARD', pitch: 0.75, rate: 1.0, free: false, lang: /en-(ZA|AU|IN)/i, gender: 'm', blurb: 'a warm, swift desert voice' },
@@ -78,6 +78,7 @@ export function speak(text: string): void {
 
 /** The road's instruction, said the way a Nord guide would say it. */
 export function nordify(text: string): string {
+  if (roadVoice().id === 'imperial') return imperialise(text);
   return text
     .replace(/^Head out/i, 'Take to the road')
     .replace(/^Arrive at your destination/i, 'You have arrived. Your journey ends here, traveller')
@@ -86,6 +87,18 @@ export function nordify(text: string): string {
     .replace(/Make a U-turn/i, 'Turn about, you have lost the path')
     .replace(/\bMerge\b/i, 'Join the high road')
     .replace(/roundabout/i, 'great stone circle');
+}
+
+/** The same instruction as the Imperial guide says it: brisk, bright and very British. */
+function imperialise(text: string): string {
+  return text
+    .replace(/^Head out/i, 'Off we go')
+    .replace(/^Arrive at your destination/i, 'Splendid, you have arrived')
+    .replace(/\bTurn left\b/i, 'Turn left, if you please')
+    .replace(/\bTurn right\b/i, 'Turn right, if you please')
+    .replace(/Make a U-turn/i, 'Do turn around, traveller')
+    .replace(/\bMerge\b/i, 'Join the Imperial road')
+    .replace(/roundabout/i, 'roundabout, mind the traffic');
 }
 
 export function spokenDistance(meters: number): string {

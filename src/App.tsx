@@ -264,7 +264,12 @@ export default function App() {
     if (!account.profile?.characterName || !account.home?.hearthNumber) { setupShown.current = true; setAccountOpen(true); }
   }, [account.session, account.loaded, account.profile?.characterName, account.home?.hearthNumber]);
   const toastTimer = useRef<number | undefined>(undefined);
-  const roadLayers = useRef<{ line?: google.maps.Polyline; halo?: google.maps.Polyline; end?: HtmlMarkerHandle; me?: HtmlMarkerHandle }>({});
+  const roadLayers = useRef<{ line?: google.maps.Polyline; halo?: google.maps.Polyline; casing?: google.maps.Polyline; pulse?: google.maps.Polyline; glow?: google.maps.Polyline; end?: HtmlMarkerHandle; me?: HtmlMarkerHandle }>({});
+  /** How far along the road each of its points is (meters), for the pulse; and how fast the rider is going (meters a second), for when the turns are called. */
+  const routeCum = useRef<number[]>([]);
+  const speedRef = useRef(0);
+  const lastFixAt = useRef<{ pos: LatLng; t: number } | null>(null);
+  const stage = useRef({ step: -1, n: 0 });
   const savedView = useRef<{ center: LatLng; zoom: number } | null>(null);
   const spokenStep = useRef(-1);
   const spokenNear = useRef(-1);
@@ -619,6 +624,7 @@ export default function App() {
       const t = tripRef.current;
       if (t) {
         const p = progressAlong(t.route, here);
+        { const now = Date.now(), lf = lastFixAt.current; if (lf && now - lf.t > 400) { const v = distanceMeters(lf.pos, here) / ((now - lf.t) / 1000); speedRef.current = speedRef.current ? speedRef.current * 0.6 + v * 0.4 : v; lastFixAt.current = { pos: here, t: now }; } else if (!lf) lastFixAt.current = { pos: here, t: now }; }
         setTrip({ ...t, step: p.step, toTurn: p.toTurn, remaining: p.remaining, gps: true });
         roadLayers.current.me?.setPosition(here);
         aimRef.current(here);
@@ -661,14 +667,15 @@ export default function App() {
     const zoom = map.getZoom() ?? 15, scale = 2 ** zoom;
     const nw = proj.fromLatLngToPoint(new google.maps.LatLng(bounds.getNorthEast().lat(), bounds.getSouthWest().lng()));
     if (!nw) return;
-    g.fillStyle = 'rgba(11, 13, 16, 0.94)';
+    const onRoad = !!tripRef.current; // (on a journey the haze draws back: more of the way is clear, and it is thinner)
+    g.fillStyle = onRoad ? 'rgba(11, 13, 16, 0.8)' : 'rgba(11, 13, 16, 0.94)';
     g.fillRect(0, 0, W, H);
     g.globalCompositeOperation = 'destination-out';
     for (const c of fogCircles.current) {
       const pt = proj.fromLatLngToPoint(new google.maps.LatLng(c.lat, c.lng));
       if (!pt) continue;
       const x = (pt.x - nw.x) * scale, y = (pt.y - nw.y) * scale;
-      const r = c.r / ((156543.03392 * Math.cos((c.lat * Math.PI) / 180)) / 2 ** zoom);
+      const r = (onRoad ? c.r * 2 : c.r) / ((156543.03392 * Math.cos((c.lat * Math.PI) / 180)) / 2 ** zoom);
       const gr = g.createRadialGradient(x, y, r * 0.55, x, y, r);
       gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
       g.fillStyle = gr; g.beginPath(); g.arc(x, y, r, 0, Math.PI * 2); g.fill();
@@ -680,7 +687,7 @@ export default function App() {
       const px = way.map((p) => { const pt = proj.fromLatLngToPoint(new google.maps.LatLng(p.lat, p.lng)); return pt ? { x: (pt.x - nw.x) * scale, y: (pt.y - nw.y) * scale } : null; });
       g.lineCap = 'round'; g.lineJoin = 'round';
       for (const [wm, a] of [[420, 0.22], [310, 0.3], [220, 0.5], [150, 0.9]] as [number, number][]) {
-        g.strokeStyle = `rgba(0,0,0,${a})`; g.lineWidth = Math.max(6, wm * pxm);
+        g.strokeStyle = `rgba(0,0,0,${a})`; g.lineWidth = Math.max(6, wm * pxm * (onRoad ? 1.9 : 1));
         g.beginPath(); let pen = false;
         for (const q of px) { if (!q) { pen = false; continue; } if (!pen) { g.moveTo(q.x, q.y); pen = true; } else g.lineTo(q.x, q.y); }
         g.stroke();
@@ -912,7 +919,8 @@ export default function App() {
     streets.current?.detach();
     streets.current = null;
     const r = roadLayers.current;
-    r.line?.setMap(null); r.halo?.setMap(null); r.end?.setMap(null); r.me?.setMap(null);
+    r.line?.setMap(null); r.halo?.setMap(null); r.casing?.setMap(null); r.pulse?.setMap(null); r.glow?.setMap(null); r.end?.setMap(null); r.me?.setMap(null);
+    routeCum.current = []; speedRef.current = 0; lastFixAt.current = null;
     roadLayers.current = {};
   }, []);
 
@@ -985,8 +993,12 @@ export default function App() {
     fogCircles.current = [{ lat: (route.path[0] ?? from).lat, lng: (route.path[0] ?? from).lng, r: 350 }];
     riderPos.current = route.path[0] ?? from;
     // the way is a pale trail with hoofprints pressed along it (a line of paired prints, turned to follow the road)
-    roadLayers.current.halo = new google.maps.Polyline({ map, path: route.path, strokeColor: '#f1e4bd', strokeWeight: 11, strokeOpacity: 0.62, zIndex: 3 });
-    const print = { path: 'M-2.2 -1.4 Q-1.4 -2.2 -0.6 -1.4 L-0.6 1.4 Q-1.4 2 -2.2 1.4 Z M0.6 -1.4 Q1.4 -2.2 2.2 -1.4 L2.2 1.4 Q1.4 2 0.6 1.4 Z', fillColor: '#4a2a14', fillOpacity: 0.9, strokeOpacity: 0, scale: 2.1 };
+    roadLayers.current.casing = new google.maps.Polyline({ map, path: route.path, strokeColor: '#0f2a45', strokeWeight: 16, strokeOpacity: 0.55, zIndex: 2 });
+    roadLayers.current.halo = new google.maps.Polyline({ map, path: route.path, strokeColor: '#dff0ff', strokeWeight: 11, strokeOpacity: 0.85, zIndex: 3 });
+    roadLayers.current.glow = new google.maps.Polyline({ map, path: [], strokeColor: '#4aa8ff', strokeWeight: 26, strokeOpacity: 0, zIndex: 4 });
+    roadLayers.current.pulse = new google.maps.Polyline({ map, path: [], strokeColor: '#9fdcff', strokeWeight: 8, strokeOpacity: 0, zIndex: 5 });
+    { const cum = [0]; for (let i = 1; i < route.path.length; i++) cum.push(cum[i - 1] + distanceMeters(route.path[i - 1], route.path[i])); routeCum.current = cum; }
+    const print = { path: 'M-2.2 -1.4 Q-1.4 -2.2 -0.6 -1.4 L-0.6 1.4 Q-1.4 2 -2.2 1.4 Z M0.6 -1.4 Q1.4 -2.2 2.2 -1.4 L2.2 1.4 Q1.4 2 0.6 1.4 Z', fillColor: '#10243a', fillOpacity: 0.95, strokeOpacity: 0, scale: 2.1 };
     roadLayers.current.line = new google.maps.Polyline({ map, path: route.path, strokeOpacity: 0, zIndex: 4, icons: [{ icon: print, offset: '0', repeat: '22px' }, { icon: { ...print, scale: 1.7, fillOpacity: 0.55 }, offset: '11px', repeat: '22px' }] });
     const endEl = pinElement(to, '#7a2a1a', true, true, false, () => undefined);
     roadLayers.current.end = createHtmlMarker({ position: dest, element: endEl, zIndex: 6 });
@@ -1001,6 +1013,8 @@ export default function App() {
     roadLayers.current.me.setMap(map);
     spokenStep.current = -1;
     spokenNear.current = -1;
+    stage.current = { step: -1, n: 0 };
+    speedRef.current = 0; lastFixAt.current = null;
     const t = { to, route, step: 0, toTurn: route.steps[0]?.meters ?? 0, remaining: route.meters, gps: !!here };
     tripRef.current = t;
     setTrip(t);
@@ -1023,20 +1037,66 @@ export default function App() {
 
   if (import.meta.env.DEV) (window as unknown as { __travel?: typeof startTravel }).__travel = startTravel; // for taking screenshots
 
-  // the road speaks each new instruction, and again as the turn comes close
+  // the road calls each turn by how fast you are going: far ahead (about half a minute before it), nearer (about ten seconds), and as you come to it; and, if the turn went by unsaid, at once
   useEffect(() => {
     if (!trip) return;
     const step = trip.route.steps[trip.step];
     if (!step) return;
-    if (spokenStep.current !== trip.step) {
-      spokenStep.current = trip.step;
-      spokenNear.current = -1;
-      speak(`${nordify(step.text)}. Then ${spokenDistance(step.meters)}.`);
-    } else if (trip.gps && trip.toTurn < 300 && spokenNear.current !== trip.step && trip.step + 1 < trip.route.steps.length) {
-      spokenNear.current = trip.step;
-      speak(`In ${spokenDistance(trip.toTurn)}, ${nordify(trip.route.steps[trip.step + 1].text)}`);
+    const next = trip.route.steps[trip.step + 1];
+    const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x));
+    if (stage.current.step !== trip.step) {
+      const first = stage.current.step === -1, missed = stage.current.step === trip.step - 1 && stage.current.n < 3;
+      stage.current = { step: trip.step, n: 0 };
+      if (first) speak(`${nordify(step.text)}. Then ${spokenDistance(step.meters)}.`);
+      else if (missed || !trip.gps) speak(nordify(step.text));
+      else if (step.meters > 600) speak(`Continue for ${spokenDistance(step.meters)}.`);
+      return;
     }
+    if (!trip.gps || !next) return;
+    const v = Math.max(4, speedRef.current), d = trip.toTurn, n = stage.current.n;
+    const far = clamp(v * 30, 250, 1500), near = clamp(v * 11, 90, 450), now = clamp(v * 3.5, 28, 80);
+    if (d < now && n < 3) { stage.current.n = 3; speak(nordify(next.text)); }
+    else if (d < near && n < 2 && far > near * 1.5) { stage.current.n = 2; speak(`${nordify(next.text)}, in ${spokenDistance(d)}.`); }
+    else if (d < far && n < 1) { stage.current.n = 1; speak(`In ${spokenDistance(d)}, ${nordify(next.text)}`); }
   }, [trip]);
+
+  // the pulse: a shout of pale blue light goes out from the rider down the road ahead, fading as it goes, and goes out again
+  useEffect(() => {
+    if (!trip) return;
+    let raf = 0, last = 0, idx = 0;
+    const PULSE_MS = 2600, REACH = 520, BAND = 170;
+    const at = (cum: number[], path: LatLng[], dist: number): LatLng => {
+      let lo = 0, hi = cum.length - 1;
+      while (lo < hi) { const mid = (lo + hi) >> 1; if (cum[mid] < dist) lo = mid + 1; else hi = mid; }
+      const k = Math.max(1, lo), span = cum[k] - cum[k - 1] || 1, t = Math.max(0, Math.min(1, (dist - cum[k - 1]) / span));
+      return { lat: path[k - 1].lat + (path[k].lat - path[k - 1].lat) * t, lng: path[k - 1].lng + (path[k].lng - path[k - 1].lng) * t };
+    };
+    const loop = (nowMs: number) => {
+      raf = window.requestAnimationFrame(loop);
+      if (nowMs - last < 70 || document.visibilityState === 'hidden') return;
+      last = nowMs;
+      const r = roadLayers.current, t = tripRef.current, cum = routeCum.current, rp = riderPos.current;
+      if (!r.pulse || !r.glow || !t || cum.length < 2 || !rp) return;
+      const path = t.route.path;
+      // where the rider is along the road: the nearest point of it, looking a little behind and well ahead of where it was last
+      let bestD = Infinity, bestI = idx;
+      for (let k = Math.max(0, idx - 6); k < Math.min(path.length, idx + 60); k++) { const d = distanceMeters(rp, path[k]); if (d < bestD) { bestD = d; bestI = k; } }
+      idx = bestI;
+      const here = cum[idx], total = cum[cum.length - 1];
+      const phase = (nowMs % PULSE_MS) / PULSE_MS;
+      const head = Math.min(total, here + phase * REACH), tail = Math.max(here, head - BAND * (0.35 + phase));
+      if (head - tail < 4) { r.pulse.setOptions({ strokeOpacity: 0 }); r.glow.setOptions({ strokeOpacity: 0 }); return; }
+      const pts: LatLng[] = [at(cum, path, tail)];
+      for (let k = idx + 1; k < cum.length && cum[k] < head; k++) if (cum[k] > tail) pts.push(path[k]);
+      pts.push(at(cum, path, head));
+      const a = Math.pow(1 - phase, 1.15) * Math.min(1, phase * 9);
+      r.pulse.setPath(pts); r.glow.setPath(pts);
+      r.pulse.setOptions({ strokeOpacity: 0.95 * a, strokeWeight: 6 + 4 * phase });
+      r.glow.setOptions({ strokeOpacity: 0.6 * a, strokeWeight: 22 + 24 * phase });
+    };
+    raf = window.requestAnimationFrame(loop);
+    return () => window.cancelAnimationFrame(raf);
+  }, [!!trip]);
 
   // without a position to follow, the traveller steps along by hand
   const nextStep = () => {

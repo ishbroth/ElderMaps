@@ -143,19 +143,27 @@ export interface Progress {
 
 /** Where along the route a position is: the step it is on, how far to the next turn and to the end, and how far off the route it is. */
 export function progressAlong(route: NavRoute, pos: LatLng): Progress {
-  let best = { step: 0, point: 0, d: Infinity };
+  // the position is dropped onto every stretch of the road (not just its corner points, which can be far apart on a straight): the nearest foot of a perpendicular says where on the road it is
+  let best = { step: 0, seg: 0, t: 0, d: Infinity };
+  const kx = Math.cos((pos.lat * Math.PI) / 180);
   route.steps.forEach((st, i) => {
     const pts = st.path.length > 0 ? st.path : [st.start, st.end];
-    pts.forEach((p, j) => {
-      const d = distanceMeters(pos, p);
-      if (d < best.d) best = { step: i, point: j, d };
-    });
+    for (let j = 0; j < pts.length - 1; j++) {
+      const ax = (pts[j].lng - pos.lng) * kx, ay = pts[j].lat - pos.lat, bx = (pts[j + 1].lng - pos.lng) * kx, by = pts[j + 1].lat - pos.lat;
+      const dx = bx - ax, dy = by - ay, len2 = dx * dx + dy * dy;
+      const t = len2 > 0 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / len2)) : 0;
+      const px = ax + dx * t, py = ay + dy * t;
+      const d = Math.hypot(px, py) * 111_320;
+      if (d < best.d) best = { step: i, seg: j, t, d };
+    }
   });
   const st = route.steps[best.step];
   const pts = st ? (st.path.length > 0 ? st.path : [st.start, st.end]) : [];
   let toTurn = 0;
-  for (let j = best.point; j < pts.length - 1; j++) toTurn += distanceMeters(pts[j], pts[j + 1]);
-  toTurn += pts.length > 0 ? distanceMeters(pos, pts[best.point]) : 0;
+  if (pts.length > 1) {
+    toTurn = distanceMeters(pts[best.seg], pts[best.seg + 1]) * (1 - best.t);
+    for (let j = best.seg + 1; j < pts.length - 1; j++) toTurn += distanceMeters(pts[j], pts[j + 1]);
+  }
   let remaining = toTurn;
   for (let i = best.step + 1; i < route.steps.length; i++) remaining += route.steps[i].meters;
   return { step: best.step, toTurn, remaining, off: best.d };
