@@ -178,7 +178,7 @@ type At = { lat: number; lng: number; within: number };
 const GREAT_CITY_AT: Record<string, At | At[]> = {
   Providence: { lat: 41.82, lng: -71.41, within: 0.4 }, Boston: { lat: 42.36, lng: -71.06, within: 0.4 }, Portland: [{ lat: 43.66, lng: -70.26, within: 0.4 }, { lat: 45.52, lng: -122.68, within: 0.5 }],
   Louisville: { lat: 38.25, lng: -85.76, within: 0.4 }, Lexington: { lat: 38, lng: -84.48, within: 0.4 }, Richmond: { lat: 37.55, lng: -77.46, within: 0.4 }, Norfolk: { lat: 36.85, lng: -76.29, within: 0.4 },
-  Charlotte: { lat: 35.23, lng: -80.84, within: 0.4 }, Wilmington: { lat: 34.24, lng: -77.95, within: 0.3 }, 'Virginia Beach': { lat: 36.85, lng: -75.98, within: 0.4 },
+  Charlotte: { lat: 35.23, lng: -80.84, within: 0.4 }, Wilmington: [{ lat: 34.24, lng: -77.95, within: 0.3 }, { lat: 39.75, lng: -75.55, within: 0.3 }], 'Virginia Beach': { lat: 36.85, lng: -75.98, within: 0.4 },
   Houston: { lat: 29.76, lng: -95.37, within: 0.6 }, Atlanta: { lat: 33.75, lng: -84.39, within: 0.6 }, Miami: { lat: 25.77, lng: -80.19, within: 0.5 }, 'Fort Worth': { lat: 32.73, lng: -97.32, within: 0.6 },
   'Oklahoma City': { lat: 35.47, lng: -97.52, within: 0.6 }, 'Kansas City': { lat: 39.1, lng: -94.58, within: 0.6 }, Chicago: { lat: 41.85, lng: -87.65, within: 0.6 }, Detroit: { lat: 42.33, lng: -83.05, within: 0.6 },
   Cleveland: { lat: 41.5, lng: -81.69, within: 0.5 }, Cincinnati: { lat: 39.13, lng: -84.51, within: 0.5 }, Columbus: { lat: 39.96, lng: -83, within: 0.5 }, Indianapolis: { lat: 39.77, lng: -86.16, within: 0.5 },
