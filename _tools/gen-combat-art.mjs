@@ -103,6 +103,22 @@ Object.assign(REFS, { dragont0: ['dragonc0', 'dragon'], dragont1: ['dragong', 'd
 const SOLO = (what) => `${STYLE} A single video game item picture: ONLY the weapon from the reference picture, ${what}, with NO hands, NO gloves and NO arms, drawn alone, upright and slightly angled, filling the picture with a small margin, centred, exactly the same weapon design as in the reference picture, on a perfectly flat solid magenta (#FF00FF) background with no floor, no shadow and no text.`;
 const SOLOS = { iron1h: 'a plain iron one-handed sword', steel1h: 'a fine steel one-handed sword', gilded1h: 'a gilded golden elven one-handed sword', night1h: 'a black glass-like one-handed sword', iron2h: 'a heavy iron two-handed greatsword', steel2h: 'a steel two-handed battleaxe', gilded2h: 'a gilded golden two-handed warhammer', night2h: 'an ebony two-handed greatsword', hunterbow: 'a wooden hunting bow with an arrow nocked', longbow: 'a steel-reinforced longbow with an arrow nocked (remove the wrist guard, the forearm and the glove completely; show the bow alone)', gildedbow: 'a gilded golden elven recurve bow with an arrow nocked', nightbow: 'a black glass-like recurve bow with an arrow nocked' };
 for (const [k, v] of Object.entries(SOLOS)) { WEAPONS[k + '-solo'] = SOLO(v); REFS[k + '-solo'] = k; }
+
+// the blades remade to sit in the hand the way the iron and steel ones do, the Dual Agony picture, and the realistic spellbooks (one per school)
+const REMAKE = (what) => `${STYLE} The FIRST reference picture is the player's single right gloved hand and forearm holding a sword, seen from behind and slightly above: keep the same hand, glove, grip, forearm, camera angle, framing and flat magenta background exactly as in it, and change only the sword, to the sword shown in the SECOND reference picture (${what}): the same blade design, colours and guard, held in the same way, pointing away from the camera and up. Only ONE hand and ONE arm.`;
+Object.assign(WEAPONS, {
+  night1h2: REMAKE('a black glass-like volcanic one-handed sword with a jagged green-black blade'),
+  gilded1h2: REMAKE('a gilded golden elven one-handed sword with a curved, leaf-shaped blade'),
+  dualagony: `${STYLE} A first-person video game view of both of the player's gloved hands seen from behind and slightly above, cropped at the forearms, on a perfectly flat solid magenta (#FF00FF) background with no floor and no shadow, no text: the LEFT hand (the left of the picture) raised and open, the palm forward, casting a ball of roaring orange flame that floats above it (as in the FIRST reference picture), and the RIGHT hand (the right of the picture) gripping the one-handed sword of the SECOND reference picture, the blade pointing up and away. Same gloves and sleeves as in the references.`,
+});
+const BOOK = (effect) => `${STYLE} A single game item picture on a perfectly flat solid magenta (#FF00FF) background with no floor, no shadow and no text: an ANCIENT SPELLBOOK lying open, seen from slightly above, with a worn dark leather cover, tarnished metal corners and a clasp, thick yellowed parchment pages covered in faded handwritten runes and diagrams, ${effect} floating just above the open pages and lighting them. Realistic, detailed and weathered. The whole book and the effect inside the picture with a small margin.`;
+Object.assign(WEAPONS, {
+  'book-fire': BOOK('a realistic roaring ball of orange and yellow flame with licking tongues of fire'),
+  'book-frost': BOOK('a realistic cluster of sharp pale blue ice shards and a large intricate snowflake of frost, with cold mist'),
+  'book-shock': BOOK('a realistic crackling fork of blue-white lightning arcing and sparking up from the pages (the book is OPEN, its two pages facing up, NOT closed)'),
+  'book-drain': BOOK('(the background must be the same bright pure magenta #FF00FF as everywhere, with no red tint) a realistic anatomical human heart, dark red, half of it withering and grey, with a swirl of dark red and violet energy streaming out of it'),
+});
+Object.assign(REFS, { night1h2: ['steel1h', 'night1h'], gilded1h2: ['steel1h', 'gilded1h'], dualagony: ['fire', 'iron1h'] });
 const PROMPTS = { ...DRAGON_T, ...ENEMIES, ...WEAPONS, dragonb: DRAGON_BODY, dragonh: DRAGON_HEAD, ...DRAGON_C, ...DRAGON_MID, ...DRAGON_GLIDE };
 const wanted = process.argv.slice(2);
 const names = wanted.length ? wanted : Object.keys(PROMPTS);

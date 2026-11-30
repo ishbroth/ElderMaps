@@ -44,6 +44,19 @@ export function SpellIcon({ school, size = 64 }: { school: ItemCls; size?: numbe
       : school === 'shock'
         ? <path d="M36 4 20 22h10l-6 16 18-20H32z" fill="#ffe96a" stroke="#fff6b0" strokeWidth="1.4" strokeLinejoin="round" />
         : <g><path d="M32 36C14 24 16 10 26 10c4 0 6 3 6 6 0-3 2-6 6-6 10 0 12 14-6 26z" fill="none" stroke="#e8e0d0" strokeWidth="2.2" strokeLinejoin="round" /><path d="M32 36C14 24 16 10 26 10c4 0 6 3 6 6v20z" fill="#c8323c" /></g>;
+  void sign;
+  return <img src={`${BASE}combat/weapons/book-${school}.webp`} width={size} height={size} alt="" aria-hidden="true" draggable={false} style={{ objectFit: 'contain' }} />;
+}
+
+/** The old drawn book (kept for a place the pictures are not wanted). */
+export function DrawnSpellIcon({ school, size = 64 }: { school: ItemCls; size?: number }) {
+  const sign = school === 'fire'
+    ? <path d="M32 6c3 7 10 11 10 20 0 6-4 10-10 10s-10-4-10-10c0-4 2-7 4-9 0 4 2 6 4 6 0-6-2-9 2-17z" fill="#ff8a24" stroke="#ffd36a" strokeWidth="1.6" strokeLinejoin="round" />
+    : school === 'frost'
+      ? <g stroke="#bfe8ff" strokeWidth="2.6" strokeLinecap="round" fill="none"><path d="M32 6v30M19 13l26 16M45 13 19 29" /><path d="M28 9l4 4 4-4M28 33l4-4 4 4M17 17l5 1-1 5M43 29l-5-1 1-5M47 17l-5 1 1 5M21 29l5-1-1-5" strokeWidth="1.6" /></g>
+      : school === 'shock'
+        ? <path d="M36 4 20 22h10l-6 16 18-20H32z" fill="#ffe96a" stroke="#fff6b0" strokeWidth="1.4" strokeLinejoin="round" />
+        : <g><path d="M32 36C14 24 16 10 26 10c4 0 6 3 6 6 0-3 2-6 6-6 10 0 12 14-6 26z" fill="none" stroke="#e8e0d0" strokeWidth="2.2" strokeLinejoin="round" /><path d="M32 36C14 24 16 10 26 10c4 0 6 3 6 6v20z" fill="#c8323c" /></g>;
   return (
     <svg viewBox="0 0 64 64" width={size} height={size} aria-hidden="true">
       <path d="M6 44c8-4 18-4 26 2 8-6 18-6 26-2v10c-8-4-18-4-26 2-8-6-18-6-26-2z" fill="#6b4a2a" stroke="#2b1c10" strokeWidth="1.5" strokeLinejoin="round" />
@@ -205,7 +218,7 @@ export function ShopBody({ onBought, region, preview, septims = 0 }: { onBought:
                   </>
                 : <small>LEARN MAGIC FIRST</small>}
           </div>
-          <div className="em-gun-pic em-dual-ico"><SpellIcon school="fire" size={46} /><i className="em-dual-sword" style={{ backgroundImage: `url(${BASE}combat/weapons/${weaponAt('onehand', 2).art}.webp)` }} aria-hidden="true" /></div>
+          <div className="em-gun-pic"><i style={{ backgroundImage: `url(${BASE}combat/weapons/dualagony.webp)` }} aria-hidden="true" /></div>
         </div>
         {state.pack.dual && (Number(state.arsenal.onehand) || 1) >= 4 && (() => {
           const pair = itemOf('pair'); const can = !!pair && !state.pack.pair && canPay(pair.cost, state.loot);
