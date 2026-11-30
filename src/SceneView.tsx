@@ -10,6 +10,7 @@ import { loreFor } from './lib/loreText';
 import { kindTitle, readableInk, type Province } from './lib/lore';
 import { db } from './lib/account';
 import { GLIMPSE_MESSAGES, requestGlimpse, type Glimpse } from './lib/glimpse';
+import { buzz } from './lib/haptics';
 import CombatScreen from './CombatScreen';
 import { finishRun, startRun, type RunStart } from './lib/clear';
 import { STARTING_ARSENAL, planFor, worthFor, type Arsenal } from './lib/combat/data';
@@ -94,7 +95,7 @@ export default function SceneView({ vacationOffer = false, onEstablish, onEnter,
     for (let attempt = 0; attempt < 40 && alive.current; attempt++) {
       const r = await requestGlimpse({ id: spot.id, name: spot.real || spot.name, kind: spot.kind, lat: spot.lat, lng: spot.lng, province: province.id, style });
       if (!alive.current) return;
-      if (r.kind === 'ready') { setGlimpse(r.glimpse); setState('ready'); setOwned(true); setKnown(true); onGlimpsed?.(spot.id); if (r.glimpse.charged) onSpent(); return; }
+      if (r.kind === 'ready') { buzz('success'); setGlimpse(r.glimpse); setState('ready'); setOwned(true); setKnown(true); onGlimpsed?.(spot.id); if (r.glimpse.charged) onSpent(); return; }
       if (r.kind === 'error') { setProblem(GLIMPSE_MESSAGES[r.reason] ?? GLIMPSE_MESSAGES.failed); setState('idle'); return; }
       await new Promise((res) => setTimeout(res, 4000));
     }
@@ -141,7 +142,7 @@ export default function SceneView({ vacationOffer = false, onEstablish, onEnter,
             onDone={async (res) => {
               const end = await finishRun(run.runId, res.won, province.id, spot.kind, res.potionsUsed, res.shoutsUsed, res.kills);
               if (end && end.xp) setXpLine('+' + end.xp.toFixed(1) + ' XP FOR THE FIGHT');
-              if (res.won) onCleared(spot.id);
+              if (res.won) { onCleared(spot.id); buzz('success'); } else buzz('warn');
               if (res.won && end?.loot) setPaidLine(`${end.paid ? 'LOOT: ' : 'HELD UNTIL YOU VISIT IN PERSON: '}${Object.entries(end.loot).map(([id, n]) => `${n} ${lootName(id).toUpperCase()}`).join(', ')}`);
             }}
             onExit={() => { setRun(null); setFought(true); }} />

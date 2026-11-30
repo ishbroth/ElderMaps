@@ -135,7 +135,7 @@ export default function AccountModal({ account, onClose }: { account: Account; o
 
         {!signedIn && (
           <>
-            <h2>{mode === 'in' ? 'ENTER THE REALM' : 'CONSCRIPT'}</h2>
+            <h2>{mode === 'in' ? 'ENTER THE REALM' : 'CONSCRIBE'}</h2>
             <label className="em-field">EMAIL<input type="email" value={email} autoComplete="email" inputMode="email" onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" /></label>
             {mode === 'in' && <label className="em-field">SERF NUMBER<input value={digits} inputMode="numeric" maxLength={4} pattern="[0-9]*" type="password" autoComplete="current-password" onChange={(e) => setDigits(e.target.value.replace(/\D/g, '').slice(0, 4))} placeholder="four digits" /></label>}
             {mode === 'new' && !sent && <p className="em-fine">A link will be sent to this address. Open it on this device to confirm it is yours: you will then make your character and choose your serf number.</p>}
@@ -145,7 +145,7 @@ export default function AccountModal({ account, onClose }: { account: Account; o
               {mode === 'in' ? (
                 <>
                   <button type="button" className="em-btn" disabled={busy || !/^\S+@\S+\.\S+$/.test(email) || digits.length !== 4} onClick={() => void hearth()}>{busy ? 'OPENING…' : 'ENTER THE REALM'}</button>
-                  <button type="button" className="em-btn em-btn-ghost" onClick={() => { setMode('new'); setNote(''); setSent(false); }}>CONSCRIPT</button>
+                  <button type="button" className="em-btn em-btn-ghost" onClick={() => { setMode('new'); setNote(''); setSent(false); }}>CONSCRIBE</button>
                 </>
               ) : (
                 <>

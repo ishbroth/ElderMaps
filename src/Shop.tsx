@@ -1,3 +1,4 @@
+import { buzz } from './lib/haptics';
 import { useEffect, useRef, useState } from 'react';
 import { buyItem, loadShop, type ShopItem, type ShopState } from './lib/shop';
 import { LOOT, isHerb, lootNameIn } from './lib/loot';
@@ -163,6 +164,7 @@ export function ShopBody({ onBought, region, preview, septims = 0 }: { onBought:
     const r = await buyItem(item.id, payShort);
     setBusy('');
     if (r === 'ok') {
+      buzz('success');
       if (item.kind === 'weapon' && item.cls && item.tier) equip(item.cls as ItemCls, item.tier);
       setState(await loadShop()); onBought();
     } else setNote(r === 'cannot_pay' ? 'NOT ENOUGH LOOT OR SEPTIMS' : r === 'owned' ? 'YOU HAVE THAT ALREADY' : r === 'need_previous' ? 'CRAFT THE EARLIER ONE FIRST' : r === 'need_magic' ? 'LEARN A SCHOOL OF MAGIC FIRST' : 'THAT DID NOT GO THROUGH: NOTHING WAS TAKEN');

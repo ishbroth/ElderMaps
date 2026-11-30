@@ -7,6 +7,7 @@ import {
 } from './lib/house';
 import { LOOT } from './lib/loot';
 import { shortOf } from './Shop';
+import { buzz } from './lib/haptics';
 import { HallShell, StairDefs, StairShell, UStairShell, doorLook, doorOutline, stairPal } from './StairArt';
 import { CELL, KX, KY, P, armsOf, doorsOf, type Rect } from './lib/houseLayout';
 
@@ -112,6 +113,7 @@ export default function House({ account, onClose, local, vaultKey, title }: { ac
     setBusy(true);
     const ok = apply(await call(body));
     setBusy(false);
+    buzz(ok ? 'tap' : 'warn');
     return ok;
   };
 

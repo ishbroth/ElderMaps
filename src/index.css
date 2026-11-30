@@ -679,3 +679,12 @@ button { font: inherit; }
   .em-tools button, .em-look-switch button { padding: 6px 7px; font-size: 9.5px; letter-spacing: 0.07em; white-space: nowrap; }
   .em-compass { top: 108px; }
 }
+
+/* the search field's clear button, and the CONSCRIPT button beside the switches (the auto-discover button gives it room) */
+.em-ledger-search .em-ledger-clear { padding: 0 9px; border-left: 0; font-size: 22px; line-height: 1; color: var(--sky-dim, #9aa3a8); }
+.em-ledger-search .em-ledger-clear:hover { color: var(--sky-ink, #f2f2ee); }
+.em-switch-wide { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-size: 10px; letter-spacing: 0.06em; }
+.em-conscript { flex: 0 0 auto; width: auto; padding: 0 10px; font-size: 10px; letter-spacing: 0.14em; white-space: nowrap; background: var(--sky-ink, #f2f2ee); color: var(--sky-on, #0c1014); }
+.em-ledger-switches .em-conscript { flex: 0 0 auto; width: auto; min-width: 0; padding: 0 9px; font-size: 10px; letter-spacing: 0.1em; line-height: 1.1; background: transparent; color: #e8c868; border-color: #e8c868; }
+.em-ledger-switches .em-switch-wide { flex: 1 1 0; min-width: 0; }
+.em-ledger-switches button.em-conscript { font-size: 10.5px !important; letter-spacing: 0.12em !important; }

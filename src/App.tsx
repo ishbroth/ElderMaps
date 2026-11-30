@@ -32,7 +32,7 @@ import { bearingBetween, riderSvg } from './lib/rider';
 import { createVivid, type Vivid } from './lib/vivid';
 import AccountModal from './Account';
 import { accountsEnabled, db, loadFound, reportDiscovery, useAccount } from './lib/account';
-import { hapticsEnabled, setHapticsEnabled } from './lib/haptics';
+import { buzz, hapticsEnabled, setHapticsEnabled } from './lib/haptics';
 import VoiceButton from './VoiceButton';
 import { nordify, setVoiceEnabled, speak, spokenDistance, stopSpeaking, voiceAvailable, voiceEnabled } from './lib/voice';
 import { loadWorld, type Metro, type World } from './lib/world';
@@ -267,7 +267,7 @@ export default function App() {
     if (!account.profile?.characterName || !account.home?.hearthNumber) { setupShown.current = true; setAccountOpen(true); }
   }, [account.session, account.loaded, account.profile?.characterName, account.home?.hearthNumber]);
   const toastTimer = useRef<number | undefined>(undefined);
-  const roadLayers = useRef<{ line?: google.maps.Polyline; halo?: google.maps.Polyline; casing?: google.maps.Polyline; pulse?: google.maps.Polyline; glow?: google.maps.Polyline; end?: HtmlMarkerHandle; me?: HtmlMarkerHandle }>({});
+  const roadLayers = useRef<{ line?: google.maps.Polyline; halo?: google.maps.Polyline; casing?: google.maps.Polyline; pulse?: google.maps.Polyline; glow?: google.maps.Polyline; trails?: google.maps.Polyline[]; end?: HtmlMarkerHandle; me?: HtmlMarkerHandle }>({});
   /** How far along the road each of its points is (meters), for the pulse; and how fast the rider is going (meters a second), for when the turns are called. */
   const routeCum = useRef<number[]>([]);
   const speedRef = useRef(0);
@@ -301,6 +301,8 @@ export default function App() {
   const signedUser = account.session?.user.id;
   useEffect(() => { if (signedUser) void loadVacations(); else { setVacations([]); setHomeRooms(0); } }, [signedUser, loadVacations]);
   const signedInUser = account.session?.user.id;
+  const wasSigned = useRef<string | undefined>(signedInUser);
+  useEffect(() => { if (signedInUser && !wasSigned.current) buzz('success'); wasSigned.current = signedInUser; }, [signedInUser]);
   useEffect(() => (signedInUser ? startPurchases(() => void accountRef.current?.refresh()) : undefined), [signedInUser]);
   useEffect(() => { accountRef.current = account; }, [account]);
   useEffect(() => {
@@ -335,7 +337,7 @@ export default function App() {
   const discover = useCallback((spot: Spot, here?: LatLng, metroId?: string) => {
     if (seenRef.current.has(spot.id)) return;
     setSeen((prev) => new Set(prev).add(spot.id));
-    say(`DISCOVERED: ${spot.name.toUpperCase()}`);
+    say(`DISCOVERED: ${spot.name.toUpperCase()}`); buzz('success');
     // signed in and on the spot: the server checks the position, keeps the place on the account and gives the points
     const who = accountRef.current?.session;
     if (who && here) void reportDiscovery(who.user.id, spot, here, metroId).then((r) => { if (r && r.added > 0) { say(`DISCOVERED: ${spot.name.toUpperCase()} · +${r.added} XP`); void accountRef.current?.refresh(); } });
@@ -597,6 +599,18 @@ export default function App() {
     void db().from('profiles').select('auto_discover').eq('user_id', id).maybeSingle().then((r) => { if ((r.data as { auto_discover?: boolean } | null)?.auto_discover) setFollowing(true); });
   }, [account.session?.user.id]);
   // where you stand, on the map: a shield with a pointer (the horse and rider take its place once a journey begins)
+  const addrMark = useRef<HtmlMarkerHandle | null>(null);
+  useEffect(() => {
+    addrMark.current?.setMap(null); addrMark.current = null;
+    const map = mapRef.current;
+    if (!selected || !selected.id.startsWith('a:') || !map) return;
+    // the same picture as on the card, on the spot, above everything (the top-down streets of a Town Legend too)
+    const el = pinElement(selected, readableInk(PROVINCES[selected.province]), true, false, false, () => undefined);
+    el.classList.add('em-addr-pin');
+    addrMark.current = createHtmlMarker({ position: { lat: selected.lat, lng: selected.lng }, element: el, zIndex: 30 });
+    addrMark.current.setMap(map);
+    return () => { addrMark.current?.setMap(null); addrMark.current = null; };
+  }, [selected]);
   const youMark = useRef<HtmlMarkerHandle | null>(null);
   const showYou = (here: LatLng | null) => {
     const map = mapRef.current;
@@ -686,7 +700,9 @@ export default function App() {
   const fogMetro = useRef<Metro | null>(null);
   const drawFog = useCallback(() => {
     const map = mapRef.current, cv = fogCv.current, box = mapBox.current;
-    if (!map || !cv || !box || (!localRef.current && !navFogRef.current)) return;
+    if (!map || !cv || !box) return;
+    // when no haze is wanted the canvas is wiped (it kept the last haze drawn on it, which showed as a dark large map when a journey began from inside a city)
+    if (!localRef.current && !navFogRef.current) { cv.getContext('2d')?.clearRect(0, 0, cv.width, cv.height); return; }
     const proj = map.getProjection(), bounds = map.getBounds();
     if (!proj || !bounds) return;
     const W = box.clientWidth, H = box.clientHeight, dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -949,7 +965,7 @@ export default function App() {
     streets.current?.detach();
     streets.current = null;
     const r = roadLayers.current;
-    r.line?.setMap(null); r.halo?.setMap(null); r.casing?.setMap(null); r.pulse?.setMap(null); r.glow?.setMap(null); r.end?.setMap(null); r.me?.setMap(null);
+    r.line?.setMap(null); r.halo?.setMap(null); r.casing?.setMap(null); r.pulse?.setMap(null); r.glow?.setMap(null); r.trails?.forEach((t) => t.setMap(null)); r.end?.setMap(null); r.me?.setMap(null);
     routeCum.current = []; speedRef.current = 0; lastFixAt.current = null;
     roadLayers.current = {};
   }, []);
@@ -977,6 +993,7 @@ export default function App() {
   }, [clearRoad]);
 
   function arrive(to: Spot) {
+    buzz('success');
     speak(nordify('Arrive at your destination'));
     discover(to);
     say(`YOU HAVE ARRIVED AT ${to.name.toUpperCase()}`);
@@ -984,6 +1001,7 @@ export default function App() {
   }
 
   const startTravel = async (to: Spot) => {
+    buzz('tap');
     const map = mapRef.current;
     if (!map) return;
     say('FINDING THE ROAD…');
@@ -1016,6 +1034,7 @@ export default function App() {
     overviewUntil.current = Date.now() + 3600;
     heading.current = 0;
     navApply(inMetro ? 'city' : 'wide');
+    drawFog();
     const bounds = new google.maps.LatLngBounds();
     route.path.forEach((p) => bounds.extend(p));
     map.fitBounds(bounds, 90);
@@ -1026,10 +1045,13 @@ export default function App() {
     roadLayers.current.casing = new google.maps.Polyline({ map, path: route.path, strokeColor: '#0f2a45', strokeWeight: 16, strokeOpacity: 0.55, zIndex: 2 });
     roadLayers.current.halo = new google.maps.Polyline({ map, path: route.path, strokeColor: '#dff0ff', strokeWeight: 11, strokeOpacity: 0.85, zIndex: 3 });
     roadLayers.current.glow = new google.maps.Polyline({ map, path: [], strokeColor: '#4aa8ff', strokeWeight: 26, strokeOpacity: 0, zIndex: 4 });
-    roadLayers.current.pulse = new google.maps.Polyline({ map, path: [], strokeColor: '#9fdcff', strokeWeight: 8, strokeOpacity: 0, zIndex: 5 });
+    // the hoofprints of an ethereal horse: a pair of horseshoes (one a little ahead of the other, to either side of the way), blue, shown where the shout has gone and left to fade behind it
+    const shoe = (x: number, y: number): string => `M${x - 2.5} ${y + 3} C${x - 3.1} ${y - 1.2} ${x - 1.7} ${y - 3.4} ${x} ${y - 3.4} C${x + 1.7} ${y - 3.4} ${x + 3.1} ${y - 1.2} ${x + 2.5} ${y + 3} L${x + 1.2} ${y + 3} C${x + 1.6} ${y - 0.7} ${x + 0.95} ${y - 2} ${x} ${y - 2} C${x - 0.95} ${y - 2} ${x - 1.6} ${y - 0.7} ${x - 1.2} ${y + 3} Z`;
+    const printPath = shoe(-4.2, -5) + ' ' + shoe(4.2, 5);
+    const prints = (opacity: number, edge: number): google.maps.IconSequence[] => [{ icon: { path: printPath, fillColor: '#cfeeff', fillOpacity: opacity, strokeColor: '#2f9bff', strokeOpacity: edge, strokeWeight: 1.1, scale: 3 }, offset: '0', repeat: '38px' }];
+    roadLayers.current.pulse = new google.maps.Polyline({ map, path: [], strokeColor: '#9fdcff', strokeWeight: 8, strokeOpacity: 0, zIndex: 6, icons: prints(1, 0.9) });
+    roadLayers.current.trails = [[0.62, 0.55], [0.34, 0.3], [0.16, 0.14]].map(([o, e]) => new google.maps.Polyline({ map, path: [], strokeOpacity: 0, zIndex: 5, icons: prints(o, e) }));
     { const cum = [0]; for (let i = 1; i < route.path.length; i++) cum.push(cum[i - 1] + distanceMeters(route.path[i - 1], route.path[i])); routeCum.current = cum; }
-    const print = { path: 'M-2.2 -1.4 Q-1.4 -2.2 -0.6 -1.4 L-0.6 1.4 Q-1.4 2 -2.2 1.4 Z M0.6 -1.4 Q1.4 -2.2 2.2 -1.4 L2.2 1.4 Q1.4 2 0.6 1.4 Z', fillColor: '#10243a', fillOpacity: 0.95, strokeOpacity: 0, scale: 2.1 };
-    roadLayers.current.line = new google.maps.Polyline({ map, path: route.path, strokeOpacity: 0, zIndex: 4, icons: [{ icon: print, offset: '0', repeat: '22px' }, { icon: { ...print, scale: 1.7, fillOpacity: 0.55 }, offset: '11px', repeat: '22px' }] });
     const endEl = pinElement(to, '#7a2a1a', true, true, false, () => undefined);
     roadLayers.current.end = createHtmlMarker({ position: dest, element: endEl, zIndex: 6 });
     roadLayers.current.end.setMap(map);
@@ -1116,10 +1138,18 @@ export default function App() {
       const here = cum[idx], total = cum[cum.length - 1];
       const phase = (nowMs % PULSE_MS) / PULSE_MS;
       const head = Math.min(total, here + phase * REACH), tail = Math.max(here, head - BAND * (0.35 + phase));
-      if (head - tail < 4) { r.pulse.setOptions({ strokeOpacity: 0 }); r.glow.setOptions({ strokeOpacity: 0 }); return; }
-      const pts: LatLng[] = [at(cum, path, tail)];
-      for (let k = idx + 1; k < cum.length && cum[k] < head; k++) if (cum[k] > tail) pts.push(path[k]);
-      pts.push(at(cum, path, head));
+      // the stretch of the road between two distances along it
+      const sub = (from: number, to: number): LatLng[] => {
+        const out: LatLng[] = [at(cum, path, from)];
+        for (let k = idx + 1; k < cum.length && cum[k] < to; k++) if (cum[k] > from) out.push(path[k]);
+        out.push(at(cum, path, to));
+        return out;
+      };
+      // behind the shout the prints stay a while, fading, until the next shout begins
+      const TR = 85;
+      (r.trails ?? []).forEach((tr, i) => { const e = tail - i * TR, st = Math.max(here, e - TR); tr.setPath(e - st > 6 ? sub(st, e) : []); });
+      if (head - tail < 4) { r.pulse.setOptions({ strokeOpacity: 0 }); r.glow.setOptions({ strokeOpacity: 0 }); r.pulse.setPath([]); return; }
+      const pts = sub(tail, head);
       const a = Math.pow(1 - phase, 1.15) * Math.min(1, phase * 9);
       r.pulse.setPath(pts); r.glow.setPath(pts);
       r.pulse.setOptions({ strokeOpacity: 0.95 * a, strokeWeight: 6 + 4 * phase });
@@ -1223,7 +1253,6 @@ export default function App() {
                 <button type="button" className={look === 'vivid' ? 'on' : ''} aria-pressed={look === 'vivid'} onClick={() => setLook('vivid')}>DRAGONVIEW</button>
                 <button type="button" className={look === 'oblivion' ? 'on' : ''} aria-pressed={look === 'oblivion'} onClick={() => setLook('oblivion')}>PARCHMENT</button>
               </div>
-              {accountsEnabled && !account.session && <button type="button" onClick={() => setAccountOpen(true)} title="Enter the realm">ENTER</button>}
             </div>
           </header>
         )}
@@ -1307,7 +1336,7 @@ export default function App() {
         <Ledger account={account} found={foundSpots} cleared={cleared} selected={selected} onOpenSpot={(sp) => { setSelected(sp); setViewing(sp); showMap(); mapRef.current?.panTo({ lat: sp.lat, lng: sp.lng }); }}
           onAccount={() => setAccountOpen(true)} onShop={() => setShopOpen(true)} onBuy={() => setBuyOpen(true)} onShareMap={() => void shareMap()} query={query} onQuery={setQuery} onSearch={(e) => void search(e)} onPick={(t) => { setQuery(t); void searchFor(t); }}
           following={following} onToggleFollow={() => { if (following) { setFollowing(false); rememberFollow(false); } else void locate(); }} voiceOn={voiceOn} onToggleVoice={() => { setVoiceEnabled(!voiceOn); setVoiceOn(!voiceOn); }}
-          onHouse={() => setHouseOpen(true)} nearby={nearby} legendSpots={legend ? legendSpots : null} legendName={legend && world ? loreName(legend.name, world.provinceOfSpot('', legend.lat, legend.lng, legend.country)) : null} invent={(name, iso) => (world ? loreName(name, world.provinceOfCountry(iso)) : name)} originName={originName} homeAddress={homeAddress} region={region} hapticsOn={hapticsOn} onToggleHaptics={() => { setHapticsEnabled(!hapticsOn); setHapticsOn(!hapticsOn); }} onTryCity={(c) => { const m = mapRef.current; if (!m) return; m.panTo({ lat: c.lat, lng: c.lng }); m.setZoom(Math.min(MAX_ZOOM, 9)); }} />
+          onConscript={accountsEnabled && !account.session ? () => { buzz('tap'); setAccountOpen(true); } : undefined} onHouse={() => setHouseOpen(true)} nearby={nearby} legendSpots={legend ? legendSpots : null} legendName={legend && world ? loreName(legend.name, world.provinceOfSpot('', legend.lat, legend.lng, legend.country)) : null} invent={(name, iso) => (world ? loreName(name, world.provinceOfCountry(iso)) : name)} originName={originName} homeAddress={homeAddress} region={region} hapticsOn={hapticsOn} onToggleHaptics={() => { setHapticsEnabled(!hapticsOn); setHapticsOn(!hapticsOn); }} onTryCity={(c) => { const m = mapRef.current; if (!m) return; m.panTo({ lat: c.lat, lng: c.lng }); m.setZoom(Math.min(MAX_ZOOM, 9)); }} />
       )}
     </div>
   );

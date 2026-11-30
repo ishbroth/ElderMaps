@@ -41,6 +41,8 @@ interface Props {
   voiceOn: boolean;
   onToggleVoice: () => void;
   hapticsOn: boolean;
+  /** Signed out: the CONSCRIPT button beside the switches, which opens the sign-in. */
+  onConscript?: () => void;
   onToggleHaptics: () => void;
   /** Takes the large map to a city. */
   onTryCity: (c: { name: string; lat: number; lng: number }) => void;
@@ -107,7 +109,7 @@ function DeleteLine({ onDeleted }: { onDeleted: () => void }) {
 }
 
 /** The Wayfarer's Ledger: the places found, the traveller's record and what can be shared (the twin of WastelandMaps' Locations, Data and Share tabs). */
-export default function Ledger({ account, found, cleared, selected, onOpenSpot, onAccount, onBuy, onShareMap, query: placeQuery, onQuery, onSearch, onPick, following, onToggleFollow, voiceOn, onToggleVoice, hapticsOn, onToggleHaptics, homeAddress, region, onTryCity, originName, nearby, legendSpots, legendName, invent }: Props) {
+export default function Ledger({ account, found, cleared, selected, onOpenSpot, onAccount, onBuy, onShareMap, query: placeQuery, onQuery, onSearch, onPick, following, onToggleFollow, voiceOn, onToggleVoice, hapticsOn, onToggleHaptics, onConscript, homeAddress, region, onTryCity, originName, nearby, legendSpots, legendName, invent }: Props) {
   const [tab, setTab] = useState<Tab>('quests');
   const tryRow = useRef<HTMLDivElement>(null);
   // the addresses and places Google suggests as you type, a short wait after the last key
@@ -145,7 +147,8 @@ export default function Ledger({ account, found, cleared, selected, onOpenSpot, 
   const homeTip = account.home?.address ?? null;
   const shownTips = (() => {
     const q = placeQuery.trim().toLowerCase();
-    if (homeTip && focused && q.length === 0) return [homeTip];
+    if (!focused) return []; // (tapping away from the field closes the list)
+    if (homeTip && q.length === 0) return [homeTip];
     if (q.length < 1) return tips;
     const rest = tips.filter((t) => t !== homeTip);
     return homeTip && homeTip.toLowerCase().includes(q) ? [homeTip, ...rest].slice(0, 6) : tips;
@@ -156,6 +159,7 @@ export default function Ledger({ account, found, cleared, selected, onOpenSpot, 
       <div className="em-ledger-searchwrap">
         <form className="em-ledger-search" onSubmit={(e) => { setTips([]); onSearch(e); }}>
           <input value={placeQuery} onChange={(e) => onQuery(e.target.value)} onFocus={() => setFocused(true)} onBlur={() => window.setTimeout(() => setFocused(false), 150)} placeholder="Seek a city, a keep, a waterfall…" aria-label="Search for a place" />
+          {placeQuery.length > 0 && <button type="button" className="em-ledger-clear" aria-label="Clear the search" title="Clear" onMouseDown={(e) => e.preventDefault()} onClick={() => { onQuery(''); setTips([]); }}>×</button>}
           <button type="submit" aria-label="Search">⌕</button>
         </form>
         {(shownTips.length > 0) && (
@@ -168,6 +172,7 @@ export default function Ledger({ account, found, cleared, selected, onOpenSpot, 
         <button type="button" className={'em-switch-wide' + (following ? ' on' : '')} aria-pressed={following} onClick={onToggleFollow} title="Find places as you walk, drive or ride">{following ? '◉ AUTO-DISCOVER ON' : '○ AUTO-DISCOVER OFF'}</button>
         {voiceAvailable() && <button type="button" className={'em-switch' + (voiceOn ? ' on' : '')} aria-pressed={voiceOn} aria-label={voiceOn ? 'Mute the road\'s voice' : 'Unmute the road\'s voice'} title={voiceOn ? 'Mute the voice' : 'Unmute the voice'} onClick={onToggleVoice}>{voiceOn ? '♪' : '♪̸'}</button>}
         {hapticsAvailable() && <button type="button" className={'em-switch' + (hapticsOn ? ' on' : '')} aria-pressed={hapticsOn} aria-label={hapticsOn ? 'Turn the buzz off' : 'Turn the buzz on'} title={hapticsOn ? 'Buzz on' : 'Buzz off'} onClick={onToggleHaptics}>{hapticsOn ? '≋' : '—'}</button>}
+        {onConscript && <button type="button" className="em-switch em-conscript" onClick={onConscript} title="Sign in or make your account">CONSCRIPT</button>}
       </div>
       <div className="em-try">
         <button type="button" className="em-try-arrow" aria-label="Scroll the cities left" onClick={() => tryRow.current?.scrollBy({ left: -220, behavior: 'smooth' })}>‹</button>
