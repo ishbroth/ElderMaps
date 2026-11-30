@@ -151,7 +151,17 @@ const NAME_OVERRIDES: Record<string, string> = {
   'Chicago|*': 'Chicagus',
   'Detroit|*': 'Carriage City',
   'Cleveland|*': 'Clevelum',
-  'Cincinnati|*': 'Cincinnaius',
+  'Cincinnati|*': 'Cincinnium',
+  'Providence|*': 'Provincewood',
+  'Boston|*': 'Bostoak',
+  'Portland|*': 'Courtland',
+  'Louisville|*': 'Louisvium',
+  'Lexington|*': 'Lexingdom',
+  'Richmond|*': 'Richcastle',
+  'Norfolk|*': 'Norfell',
+  'Charlotte|*': 'Charlet',
+  'Wilmington|*': 'Wilmingus',
+  'Virginia Beach|*': 'Virginiumshore',
   'Columbus|*': 'Culumbica',
   'Indianapolis|*': 'Endianepulum',
   'Milwaukee|*': 'Millwater',
@@ -164,7 +174,11 @@ const NAME_OVERRIDES: Record<string, string> = {
 };
 
 /** Places that share a name with a great city but are not it (the other Columbus, Washington, Cleveland and Miami are ordinary towns), told apart by where they stand: the great city's own spot, and how near counts. */
-const GREAT_CITY_AT: Record<string, { lat: number; lng: number; within: number }> = {
+type At = { lat: number; lng: number; within: number };
+const GREAT_CITY_AT: Record<string, At | At[]> = {
+  Providence: { lat: 41.82, lng: -71.41, within: 0.4 }, Boston: { lat: 42.36, lng: -71.06, within: 0.4 }, Portland: [{ lat: 43.66, lng: -70.26, within: 0.4 }, { lat: 45.52, lng: -122.68, within: 0.5 }],
+  Louisville: { lat: 38.25, lng: -85.76, within: 0.4 }, Lexington: { lat: 38, lng: -84.48, within: 0.4 }, Richmond: { lat: 37.55, lng: -77.46, within: 0.4 }, Norfolk: { lat: 36.85, lng: -76.29, within: 0.4 },
+  Charlotte: { lat: 35.23, lng: -80.84, within: 0.4 }, Wilmington: { lat: 34.24, lng: -77.95, within: 0.3 }, 'Virginia Beach': { lat: 36.85, lng: -75.98, within: 0.4 },
   Houston: { lat: 29.76, lng: -95.37, within: 0.6 }, Atlanta: { lat: 33.75, lng: -84.39, within: 0.6 }, Miami: { lat: 25.77, lng: -80.19, within: 0.5 }, 'Fort Worth': { lat: 32.73, lng: -97.32, within: 0.6 },
   'Oklahoma City': { lat: 35.47, lng: -97.52, within: 0.6 }, 'Kansas City': { lat: 39.1, lng: -94.58, within: 0.6 }, Chicago: { lat: 41.85, lng: -87.65, within: 0.6 }, Detroit: { lat: 42.33, lng: -83.05, within: 0.6 },
   Cleveland: { lat: 41.5, lng: -81.69, within: 0.5 }, Cincinnati: { lat: 39.13, lng: -84.51, within: 0.5 }, Columbus: { lat: 39.96, lng: -83, within: 0.5 }, Indianapolis: { lat: 39.77, lng: -86.16, within: 0.5 },
@@ -180,8 +194,9 @@ const SAINT_WORD: Partial<Record<ProvinceId, string[]>> = {
 const NEW_WORD: Partial<Record<ProvinceId, string>> = { cyrodiil: 'Olde', skyrim: 'Uld', solstheim: 'Uld', atmora: 'Uld', highrock: 'Olt', valenwood: 'Niv' };
 
 export function loreName(real: string, province: ProvinceId, at?: { lat: number; lng: number }): string {
-  const here = GREAT_CITY_AT[real];
-  const isGreat = !at || !here || Math.hypot(at.lat - here.lat, (at.lng - here.lng) * 0.8) <= here.within;
+  const heres = GREAT_CITY_AT[real];
+  const list = heres ? (Array.isArray(heres) ? heres : [heres]) : null;
+  const isGreat = !at || !list || list.some((h) => Math.hypot(at.lat - h.lat, (at.lng - h.lng) * 0.8) <= h.within);
   // (Kansas City, Kansas is the old half, on the west side of the state line)
   if (real === 'Kansas City' && at && isGreat && at.lng < -94.615) return 'Old Kansatch';
   const chosen = NAME_OVERRIDES[`${real}|${province}`] ?? (isGreat ? NAME_OVERRIDES[`${real}|*`] : undefined);
