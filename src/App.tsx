@@ -89,16 +89,19 @@ function loadSeen(): Set<string> {
 /** Back up to the map (the page scrolls, upright): used whenever a map icon is tapped, even when its card was already the open one. */
 const showMap = () => { const app = document.querySelector('.em-app'); if (app && app.scrollTop > 4) app.scrollTo({ top: 0, behavior: 'smooth' }); };
 
-/** The hearth: a large castle with the traveller's own shield small in the middle of it. */
+/** The hearth: a large castle whose door is the traveller's own shield, reshaped into an arched door. */
 function hearthSvg(sigilCity: string | undefined, sigilIso: string | undefined): string {
   const shield = sigilCity ? crestSvg(sigilCity, sigilIso ?? '', true) : '';
   return '<svg viewBox="0 0 48 48" width="100%" height="100%" overflow="visible" aria-hidden="true">'
     + '<path d="M4 44V14h5v-4h3v4h3v-4h3v4h4V8h-3V4l5 3 5-3v4h-3v6h4v-4h3v4h3v-4h3v4h5v30z" fill="#8f8776" stroke="#14110d" stroke-width="1.8" stroke-linejoin="round"/>'
     + '<path d="M4 44h40v2H4z" fill="#3a342a" stroke="#14110d" stroke-width="1.2"/>'
     + '<path d="M9 22v3M15 22v3M33 22v3M39 22v3" stroke="#14110d" stroke-width="1.6" stroke-linecap="round"/>'
-    + '<path d="M20 44V36a4 4 0 0 1 8 0v8z" fill="#2a241b" stroke="#14110d" stroke-width="1.4"/>'
-    + '<path d="M12 44h24" stroke="#5c5444" stroke-width="1"/>'
-    + (shield ? '<svg x="16.5" y="15" width="15" height="17" viewBox="0 0 24 24">' + shield.replace(/^<svg[^>]*>/, '').replace(/<\/svg>$/, '') + '</svg>' : '')
+    + '<defs><clipPath id="hearth-door"><path d="M17.5 44V34.5a6.5 6.5 0 0 1 13 0V44z"/></clipPath></defs>'
+    + '<path d="M16 44V34.5a8 8 0 0 1 16 0V44z" fill="#2a241b" stroke="#14110d" stroke-width="1.6"/>'
+    + (shield ? '<g clip-path="url(#hearth-door)"><svg x="15" y="24" width="18" height="27" viewBox="0 0 24 24" preserveAspectRatio="none">' + shield.replace(/^<svg[^>]*>/, '').replace(/<\/svg>$/, '') + '</svg></g>' : '')
+    + '<path d="M17.5 44V34.5a6.5 6.5 0 0 1 13 0V44z" fill="none" stroke="#14110d" stroke-width="1"/>'
+    + '<path d="M24 28v16" stroke="#14110d" stroke-width="0.5" opacity="0.5"/>'
+    + '<circle cx="27.6" cy="39.5" r="0.7" fill="#d8c89a" stroke="#14110d" stroke-width="0.3"/>'
     + '</svg>';
 }
 
@@ -863,6 +866,21 @@ export default function App() {
   };
 
   useEffect(() => { if (local && fogCtx.current.mode === 'lookup' && !fogCtx.current.canPan && !selected && !viewing && !legend) leaveLocal(); }, [local, selected, viewing, legend, leaveLocal]);
+
+  // the traveller's hearth stays on the city's own map too (when their home is within the city's view)
+  const homeLocal = useRef<HtmlMarkerHandle | null>(null);
+  useEffect(() => {
+    homeLocal.current?.setMap(null); homeLocal.current = null;
+    const map = mapRef.current; const hh = account.home; const pf = account.profile;
+    if (!local || !map || !world || !hh || hh.lat === undefined || hh.lng === undefined || !hh.placeId) return;
+    const c = map.getCenter(); const m = fogMetro.current;
+    if (c && distanceMeters({ lat: c.lat(), lng: c.lng() }, { lat: hh.lat, lng: hh.lng }) > Math.max(30000, (m?.radiusKm ?? 30) * 1000)) return;
+    const spot: Spot = { id: hh.placeId, kind: 'house', real: hh.address ?? 'Your hearth', name: (hh.address ?? 'Your hearth').split(',')[0], province: world.provinceAt(hh.lat, hh.lng), lat: hh.lat, lng: hh.lng, fame: 999, pic: 'hearth', note: 'Your hearth', iso2: pf?.sigilIso ?? undefined, sigilCity: pf?.sigilCity ?? undefined };
+    const el = pinElement(spot, readableInk(PROVINCES[spot.province]), true, false, false, () => { setSelected(spot); showMap(); });
+    homeLocal.current = createHtmlMarker({ position: { lat: hh.lat, lng: hh.lng }, element: el, zIndex: 25 });
+    homeLocal.current.setMap(map);
+    return () => { homeLocal.current?.setMap(null); homeLocal.current = null; };
+  }, [local, account.home?.lat, account.home?.lng, account.home?.placeId, account.profile?.sigilCity, world]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const locate = async () => {
     const map = mapRef.current;
