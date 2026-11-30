@@ -146,7 +146,7 @@ export default function CombatScreen({ title, imageUrl, plan, spawns, tags, arse
   const openWheel = () => { if (wheel) { closeWheel(); return; } if (g) g.paused = true; setPend(heldNow()); setSide(null); setFrom(0); setWheel(true); };
   const armBoth = (cls: ItemCls) => { if (!g) return; g.arm({ both: { cls, tier: arsenal[cls] as number } }); setHands(g.slots.map((x) => x.weapon.cls)); closeWheel(); };
   const itemOf = (it: HandItem | null) => (it ? weaponAt(it.cls, Math.max(1, it.tier) as 1 | 2 | 3 | 4) : null);
-  const thumbOf = (it: HandItem): string | null => { const w = itemOf(it); return w ? `${import.meta.env.BASE_URL}combat/weapons/${w.art}.webp` : null; };
+  const thumbOf = (it: HandItem): string | null => { const w = itemOf(it); return w ? `${import.meta.env.BASE_URL}combat/weapons/${w.art}-solo.webp` : null; };
   const labelOf = (it: HandItem): string => (isSpell(it.cls) ? CLASS_NAME[it.cls].replace('LIFE ', '').replace('FIRE', 'FLAME') : 'WEAPON');
   const openSide = (sd: 'left' | 'right') => { setSide(sd); setFrom(0); };
   const pickHand = (sd: 'left' | 'right', it: HandItem) => {
@@ -174,7 +174,7 @@ export default function CombatScreen({ title, imageUrl, plan, spawns, tags, arse
     const w = owned ? weaponAt(cls, arsenal[cls] as 1 | 2 | 3 | 4) : null;
     return (
       <button key={where} type="button" className={`em-wheel-slot em-wheel-${where}${hands.includes(cls) ? ' on' : ''}${owned ? '' : ' locked'}`} disabled={!owned} onClick={() => armBoth(cls)} title={w ? w.name : `${CLASS_NAME[cls]}: not yet forged`}>
-        {w ? <><i style={{ backgroundImage: `url(${import.meta.env.BASE_URL}combat/weapons/${w.art}.webp)` }} aria-hidden="true" /><small>{w.name}</small></> : <span aria-hidden="true">🔒</span>}
+        {w ? <><i style={{ backgroundImage: `url(${import.meta.env.BASE_URL}combat/weapons/${w.art}-solo.webp)` }} aria-hidden="true" /><small>{w.name}</small></> : <span aria-hidden="true">🔒</span>}
       </button>
     );
   };
@@ -436,10 +436,24 @@ function drawEffect(ctx: CanvasRenderingContext2D, f: Effect, W: number, H: numb
     ctx.strokeStyle = `rgba(255,255,255,${0.5 * (1 - k)})`; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(x1, y1, 50, -2.4 + k, -0.8 + k * 1.4); ctx.stroke();
   } else if (f.kind === 'arrow') {
     // it arcs a little: the middle of its flight is higher than a straight line
-    const hgt = (f.arc ?? 0.09) * H;
-    const x = x0 + (x1 - x0) * k, y = y0 + (y1 - y0) * k - Math.sin(k * Math.PI) * hgt;
-    const k2 = Math.min(1, k + 0.04), xb = x0 + (x1 - x0) * k2, yb = y0 + (y1 - y0) * k2 - Math.sin(k2 * Math.PI) * hgt;
-    ctx.strokeStyle = '#e9dcb8'; ctx.lineWidth = 2 + 2 * Math.min(1, f.size); ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x - (xb - x) * 5, y - (yb - y) * 5); ctx.stroke();
+    // a white, worn streak (broken and ragged like the arrow's line in Skyrim), with only a slight arc
+    const hgt = (f.arc ?? 0.05) * H * 0.6;
+    const at = (q: number): [number, number] => [x0 + (x1 - x0) * q, y0 + (y1 - y0) * q - Math.sin(q * Math.PI) * hgt];
+    const tail = Math.max(0, k - 0.3);
+    ctx.lineCap = 'butt'; ctx.shadowColor = 'rgba(255,255,255,0.6)'; ctx.shadowBlur = 5;
+    for (let strand = 0; strand < 3; strand++) {
+      const off = (strand - 1) * 1.8 * Math.min(1, f.size + 0.3);
+      ctx.strokeStyle = `rgba(255,255,255,${strand === 1 ? 0.95 : 0.45})`; ctx.lineWidth = strand === 1 ? 2.4 : 1.1;
+      ctx.beginPath(); const steps = 22;
+      for (let i = 0; i <= steps; i++) {
+        const q = tail + (k - tail) * (i / steps); const [px, py] = at(q);
+        const gap = Math.sin(i * 12.9898 + strand * 78.233) * 43758.5453, rough = gap - Math.floor(gap);   // (a fixed raggedness, so it does not flicker)
+        const jx = (rough - 0.5) * 1.6, jy = (rough - 0.5) * 1.6 + off;
+        if (rough > 0.82 || (i % 5 === 4 && strand !== 1)) ctx.moveTo(px + jx, py + jy); else if (i === 0) ctx.moveTo(px + jx, py + jy); else ctx.lineTo(px + jx, py + jy);
+      }
+      ctx.stroke();
+    }
+    const [hx, hy] = at(k); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(hx, hy, 1.6 + 1.2 * Math.min(1, f.size), 0, 7); ctx.fill();
   } else if (f.kind === 'bolt') {
     ctx.strokeStyle = `rgba(190,230,255,${1 - k})`; ctx.lineWidth = 3 + 3 * f.size; ctx.shadowColor = '#8fd0ff'; ctx.shadowBlur = 16; ctx.beginPath(); ctx.moveTo(x0, y0);
     for (let i = 1; i <= 10; i++) { const t = i / 10; ctx.lineTo(x0 + (x1 - x0) * t + (Math.random() - 0.5) * 26 * (1 - t * 0.4), y0 + (y1 - y0) * t + (Math.random() - 0.5) * 26 * (1 - t * 0.4)); }
@@ -533,10 +547,31 @@ function drawHands(ctx: CanvasRenderingContext2D, g: Game, art: CombatAssets, W:
     // at rest only the tops of the hands show above the bottom edge; they rise as the weapon is readied and come up fully into a strike
     let rot = -0.08 * s.charge, dy = 0, dx = 0;
     const rest = 0.14 * h - 0.14 * h * s.charge; // at rest the hand and the weapon's grip show above the bottom edge, and they come up as the weapon is readied
-    if (s.swing > 0) { const k = s.swing; const a = Math.sin(k * Math.PI); rot = (s.weapon.melee ? -0.7 : -0.12) * a * (1 - k * 0.2); dy = -0.4 * h * a; dx = s.weapon.melee ? -0.1 * w * a : 0; }
+    let sy = 1, sx = 1;
+    if (s.swing > 0) {
+      const k = s.swing, a = Math.sin(k * Math.PI), ease = (x: number) => x * x * (3 - 2 * x), seg = (x: number, lo: number, hi: number) => ease(Math.min(1, Math.max(0, (x - lo) / (hi - lo))));
+      // the arm bends and straightens as well as turning: it draws back, then drives through
+      if (s.style === 'stab') {
+        const draw = seg(k, 0, 0.3), drive = seg(k, 0.3, 0.6), back = seg(k, 0.6, 1);
+        dy = h * (0.16 * draw - 0.62 * drive + 0.62 * back); rot = -0.12 * draw + 0.1 * drive - 0.1 * back; sx = sy = 1 + 0.06 * draw - 0.2 * drive + 0.2 * back; dx = -0.05 * w * drive;
+      } else if (s.style === 'back') {
+        const draw = seg(k, 0, 0.3), cut = seg(k, 0.3, 0.75), rec = seg(k, 0.75, 1);
+        dx = w * (0.28 * draw - 0.5 * cut + 0.22 * rec); dy = h * (-0.12 * draw - 0.22 * cut + 0.34 * rec) ; rot = 0.55 * draw - 1.5 * cut + 0.95 * rec;
+      } else if (s.style === 'sweep') {
+        const draw = seg(k, 0, 0.25), cut = seg(k, 0.25, 0.7), rec = seg(k, 0.7, 1);
+        dx = w * (0.55 * draw - 1.45 * cut + 0.9 * rec); dy = h * (-0.2 * draw - 0.1 * cut + 0.3 * rec); rot = 1.05 * draw - 2.3 * cut + 1.25 * rec;
+      } else if (s.style === 'hammer') {
+        const up = seg(k, 0, 0.35), slam = seg(k, 0.35, 0.55), rec = seg(k, 0.6, 1);
+        // it is raised high and back, then the arm drives it down and away: it shortens as it comes down onto the foe, and rises again
+        dy = h * (-0.6 * up + 0.62 * slam); rot = -0.18 * up + 0.18 * slam - 0.0 * rec; sy = 1 + 0.12 * up - 0.52 * slam + 0.4 * rec; sx = 1 + 0.06 * up - 0.12 * slam + 0.06 * rec;
+      } else if (s.style === 'cross') {
+        const draw = seg(k, 0, 0.25), cut = seg(k, 0.25, 0.7), rec = seg(k, 0.7, 1);
+        dx = w * (0.32 * draw - 0.75 * cut + 0.43 * rec); dy = h * (-0.2 * draw - 0.15 * cut + 0.35 * rec); rot = 0.75 * draw - 1.7 * cut + 0.95 * rec;
+      } else { rot = (s.weapon.melee ? -0.7 : -0.12) * a * (1 - k * 0.2); dy = -0.4 * h * a; dx = s.weapon.melee ? -0.1 * w * a : 0; }
+    }
     ctx.save();
     // lower on the screen: the forearms rise from the bottom edge, with the hand and weapon in the lower part of the picture
-    ctx.translate(baseX + (left ? -dx : dx), H + rest + dy); ctx.rotate(left ? -rot : rot);
+    ctx.translate(baseX + (left ? -dx : dx), H + rest + dy); ctx.rotate(left ? -rot : rot); if (sx !== 1 || sy !== 1) ctx.scale(sx, sy);
     if (left && !bothInPicture) ctx.scale(-1, 1);
     if (img) { const bent = bentArm(img, s.weapon.art, s.weapon.cls); if (bent) ctx.drawImage(bent.cv, -w / 2, -h * 0.92, w, h * bent.hk); else ctx.drawImage(img, -w / 2, -h * 0.92, w, h); }
     else { ctx.fillStyle = isSpell(s.weapon.cls) ? SPELL_COLOR[s.weapon.cls] : '#aaa'; ctx.fillRect(-w * 0.1, -h * 0.9, w * 0.2, h * 0.9); }

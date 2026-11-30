@@ -102,7 +102,7 @@ function GunCard({ cls, state, region, busy, onCraft, label, noBack }: { cls: It
     if (t <= owned) { equip(cls, t); tick((n) => n + 1); }
   };
   const swipe = useRef<number | null>(null);
-  const art = `${BASE}combat/weapons/${w.art}.webp`;
+  const art = `${BASE}combat/weapons/${w.art}-solo.webp`;
   return (
     <div className="em-gun" role="group" aria-label={`${label ?? CLASS_NAME[cls]}: ${w.name}`}>
       <div className={`em-gun-card${have ? ' have' : affordable && next ? ' can' : ' dim'}`}

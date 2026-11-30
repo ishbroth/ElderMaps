@@ -114,6 +114,9 @@ export interface Slot {
   /** This hand's own finger: down or not, and where it points. */
   holding: boolean;
   aim: { u: number; v: number };
+  /** How the weapon moves in the swing now going on (for the picture of the arms), and which of its two one-handed blows comes next. */
+  style?: 'stab' | 'back' | 'sweep' | 'hammer' | 'cross';
+  alt?: boolean;
 }
 
 export interface GameOptions {
@@ -224,7 +227,7 @@ export class Game {
   setHands(classes: ItemCls[]) {
     const owned = classes.filter((c) => this.arsenal[c] > 0);
     const list = owned.length ? owned : (['onehand'] as ItemCls[]);
-    const mk = (c: ItemCls, hand: Slot['hand']): Slot => ({ weapon: weaponAt(c, (this.arsenal[c] || 1) as 1 | 2 | 3 | 4), charge: 0, cd: 0, swing: 0, charging: false, held: 0, hand, holding: false, aim: { u: 0.5, v: 0.6 } });
+    const mk = (c: ItemCls, hand: Slot['hand']): Slot => ({ weapon: weaponAt(c, (this.arsenal[c] || 1) as 1 | 2 | 3 | 4), charge: 0, cd: 0, swing: 0, charging: false, held: 0, hand, holding: false, aim: { u: 0.5, v: 0.6 }, alt: hand === 'left' });
     const first = list[0];
     if (first === 'twohand' || first === 'bow') { this.slots = [mk(first, 'both')]; return; }
     // the right hand holds the one-handed weapon and the left hand holds magic, always; a hand with nothing for it stays empty
@@ -235,7 +238,7 @@ export class Game {
 
   /** Arms the hands as the wheel chose: a two-handed weapon or the bow (both), or an item in the left and/or the right hand (each a one-handed weapon or a school of magic, at the tier given). */
   arm(choice: { both?: { cls: ItemCls; tier: number } | null; left?: { cls: ItemCls; tier: number } | null; right?: { cls: ItemCls; tier: number } | null }) {
-    const mk = (it: { cls: ItemCls; tier: number }, hand: Slot['hand']): Slot => ({ weapon: weaponAt(it.cls, Math.max(1, Math.min(4, it.tier)) as 1 | 2 | 3 | 4), charge: 0, cd: 0, swing: 0, charging: false, held: 0, hand, holding: false, aim: { u: 0.5, v: 0.6 } });
+    const mk = (it: { cls: ItemCls; tier: number }, hand: Slot['hand']): Slot => ({ weapon: weaponAt(it.cls, Math.max(1, Math.min(4, it.tier)) as 1 | 2 | 3 | 4), charge: 0, cd: 0, swing: 0, charging: false, held: 0, hand, holding: false, aim: { u: 0.5, v: 0.6 }, alt: hand === 'left' });
     if (choice.both) { this.slots = [mk(choice.both, 'both')]; return; }
     const slots: Slot[] = [];
     if (choice.right) slots.push(mk(choice.right, 'right'));
@@ -318,6 +321,11 @@ export class Game {
     const dmg = w.damage * (0.25 + 0.75 * strength) * (crit ? 1.25 : 1);
     const target = this.pick(slot.aim.u, slot.aim.v, w.melee);
     slot.cd = w.swing; slot.swing = 0.0001;
+    // how the arm moves: two one-handed blows in turn (a stab, then a backslash; the other hand starts with the other one), a two-handed weapon swiping across (tapped) or hammering down (held), both blades crossing
+    if (mode === 'dual') slot.style = 'cross';
+    else if (w.cls === 'twohand') slot.style = slot.held < TAP_SECONDS ? 'sweep' : 'hammer';
+    else if (w.cls === 'onehand') { slot.style = slot.alt ? 'back' : 'stab'; slot.alt = !slot.alt; }
+    else slot.style = undefined;
     const fromU = slot.hand === 'both' ? 0.5 : slot.hand === 'right' ? (this.slots.length > 1 ? 0.65 : 0.6) : (this.slots.length > 1 ? 0.35 : 0.4);
     if (w.cls === 'bow' || w.cls === 'twohand' || mode === 'dual') { this.special(slot, strength, mode, fromU); return; }
     if (!target) { this.effects.push({ kind: w.melee ? 'miss' : w.cls === 'shock' ? 'bolt' : w.cls === 'frost' ? 'spike' : 'fireball', u0: fromU, v0: 1, u: slot.aim.u, v: slot.aim.v, t: 0, life: w.melee ? 0.3 : 0.4, size: strength }); return; }
@@ -379,7 +387,7 @@ export class Game {
         return;
       }
       const dmg = w.damage * (0.3 + 0.7 * strength) * (crit ? 1.25 : 1), flight = 0.8;
-      this.effects.push({ kind: 'arrow', u0: 0.5, v0: 1, u: au, v: av, t: 0, life: flight, size: 0.6 + 0.4 * strength, arc: 0.3 });
+      this.effects.push({ kind: 'arrow', u0: 0.5, v0: 1, u: au, v: av, t: 0, life: flight, size: 0.6 + 0.4 * strength, arc: 0.1 });
       // the farther it was drawn the farther it carries: a fully drawn bow reaches the smallest, farthest foe the moment it appears
       const reach = WEAK_P * Math.pow(1 - Math.min(1, strength), 1.5);
       later(flight, () => {

@@ -722,3 +722,8 @@ button { font: inherit; }
 .em-status { font-size: 0.5em; letter-spacing: 0.14em; font-weight: 400; vertical-align: middle; color: var(--sky-dim, #9aa3a8); text-transform: none; }
 .em-status.em-uncharted { font-style: italic; letter-spacing: 0.06em; }
 .em-card-foes { margin: 2px 0; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; }
+
+/* the weapons by themselves, whole inside the circle with the name beneath */
+.em-wheel-slot i, .em-wheel-opt i { inset: 5px 8px 19px; background-size: contain; background-repeat: no-repeat; background-position: center; }
+.em-wheel-slot svg, .em-wheel-opt svg { top: 5px; }
+.em-gun-pic i:not(.em-dual-sword) { background-size: contain; background-repeat: no-repeat; background-position: center; }

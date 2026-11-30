@@ -98,6 +98,11 @@ const DRAGON_T = {
 };
 const REFS = { dragonb: 'dragon', dragonh: 'dragon', dragonc0: 'dragon', dragonc1: 'dragon', dragonc2: 'dragon', dragonc3: 'dragon', dragonc4: ['dragonc0', 'dragonc1'], dragonc5: ['dragonc1', 'dragonc2'], dragonc6: ['dragonc2', 'dragonc0'], dragonc7: ['dragonc0', 'dragonc3'], night2h: ['night2h.old', '@C:/Users/appli/Downloads/OIP (13).webp'], dragong: ['dragon', '@C:/Users/appli/Downloads/OIP (14).webp'] };
 Object.assign(REFS, { dragont0: ['dragonc0', 'dragon'], dragont1: ['dragong', 'dragonc1'], dragont2: ['dragonc1', 'dragonc0'], dragont3: ['dragong', 'dragon'], dragont4: ['dragong', 'dragon'], dragont5: ['dragong', 'dragon'], dragont6: ['dragonc0', 'dragon'], dragont7: ['dragonc0', 'dragon'] });
+
+// the weapons by themselves (no hands), for the weapon wheel and the forge: each made from the picture with hands, keeping the very same weapon
+const SOLO = (what) => `${STYLE} A single video game item picture: ONLY the weapon from the reference picture, ${what}, with NO hands, NO gloves and NO arms, drawn alone, upright and slightly angled, filling the picture with a small margin, centred, exactly the same weapon design as in the reference picture, on a perfectly flat solid magenta (#FF00FF) background with no floor, no shadow and no text.`;
+const SOLOS = { iron1h: 'a plain iron one-handed sword', steel1h: 'a fine steel one-handed sword', gilded1h: 'a gilded golden elven one-handed sword', night1h: 'a black glass-like one-handed sword', iron2h: 'a heavy iron two-handed greatsword', steel2h: 'a steel two-handed battleaxe', gilded2h: 'a gilded golden two-handed warhammer', night2h: 'an ebony two-handed greatsword', hunterbow: 'a wooden hunting bow with an arrow nocked', longbow: 'a steel-reinforced longbow with an arrow nocked (remove the wrist guard, the forearm and the glove completely; show the bow alone)', gildedbow: 'a gilded golden elven recurve bow with an arrow nocked', nightbow: 'a black glass-like recurve bow with an arrow nocked' };
+for (const [k, v] of Object.entries(SOLOS)) { WEAPONS[k + '-solo'] = SOLO(v); REFS[k + '-solo'] = k; }
 const PROMPTS = { ...DRAGON_T, ...ENEMIES, ...WEAPONS, dragonb: DRAGON_BODY, dragonh: DRAGON_HEAD, ...DRAGON_C, ...DRAGON_MID, ...DRAGON_GLIDE };
 const wanted = process.argv.slice(2);
 const names = wanted.length ? wanted : Object.keys(PROMPTS);
