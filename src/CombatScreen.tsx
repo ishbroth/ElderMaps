@@ -70,7 +70,7 @@ export default function CombatScreen({ title, imageUrl, plan, spawns, tags, arse
       if (off) return;
       if (!loaded) { setPhase('error'); return; }
       bg.current = img; setRatio(img.naturalWidth / img.naturalHeight);
-      const ids = [...new Set([...plan.enemies, ...(plan.boss ? [plan.boss] : []), 'dragon', 'dragonb', 'dragonc', 'dragong', ...(plan.boss === 'giantchief' ? ['giant'] : [])].map((id) => (id === 'giantchief' ? 'giant' : id)))];
+      const ids = [...new Set([...plan.enemies, ...(plan.boss ? [plan.boss] : []), 'dragon', 'dragonb', 'dragonc', 'dragong', 'dragont', ...(plan.boss === 'giantchief' ? ['giant'] : [])].map((id) => (id === 'giantchief' ? 'giant' : id)))];
       assets.current = await loadCombatAssets(ids, ITEM_CLASSES.map((c) => weaponAt(c, (arsenal[c] || 1) as 1 | 2 | 3 | 4).art));
       if (off) return;
       const seen = analyzeSpawns(img, { ...spawns, ...DEFAULT_SPAWNS, ...spawns });

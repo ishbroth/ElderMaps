@@ -284,7 +284,7 @@ export function farMouth(e: Enemy, g: Game, art: CombatAssets, W: number, H: num
 
 const glideState = new WeakMap<object, { k: number; dir: number; last: number }>();
 /** Which picture of the dragon is on show, and the change to another: the one on show folds in (the wings tuck, the body narrows and sinks), the next one is put in its place at the narrowest moment, and it opens out again. Two paintings are never seen over each other. */
-const director = new WeakMap<object, { pose: string; next: string | null; phase: 'idle' | 'close' | 'open'; q: number; t: number; /** Where the last picture stood on screen and how tall it was, and the carry-over that moves the next one from there to its own place. */ lp?: [number, number]; lh?: number; carry?: { dx: number; dy: number; sc: number; t: number } | null }>();
+const director = new WeakMap<object, { pose: string; next: string | null; phase: 'idle' | 'close' | 'open'; q: number; t: number; /** Where the last picture stood on screen and how tall it was, and the carry-over that moves the next one from there to its own place. */ since?: number; lp?: [number, number]; lh?: number; carry?: { dx: number; dy: number; sc: number; t: number } | null }>();
 
 /** Draws the dragon. Returns false when its pictures are not there (the caller then draws the old way). */
 export function drawDragon(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, art: CombatAssets, W: number, H: number, time: number): boolean {
@@ -352,13 +352,35 @@ export function drawDragon(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, art
   const wantGlide = glidePic.length > 0 && !ap && !atk && ((mode === 'circle' && burst < 0.5) || mode === 'swoop');
   gs.k += ((wantGlide ? 1 : 0) - gs.k) * Math.min(1, dtG * 5);
   const lateral = mode === 'circle' && s.ph !== undefined ? Math.cos(s.ph) : mode === 'swoop' ? (0.5 - e.u) : 0;
+  const lateralNow = lateral;
   const faceDir = lateral > 0.05 ? -1 : lateral < -0.05 ? 1 : (gs.dir >= 0 ? 1 : -1);   // (the picture's head points left: flying right shows it turned about)
   gs.dir += (faceDir - gs.dir) * Math.min(1, dtG * 4);
   glideState.set(e, gs);
-  const glideW = a0 * gs.k;
+  // the poses of the dragon's moves through the air (painted for the purpose): launching, stooping in a dive, flaring out of it, banking at the ends of its circle and gliding side-on across it.
+  // They are all drawn facing left; flying to the right shows them turned about (through edge-on, like the glide).
+  const tf = art.enemies.dragont?.frames ?? [];
+  const atkNow = !!atk;
+  const diveW = tf[1] && mode === 'swoop' && e.p < 0.74 ? 1 : 0;
+  const flareW = tf[2] && !atkNow && ((mode === 'swoop' && e.p >= 0.74) || (mode === 'hover' && s.t < 0.5)) ? 1 : 0;
+  const launchW = tf[0] && mode === 'retreat' && s.t < 0.6 ? 1 : 0;
+  const gliding = !!tf[5] && mode === 'circle' && !ap && !atkNow && burst < 0.5;
+  const profW = gliding && Math.abs(lateralNow) > 0.5 ? 1 : 0;
+  const bankW = gliding && Math.abs(lateralNow) <= 0.5 && !!tf[3] ? 1 : 0;
+  const tw = Math.max(diveW, flareW, launchW, profW, bankW);
+  const nk = 1 - tw;
+  const glideW = a0 * gs.k * nk;
   const parts: { key: string; w: number; draw: (a: number) => void }[] = [];
-  parts.push({ key: 'flap', w: a0 * (1 - farK) * rw * (1 - gs.k), draw: (al) => place(body[0], al, true) });
-  parts.push({ key: 'far', w: a0 * farK * rw * (1 - gs.k), draw: (al) => place(body[1], al, true) });
+  const placeT = (img: HTMLImageElement, alpha: number, wide: number, turn: number) => {
+    const sc = (gw * wide) / img.naturalWidth, w2 = img.naturalWidth * sc, h2 = img.naturalHeight * sc;
+    ctx.save(); ctx.globalAlpha *= alpha; ctx.translate(cx, cy + h2 * 0.04); ctx.rotate(tilt * turn); ctx.scale(gs.dir, 1); ctx.drawImage(img, -w2 / 2, -h2, w2, h2); ctx.restore();
+  };
+  if (diveW) parts.push({ key: 'dive', w: 1, draw: (al) => placeT(tf[1], al, 0.95, 0.4) });
+  if (flareW) parts.push({ key: 'flare', w: 1, draw: (al) => placeT(tf[2], al, 1.0, 0) });
+  if (launchW) parts.push({ key: 'launch', w: 1, draw: (al) => placeT(tf[0], al, 0.8, 0) });
+  if (profW) parts.push({ key: 'prof', w: 1, draw: (al) => placeT(tf[5], al, 0.95, 0.6) });
+  if (bankW) parts.push({ key: 'bank', w: 1, draw: (al) => placeT(tf[3], al, 0.9, 0.5) });
+  parts.push({ key: 'flap', w: a0 * (1 - farK) * rw * (1 - gs.k) * nk, draw: (al) => place(body[0], al, true) });
+  parts.push({ key: 'far', w: a0 * farK * rw * (1 - gs.k) * nk, draw: (al) => place(body[1], al, true) });
   parts.push({ key: 'side', w: a2, draw: (al) => place(body[2], al, false) });
   parts.push({ key: 'whip', w: a3, draw: (al) => place(body[3], al, false) });
   if (glideW > 0.005 && glidePic[0]) {
@@ -392,12 +414,13 @@ export function drawDragon(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, art
     } else {
       const close = (a: string, b2: string) => a.startsWith('c') && b2.startsWith('c');
       const dur = (a: string, b2: string) => (close(a, b2) ? 0.075 : 0.16);
-      if (ds.phase === 'idle' && want !== ds.pose) { ds.phase = 'close'; ds.next = want; ds.q = 0; }
-      else if (ds.phase === 'open' && want !== ds.pose) { ds.phase = 'close'; ds.next = want; }
+      const may = time - (ds.since ?? 0) > 0.6 || ds.pose.startsWith('c') || want.startsWith('c') || want === 'dive' || want === 'flare' || want === 'launch';
+      if (ds.phase === 'idle' && want !== ds.pose && may) { ds.phase = 'close'; ds.next = want; ds.q = 0; }
+      else if (ds.phase === 'open' && want !== ds.pose && may) { ds.phase = 'close'; ds.next = want; }
       if (ds.phase === 'close') {
         ds.q += dtd / dur(ds.pose, ds.next ?? want);
         if (ds.q >= 1) {
-          ds.q = 1; ds.pose = ds.next ?? want; ds.next = null; ds.phase = 'open';
+          ds.q = 1; ds.pose = ds.next ?? want; ds.next = null; ds.phase = 'open'; ds.since = time;
           // the new picture starts where the old one stood, as big as it was, and flies to its own place: a rearing dragon that is done breathing wheels up and away, not cut to a small one somewhere else
           const np = pivotOf(ds.pose);
           if (ds.lp && ds.lh) ds.carry = { dx: ds.lp[0] - np.x, dy: ds.lp[1] - np.y, sc: Math.min(2.6, Math.max(0.4, ds.lh / np.h)), t: 0 };
