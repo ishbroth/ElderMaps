@@ -5,6 +5,7 @@ import { loadWorld } from './lib/world';
 import { randomCharacterName } from './lib/names';
 import SigilPicker, { Quill, type SigilChoice } from './Sigil';
 import { db } from './lib/account';
+import { nameIsClean, FOUL_NOTE } from './lib/clean';
 
 /** The portrait of a character type. (A drawn emblem for now; the painted portraits replace it when they are made: public/portraits/<id>.jpg is used when it exists.) */
 function Portrait({ id, name, sex }: { id: string; name: string; sex: 'm' | 'f' }) {
@@ -101,16 +102,18 @@ export default function AccountModal({ account, onClose }: { account: Account; o
   const saveEdit = async () => {
     if (!account.session) return;
     if (name.trim().length < 2) { setNote('Choose a name of at least two letters.'); return; }
+    if (!nameIsClean(name)) { setNote(FOUL_NOTE); return; }
     setBusy(true); setNote('');
     const id = account.session.user.id;
     const prof = await db().from('profiles').update({ character_name: name.trim(), character_type: type, character_sex: sex, sigil_city: sigil?.city ?? null, sigil_iso: sigil?.iso ?? null, updated_at: new Date().toISOString() }).eq('user_id', id);
-    if (prof.error) { setBusy(false); setNote(prof.error.code === '23505' ? 'That name is taken. Choose another.' : 'The changes could not be saved. Try again.'); return; }
+    if (prof.error) { setBusy(false); setNote(prof.error.code === '22023' ? FOUL_NOTE : prof.error.code === '23505' ? 'That name is taken. Choose another.' : 'The changes could not be saved. Try again.'); return; }
     await account.refresh();
     setBusy(false);
     onClose();
   };
   const next1 = () => {
     if (name.trim().length < 2) { setNote('Choose a name of at least two letters.'); return; }
+    if (!nameIsClean(name)) { setNote(FOUL_NOTE); return; }
     if (!/^\d{4}$/.test(number)) { setNote('The serf number is four digits.'); return; }
     setNote(''); setStep(2);
   };
@@ -165,7 +168,7 @@ export default function AccountModal({ account, onClose }: { account: Account; o
               <>
                 <h2>YOUR NAME</h2>
                 <label className="em-field">CHARACTER NAME
-                  <span className="em-sigil-search"><input value={name} maxLength={20} autoComplete="off" spellCheck={false} onChange={(e) => setName(e.target.value)} placeholder="what the realm will call you" /><button type="button" className="em-btn em-btn-ghost" onClick={() => setName(randomCharacterName())}>ROLL</button></span>
+                  <span className="em-sigil-search"><input value={name} maxLength={20} autoComplete="off" spellCheck={false} onChange={(e) => setName(e.target.value)} placeholder="what the realm will call you" /><button type="button" className="em-btn em-btn-ghost" onClick={() => setName(randomCharacterName())}>CONCOCT</button></span>
                 </label>
                 <label className="em-field">SERF NUMBER (FOUR DIGITS: YOUR PASSWORD)<input value={number} inputMode="numeric" maxLength={4} pattern="[0-9]*" onChange={(e) => setNumber(e.target.value.replace(/\D/g, '').slice(0, 4))} placeholder="four digits" /></label>
                 {note && <p className="em-note">{note}</p>}
@@ -208,7 +211,7 @@ export default function AccountModal({ account, onClose }: { account: Account; o
             <h2>EDIT YOUR CHARACTER</h2>
             <TypePicker value={type} onChange={setType} sex={sex} onSex={setSex} />
             <label className="em-field">CHARACTER NAME
-              <span className="em-sigil-search"><input value={name} maxLength={20} autoComplete="off" spellCheck={false} onChange={(e) => setName(e.target.value)} /><button type="button" className="em-btn em-btn-ghost" onClick={() => setName(randomCharacterName())}>ROLL</button></span>
+              <span className="em-sigil-search"><input value={name} maxLength={20} autoComplete="off" spellCheck={false} onChange={(e) => setName(e.target.value)} /><button type="button" className="em-btn em-btn-ghost" onClick={() => setName(randomCharacterName())}>CONCOCT</button></span>
             </label>
             <p className="em-fine em-edit-label">HOME SIGIL</p>
             <SigilPicker value={sigil} onChange={setSigil} />

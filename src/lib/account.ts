@@ -35,7 +35,7 @@ export const CHARACTER_TYPES: { id: string; name: string; blurb: string }[] = [
 ];
 
 export interface Profile { characterName: string | null; characterType: string | null; /** 'm' or 'f' */ characterSex: 'm' | 'f' | null; /** The city whose shield is theirs, and its country. */ sigilCity: string | null; sigilIso: string | null }
-export interface Home { address?: string; lat?: number; lng?: number; placeId?: string; hearthNumber?: number; skipped: boolean; /** The city the hearth stands in (null in the open country), and how many times it has been set. */ metro?: string | null; changes?: number }
+export interface Home { address?: string; lat?: number; lng?: number; placeId?: string; hearthNumber?: number; skipped: boolean; /** The city the hearth stands in (null in the open country), and how many times it has been set. */ metro?: string | null; changes?: number; /** The name the traveller gave their hearthstile (only they see it). */ hearthName?: string | null }
 
 export interface Account {
   session: Session | null;
@@ -76,7 +76,7 @@ export function useAccount(): Account {
     if (!accountsEnabled) return;
     const s = (await db().auth.getSession()).data.session;
     if (!s) { setProfile(null); setHome(null); setBalance(0); setLoot({}); setPack({ potions: 0, shouts: 0, dual: false }); setLoaded(true); return; }
-    const [p, h, c, lb, pk, ds, cx] = await Promise.all([
+    const [p, h, c, lb, pk, ds, cx, hn] = await Promise.all([
 
       db().from('profiles').select('character_name,character_type,character_sex,sigil_city,sigil_iso').eq('user_id', s.user.id).maybeSingle(),
       db().from('user_home').select('place_id,address,lat,lng,hearth_number,skipped,home_metro,home_changes').eq('user_id', s.user.id).maybeSingle(),
@@ -85,13 +85,14 @@ export function useAccount(): Account {
       db().from('pack').select('potions,shouts,dual').eq('user_id', s.user.id).maybeSingle(),
       db().from('discoveries').select('points').eq('user_id', s.user.id),
       db().from('combat_xp').select('tenths').eq('user_id', s.user.id).maybeSingle(),
+      db().from('user_home').select('hearth_name').eq('user_id', s.user.id).maybeSingle(),   // (asked apart, so a missing column can never spoil the rest)
     ]);
     const bag: Record<string, number> = {};
     for (const r of (lb.data ?? []) as { loot_id: string; qty: number }[]) bag[r.loot_id] = r.qty;
     setLoot(bag);
     setPack({ potions: pk.data?.potions ?? 0, shouts: pk.data?.shouts ?? 0, dual: !!pk.data?.dual });
     setProfile(p.data ? { characterName: p.data.character_name ?? null, characterType: p.data.character_type ?? null, characterSex: p.data.character_sex === 'f' ? 'f' : p.data.character_sex === 'm' ? 'm' : null, sigilCity: p.data.sigil_city ?? null, sigilIso: p.data.sigil_iso ?? null } : { characterName: null, characterType: null, characterSex: null, sigilCity: null, sigilIso: null });
-    setHome(h.data ? { placeId: h.data.place_id ?? undefined, address: h.data.address ?? undefined, lat: h.data.lat ?? undefined, lng: h.data.lng ?? undefined, hearthNumber: h.data.hearth_number ?? undefined, skipped: !!h.data.skipped, metro: h.data.home_metro ?? null, changes: h.data.home_changes ?? 0 } : null);
+    setHome(h.data ? { placeId: h.data.place_id ?? undefined, address: h.data.address ?? undefined, lat: h.data.lat ?? undefined, lng: h.data.lng ?? undefined, hearthNumber: h.data.hearth_number ?? undefined, skipped: !!h.data.skipped, metro: h.data.home_metro ?? null, changes: h.data.home_changes ?? 0, hearthName: ((hn.data as { hearth_name?: string | null } | null)?.hearth_name ?? null) } : null);
     setBalance((c.data?.balance as number | undefined) ?? 0);
     setPoints(Math.floor(((ds.data ?? []) as { points: number }[]).reduce((n, r) => n + (r.points ?? 0), 0) + ((cx.data as { tenths?: number } | null)?.tenths ?? 0) / 10));
     setLoaded(true);
@@ -129,7 +130,7 @@ export async function signInWithHearth(email: string, digits: string): Promise<s
 /** Saves the character and the home, then sets the hearth password from the saved number. Null when it all went; else a message. */
 export async function saveSetup(userId: string, p: { characterName: string; characterType: string; characterSex: 'm' | 'f'; sigilCity: string; sigilIso: string; address: string; lat: number; lng: number; placeId?: string; /** The metro the home address stands in. */ homeMetro?: string | null; hearthNumber: number }): Promise<string | null> {
   const prof = await db().from('profiles').upsert({ user_id: userId, character_name: p.characterName, character_type: p.characterType, character_sex: p.characterSex, sigil_city: p.sigilCity, sigil_iso: p.sigilIso, updated_at: new Date().toISOString() });
-  if (prof.error) return prof.error.code === '23505' ? 'That name is taken. Choose another.' : 'The character could not be saved. Try again.';
+  if (prof.error) return prof.error.code === '22023' ? 'That name will show on the leaderboard: choose another.' : prof.error.code === '23505' ? 'That name is taken. Choose another.' : 'The character could not be saved. Try again.';
   const home = await db().from('user_home').upsert({ user_id: userId, address: p.placeId ? p.address : null, lat: p.placeId ? p.lat : null, lng: p.placeId ? p.lng : null, place_id: p.placeId ?? null, home_metro: p.placeId ? (p.homeMetro ?? null) : null, hearth_number: p.hearthNumber, skipped: !p.placeId, updated_at: new Date().toISOString() });
   if (home.error) return home.error.code === '23505' ? `Serf number ${String(p.hearthNumber).padStart(4, '0')} already belongs to someone else. Pick a different number.` : 'The home could not be saved. Try again.';
   const { error } = await db().functions.invoke('set-hearth-password', { body: {} });

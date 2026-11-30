@@ -248,7 +248,7 @@ export default function Ledger({ account, found, cleared, selected, onOpenSpot, 
                 <button type="button" className="em-btn em-btn-ghost em-small" onClick={() => void account.signOut()}>SIGN OUT</button>
               </div>
               <p className="em-fine em-origin"><b>ORIGIN</b> {originName ?? 'not chosen'}</p>
-              <p className="em-fine em-origin"><b>HEARTHSTILE</b> {homeAddress ?? account.home?.address ?? 'none yet: glimpse the place you live and make it your hearth'}</p>
+              <p className="em-fine em-origin"><b>{(account.home?.hearthName ?? 'HEARTHSTILE').toUpperCase()}</b> {homeAddress ?? account.home?.address ?? 'none yet: glimpse the place you live and make it your hearth'}</p>
               <p className="em-septims"><Coin size={20} /> {account.septims.toLocaleString('en-US')}</p>
               <div className="em-card-buttons"><button type="button" className="em-btn" onClick={onBuy}>EXCHANGE TENDER</button></div>
               <h4>LOOT</h4>

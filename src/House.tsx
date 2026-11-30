@@ -8,6 +8,9 @@ import {
 import { LOOT } from './lib/loot';
 import { shortOf } from './Shop';
 import { buzz } from './lib/haptics';
+import { Quill } from './Sigil';
+import { concoctHouseName } from './lib/houseName';
+import { loadStyleMap, styleOfSpot } from './lib/styleMap';
 import { HallShell, StairDefs, StairShell, UStairShell, doorLook, doorOutline, stairPal } from './StairArt';
 import { CELL, KX, KY, P, armsOf, doorsOf, type Rect } from './lib/houseLayout';
 
@@ -58,7 +61,10 @@ export default function House({ account, onClose, local, vaultKey, title }: { ac
   /** The styles open to this traveller: the district's and the imperial free; the rest are bought (400 septims each); one free choice when home and shield are both imperial. */
   const [styles, setStyles] = useState<{ owned: string[]; home: string; needsChoice: boolean; cost: number }>({ owned: ['imperial'], home: 'imperial', needsChoice: false, cost: 4 });
   const [offer, setOffer] = useState<Style | null>(null);
-  const [menuAt, setMenuAt] = useState(0);
+  const [naming, setNaming] = useState(false);
+  const [draft, setDraft] = useState('');
+  /** The styles the district's name is drawn from: the district's own and the land round it (both, when they differ). */
+  const [districtStyle, setDistrictStyle] = useState<string | null>(null);
   const [level, setLevel] = useState(0);
   const [style, setStyle] = useState<Style>(() => {
     const saved = (import.meta.env.DEV && new URLSearchParams(window.location.search).get('style')) || localStorage.getItem('eldermaps:housestyle');
@@ -91,6 +97,20 @@ export default function House({ account, onClose, local, vaultKey, title }: { ac
   }, [local]);
   useEffect(() => { void loadStyles(); }, [loadStyles]);
   const owns = (id: string): boolean => styles.owned.includes(id);
+  const stepStyle = (d: number) => { const i = STYLE_LIST.findIndex(([id]) => id === style); tapStyle(STYLE_LIST[(i + d + STYLE_LIST.length) % STYLE_LIST.length][0]); };
+  const shownName = vaultKey ? (title ? title.toUpperCase() : 'YOUR HOUSE') : (account.home?.hearthName || 'Hearthstile').toUpperCase();
+  const nameStyles = [...new Set([styles.home, districtStyle].filter((x): x is string => !!x))];
+  useEffect(() => { const h = account.home; if (!h || h.lat === undefined || h.lng === undefined) return; void loadStyleMap().then((sm) => { const st = styleOfSpot(sm, { id: '', lat: h.lat as number, lng: h.lng as number }); if (st) setDistrictStyle(st); }); }, [account.home?.lat, account.home?.lng]); // eslint-disable-line react-hooks/exhaustive-deps
+  const inscribe = async () => {
+    const who = account.session?.user.id; if (!who) return;
+    setBusy(true);
+    const clean = draft.trim().slice(0, 40);
+    const { error } = await db().from('user_home').update({ hearth_name: clean || null }).eq('user_id', who);
+    setBusy(false);
+    if (error) { setNote('THE NAME COULD NOT BE SAVED. TRY AGAIN.'); return; }
+    await account.refresh(); setNaming(false); buzz('success');
+  };
+
   /** Taps a style in the menu: an open one is chosen for the next room; a closed one offers to be bought (or, once, chosen free). */
   const tapStyle = (id: Style) => { chooseStyle(id); setOffer(null); };
   const buyStyle = async (id: Style, free: boolean) => {
@@ -129,21 +149,31 @@ export default function House({ account, onClose, local, vaultKey, title }: { ac
   return (
     <div className="em-house" role="dialog" aria-modal="true" aria-label="Your house">
       <header className="em-house-head">
-        <h2>YOUR HOUSE</h2>
-        <div className="em-stylemenu" role="group" aria-label="Style for the next room">
-          <div className="em-stylemenu-list" style={{ transform: `translateY(${-menuAt * 30}px)` }}>
-            {STYLE_LIST.map(([id, label]) => (
-              <button key={id} type="button" className={'em-stylemenu-item' + (style === id ? ' on' : '') + (owns(id) ? '' : ' locked')} onClick={() => tapStyle(id)}>{label}{owns(id) ? '' : <small>🔒 400</small>}</button>
-            ))}
-          </div>
-          <div className="em-stylemenu-arrows">
-            <button type="button" aria-label="Up" disabled={menuAt <= 0} onClick={() => setMenuAt(Math.max(0, menuAt - 1))}>▲</button>
-            <button type="button" aria-label="Down" disabled={menuAt >= STYLE_LIST.length - 3} onClick={() => setMenuAt(Math.min(STYLE_LIST.length - 3, menuAt + 1))}>▼</button>
-          </div>
+        <div className="em-house-title">
+          <h2>{shownName}</h2>
+          {!vaultKey && !local && <button type="button" className="em-quill" aria-label="Rename your hearthstile" title="Name your hearthstile" onClick={() => { setDraft(account.home?.hearthName ?? ''); setNaming(true); }}><Quill size={18} /></button>}
         </div>
         <button type="button" className="em-depart" onClick={onClose} title="Leave your hearth">DEPART</button>
       </header>
-      <p className="em-fine em-house-loot">IN YOUR BAG: {describe(account.loot as LootBag) || 'NOTHING YET: CLEAR PLACES AND VISIT THEM IN PERSON'}</p>
+      <div className="em-stylebar" role="group" aria-label="Style for the next room">
+        <button type="button" className={'em-stylebox' + (owns(style) ? '' : ' locked')} onClick={() => tapStyle(style)} title="The style of the next room">{STYLE_LIST.find(([id]) => id === style)?.[1] ?? ''}{owns(style) ? '' : <small>🔒 400</small>}</button>
+        <div className="em-stylemenu-arrows">
+          <button type="button" aria-label="Previous style" onClick={() => stepStyle(-1)}>▲</button>
+          <button type="button" aria-label="Next style" onClick={() => stepStyle(1)}>▼</button>
+        </div>
+      </div>
+      {naming && (
+        <div className="em-namer" role="dialog" aria-label="Name your hearthstile" onClick={() => setNaming(false)}>
+          <div className="em-namer-card" onClick={(e) => e.stopPropagation()}>
+            <p>NAME YOUR HEARTHSTILE</p>
+            <input value={draft} maxLength={40} autoFocus autoComplete="off" spellCheck={false} placeholder="Hearthstile" onChange={(e) => setDraft(e.target.value)} />
+            <div className="em-namer-row">
+              <button type="button" className="em-btn em-btn-ghost" onClick={() => setDraft(concoctHouseName(nameStyles))}>CONCOCT</button>
+              <button type="button" className="em-btn" disabled={busy} onClick={() => void inscribe()}>INSCRIBE</button>
+            </div>
+          </div>
+        </div>
+      )}
       {note && <p className="em-note em-house-note">{note}</p>}
       {offer && (
         <div className="em-styleoffer">

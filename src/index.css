@@ -727,3 +727,20 @@ button { font: inherit; }
 .em-wheel-slot i, .em-wheel-opt i { inset: 5px 8px 19px; background-size: contain; background-repeat: no-repeat; background-position: center; }
 .em-wheel-slot svg, .em-wheel-opt svg { top: 5px; }
 .em-gun-pic i:not(.em-dual-sword) { background-size: contain; background-repeat: no-repeat; background-position: center; }
+
+/* the house: its name with a quill beneath it, one style at a time with its arrows beside it, the naming card */
+.em-house-head { align-items: flex-start; }
+.em-house-title { flex: 1; display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 0; }
+.em-house-title h2 { flex: none; text-align: center; max-width: 100%; overflow-wrap: anywhere; }
+.em-quill { background: transparent; border: 0; color: var(--sky-dim, #c9c2b0); cursor: pointer; padding: 2px 8px; display: grid; place-items: center; }
+.em-stylebar { display: flex; align-items: stretch; justify-content: center; gap: 6px; height: 40px; margin: 2px 12px 4px; }
+.em-stylebox { flex: 0 1 220px; display: flex; align-items: center; justify-content: space-between; padding: 0 14px; font: inherit; font-size: 12px; letter-spacing: 0.2em; background: var(--sky-ink, #f2f2ee); color: var(--sky-on, #0c1014); border: 1px solid var(--sky-line, rgba(201, 194, 176, 0.6)); cursor: pointer; }
+.em-stylebox.locked { opacity: 0.75; }
+.em-stylebox small { font-size: 10px; letter-spacing: 0.04em; }
+.em-stylebar .em-stylemenu-arrows { flex-direction: column; gap: 2px; }
+.em-stylebar .em-stylemenu-arrows button { width: 36px; font-size: 10px; padding: 0; line-height: 1; }
+.em-namer { position: absolute; inset: 0; z-index: 30; display: grid; place-items: center; background: rgba(0, 0, 0, 0.6); }
+.em-namer-card { width: min(88vw, 360px); padding: 16px; display: flex; flex-direction: column; gap: 12px; background: rgba(11, 13, 16, 0.97); border: 1px solid var(--sky-line, rgba(201, 194, 176, 0.6)); }
+.em-namer-card p { margin: 0; font-size: 12px; letter-spacing: 0.22em; text-align: center; }
+.em-namer-card input { padding: 10px 12px; background: transparent; color: inherit; border: 1px solid var(--sky-line, rgba(201, 194, 176, 0.5)); font: inherit; font-size: 16px; }
+.em-namer-row { display: flex; justify-content: space-between; gap: 10px; }
