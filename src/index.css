@@ -668,3 +668,14 @@ button { font: inherit; }
 
 .em-rider::before { content: ''; position: absolute; left: 50%; top: 52%; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; border: 2px solid rgba(140, 210, 255, 0.9); box-shadow: 0 0 12px rgba(90, 180, 255, 0.8), inset 0 0 8px rgba(120, 200, 255, 0.6); animation: em-rider-ring 2.6s ease-out infinite; pointer-events: none; }
 @keyframes em-rider-ring { 0% { transform: scale(0.6); opacity: 0.95; } 100% { transform: scale(5.2); opacity: 0; } }
+
+/* on a phone held upright the map's switches sit in the upper right, beside the title, in two small rows */
+@media (max-width: 640px) {
+  .em-head { flex-wrap: nowrap; align-items: flex-start; justify-content: space-between; gap: 8px; }
+  .em-title { flex: 0 0 auto; padding-top: 2px; }
+  .em-title h1 { font-size: 19px; letter-spacing: 0.2em; }
+  .em-tools { display: grid; grid-template-columns: auto auto; justify-content: end; gap: 4px; margin-left: auto; max-width: none; }
+  .em-tools .em-look-switch { grid-column: 1 / -1; order: -1; }
+  .em-tools button, .em-look-switch button { padding: 6px 7px; font-size: 9.5px; letter-spacing: 0.07em; white-space: nowrap; }
+  .em-compass { top: 108px; }
+}

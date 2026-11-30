@@ -168,7 +168,8 @@ export function drawJet(ctx: CanvasRenderingContext2D, x0: number, y0: number, x
     gr.addColorStop(0, flameColour(kind, tone, a * k)); gr.addColorStop(0.35, flameColour(kind, tone + 0.25, a * k * 0.85)); gr.addColorStop(0.75, flameColour(kind, tone + 0.55, a * k * 0.45)); gr.addColorStop(1, flameColour(kind, 0.95, 0));
     ctx.fillStyle = gr; ctx.beginPath(); ctx.moveTo(top[0][0], top[0][1]);
     for (const [x, y] of top) ctx.lineTo(x, y);
-    for (let i = bottom.length - 1; i >= 0; i--) ctx.lineTo(bottom[i][0], bottom[i][1]);
+    { const tN = top[top.length - 1], bN = bottom[bottom.length - 1], reach = half(1) * scale * 1.5; ctx.quadraticCurveTo((tN[0] + bN[0]) / 2 + ux * reach, (tN[1] + bN[1]) / 2 + uy * reach, bN[0], bN[1]); }
+    for (let i = bottom.length - 2; i >= 0; i--) ctx.lineTo(bottom[i][0], bottom[i][1]);
     ctx.closePath(); ctx.fill();
   }
   // the turbulence: puffs carried along the stream, spreading as they go
@@ -196,12 +197,14 @@ export function drawJet(ctx: CanvasRenderingContext2D, x0: number, y0: number, x
     }
     if (kind === 'fire') {
       // where it lands the city burns: tongues of flame lick up and flicker, and a dark smoke climbs from them and thins
-      for (let i = 0; i < 7; i++) {
-        const bx = end.x + (i - 3) * r * 0.5, hgt = r * (1.1 + hash(i * 1.9) * 0.9 + 0.5 * Math.sin(time * 13 + i * 2.1)), wd = r * (0.32 + hash(i * 4.1) * 0.18);
-        const lean = Math.sin(time * 5 + i) * wd * 0.8;
-        const gr2 = ctx.createLinearGradient(bx, end.y, bx + lean, end.y - hgt);
-        gr2.addColorStop(0, 'rgba(255,230,150,' + (0.8 * a) + ')'); gr2.addColorStop(0.45, 'rgba(255,120,20,' + (0.6 * a) + ')'); gr2.addColorStop(1, 'rgba(160,20,0,0)');
-        ctx.fillStyle = gr2; ctx.beginPath(); ctx.moveTo(bx - wd, end.y); ctx.quadraticCurveTo(bx - wd * 0.6 + lean * 0.4, end.y - hgt * 0.55, bx + lean, end.y - hgt); ctx.quadraticCurveTo(bx + wd * 0.6 + lean * 0.4, end.y - hgt * 0.55, bx + wd, end.y); ctx.closePath(); ctx.fill();
+      for (let i = 0; i < 9; i++) {
+        // soft tongues of flame leaping off where it lands: each a glowing blob stretched upward, flickering
+        const bx = end.x + (i - 4) * r * 0.42, hgt = r * (0.9 + hash(i * 1.9) * 0.8 + 0.45 * Math.sin(time * 12 + i * 2.1)), wd = r * (0.3 + hash(i * 4.1) * 0.16);
+        const lx = bx + Math.sin(time * 5 + i) * wd * 0.6, ly = end.y - hgt * 0.45;
+        ctx.save(); ctx.translate(lx, ly); ctx.scale(wd, hgt * 0.62);
+        const gr2 = ctx.createRadialGradient(0, 0.35, 0, 0, 0, 1);
+        gr2.addColorStop(0, 'rgba(255,235,170,' + (0.75 * a) + ')'); gr2.addColorStop(0.45, 'rgba(255,125,25,' + (0.45 * a) + ')'); gr2.addColorStop(1, 'rgba(170,25,0,0)');
+        ctx.fillStyle = gr2; ctx.beginPath(); ctx.arc(0, 0, 1, 0, Math.PI * 2); ctx.fill(); ctx.restore();
       }
       ctx.globalCompositeOperation = 'source-over';
       for (let i = 0; i < 9; i++) {
@@ -409,8 +412,9 @@ export function drawDragon(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, art
     if (atk === 'tail') {
       // the tail's turn already goes edge-on and out again by itself: its pictures are simply followed (the two that meet at the lash melt into each other quickly)
       ds.pose = want; ds.next = null; ds.phase = 'idle'; ds.q = 0;
-      const shown = live.slice(0, 2).sort((p, q) => p.w - q.w); let cum = 0;
-      shown.forEach((p, i) => { cum += p.w; p.draw(i === 0 ? 1 : p.w / cum); });
+      // one picture at a time even here (two painted poses melted together look like a ghost): the wind-up is cut to the lash, with a small punch of scale to carry the cut
+      const top = live[0];
+      if (top) { const punch = top.key === 'whip' ? 1 + 0.05 * (1 - seg(at, 0.95, 1.2)) : 1; ctx.save(); ctx.translate(cx, cy); ctx.scale(punch, punch); ctx.translate(-cx, -cy); top.draw(1); ctx.restore(); }
     } else {
       const close = (a: string, b2: string) => a.startsWith('c') && b2.startsWith('c');
       const dur = (a: string, b2: string) => (close(a, b2) ? 0.075 : 0.16);

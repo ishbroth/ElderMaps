@@ -1216,7 +1216,7 @@ export default function App() {
 
         {!trip && (
           <header className="em-head">
-            <div className="em-title"><h1>ELDERMAPS</h1><small>The Realm of Earthriel</small></div>
+            <div className="em-title"><h1>ELDERMAPS</h1><small>Traversing the Realm of Earthriel</small></div>
             <div className="em-tools">
               {look === 'vivid' && <button type="button" onClick={() => setCloudsOn(!cloudsOn)} title="Clouds over the map (yesterday's, from a satellite)">{cloudsOn ? '☁ CLOUDS' : '☁ OFF'}</button>}
               <div className="em-look-switch" role="group" aria-label="Look of the map">

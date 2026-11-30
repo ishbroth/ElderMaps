@@ -45,7 +45,7 @@ html, body { margin: 0; width: ${W}px; height: ${H}px; overflow: hidden; backgro
 .brand { position: absolute; left: 6%; top: calc(var(--u) * 9); display: flex; align-items: center; gap: calc(var(--u) * 3.2); }
 .brand img { width: calc(var(--u) * 15); height: calc(var(--u) * 15); border-radius: 22%; box-shadow: 0 0 calc(var(--u) * 3) rgba(0,0,0,0.6); }
 .brand h1 { margin: 0; font: 700 calc(var(--u) * 10.5) 'Cinzel', serif; letter-spacing: 0.17em; color: #f6ecce; text-shadow: 0 calc(var(--u) * 0.5) calc(var(--u) * 2.4) rgba(0,0,0,0.85); }
-.tag { position: absolute; left: 6%; top: calc(var(--u) * 27); font: italic 400 calc(var(--u) * 6.2) 'IM Fell English', serif; letter-spacing: 0.06em; color: #ecdcb2; text-shadow: 0 calc(var(--u) * 0.4) calc(var(--u) * 2) rgba(0,0,0,0.85); }
+.tag { position: absolute; left: 6%; top: calc(var(--u) * 27); font: italic 400 calc(var(--u) * 5.4) 'IM Fell English', serif; letter-spacing: 0.06em; color: #ecdcb2; text-shadow: 0 calc(var(--u) * 0.4) calc(var(--u) * 2) rgba(0,0,0,0.85); }
 .card { position: absolute; border: calc(var(--u) * 0.45) solid #f1e4bd; border-radius: calc(var(--u) * 1.4); box-shadow: 0 calc(var(--u) * 1.6) calc(var(--u) * 4.5) rgba(0,0,0,0.7); background-size: cover; background-position: center; }
 .legend { left: 6%; bottom: calc(var(--u) * 9); width: calc(var(--u) * 62); height: calc(var(--u) * 41.4); background-image: url(${LEG}); }
 .nav { left: calc(6% + var(--u) * 34); bottom: calc(var(--u) * 4.5); width: calc(var(--u) * 62); height: calc(var(--u) * 47.7); background-image: url(${NAV}); }
@@ -53,11 +53,11 @@ html, body { margin: 0; width: ${W}px; height: ${H}px; overflow: hidden; backgro
 </style>
 <div class="map"></div><div class="shade"></div><div class="city"></div>
 <div class="brand"><img src="${ICON}"><h1>ELDERMAPS</h1></div>
-<div class="tag">The Realm of Earthriel</div>
+<div class="tag">Traversing the Realm of Earthriel</div>
 <div class="card legend"></div><div class="card nav"></div>`;
 
 async function render(W, H, file) {
-  const port = 9715;
+  const port = 9800 + Math.floor(Math.random() * 150);
   const profile = path.join(process.env.TEMP, 'em-hdr-' + Date.now());
   const chrome = spawn(CH, ['--headless=new', '--disable-gpu', '--hide-scrollbars', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
   let tabs; for (let i = 0; i < 40; i++) { await wait(500); try { tabs = await (await fetch(`http://127.0.0.1:${port}/json`)).json(); if (tabs.some((t) => t.type === 'page')) break; } catch { /* not yet */ } }
@@ -67,9 +67,9 @@ async function render(W, H, file) {
   const send = (method, params = {}) => new Promise((res) => { const i = ++id; pending.set(i, res); ws.send(JSON.stringify({ id: i, method, params })); });
   await send('Page.enable');
   await send('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: false });
-  const html = path.join(OUT, '_page.html'); fs.writeFileSync(html, page(W, H));
+  const html = path.resolve(OUT, '_page.html'); fs.writeFileSync(html, page(W, H));
   await send('Page.navigate', { url: 'file:///' + html.replace(/\\/g, '/') });
-  await wait(6000);
+  await wait(9000);
   const shot = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
   fs.writeFileSync(path.join(OUT, file), Buffer.from(shot.data, 'base64'));
   ws.close(); chrome.kill(); await wait(1500);

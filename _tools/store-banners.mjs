@@ -30,8 +30,8 @@ const page = (W, H) => {
     ? `<div class="tiles" style="left:${W * 0.44}px;top:${u * 12}px;width:${W * 0.52}px;height:${u * 76}px;grid-template-columns:1.5fr 1fr;grid-template-rows:1fr 1fr">${tile(DRAGON, 'grid-row:1 / span 2')}${tile(ROOM)}${tile(LEGEND)}</div>`
     : `<div class="tiles" style="left:${W * 0.05}px;top:${u * 52}px;width:${W * 0.9}px;height:${u * 40}px;grid-template-columns:1.5fr 1fr 1fr;grid-template-rows:1fr">${tile(DRAGON)}${tile(ROOM)}${tile(LEGEND)}</div>`;
   const brand = wide
-    ? `<div class="brand" style="left:${W * 0.05}px;top:${u * 26}px;width:${W * 0.36}px"><img src="${ARROW}" style="width:${u * 30}px;height:${u * 30}px"><h1 style="font-size:${u * 9.2}px">ELDERMAPS</h1><p style="font-size:${u * 3.1}px">THE WORLD AS AN AGE-OLD REALM</p></div>`
-    : `<div class="brand" style="left:0;top:${u * 6}px;width:${W}px;align-items:center;text-align:center"><img src="${ARROW}" style="width:${u * 25}px;height:${u * 25}px"><h1 style="font-size:${u * 8.4}px">ELDERMAPS</h1><p style="font-size:${u * 3}px">THE WORLD AS AN AGE-OLD REALM</p></div>`;
+    ? `<div class="brand" style="left:${W * 0.05}px;top:${u * 26}px;width:${W * 0.36}px"><img src="${ARROW}" style="width:${u * 30}px;height:${u * 30}px"><h1 style="font-size:${u * 9.2}px">ELDERMAPS</h1><p style="font-size:${u * 3.1}px">TRAVERSING THE REALM OF EARTHRIEL</p></div>`
+    : `<div class="brand" style="left:0;top:${u * 6}px;width:${W}px;align-items:center;text-align:center"><img src="${ARROW}" style="width:${u * 25}px;height:${u * 25}px"><h1 style="font-size:${u * 8.4}px">ELDERMAPS</h1><p style="font-size:${u * 3}px">TRAVERSING THE REALM OF EARTHRIEL</p></div>`;
   return `<!doctype html><meta charset="utf-8"><link href="https://fonts.googleapis.com/css2?family=Jost:wght@300;400&display=swap" rel="stylesheet">
 <style>
 html,body{margin:0;width:${W}px;height:${H}px;overflow:hidden;background:#0b0d10;font-family:'Jost',sans-serif;color:#f2f2ee}
