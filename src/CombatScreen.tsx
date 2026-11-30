@@ -8,7 +8,7 @@ import { drawDragon } from './lib/combat/dragonDraw';
 import { ShoutIcon } from './Shop';
 import ItemIcon from './ItemIcon';
 import { SpellIcon } from './Shop';
-import { defaultHands, optionsFor, type HandItem } from './lib/hands';
+import { optionsFor, saveHands, startHands, type HandItem } from './lib/hands';
 import { DEFAULT_SPAWNS, Game, type Effect, type Enemy, type Spawns } from './lib/combat/engine';
 
 export interface CombatResult { won: boolean; kills: Record<string, number>; killed: number; escaped: number; potionsUsed: number; shoutsUsed: number }
@@ -81,7 +81,7 @@ export default function CombatScreen({ title, imageUrl, plan, spawns, tags, arse
       const usedPlan: RaidPlan = skyPlan ? { worth: plan.worth, enemies: [], boss: 'dragon', waves: [], total: 1, dragonSky: true } : plan;
       const g = new Game({ plan: usedPlan, dragonSky: skyPlan && looked?.sky ? { v: looked.sky.v } : undefined, spawns: looked ?? { ...DEFAULT_SPAWNS, ...spawns }, arsenal, hands: ['onehand'], level, homeDragon: homeCity, potions, shouts, ratio: (e: Enemy) => { const f = assets.current.enemies[e.type.id]?.frames[0]; return f ? f.naturalWidth / f.naturalHeight : 0.45; } });
       g.onBuzz = buzz;
-      { const d = defaultHands(arsenal, dual, pair); g.arm({ left: d.left, right: d.right }); }
+      { const d = startHands(arsenal, dual, pair); g.arm({ left: d.left, right: d.right }); }
       game.current = g; if (import.meta.env.DEV) (window as unknown as { __game?: Game }).__game = g; setHands(g.slots.map((s) => s.weapon.cls));
       setPhase('fighting');
     })();
@@ -135,7 +135,15 @@ export default function CombatScreen({ title, imageUrl, plan, spawns, tags, arse
   const [pend, setPend] = useState<{ left: HandItem | null; right: HandItem | null }>({ left: null, right: null });
   const [from, setFrom] = useState(0);
   const closeWheel = () => { setWheel(false); setSide(null); if (g) g.paused = false; };
-  const openWheel = () => { if (wheel) { closeWheel(); return; } if (g) g.paused = true; setPend({ left: null, right: null }); setSide(null); setFrom(0); setWheel(true); };
+  // the two hands on the wheel show what is held now (and what was chosen last time, if a two-handed weapon or the bow is in both)
+  const heldNow = (): { left: HandItem | null; right: HandItem | null } => {
+    const rest = startHands(arsenal, dual, pair);
+    if (!g) return rest;
+    const of = (s: (typeof g.slots)[number]): HandItem => ({ cls: s.weapon.cls, tier: s.weapon.tier });
+    const l = g.slots.find((s) => s.hand === 'left'), r = g.slots.find((s) => s.hand === 'right');
+    return { left: l ? of(l) : g.slots.some((s) => s.hand === 'both') ? rest.left : null, right: r ? of(r) : g.slots.some((s) => s.hand === 'both') ? rest.right : null };
+  };
+  const openWheel = () => { if (wheel) { closeWheel(); return; } if (g) g.paused = true; setPend(heldNow()); setSide(null); setFrom(0); setWheel(true); };
   const armBoth = (cls: ItemCls) => { if (!g) return; g.arm({ both: { cls, tier: arsenal[cls] as number } }); setHands(g.slots.map((x) => x.weapon.cls)); closeWheel(); };
   const itemOf = (it: HandItem | null) => (it ? weaponAt(it.cls, Math.max(1, it.tier) as 1 | 2 | 3 | 4) : null);
   const thumbOf = (it: HandItem): string | null => { const w = itemOf(it); return w ? `${import.meta.env.BASE_URL}combat/weapons/${w.art}.webp` : null; };
@@ -144,11 +152,12 @@ export default function CombatScreen({ title, imageUrl, plan, spawns, tags, arse
   const pickHand = (sd: 'left' | 'right', it: HandItem) => {
     if (!g) return;
     const other = sd === 'left' ? 'right' : 'left';
+    // with both hands up, choosing one side starts the other afresh (it is offered only what is left for it); the side not yet chosen shows what it held
     const next = { ...pend, [sd]: it };
     setPend(next);
-    if (!dual) { g.arm({ [sd]: it }); setHands(g.slots.map((x) => x.weapon.cls)); closeWheel(); return; }
+    if (!dual) { g.arm({ [sd]: it }); saveHands(sd === 'left' ? { left: it, right: null } : { left: null, right: it }); setHands(g.slots.map((x) => x.weapon.cls)); closeWheel(); return; }
     if (!next[other]) { setSide(other); setFrom(0); return; }              // (the other hand is chosen now, from what is left for it)
-    g.arm({ left: next.left, right: next.right }); setHands(g.slots.map((x) => x.weapon.cls)); closeWheel();
+    g.arm({ left: next.left, right: next.right }); saveHands({ left: next.left, right: next.right }); setHands(g.slots.map((x) => x.weapon.cls)); closeWheel();
   };
   const handSlot = (sd: 'left' | 'right') => {
     const it = pend[sd];

@@ -72,7 +72,7 @@ const TRY_CITIES: { name: string; iso: string; lat: number; lng: number }[] = [
 const iconOf = (s: Spot): string => (s.kind === 'crest' ? crestSvg(s.real, s.iso2, true) : glyph(s.pic ?? (s.kind === 'landmark' ? glyphForCategory(s.note) : s.kind), true));
 
 /** The foes that hold a place and the spoils it pays. */
-function questOf(s: Spot): { foes: string; spoils: string } {
+export function questOf(s: Spot): { foes: string; spoils: string } {
   const worth = worthFor(s.kind, 10);
   const plan = planFor(s.id, s.kind, worth, s.province);
   const foes = [...plan.enemies.map((e) => enemyById(e).plural), ...(plan.boss ? [enemyById(plan.boss).name] : [])];

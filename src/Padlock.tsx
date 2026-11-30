@@ -8,7 +8,7 @@ export default function Padlock({ open = false, size = 16 }: { open?: boolean; s
         <linearGradient id={`${id}S`} x1="0" y1="0" x2="1" y2="0"><stop offset="0" stopColor="#d7d9d6" /><stop offset=".5" stopColor="#8d9393" /><stop offset="1" stopColor="#4c5254" /></linearGradient>
       </defs>
       {/* the shackle: an iron bow, outlined dark so it shows on both light and dark buttons */}
-      <g transform={open ? 'translate(0 -1.7)' : undefined}>
+      <g transform={open ? 'rotate(-34 7.2 11) translate(0 -2.4)' : undefined}>
         <path d="M7.2 11V7.4a4.8 4.8 0 0 1 9.6 0V11" fill="none" stroke="#14100a" strokeWidth="4" strokeLinecap="round" />
         <path d="M7.2 11V7.4a4.8 4.8 0 0 1 9.6 0V11" fill="none" stroke={`url(#${id}S)`} strokeWidth="2.2" strokeLinecap="round" />
       </g>

@@ -688,3 +688,37 @@ button { font: inherit; }
 .em-ledger-switches .em-conscript { flex: 0 0 auto; width: auto; min-width: 0; padding: 0 9px; font-size: 10px; letter-spacing: 0.1em; line-height: 1.1; background: transparent; color: #e8c868; border-color: #e8c868; }
 .em-ledger-switches .em-switch-wide { flex: 1 1 0; min-width: 0; }
 .em-ledger-switches button.em-conscript { font-size: 10.5px !important; letter-spacing: 0.12em !important; }
+
+/* the little explanations rise above the pictures beside them */
+.em-hint { z-index: 60; }
+.em-hint-text { z-index: 61 !important; }
+.em-gun-card:has(.em-hint-text) { position: relative; z-index: 50; overflow: visible; }
+
+/* held upright, the whole ledger (the search field, the switches and the tabs too) scrolls up with what is in it */
+@media (orientation: portrait), (max-width: 699px) {
+  .em-ledger { height: auto; min-height: calc(100dvh - env(safe-area-inset-top)); }
+  .em-ledger-body { flex: 0 0 auto; overflow-y: visible; min-height: 40vh; }
+}
+
+/* the bearings note, the count above the town legend's bar, the cloud icon, the map's share button and the compass beneath it, the picture's own buttons */
+.em-bearings { position: absolute; left: 12px; right: 12px; bottom: 64px; z-index: 14; padding: 10px 12px; display: flex; flex-direction: column; gap: 8px; align-items: stretch; background: rgba(11, 13, 16, 0.94); border: 1px solid var(--sky-line, rgba(201, 194, 176, 0.6)); font-size: 11px; line-height: 1.45; letter-spacing: 0.1em; }
+.em-bearings p { margin: 0; }
+.em-count.up { bottom: 58px; background: transparent; }
+.em-tools .em-cloud { padding: 6px 8px; display: grid; place-items: center; }
+.em-tools .em-cloud.on { background: var(--sky-ink); color: var(--sky-on, #0c1014); }
+.em-mapshare { position: absolute; right: max(30px, calc(env(safe-area-inset-right) + 20px)); top: 70px; width: 38px; height: 38px; z-index: 7; display: grid; place-items: center; padding: 0; background: var(--sky-panel); color: var(--sky-ink); border: 1px solid var(--sky-line); cursor: pointer; }
+.em-compass { top: 116px !important; }
+@media (min-width: 641px) { .em-mapshare { top: 66px; right: max(34px, calc(env(safe-area-inset-right) + 22px)); } .em-compass { top: 112px !important; } }
+@media (max-width: 640px) {
+  .em-tools { display: flex; flex-wrap: nowrap; gap: 4px; align-items: stretch; }
+  .em-tools .em-look-switch { order: 0; }
+}
+.em-lightbox { inset: 0 !important; }
+.em-lightbox img { max-width: 100vw; max-height: 100dvh; }
+.em-lightbox-bar { position: absolute; top: max(8px, env(safe-area-inset-top)); right: max(8px, env(safe-area-inset-right)); display: flex; gap: 2px; padding: 2px; background: rgba(0, 0, 0, 0.72); border-radius: 10px; }
+.em-lightbox-bar button { width: 42px; height: 42px; display: grid; place-items: center; font-size: 28px; line-height: 1; color: #f2f2ee; background: transparent; border: 0; cursor: pointer; }
+@media (max-width: 640px) { .em-mapshare { top: 54px; } .em-compass { top: 98px !important; } }
+
+.em-status { font-size: 0.5em; letter-spacing: 0.14em; font-weight: 400; vertical-align: middle; color: var(--sky-dim, #9aa3a8); text-transform: none; }
+.em-status.em-uncharted { font-style: italic; letter-spacing: 0.06em; }
+.em-card-foes { margin: 2px 0; font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; }

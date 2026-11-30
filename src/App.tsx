@@ -27,6 +27,7 @@ import BuySeptims from './BuySeptims';
 import { startPurchases } from './lib/iap';
 import CombatScreen from './CombatScreen';
 import { planFor } from './lib/combat/data';
+import { questOf } from './Ledger';
 import { metroForSpot } from './lib/townLegend';
 import { bearingBetween, riderSvg } from './lib/rider';
 import { createVivid, type Vivid } from './lib/vivid';
@@ -198,6 +199,8 @@ export default function App() {
   // the places this person has had glimpsed (their PURGE button shows on the first card until they are cleared)
   const [glimpsed, setGlimpsed] = useState<Set<string>>(new Set());
   const [purgeNow, setPurgeNow] = useState(false);
+  /** The note given when ME goes in under the haze of war: it stays up until it is answered, and is not shown again to a signed-in traveller who has answered it. */
+  const [bearings, setBearings] = useState(false);
   /** Whether this person's ledger (glimpsed, purged, legends) has been read yet: until it has, a loading bar shows where the buttons of a card will be, so nothing locks, unlocks and changes before their eyes. */
   const [ledgerReady, setLedgerReady] = useState(true);
   const [legendsOwned, setLegendsOwned] = useState<Set<string>>(new Set());
@@ -378,10 +381,10 @@ export default function App() {
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !ready) return;
-    if (!tripRef.current) map.setOptions({ styles: WORLD_STYLES[look], backgroundColor: PALETTE[look].backdrop });
+    if (!tripRef.current && !localRef.current) map.setOptions({ styles: WORLD_STYLES[look], backgroundColor: PALETTE[look].backdrop });
     cloudsRef.current = cloudsOn;
     // the vivid look swaps Google's own map for our relief, with the clouds over it; the others are Google's terrain map as before
-    if (!tripRef.current) {
+    if (!tripRef.current && !localRef.current) {
       map.overlayMapTypes.clear();
       if (look === 'vivid' && world) {
         vividRef.current ??= createVivid(world.provinceAt);
@@ -739,6 +742,9 @@ export default function App() {
         g.stroke();
       }
     }
+    // the zoom buttons stay bright: a clear window is cut in the haze round them
+    const zc = box.querySelector('.gm-bundled-control') as HTMLElement | null;
+    if (zc) { const zr = zc.getBoundingClientRect(), br = box.getBoundingClientRect(); g.fillStyle = '#000'; g.fillRect(zr.left - br.left - 10, zr.top - br.top - 10, zr.width + 20, zr.height + 20); }
     g.globalCompositeOperation = 'source-over';
   }, []);
   const leaveLocal = useCallback(() => {
@@ -852,7 +858,8 @@ export default function App() {
     localRef.current = true; setLocal(true);
     map.setCenter(center); map.setZoom(mode === 'lookup' ? 17 : 15);
     if (address) setSelected(address);
-    if (mode === 'me' && !canPan) say('YOUR CURRENT BEARINGS. THE ENEMY AT THE GATES STILL CLOUDS THE CITY WITH ASH AND SMOKE. YOU MAY EMBARK ON A QUEST AND LET THE VOICE GUIDE YOUR PATH, OR PURCHASE THE TOWN LEGEND TO CLEAR THE HAZE OF WAR.');
+    if (mode === 'me' && !canPan) { const who = accountRef.current?.session?.user.id; if (!who || !localStorage.getItem('eldermaps:bearings:' + who)) setBearings(true); }
+    if (false) say('YOUR CURRENT BEARINGS. THE ENEMY AT THE GATES STILL CLOUDS THE CITY WITH ASH AND SMOKE. YOU MAY EMBARK ON A QUEST AND LET THE VOICE GUIDE YOUR PATH, OR PURCHASE THE TOWN LEGEND TO CLEAR THE HAZE OF WAR.');
   };
 
   useEffect(() => { if (local && fogCtx.current.mode === 'lookup' && !fogCtx.current.canPan && !selected && !viewing && !legend) leaveLocal(); }, [local, selected, viewing, legend, leaveLocal]);
@@ -1248,11 +1255,11 @@ export default function App() {
           <header className="em-head">
             <div className="em-title"><h1>ELDERMAPS</h1><small>Traversing the Realm of Earthriel</small></div>
             <div className="em-tools">
-              {look === 'vivid' && <button type="button" onClick={() => setCloudsOn(!cloudsOn)} title="Clouds over the map (yesterday's, from a satellite)">{cloudsOn ? '☁ CLOUDS' : '☁ OFF'}</button>}
-              <div className="em-look-switch" role="group" aria-label="Look of the map">
+                            <div className="em-look-switch" role="group" aria-label="Look of the map">
                 <button type="button" className={look === 'vivid' ? 'on' : ''} aria-pressed={look === 'vivid'} onClick={() => setLook('vivid')}>DRAGONVIEW</button>
                 <button type="button" className={look === 'oblivion' ? 'on' : ''} aria-pressed={look === 'oblivion'} onClick={() => setLook('oblivion')}>PARCHMENT</button>
               </div>
+              {look === 'vivid' && <button type="button" className={'em-cloud' + (cloudsOn ? ' on' : '')} aria-pressed={cloudsOn} aria-label={cloudsOn ? 'Clouds on' : 'Clouds off'} onClick={() => setCloudsOn(!cloudsOn)} title="Clouds over the map (yesterday's, from a satellite)"><svg viewBox="0 0 24 24" width="20" height="20" fill={cloudsOn ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true"><path d="M7 18a4 4 0 0 1-.6-7.96A5.5 5.5 0 0 1 17 8.5a4.5 4.5 0 0 1 .5 9.5Z" /></svg></button>}
             </div>
           </header>
         )}
@@ -1262,8 +1269,15 @@ export default function App() {
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 18.6 20 12 16.2 5.4 20Z" fill="currentColor" /></svg><span>ME</span>
           </button>
         )}
+        {!trip && <button type="button" className="em-mapshare" aria-label="Share this map" title="Share the map" onClick={() => void shareMap()}><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5" /><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" /></svg></button>}
         {!trip && <div className="em-compass" aria-hidden="true"><svg viewBox="0 0 48 48"><path d="M24 3 29 24 24 45 19 24Z" fill="currentColor" /><path d="M3 24 24 19 45 24 24 29Z" fill="currentColor" opacity="0.5" /><text x="24" y="14" textAnchor="middle" fontSize="9" fill="#000">N</text></svg></div>}
-        {!trip && <div className="em-count">{seenCount} PLACES DISCOVERED{hint ? ` · ${hint}` : ''}</div>}
+        {bearings && (
+          <div className="em-bearings" role="dialog" aria-label="Your bearings">
+            <p>YOUR CURRENT BEARINGS. THE ENEMY AT THE GATES STILL CLOUDS THE CITY WITH ASH AND SMOKE. YOU MAY EMBARK ON A QUEST AND LET THE VOICE GUIDE YOUR PATH, OR PURCHASE THE TOWN LEGEND TO CLEAR THE HAZE OF WAR.</p>
+            <button type="button" className="em-btn" onClick={() => { const who = account.session?.user.id; if (who) { try { localStorage.setItem('eldermaps:bearings:' + who, '1'); } catch { /* fine */ } } setBearings(false); }}>YES, M'LORD</button>
+          </div>
+        )}
+        {!trip && <div className={'em-count' + (fogBar ? ' up' : '')}>{seenCount} PLACES DISCOVERED{hint ? ` · ${hint}` : ''}</div>}
 
         {!ready && !problem && <div className="em-loading">UNFURLING THE MAP…</div>}
         {problem && <div className="em-loading em-problem">{problem}</div>}
@@ -1273,11 +1287,11 @@ export default function App() {
           <aside className="em-card" style={{ ['--prov' as string]: readableInk(province) }}>
             <button type="button" className="em-card-x" onClick={() => setSelected(null)} aria-label="Close">×</button>
             <div className="em-card-icon" dangerouslySetInnerHTML={{ __html: selected.kind === 'crest' ? crestSvg(selected.real, selected.iso2) : glyph(selected.pic ?? (selected.kind === 'landmark' ? glyphForCategory(selected.note) : selected.kind)) }} />
-            <h2>{selected.name}</h2>
+            <h2>{selected.name} {cleared.has(selected.id) ? <span className="em-status">[Purged]</span> : glimpsed.has(selected.id) ? <span className="em-status">[Glimpsed]</span> : seen.has(selected.id) ? <span className="em-status">[Found]</span> : <span className="em-status em-uncharted">Uncharted</span>}</h2>
             <p className="em-card-kind">{kindTitle(selected.kind, province.id, selected.real)} · {province.name}{world && isOutpost(province.id, world.homeProvinceAt(selected.lat, selected.lng)) ? ' [Outpost]' : ''}</p>
             {selected.real !== selected.name && <p className="em-card-real">in the old tongue: {selected.real}</p>}
             {selected.kind === 'crest' && <p className="em-card-note">{selected.note}</p>}
-            <p className="em-card-blurb">{placeLine(province.id, regionName)}</p>
+            {!cleared.has(selected.id) && (() => { const q = questOf(selected); return <><p className="em-card-blurb em-card-foes">FOES: {q.foes}</p><p className="em-card-blurb em-card-foes">{seen.has(selected.id) ? 'SPOILS' : 'HELD SPOILS'}: {q.spoils}{seen.has(selected.id) ? '' : ' (paid when you visit in person)'}</p></>; })()}
             {account.session && !ledgerReady ? <GlimpseProgress long={false} fast /> : <div className="em-card-buttons em-card-buttons-one">
               <button type="button" className="em-btn" onClick={() => void startTravel(selected)}>EMBARK</button>
               {selected.pic === 'hearth' && (cleared.has(selected.id) || vacations.some((v) => v.placeId === selected.id)) ? <button type="button" className="em-btn" onClick={() => openHouse(vacations.some((v) => v.placeId === selected.id) ? selected.id : null)}>ENTER</button> : glimpsed.has(selected.id) && !cleared.has(selected.id) && <button type="button" className="em-btn" onClick={() => { setPurgeNow(true); setViewing(selected); }}>PURGE</button>}
@@ -1287,7 +1301,7 @@ export default function App() {
         )}
 
         {viewing && !trip && (
-          <SceneView onEnter={() => { const vk = vacations.some((v) => v.placeId === viewing.id) ? viewing.id : null; setViewing(null); setSelected(null); openHouse(vk); }} vacationOffer={vacationOfferFor(viewing)} onEstablish={() => void establishVacation(viewing)} already={glimpsed.has(viewing.id)} style={styleOfSpot(styleMap, viewing)} key={viewing.id + (purgeNow ? ':p' : '')} gateCleared={cleared.has(viewing.id) || (!!world && !!metroForSpot(world, viewing) && legendsOwned.has(metroForSpot(world, viewing)!.id))} purged={cleared.has(viewing.id)} autoPurge={purgeNow} onGlimpsed={(id) => setGlimpsed((prev) => new Set(prev).add(id))} onHearth={undefined} level={levelInfo(account.points).level} homeCity={!!viewing && !!world && !!account.home?.metro && (account.home.changes ?? 0) <= 3 && (viewing.kind === 'crest' || viewing.kind === 'town') && metroForSpot(world, viewing)?.id === account.home.metro} spot={viewing} province={PROVINCES[viewing.province]} icon={viewing.kind === 'crest' ? crestSvg(viewing.real, viewing.iso2) : glyph(viewing.pic ?? (viewing.kind === 'landmark' ? glyphForCategory(viewing.note) : viewing.kind))}
+          <SceneView placeLineText={placeLine(PROVINCES[viewing.province].id, viewing.id === selected?.id ? regionName : null)} onEnter={() => { const vk = vacations.some((v) => v.placeId === viewing.id) ? viewing.id : null; setViewing(null); setSelected(null); openHouse(vk); }} vacationOffer={vacationOfferFor(viewing)} onEstablish={() => void establishVacation(viewing)} already={glimpsed.has(viewing.id)} style={styleOfSpot(styleMap, viewing)} key={viewing.id + (purgeNow ? ':p' : '')} gateCleared={cleared.has(viewing.id) || (!!world && !!metroForSpot(world, viewing) && legendsOwned.has(metroForSpot(world, viewing)!.id))} purged={cleared.has(viewing.id)} autoPurge={purgeNow} onGlimpsed={(id) => setGlimpsed((prev) => new Set(prev).add(id))} onHearth={undefined} level={levelInfo(account.points).level} homeCity={!!viewing && !!world && !!account.home?.metro && (account.home.changes ?? 0) <= 3 && (viewing.kind === 'crest' || viewing.kind === 'town') && metroForSpot(world, viewing)?.id === account.home.metro} spot={viewing} province={PROVINCES[viewing.province]} icon={viewing.kind === 'crest' ? crestSvg(viewing.real, viewing.iso2) : glyph(viewing.pic ?? (viewing.kind === 'landmark' ? glyphForCategory(viewing.note) : viewing.kind))}
             signedIn={!!account.session} onSpent={() => void account.refresh()} onCleared={(id) => setCleared((prev) => new Set(prev).add(id))}
             onTownLegend={() => { const m = world ? metroForSpot(world, viewing) : null; if (!m) { say('THIS PLACE HAS NO CITY MAP'); return; } setViewing(null); setSelected(null); setLegend(m); }}
             onFoggedCity={() => { const m = world ? metroForSpot(world, viewing) : null; if (!m) return; setViewing(null); setSelected(null); void openFogged(m, { lat: m.lat, lng: m.lng }, 'card'); }}

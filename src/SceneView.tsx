@@ -39,6 +39,8 @@ interface Props {
   /** This city's gates are cleared (the fogged city may be entered). */
   gateCleared?: boolean;
   /** This place may become a vacation hearth (it has been discovered in person, glimpsed and purged, and the rules are met): ESTABLISH HEARTH shows. */
+  /** The place's line (its state, realm and land), shown under its title and kind on the legend card. */
+  placeLineText?: string;
   vacationOffer?: boolean;
   onEstablish?: () => void;
   /** The hearth's own card: ENTER (to the house) in place of PURGE. */
@@ -59,7 +61,7 @@ interface Props {
 }
 
 /** The scene of a place: its story, the glimpse (the paid picture of it, arriving on a wave out of the real photograph) and, for a city, the Town Legend. */
-export default function SceneView({ vacationOffer = false, onEstablish, onEnter, already = false, style = null, gateCleared = false, purged = false, autoPurge = false, onGlimpsed, level = 0, homeCity = false, spot, province, icon, signedIn, onNeedsAccount, onSpent, onCleared, onFoggedCity, onHearth, onClose }: Props) {
+export default function SceneView({ placeLineText = '', vacationOffer = false, onEstablish, onEnter, already = false, style = null, gateCleared = false, purged = false, autoPurge = false, onGlimpsed, level = 0, homeCity = false, spot, province, icon, signedIn, onNeedsAccount, onSpent, onCleared, onFoggedCity, onHearth, onClose }: Props) {
   // the written lore of the place if it has some (the larger cities and the best-known sites), otherwise the general lines for its kind
   const [written, setWritten] = useState<string[] | null>(null);
   useEffect(() => { let live = true; void loreFor(spot.id, spot.name).then((l) => { if (live) setWritten(l); }); return () => { live = false; }; }, [spot.id, spot.name]);
@@ -131,6 +133,7 @@ export default function SceneView({ vacationOffer = false, onEstablish, onEnter,
             <div className="em-card-icon" dangerouslySetInnerHTML={{ __html: icon }} />
             <h2>{spot.name}</h2>
             <p className="em-card-kind">{kindTitle(spot.kind, province.id, spot.real)}</p>
+            {placeLineText && <p className="em-card-blurb">{placeLineText}</p>}
             <div className="em-scene-lore">{lines.map((l, i) => <p key={i}>{l}</p>)}</div>
           </>
         )}
@@ -343,7 +346,10 @@ export function Reveal({ glimpse, name, instant = false }: { glimpse: Glimpse; n
       {big && createPortal(
         <div className="em-lightbox" role="dialog" aria-label={`${name}, full size`} onClick={() => setBig(false)}>
           <img src={glimpse.url} alt={`${name}, as it might stand in the realm`} />
-          <button type="button" className="em-lightbox-x" aria-label="Close">×</button>
+          <div className="em-lightbox-bar" onClick={(e) => e.stopPropagation()}>
+            <button type="button" aria-label="Share this picture" title="Share" onClick={() => void shareImage(glimpse.url, fileName, name)}><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5" /><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" /></svg></button>
+            <button type="button" aria-label="Close" onClick={() => setBig(false)}>×</button>
+          </div>
         </div>,
         document.body,
       )}

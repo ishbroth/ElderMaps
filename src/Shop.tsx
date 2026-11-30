@@ -54,12 +54,13 @@ export function SpellIcon({ school, size = 64 }: { school: ItemCls; size?: numbe
   );
 }
 
-/** The ripples of a shout going out: three arcs of rising volume. */
+/** A mouth in profile, open, shouting, with the waves of the shout going out from it. */
 export function ShoutIcon({ size = 40 }: { size?: number }) {
   return (
-    <svg viewBox="0 0 40 40" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" aria-hidden="true">
-      <path d="M8 14v12" strokeWidth="3.4" /><path d="M14 11v18" strokeWidth="3" />
-      <path d="M21 14c3 3 3 9 0 12" /><path d="M26 10c5 5 5 15 0 20" /><path d="M31 6c7 7 7 21 0 28" />
+    <svg viewBox="0 0 40 40" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M4 29C2 15 7 5 15 5c5 0 7 4 6 8l3 5-3 1 1 2-3 2 3 4-4 1c-2 5-10 5-14 1Z" />
+      <path d="M20 22.5h3" strokeWidth="2" />
+      <path d="M28 14c2 2 2 7 0 9" /><path d="M31.5 10c4 4 4 15 0 19" /><path d="M35 6c6 6 6 23 0 29" />
     </svg>
   );
 }
@@ -108,11 +109,11 @@ function GunCard({ cls, state, region, busy, onCraft, label, noBack }: { cls: It
         onPointerDown={(e) => { swipe.current = e.clientY; }}
         onPointerUp={(e) => { const y0 = swipe.current; swipe.current = null; if (y0 === null) return; const d = e.clientY - y0; if (Math.abs(d) > 28) go(shown + (d < 0 ? 1 : -1)); }}>
         <div className="em-gun-main">
-          <div className="em-gun-name"><b>{w.name.toUpperCase()}</b>{equipped ? <span>EQUIPPED</span> : null}</div>
+          <div className="em-gun-name"><b>{w.name.toUpperCase()}</b></div>
           <div className="em-gun-stats"><span>DAMAGE <b>{w.damage}</b></span><span>TIER <b>{shown}</b></span></div>
           {!have && item && <CostLine cost={item.cost} loot={state.loot} region={region} />}
           {!have && (next
-            ? <button type="button" className="em-btn" disabled={busy === item?.id} onClick={() => item && onCraft(item)}>{busy === item?.id ? '…' : 'CRAFT'}</button>
+            ? <button type="button" className="em-btn" disabled={busy === item?.id} onClick={() => item && onCraft(item)}>{busy === item?.id ? '…' : spell ? 'INCANTATE' : 'CRAFT'}</button>
             : <small>CRAFT {weaponAt(cls, Math.max(1, shown - 1) as 1 | 2 | 3).name.toUpperCase()} FIRST</small>)}
           {have && <button type="button" className="em-btn em-btn-ghost" disabled>{equipped ? 'EQUIPPED' : 'EQUIPPING…'}</button>}
         </div>
@@ -200,7 +201,7 @@ export function ShopBody({ onBought, region, preview, septims = 0 }: { onBought:
               : magic && dual
                 ? <>
                     <CostLine cost={dual.cost} loot={state.loot} region={region} />
-                    <button type="button" className="em-btn" disabled={busy === 'dual'} onClick={() => craft(dual)}>{busy === 'dual' ? '…' : 'CRAFT'}</button>
+                    <button type="button" className="em-btn" disabled={busy === 'dual'} onClick={() => craft(dual)}>{busy === 'dual' ? '…' : 'TRAIN'}</button>
                   </>
                 : <small>LEARN MAGIC FIRST</small>}
           </div>
@@ -225,7 +226,7 @@ export function ShopBody({ onBought, region, preview, septims = 0 }: { onBought:
       {SPELL_ORDER.map((c) => (
         <section key={c}><h3><SpellIcon school={c} size={20} /> {MAGIC_NAMES[c]}</h3><GunCard cls={c} state={state} region={region} busy={busy} onCraft={craft} label={MAGIC_NAMES[c]} noBack /></section>
       ))}
-      {state.windowEnds && <p className="em-fine">THE ASKS OF THE POTION, THE SHOUT AND DUAL AGONY CHANGE IN {untilText(state.windowEnds - now)}.</p>}
+      {state.windowEnds && <p className="em-fine">PRICES UPDATE IN {untilText(state.windowEnds - now)}.</p>}
     </div>
   );
 }

@@ -5,12 +5,12 @@ import type { Arsenal, ItemCls } from './combat/data';
 
 export const SPELL_ORDER: ItemCls[] = ['fire', 'frost', 'shock', 'drain'];
 const KEY = 'eldermaps:loadout2';
-export interface Loadout { spell: ItemCls | ''; tiers: Partial<Record<ItemCls, number>> }
+export interface Loadout { spell: ItemCls | ''; tiers: Partial<Record<ItemCls, number>>; /** What the two hands held when the wheel was last used (kept for the next fight). */ hands?: { left: { cls: ItemCls; tier: number } | null; right: { cls: ItemCls; tier: number } | null } }
 
 export function getLoadout(): Loadout {
   try {
     const o = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<Loadout>;
-    return { spell: (SPELL_ORDER as string[]).includes(o.spell ?? '') ? (o.spell as ItemCls) : '', tiers: o.tiers ?? {} };
+    return { spell: (SPELL_ORDER as string[]).includes(o.spell ?? '') ? (o.spell as ItemCls) : '', tiers: o.tiers ?? {}, hands: o.hands };
   } catch { return { spell: '', tiers: {} }; }
 }
 export function setLoadout(l: Loadout): void { try { localStorage.setItem(KEY, JSON.stringify(l)); } catch { /* fine */ } }
