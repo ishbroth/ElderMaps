@@ -1,0 +1,208 @@
+// The Proclaim tab (the twin of WastelandMaps' Share tab): the link to the view of the map, to copy, print or save; the anthology of every picture this traveller has paid to see (whether they or
+// another traveller had it made first); the leaderboard of characters; the progress of each realm; and the top contributors of pictures.
+
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { db, type Account } from './lib/account';
+import { loadWorld } from './lib/world';
+import { PROVINCES, type ProvinceId } from './lib/lore';
+import { levelInfo } from './lib/points';
+import { saveBlob, shareImage } from './lib/save';
+
+interface Item { id: string; name: string; lat: number | null; lng: number | null; at: string }
+interface Row { rank: number; name: string; points: number; places: number; mine: boolean }
+
+const share = (p: number): string => (p <= 0 ? '0%' : p >= 1 ? `${p.toFixed(1)}%` : `${p.toFixed(Math.min(6, 1 - Math.floor(Math.log10(p)))).replace(/0+$/, '')}%`);
+
+/** A list that shows a set number of rows and scrolls through the rest. */
+function Window({ children, count, rows, label }: { children: React.ReactNode; count: number; rows: number; label: string }) {
+  const ref = useRef<HTMLUListElement | null>(null);
+  const [h, setH] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const ul = ref.current; if (!ul) return;
+    const measure = () => {
+      const items = Array.from(ul.children).slice(0, rows) as HTMLElement[];
+      if (items.length < rows || count <= rows) { setH(null); return; }
+      const v = Math.ceil(items[rows - 1].getBoundingClientRect().bottom - items[0].getBoundingClientRect().top);
+      setH((p) => (p !== null && Math.abs(p - v) < 2 ? p : v));
+    };
+    measure();
+    const ro = new ResizeObserver(measure); ro.observe(ul);
+    return () => ro.disconnect();
+  }, [count, rows]);
+  return <ul className="em-board-list" ref={ref} style={h ? { height: h } : undefined} aria-label={label}>{children}</ul>;
+}
+
+/** A poster of a view of the map, for printing or keeping: the realm's name and where the view is, with the link. */
+async function posterOf(title: string, where: string, link: string): Promise<Blob> {
+  const c = document.createElement('canvas'); c.width = 1200; c.height = 1600;
+  const g = c.getContext('2d') as CanvasRenderingContext2D;
+  g.fillStyle = '#0b0d10'; g.fillRect(0, 0, 1200, 1600);
+  g.strokeStyle = '#c9c2b0'; g.lineWidth = 6; g.strokeRect(40, 40, 1120, 1520);
+  g.lineWidth = 2; g.strokeRect(62, 62, 1076, 1476);
+  g.fillStyle = '#f2f2ee'; g.textAlign = 'center';
+  g.font = '300 84px serif'; g.fillText('ELDERMAPS', 600, 300);
+  g.font = '300 38px serif'; g.fillStyle = '#c9c2b0'; g.fillText('Traversing the Realm of Earthriel', 600, 370);
+  g.fillStyle = '#f2f2ee'; g.font = '300 76px serif'; g.fillText(title.slice(0, 28), 600, 760);
+  g.font = '300 36px serif'; g.fillStyle = '#c9c2b0'; g.fillText(where, 600, 840);
+  g.font = '28px monospace'; g.fillStyle = '#f2f2ee';
+  const lines = link.match(/.{1,48}/g) ?? [link];
+  lines.forEach((l, i) => g.fillText(l, 600, 1200 + i * 40));
+  return await new Promise<Blob>((res) => c.toBlob((b) => res(b ?? new Blob()), 'image/png'));
+}
+
+export default function Proclaim({ account, mapLink, mapWhere, mapTitle }: { account: Account; /** The link to what the map shows now, and a line telling where that is. */ mapLink: () => string; mapWhere: () => string; mapTitle: () => string }) {
+  const [copied, setCopied] = useState(false);
+  const [note, setNote] = useState('');
+  const [working, setWorking] = useState(false);
+  const [open, setOpen] = useState(false);
+  const [items, setItems] = useState<Item[] | null>(null);
+  const [failed, setFailed] = useState(false);
+  const [urls, setUrls] = useState<Record<string, string | 'none'>>({});
+  const [index, setIndex] = useState(0);
+  const track = useRef<HTMLDivElement>(null);
+  const asked = useRef(new Set<string>());
+  const signedIn = !!account.session;
+
+  // the anthology, asked for when it is first opened
+  useEffect(() => {
+    if (!open || items !== null || !signedIn) return;
+    let off = false;
+    void db().functions.invoke('anthology', { body: {} }).then(({ data, error }) => { if (off) return; const l = (data as { items?: Item[] } | null)?.items; if (error || !l) setFailed(true); else setItems(l); });
+    return () => { off = true; };
+  }, [open, items, signedIn]);
+  const want = (it?: Item) => {
+    if (!it || asked.current.has(it.id)) return;
+    asked.current.add(it.id);
+    void db().functions.invoke('anthology', { body: { action: 'url', id: it.id } }).then(({ data }) => setUrls((p) => ({ ...p, [it.id]: (data as { url?: string } | null)?.url ?? 'none' })));
+  };
+  useEffect(() => { if (open && items) for (const k of [index, index + 1, index - 1]) want(items[k]); }, [open, index, items]); // eslint-disable-line react-hooks/exhaustive-deps
+  const current = open && items ? items[index] : undefined;
+  const currentUrl = current && urls[current.id] && urls[current.id] !== 'none' ? urls[current.id] : null;
+  const onScroll = () => { const el = track.current; if (!el?.clientWidth || !items) return; const i = Math.round(el.scrollLeft / el.clientWidth); if (i !== index) setIndex(Math.max(0, Math.min(items.length - 1, i))); };
+
+  const link = current && current.lat !== null && current.lng !== null ? `${window.location.origin}/?at=${current.lat.toFixed(4)},${current.lng.toFixed(4)},11` : mapLink();
+  const say = (t: string) => { setNote(t); window.setTimeout(() => setNote(''), 3000); };
+  const picture = async (): Promise<Blob> => {
+    if (current && currentUrl) return await (await fetch(currentUrl)).blob();
+    return posterOf(current ? current.name : mapTitle(), current ? 'A picture of the realm' : mapWhere(), link);
+  };
+  const fileName = `${(current?.name ?? mapTitle()).replace(/[^A-Za-z0-9]+/g, '-')}-eldermaps.png`;
+  const copy = async () => { try { await navigator.clipboard.writeText(link); setCopied(true); window.setTimeout(() => setCopied(false), 1800); } catch { window.prompt('Copy this link:', link); } };
+  const save = async () => { setWorking(true); try { await saveBlob(await picture(), fileName, current?.name ?? 'ElderMaps'); } catch { say('That could not be saved'); } finally { setWorking(false); } };
+  const print = async () => {
+    setWorking(true);
+    try {
+      const url = URL.createObjectURL(await picture());
+      const w = window.open('', '_blank');
+      if (!w) { say('Allow pop-ups to print'); return; }
+      w.document.write(`<html><body style="margin:0"><img src="${url}" style="width:100%" onload="setTimeout(function(){window.print()},300)"></body></html>`); w.document.close();
+    } catch { say('That could not be printed'); } finally { setWorking(false); }
+  };
+  const shareOne = async (it: Item) => { const u = urls[it.id]; if (u && u !== 'none') void shareImage(u, `${it.name.replace(/[^A-Za-z0-9]+/g, '-')}-eldermaps.png`, it.name); };
+
+  // the leaderboard, the progress of the realms and the top contributors
+  const [rows, setRows] = useState<Row[] | null>(null);
+  const [me, setMe] = useState<Row | null>(null);
+  const [boardFailed, setBoardFailed] = useState(false);
+  const [top, setTop] = useState<{ name: string; n: number }[] | null>(null);
+  const [progress, setProgress] = useState<{ label: string; pct: number; done: number; total: number }[] | null>(null);
+  useEffect(() => {
+    let off = false;
+    void (async () => {
+      const b = await db().rpc('board_top', { p_limit: 100 });
+      if (off) return;
+      if (b.error || !b.data) { setBoardFailed(true); setRows([]); } else setRows((b.data as { rank: number | string; name: string; points: number | string; places: number | string; mine: boolean }[]).map((r) => ({ rank: Number(r.rank), name: r.name, points: Number(r.points), places: Number(r.places), mine: !!r.mine })));
+      if (signedIn) { const m = await db().rpc('board_me'); const r = (m.data as { rank: number | string; name: string; points: number | string; places: number | string }[] | null)?.[0]; if (!off && r) setMe({ rank: Number(r.rank), name: r.name, points: Number(r.points), places: Number(r.places), mine: true }); }
+      const t = await db().rpc('top_contributors', { p_limit: 50 });
+      if (!off) setTop(t.error || !t.data ? [] : (t.data as { name: string; n: number | string }[]).map((x) => ({ name: x.name, n: Number(x.n) })));
+      const rs = await db().rpc('render_spots');
+      const w = await loadWorld();
+      if (off) return;
+      const total: Partial<Record<ProvinceId, number>> = {}, done: Partial<Record<ProvinceId, number>> = {};
+      const add = (m: Partial<Record<ProvinceId, number>>, p: ProvinceId) => { m[p] = (m[p] ?? 0) + 1; };
+      for (const tier of [w.cities.crest, w.cities.town, w.cities.village]) for (const c of tier) add(total, w.provinceOfSpot('', c[1], c[2], c[5]));
+      for (const list of Object.values(w.keys)) for (const k of list) add(total, w.provinceOfSpot('', k[1], k[2]));
+      for (const k of w.wild) add(total, w.provinceOfSpot('', k[2], k[3]));
+      for (const s of ((rs.data ?? []) as { lat: number; lng: number }[])) add(done, w.provinceOfSpot('', s.lat, s.lng));
+      const sum = (m: Partial<Record<ProvinceId, number>>) => Object.values(m).reduce((a, b) => a + (b ?? 0), 0);
+      const out = [{ label: 'The Realm Rendered', done: sum(done), total: sum(total), pct: 0 }];
+      for (const id of Object.keys(PROVINCES) as ProvinceId[]) if (total[id]) out.push({ label: PROVINCES[id].name, done: Math.min(done[id] ?? 0, total[id] as number), total: total[id] as number, pct: 0 });
+      for (const o of out) o.pct = o.total ? (o.done / o.total) * 100 : 0;
+      setProgress(out);
+    })();
+    return () => { off = true; };
+  }, [signedIn]);
+  const meIn = useMemo(() => (rows ?? []).some((r) => r.mine), [rows]);
+
+  return (
+    <div className="em-proclaim">
+      <p className="em-fine">Proclaim the realm: a link to what you see, to copy, print or keep.</p>
+      <input className="em-link" readOnly value={link} onFocus={(e) => e.currentTarget.select()} aria-label="Link to share" />
+      <div className="em-proclaim-row">
+        <button type="button" className="em-btn" onClick={() => void copy()}>{copied ? 'COPIED' : 'COPY'}</button>
+        <button type="button" className="em-btn" disabled={working} onClick={() => void print()}>PRINT</button>
+        <button type="button" className="em-btn" disabled={working} onClick={() => void save()}>{working ? 'WORKING…' : 'SAVE'}</button>
+      </div>
+      {note && <p className="em-fine" role="status">{note}</p>}
+
+      <section className="em-anthology" aria-label="Anthology">
+        <button type="button" className="em-anthology-head" aria-expanded={open} onClick={() => setOpen((o) => !o)}><h3>ANTHOLOGY</h3><span aria-hidden="true">{open ? '▲' : '▼'}</span></button>
+        {open && (
+          <div className="em-anthology-body">
+            {!signedIn && <p className="em-fine">Conscript yourself to keep the pictures you have paid to see.</p>}
+            {signedIn && items === null && !failed && <p className="em-fine">Gathering your pictures…</p>}
+            {failed && <p className="em-fine">The anthology could not be reached. Try again in a moment.</p>}
+            {items !== null && items.length === 0 && <p className="em-fine">Nothing yet. Pay for a glimpse of a place and its picture is kept here.</p>}
+            {items !== null && items.length > 0 && (
+              <>
+                <div className="em-anthology-track" ref={track} onScroll={onScroll}>
+                  {items.map((it) => {
+                    const u = urls[it.id];
+                    return (
+                      <figure className="em-anthology-slide" key={it.id}>
+                        <div className="em-anthology-frame">
+                          {u && u !== 'none' ? <img src={u} alt={it.name} draggable={false} /> : <div className="em-anthology-wait">{u === 'none' ? 'THIS PICTURE IS NOT AVAILABLE RIGHT NOW' : 'LOADING…'}</div>}
+                          {u && u !== 'none' && <button type="button" className="em-anthology-share" aria-label={`Share the picture of ${it.name}`} onClick={() => void shareOne(it)}><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg></button>}
+                        </div>
+                        <figcaption><b translate="no">{it.name}</b></figcaption>
+                      </figure>
+                    );
+                  })}
+                </div>
+                <p className="em-fine em-anthology-count">{Math.min(index + 1, items.length)} OF {items.length}</p>
+              </>
+            )}
+          </div>
+        )}
+      </section>
+
+      <div className="em-board">
+        <h3>LEADERBOARD</h3>
+        {boardFailed && <p className="em-fine">The leaderboard is not open yet. Check back soon.</p>}
+        {!boardFailed && !signedIn && <p className="em-fine">Conscript yourself and make your character to appear here.</p>}
+        {me && <p className="em-fine">You are <b translate="no">{me.name}</b>: #{me.rank}, level {levelInfo(me.points).level}, {me.places} places.</p>}
+        {!boardFailed && rows !== null && rows.length === 0 && <p className="em-fine">Nobody is on it yet.</p>}
+        {rows && rows.length > 0 && (
+          <Window count={rows.length} rows={10} label="Leaderboard">
+            {rows.map((r) => <li key={`${r.rank}-${r.name}`} className={'em-board-row' + (r.mine ? ' mine' : '')}><span className="em-board-rank">{r.rank}</span><b translate="no">{r.name}</b><span>LV {levelInfo(r.points).level}</span><span>{r.places} {r.places === 1 ? 'PLACE' : 'PLACES'}</span></li>)}
+          </Window>
+        )}
+        {me && !meIn && me.rank > 0 && <p className="em-fine">Your place, #{me.rank}, is below the top {rows?.length ?? 0}.</p>}
+      </div>
+
+      <div className="em-board">
+        <h3>PROGRESS OF THE REALMS</h3>
+        {progress === null ? <p className="em-fine">Counting…</p> : (
+          <ul className="em-progress-rows">{progress.map((r) => <li key={r.label}><span>{r.label}:</span> <b>{share(r.pct)}</b></li>)}</ul>
+        )}
+        <h4>TOP CONTRIBUTORS</h4>
+        {top === null ? <p className="em-fine">Loading…</p> : top.length === 0 ? <p className="em-fine">Nobody yet.</p> : (
+          <Window count={top.length} rows={5} label="Top contributors">
+            {top.map((r, i) => <li key={`${i}-${r.name}`} className="em-board-row"><span className="em-board-rank">{i + 1}</span><b translate="no">{r.name}</b><span /><span>{r.n} {r.n === 1 ? 'PICTURE' : 'PICTURES'}</span></li>)}
+          </Window>
+        )}
+      </div>
+      <p className="em-fine em-legal-line">Map imagery belongs to Google and is for your own use; ElderMaps is an unofficial fan project and is not affiliated with any game publisher or developer.</p>
+    </div>
+  );
+}

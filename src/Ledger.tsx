@@ -1,6 +1,7 @@
 import { purgedTag } from './lib/purge';
+import Proclaim from './Proclaim';
 import Coin from './Coin';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Spot } from './App';
 import { CHARACTER_TYPES, deleteAccount, type Account } from './lib/account';
 import { levelInfo } from './lib/points';
@@ -14,7 +15,7 @@ import { crestSvg } from './lib/crests';
 import { kindTitle } from './lib/lore';
 import { LOOT, lootNameIn } from './lib/loot';
 
-type Tab = 'quests' | 'inventory' | 'herald';
+type Tab = 'quests' | 'inventory' | 'proclaim';
 
 interface Props {
   account: Account;
@@ -59,6 +60,13 @@ interface Props {
   homeAddress?: string | null;
   /** Which realm the traveller is in now: the herbs are called by the names of it. */
   region?: string | null;
+  /** The places this traveller has had glimpsed, and how far the map is zoomed (the lists put the larger places first when it is far out). */
+  glimpsed?: Set<string>;
+  zoom?: number;
+  /** What the Proclaim tab shares: the link to what the map shows, where that is, and what it is called. */
+  mapLink?: () => string;
+  mapWhere?: () => string;
+  mapTitle?: () => string;
 }
 
 /** A few well-known cities to try, as in WastelandMaps: each takes the map there. */
@@ -68,6 +76,25 @@ const TRY_CITIES: { name: string; iso: string; lat: number; lng: number }[] = [
   { name: 'Istanbul', iso: 'TR', lat: 41.01, lng: 28.98 }, { name: 'Rome', iso: 'IT', lat: 41.9, lng: 12.5 }, { name: 'Oslo', iso: 'NO', lat: 59.91, lng: 10.75 }, { name: 'New Orleans', iso: 'US', lat: 29.95, lng: -90.07 },
   { name: 'Mumbai', iso: 'IN', lat: 19.08, lng: 72.88 }, { name: 'Lisbon', iso: 'PT', lat: 38.72, lng: -9.14 }, { name: 'Prague', iso: 'CZ', lat: 50.08, lng: 14.44 }, { name: 'Anchorage', iso: 'US', lat: 61.22, lng: -149.9 },
 ];
+
+/** A list that shows eight rows and scrolls through the rest. */
+function Window({ children, count }: { children: React.ReactNode; count: number }) {
+  const ref = useRef<HTMLUListElement | null>(null);
+  const [h, setH] = useState<number | null>(null);
+  useLayoutEffect(() => {
+    const ul = ref.current; if (!ul) return;
+    const measure = () => {
+      const items = Array.from(ul.children).slice(0, 8) as HTMLElement[];
+      if (items.length < 8 || count <= 8) { setH(null); return; }
+      const v = Math.ceil(items[7].getBoundingClientRect().bottom - items[0].getBoundingClientRect().top);
+      setH((p) => (p !== null && Math.abs(p - v) < 2 ? p : v));
+    };
+    measure();
+    const ro = new ResizeObserver(measure); ro.observe(ul);
+    return () => ro.disconnect();
+  }, [count]);
+  return <ul className="em-ledger-list em-quest-window" ref={ref} style={h ? { height: h } : undefined}>{children}</ul>;
+}
 
 const iconOf = (s: Spot): string => (s.kind === 'crest' ? crestSvg(s.real, s.iso2, true) : glyph(s.pic ?? (s.kind === 'landmark' ? glyphForCategory(s.note) : s.kind), true));
 
@@ -109,7 +136,7 @@ function DeleteLine({ onDeleted }: { onDeleted: () => void }) {
 }
 
 /** The Wayfarer's Ledger: the places found, the traveller's record and what can be shared (the twin of WastelandMaps' Locations, Data and Share tabs). */
-export default function Ledger({ account, found, cleared, selected, onOpenSpot, onAccount, onBuy, onShareMap, query: placeQuery, onQuery, onSearch, onPick, following, onToggleFollow, voiceOn, onToggleVoice, hapticsOn, onToggleHaptics, onConscript, homeAddress, region, onTryCity, originName, nearby, legendSpots, legendName, invent }: Props) {
+export default function Ledger({ account, found, cleared, onOpenSpot, onAccount, onBuy, query: placeQuery, onQuery, onSearch, onPick, following, onToggleFollow, voiceOn, onToggleVoice, hapticsOn, onToggleHaptics, onConscript, homeAddress, region, onTryCity, originName, nearby, legendSpots, legendName, invent, glimpsed, zoom, mapLink, mapWhere, mapTitle }: Props) {
   const [tab, setTab] = useState<Tab>('quests');
   const tryRow = useRef<HTMLDivElement>(null);
   // the addresses and places Google suggests as you type, a short wait after the last key
@@ -142,6 +169,24 @@ export default function Ledger({ account, found, cleared, selected, onOpenSpot, 
     const q = query.trim().toLowerCase();
     return (legendSpots ?? nearby).filter((s) => !q || s.name.toLowerCase().includes(q)).slice(0, 80);
   }, [legendSpots, nearby, query]);
+  const foundIds = useMemo(() => new Set(found.map((s) => s.id)), [found]);
+  // the quests of what is about, in four lists: undiscovered ones are AVAILABLE; ACTIVE are the discovered but unfinished, then the purged but undiscovered, then the glimpsed only; COMPLETED are discovered, glimpsed and purged
+  const sections = useMemo(() => {
+    const far = (zoom ?? 5) < 8;
+    const rank = (s: Spot): number => (far ? (s.kind === 'crest' ? 0 : s.kind === 'town' ? 1 : 2) : 0);
+    const sorted = [...shownNear].sort((a, b) => rank(a) - rank(b));
+    const gl = (s: Spot) => !!glimpsed?.has(s.id), pu = (s: Spot) => cleared.has(s.id), di = (s: Spot) => foundIds.has(s.id);
+    const available = sorted.filter((s) => !di(s) && !pu(s) && !gl(s));
+    const doneRows = sorted.filter((s) => di(s) && gl(s) && pu(s));
+    const g1 = sorted.filter((s) => di(s) && !(gl(s) && pu(s)));
+    const g2 = sorted.filter((s) => !di(s) && pu(s));
+    const g3 = sorted.filter((s) => !di(s) && !pu(s) && gl(s));
+    return [
+      { id: 'available', title: 'AVAILABLE', rows: available },
+      { id: 'active', title: 'ACTIVE', rows: [...g1, ...g2, ...g3] },
+      { id: 'done', title: 'COMPLETED', rows: doneRows },
+    ];
+  }, [shownNear, glimpsed, cleared, foundIds, zoom]);
   const level = levelInfo(account.points);
   // the hearthstile is always the first address offered: on the empty field when it is touched, and above what Google suggests as you type
   const homeTip = account.home?.address ?? null;
@@ -180,7 +225,7 @@ export default function Ledger({ account, found, cleared, selected, onOpenSpot, 
         <button type="button" className="em-try-arrow" aria-label="Scroll the cities right" onClick={() => tryRow.current?.scrollBy({ left: 220, behavior: 'smooth' })}>›</button>
       </div>
       <div className="em-ledger-tabs" role="tablist">
-        {([['quests', 'QUESTS'], ['inventory', 'INVENTORY'], ['herald', 'HERALD']] as [Tab, string][]).map(([id, label]) => (
+        {([['quests', 'QUESTS'], ['inventory', 'INVENTORY'], ['proclaim', 'PROCLAIM']] as [Tab, string][]).map(([id, label]) => (
           <button key={id} type="button" role="tab" aria-selected={tab === id} className={tab === id ? 'on' : ''} onClick={() => setTab(id)}>{label}</button>
         ))}
       </div>
@@ -194,8 +239,40 @@ export default function Ledger({ account, found, cleared, selected, onOpenSpot, 
             {view === 'near' ? (
               <>
                 <p className="em-fine em-quest-head">{legendName ? 'INSIDE ' + legendName.toUpperCase() : 'ABOUT YOU ON THE MAP'}</p>
+                {sections.map((sec) => (
+                  sec.rows.length > 0 && (
+                    <div key={sec.id} className="em-quest-sec">
+                      <h4>{sec.title} <span>{sec.rows.length}</span></h4>
+                      <Window count={sec.rows.length}>
+                        {sec.rows.map((s) => {
+                          const q = questOf(s), pur = cleared.has(s.id), disc = foundIds.has(s.id), gl = !!glimpsed?.has(s.id);
+                          return (
+                            <li key={s.id}>
+                              <button type="button" onClick={() => onOpenSpot(s)}>
+                                <span className="em-ledger-ico" dangerouslySetInnerHTML={{ __html: iconOf(s) }} />
+                                <span className="em-ledger-name">
+                                  <b translate="no">{s.name}</b>
+                                  {sec.id === 'done' ? (
+                                    <><small>{kindTitle(s.kind, s.province, s.real)} · <span translate="no">{s.real}</span> · {purgedTag(s.kind)}</small></>
+                                  ) : (
+                                    <>
+                                      <small>{kindTitle(s.kind, s.province, s.real)}{disc ? ' · [Discovered]' : ''}{gl ? ' · [Glimpsed]' : ''}{pur ? ' · ' + purgedTag(s.kind) : ''}</small>
+                                      {!pur && <small>FOES WAITING: {q.foes}</small>}
+                                      {!disc && <small>LOOT WAITING: {q.spoils}</small>}
+                                    </>
+                                  )}
+                                </span>
+                              </button>
+                            </li>
+                          );
+                        })}
+                      </Window>
+                    </div>
+                  )
+                ))}
+                {false && <p className="em-fine">.</p>}
                 {shownNear.length === 0 && <p className="em-fine">{legendSpots ? 'Nothing is mapped inside this city yet.' : 'Nothing is shown at this distance. Come in on the map and the places about will be listed here, with the foes that hold them and the spoils they pay.'}</p>}
-                <ul className="em-ledger-list">
+                <ul className="em-ledger-list" hidden>
                   {shownNear.map((s) => {
                     const q = questOf(s);
                     return (
@@ -269,21 +346,11 @@ export default function Ledger({ account, found, cleared, selected, onOpenSpot, 
           )
         )}
 
-        {tab === 'herald' && (
-          <div className="em-record">
-            <p className="em-fine">Share the realm with a friend.</p>
-            <button type="button" className="em-btn" onClick={onShareMap}>SHARE THIS VIEW OF THE MAP</button>
-            {selected && (
-              <button type="button" className="em-btn em-btn-ghost" onClick={() => {
-                const url = `${window.location.origin}/?at=${selected.lat.toFixed(4)},${selected.lng.toFixed(4)},11`;
-                const text = `${selected.name} in ElderMaps`;
-                if (navigator.share) void navigator.share({ title: text, text, url }).catch(() => undefined);
-                else void navigator.clipboard?.writeText(url);
-              }}>SHARE {selected.name.toUpperCase().slice(0, 24)}</button>
-            )}
-            <p className="em-fine">A shared link opens the map on the same view. The pictures people glimpse are theirs to share from the picture itself.</p>
+        {tab === 'proclaim' && (
+          <>
+            <Proclaim account={account} mapLink={mapLink ?? (() => window.location.href)} mapWhere={mapWhere ?? (() => '')} mapTitle={mapTitle ?? (() => 'The Realm')} />
             <Legal />
-          </div>
+          </>
         )}
       </div>
     </aside>
