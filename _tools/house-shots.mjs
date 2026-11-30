@@ -17,7 +17,7 @@ const shot = async (name) => { const s = await send('Page.captureScreenshot', { 
 await send('Page.enable'); await send('Runtime.enable');
 await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
 if (style) await send('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('eldermaps:housestyle','${style}')` });
-await send('Page.navigate', { url: 'http://localhost:5199/?housetest' });
+await send('Page.navigate', { url: process.env.HURL || 'http://localhost:5199/?housetest' });
 await sleep(7000);
 const tap = (sel, n = 0) => run(`(() => { const e = [...document.querySelectorAll('${sel}')][${n}]; if (!e) return 'none'; e.dispatchEvent(new MouseEvent('click', { bubbles: true })); return 'ok'; })()`);
 await shot('1-layout');

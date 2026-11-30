@@ -11,6 +11,8 @@ import { HallShell, StairDefs, StairShell, UStairShell, doorLook, doorOutline, s
 import { CELL, KX, KY, P, armsOf, doorsOf, type Rect } from './lib/houseLayout';
 
 const BASE = import.meta.env.BASE_URL;
+/** A pickaxe and a shovel, crossed: the sign of a place where a room can be dug out (the same one WastelandMaps uses). */
+const DIG_PATH = 'M 485 274.5 C 426.5 282.5, 359.0 321.6, 319.8 370.2 C 284.8 413.7, 262.9 468.7, 263.0 513.3 L 263.0 525.5 272.4 505 C 287.6 471.7, 297.7 454.7, 317.3 429 C 322.5 422.2, 339.9 404, 341.1 404 C 341.5 404, 345.1 406.7, 349.1 410.0 C 353.9 414.0, 357.0 415.9, 358.5 415.7 C 361.4 415.3, 395 380.8, 395 378.2 C 395 377.0, 392.7 373.5, 389.9 370.3 C 382.2 361.3, 382.2 361.2, 392.6 350.8 C 420.1 323.0, 456.3 297.4, 493.2 279.6 C 499.1 276.8, 503.9 274.1, 503.9 273.7 C 504.0 272.6, 496.0 272.9, 485 274.5 M 609 289.5 C 578.0 295.1, 561.2 305.5, 525.3 341.2 C 510.9 355.5, 498.7 367.5, 498.2 367.8 C 496.0 369.4, 494 373.7, 494 376.8 C 494 379.9, 495.6 381.9, 510.6 397.1 C 519.8 406.4, 527.7 414, 528.1 414 C 528.5 414, 532.6 410.2, 537.1 405.7 C 560.7 382.3, 593.2 368.1, 602.7 377.0 C 613.7 387.1, 600.1 421.4, 575.8 445.0 L 566.9 453.6 584.8 470.8 C 603.2 488.3, 606.3 490.6, 610.2 489.0 C 612.3 488.2, 636.3 464.3, 655.1 444.3 C 681.8 415.8, 694.1 384.7, 692.6 349.5 C 691.6 328.3, 685.1 304.9, 678.4 299.0 C 668.6 290.4, 631.7 285.3, 609 289.5 M 326.0 326.7 C 321.8 327.5, 307.2 342.8, 306.4 347.3 C 305.7 351.2, 307.1 356.0, 309.6 358.1 C 311.0 359.2, 339 333.1, 339 330.7 C 339 328.3, 330.8 325.7, 326.0 326.7 M 579.4 390.3 C 565.0 397.2, 554.9 406.3, 507.0 455.2 L 492.5 470.0 502.7 480.2 L 512.9 490.4 529.6 473.9 C 554.1 449.6, 577.2 424.6, 582.8 416.6 C 599.5 392.4, 598.1 381.4, 579.4 390.3 M 386.1 407.3 C 379.4 414.0, 374.9 419.3, 375.1 420.2 C 375.3 421.1, 406.3 453.0, 444.0 491.1 C 481.7 529.2, 519.2 567.4, 527.5 576 C 535.7 584.5, 555.1 604.3, 570.5 620 C 585.9 635.6, 602.6 652.7, 607.5 657.8 C 624.1 675.2, 629.2 676.8, 639.5 667.8 C 648.4 660.0, 651.1 651.1, 646.8 644 C 644.4 639.9, 400.1 396, 398.5 396 C 397.9 396, 392.3 401.1, 386.1 407.3 M 416.8 547.1 C 380.1 584.6, 378.2 586, 361.9 586 C 340.4 586, 311.2 602.1, 302.6 618.7 C 298.7 626.2, 299.1 626.7, 329.6 657.6 C 364.5 692.8, 364.8 692.9, 379.2 676.3 C 394.1 659.0, 398.0 649.0, 399.9 623.1 C 401.1 605.3, 400.6 606.0, 437.5 567.9 C 454.5 550.2, 468.6 535.3, 468.8 534.8 C 469.3 533.5, 451.0 515, 449.3 515 C 448.7 515, 434.0 529.4, 416.8 547.1 M 362.2 602.0 C 344.1 603.9, 323 613.6, 323 619.9 C 323 621.8, 363.9 663.2, 366.3 663.7 C 368.5 664.2, 375.0 656.1, 378.5 648.5 C 383.0 638.6, 384.3 631.6, 384.4 615.5 L 384.5 601.5 377 601.3 C 372.8 601.2, 366.2 601.5, 362.2 602.0';
 /** The painted room is a cutaway of this size, with the floor a diamond in it (see _tools/make-room-template.mjs): furniture is placed by the floor's own coordinates. */
 /** Where each piece stands until the owner moves it: a spot on the floor (u across, v deep), and which back wall it stands against (x: the left one, y: the right one, none: in the open). The same places as in WastelandMaps. */
 const SPOT: Record<string, { u: number; v: number; wall?: 'x' | 'y' }> = {
@@ -512,7 +514,8 @@ function Scene({ style, homeStyle, ownsStyle, septims, onBuyStyle, vault, level,
     if (c) bar = { x: size.w / 2 + (bx - c.cx) * c.k, y: size.h / 2 + c.oy + (by - c.cy) * c.k };
   }
   const okNow = placing ? fits(placing) : false;
-  const showCells = mode !== 'layout';
+  // the places to build are shown at the middle view only (a room tapped, its menu open): not on the whole floor, and not close up
+  const showCells = mode === 'mid';
   const pad = 80;
   const hb = { x: world.x0 - pad, y: world.y0 - pad, w: world.w + 2 * pad, h: world.h + 2 * pad };
 
@@ -539,7 +542,7 @@ function Scene({ style, homeStyle, ownsStyle, septims, onBuyStyle, vault, level,
               return (
                 <g key={`b${c.col},${c.row}`} className={'em-bldg-free' + (on ? ' on' : '')} onClick={(e) => { e.stopPropagation(); if (dragged.current) { dragged.current = false; return; } if (!placingRef.current) setCell({ col: c.col, row: c.row }); }} role="button" aria-label="Build a room here">
                   <polygon points={pts([S(rc.x, rc.y), S(rc.x + rc.w, rc.y), S(rc.x + rc.w, rc.y + rc.d), S(rc.x, rc.y + rc.d)])} />
-                  <text x={mx} y={my + 9} textAnchor="middle" fontSize="30">+</text>
+                  <g transform={`translate(${mx} ${my}) scale(0.092) translate(-484 -481)`} className="em-dig"><path d={DIG_PATH} /></g>
                 </g>
               );
             })}
@@ -656,10 +659,53 @@ function Scene({ style, homeStyle, ownsStyle, septims, onBuyStyle, vault, level,
 function BuildSheet({ onPreview, style, ownsStyle, vault, level, cell, loot, busy, done, toHearth }: { onPreview: (type: RoomType, extra: Record<string, unknown>) => void; style: string; ownsStyle: boolean; toHearth?: () => void; vault: VaultHome; level: number; cell: { col: number; row: number }; loot: Record<string, number>; busy: boolean; act: (b: Record<string, unknown>) => Promise<boolean>; done: () => void }) {
   const [dir, setDir] = useState<StairDir>(level + 1 < LEVELS ? 'down' : 'up');
   const [shape, setShape] = useState<StairShape>('straight');
-  const [side, setSide] = useState<Face | null>(null);
+  const [, setSide] = useState<Face | null>(null);
   const faces = stairOptions(vault, level, cell.col, cell.row, dir, shape);
-  const chosenSide = side && faces.includes(side) ? side : faces[0] ?? null;
   const SIDE_NAME: Record<Face, string> = { l: 'LEFT', r: 'RIGHT', b: 'BACK', f: 'FRONT' };
+  // a stairwell is asked for in steps, the way WastelandMaps asks: which kind (straight or U-shaped), which way it goes, and which side its open end is on
+  const [step, setStep] = useState<null | 'shape' | 'dir' | 'side'>(null);
+  const stairWhy = (d: StairDir, sh: StairShape): string | null => whyNotBuild(vault, 'stairs', level, cell.col, cell.row, d, sh);
+  const goes = (d: StairDir, sh: StairShape, sd: Face | null) => onPreview('stairs', { dir: d, shape: sh, side: sd });
+  if (step) {
+    const shapeWhy = (sh: StairShape): string | null => (stairWhy('down', sh) === null || stairWhy('up', sh) === null ? null : stairWhy('down', sh));
+    return (
+      <div className="em-sheet" role="dialog" aria-label="Build a stairwell">
+        <button type="button" className="em-card-x" onClick={done} aria-label="Close">×</button>
+        {step === 'shape' && (
+          <>
+            <h3>WHICH KIND OF STAIRWELL?</h3>
+            <p className="em-fine">A STRAIGHT ONE IS A SINGLE FLIGHT. A U-SHAPED ONE GOES AWAY FROM THE ROOM, TURNS ON A LANDING AND COMES BACK THE WAY YOU CAME ON THE NEXT FLOOR. AT THE VERY EDGE OF THE HOUSE IT HAS TO BE A U.</p>
+            <ul className="em-build-list">
+              {([['straight', 'STRAIGHT', 'ONE FLIGHT, ONE CELL'], ['u', 'U-SHAPED', 'TWO FLIGHTS AND A LANDING, TURNS BACK']] as const).map(([id, name, note]) => { const why = shapeWhy(id); return (
+                <li key={id}><div><b>{name}</b><small>{why ?? note}</small></div><button type="button" className="em-btn" disabled={!!why} onClick={() => { setShape(id); setStep('dir'); }}>CHOOSE</button></li>
+              ); })}
+            </ul>
+            <div className="em-card-buttons"><button type="button" className="em-btn em-btn-ghost" onClick={() => setStep(null)}>BACK</button></div>
+          </>
+        )}
+        {step === 'dir' && (
+          <>
+            <h3>WHICH WAY DOES IT GO?</h3>
+            <p className="em-fine">A STAIRWELL MAKES ITS OTHER END ON THE FLOOR IT GOES TO. TO CHANGE YOUR MIND LATER, YOU HAVE TO DEMOLISH IT.</p>
+            <ul className="em-build-list">
+              {([['down', 'UP A FLOOR', level + 1], ['up', 'DOWN A FLOOR', level - 1]] as const).map(([d, name, to]) => { const why = stairWhy(d, shape); return (
+                <li key={d}><div><b>{name}</b><small>{why ?? `TO FLOOR ${to + 1}`}</small></div><button type="button" className="em-btn" disabled={!!why} onClick={() => { setDir(d); const fs2 = stairOptions(vault, level, cell.col, cell.row, d, shape); if (fs2.length > 1) { setSide(null); setStep('side'); } else goes(d, shape, fs2[0] ?? null); }}>CHOOSE</button></li>
+              ); })}
+            </ul>
+            <div className="em-card-buttons"><button type="button" className="em-btn em-btn-ghost" onClick={() => setStep('shape')}>BACK</button></div>
+          </>
+        )}
+        {step === 'side' && (
+          <>
+            <h3>WHICH SIDE IS THE OPEN END ON?</h3>
+            <p className="em-fine">THE OPEN END OF A STAIRWELL JOINS THE ROOM BESIDE IT. EVERY OTHER SIDE IS WALL.</p>
+            <div className="em-seg">{faces.map((fc) => <button key={fc} type="button" onClick={() => goes(dir, shape, fc)}>{SIDE_NAME[fc]}</button>)}</div>
+            <div className="em-card-buttons"><button type="button" className="em-btn em-btn-ghost" onClick={() => setStep('dir')}>BACK</button></div>
+          </>
+        )}
+      </div>
+    );
+  }
   return (
     <div className="em-sheet" role="dialog" aria-label="Build a room">
       <button type="button" className="em-card-x" onClick={done} aria-label="Close">×</button>
@@ -674,26 +720,20 @@ function BuildSheet({ onPreview, style, ownsStyle, vault, level, cell, loot, bus
       <ul className="em-build-list">
         {ROOM_DEFS.filter((d) => d.buildable !== false).map((d) => {
           const stairs = d.id === 'stairs';
-          const why = whyNotBuild(vault, d.id, level, cell.col, cell.row, stairs ? dir : undefined, stairs ? shape : undefined, stairs ? chosenSide ?? undefined : undefined);
+          const why = stairs ? (['straight', 'u'] as StairShape[]).some((sh) => (['down', 'up'] as StairDir[]).some((dr) => stairWhy(dr, sh) === null)) ? null : stairWhy('down', 'straight') : whyNotBuild(vault, d.id, level, cell.col, cell.row);
           const recipe = buildRecipe(vault, d.id);
           const affordable = canPay(recipe, loot);
           return (
             <li key={d.id}>
               <div><b>{d.name.toUpperCase()}</b><small>{d.slots > 1 ? `${d.slots} SLOTS · ` : ''}{why ? why : describe(recipe)}</small></div>
               <button type="button" className="em-btn" disabled={!!why || !affordable || busy} title={why ?? (affordable ? '' : 'Not enough loot')}
-                onClick={() => onPreview(d.id, stairs ? { dir, shape, side: chosenSide } : {})}>
-                {why ? '—' : 'PREVIEW'}
+                onClick={() => (stairs ? (setShape('straight'), setStep('shape')) : onPreview(d.id, {}))}>
+                {why ? '—' : stairs ? 'CHOOSE' : 'PREVIEW'}
               </button>
             </li>
           );
         })}
       </ul>
-      <div className="em-stair-opts">
-        <small>FOR A STAIRWELL:</small>
-        <div className="em-seg"><button type="button" className={dir === 'down' ? 'on' : ''} onClick={() => setDir('down')}>UP A FLOOR</button><button type="button" className={dir === 'up' ? 'on' : ''} onClick={() => setDir('up')}>DOWN A FLOOR</button></div>
-        <div className="em-seg"><button type="button" className={shape === 'straight' ? 'on' : ''} onClick={() => setShape('straight')}>STRAIGHT</button><button type="button" className={shape === 'u' ? 'on' : ''} onClick={() => setShape('u')}>U-TURN</button></div>
-        <div className="em-seg">{(['l', 'r', 'b', 'f'] as Face[]).map((f) => <button key={f} type="button" disabled={!faces.includes(f)} className={chosenSide === f ? 'on' : ''} onClick={() => setSide(f)}>{SIDE_NAME[f]}</button>)}</div>
-      </div>
     </div>
   );
 }
@@ -706,6 +746,11 @@ function seedHouse(now: number): VaultHome {
   take(applyFurnish(checkIn(v, now), 0, 'decon', now, undefined));
   const b = (type: RoomType, col: number, row: number, side?: Face) => take(applyBuild(checkIn(v, now), type, 0, col, row, now, 'down', 'straight', side));
   const { col: ec, row: er } = ENTRY_AT;
+  if (new URLSearchParams(window.location.search).get('seedhouse') === '2') {
+    // hallways joined every way: a straight run, a tee, a crossing and an elbow
+    b('hallway', ec + 1, er); b('hallway', ec + 2, er); b('hallway', ec + 3, er); b('hallway', ec + 2, er + 1); b('hallway', ec + 2, er + 2); b('hallway', ec + 3, er + 2); b('hallway', ec + 2, er - 1); b('living', ec + 4, er);
+    return v;
+  }
   b('hallway', ec + 1, er); b('hallway', ec + 2, er); b('living', ec + 3, er); b('hallway', ec, er - 1); b('bedroom', ec, er - 2); b('hallway', ec + 1, er + 1); b('stairs', ec + 1, er + 2, 'b');
   return v;
 }

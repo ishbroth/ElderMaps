@@ -513,6 +513,7 @@ button { font: inherit; }
 .em-bldg-room:hover { fill: rgba(255, 244, 200, 0.12); }
 .em-bldg-free polygon { fill: rgba(201, 194, 176, 0.08); stroke: rgba(201, 194, 176, 0.75); stroke-width: 1.5; stroke-dasharray: 6 4; cursor: pointer; }
 .em-bldg-free text { fill: rgba(240, 232, 210, 0.95); pointer-events: none; font-family: inherit; }
+.em-bldg-free .em-dig { fill: rgba(240, 232, 210, 0.92); fill-rule: evenodd; stroke: none; stroke-dasharray: none; pointer-events: none; }
 .em-bldg-free.on polygon { fill: rgba(240, 232, 210, 0.25); stroke-dasharray: none; }
 
 .em-bldg-zoom { position: absolute; right: 8px; top: 8px; z-index: 5; display: grid; gap: 4px; }
