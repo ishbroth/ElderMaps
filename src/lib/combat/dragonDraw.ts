@@ -272,6 +272,16 @@ function attackPose(kind: 'bite' | 'breath', t: number): AttackPose {
   return { w, scale, toward, rot };
 }
 
+/** Where the mouth is on screen when the dragon breathes down onto the city from far off (for pictures made outside the game, such as the store banners). */
+export function farMouth(e: Enemy, g: Game, art: CombatAssets, W: number, H: number): { x: number; y: number } | null {
+  const body1 = art.enemies.dragonb?.frames?.[1], old = art.enemies.dragon?.frames?.[0];
+  if (!body1 || !old || !e.sky) return null;
+  const k = ((g.heightOf(e) * H) / old.naturalHeight) * 1.1, bw = body1.naturalWidth * k, bh = body1.naturalHeight * k;
+  const tilt = e.sky.mode === 'circle' && e.sky.ph !== undefined ? -Math.sin(e.sky.ph) * 0.15 : 0;
+  const lx = (MOUTH_FAR.x - 0.5) * bw, ly = -bh + MOUTH_FAR.y * bh;
+  return { x: e.u * W + lx * Math.cos(tilt) - ly * Math.sin(tilt), y: (e.v - e.lift) * H + lx * Math.sin(tilt) + ly * Math.cos(tilt) };
+}
+
 const glideState = new WeakMap<object, { k: number; dir: number; last: number }>();
 /** Which picture of the dragon is on show, and the change to another: the one on show folds in (the wings tuck, the body narrows and sinks), the next one is put in its place at the narrowest moment, and it opens out again. Two paintings are never seen over each other. */
 const director = new WeakMap<object, { pose: string; next: string | null; phase: 'idle' | 'close' | 'open'; q: number; t: number; /** Where the last picture stood on screen and how tall it was, and the carry-over that moves the next one from there to its own place. */ lp?: [number, number]; lh?: number; carry?: { dx: number; dy: number; sc: number; t: number } | null }>();
@@ -332,7 +342,7 @@ export function drawDragon(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, art
     ctx.restore();
   };
   // a shadow on the ground
-  ctx.fillStyle = 'rgba(0,0,0,0.32)'; ctx.beginPath(); ctx.ellipse(x, e.v * H, gw * 0.4, hgt * 0.06, 0, 0, Math.PI * 2); ctx.fill();
+  if (!(e as { noShadow?: boolean }).noShadow) { ctx.fillStyle = 'rgba(0,0,0,0.32)'; ctx.beginPath(); ctx.ellipse(x, e.v * H, gw * 0.4, hgt * 0.06, 0, 0, Math.PI * 2); ctx.fill(); }
   const ap = atk === 'bite' || atk === 'breath' ? attackPose(atk, at) : null;
   const rw = ap ? ap.w.r : 1;
   // the downward glide: circling and swooping the dragon is drawn in its gliding picture (the body long and level, the wings swept down); it flaps in the rigged picture. The change melts over a few tenths of a second,
@@ -418,7 +428,7 @@ export function drawDragon(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, art
   if (a3 > 0.4 && sx === 1) { ctx.save(); ctx.translate(-22 * a3, 0); place(body[3], 0.14 * a3, false); ctx.restore(); } // a streak behind the lash
 
   // ---- breathing fire or frost down onto the city (for show)
-  if (s.far && farK > 0) {
+  if (s.far && farK > 0 && !(e as { noJet?: boolean }).noJet) {
     const bw = body[1].naturalWidth * k, bh = body[1].naturalHeight * k;
     const lx = (MOUTH_FAR.x - 0.5) * bw, ly = -bh + MOUTH_FAR.y * bh;
     const mx = x + lx * Math.cos(tilt) - ly * Math.sin(tilt), my = base + bob + lx * Math.sin(tilt) + ly * Math.cos(tilt);
