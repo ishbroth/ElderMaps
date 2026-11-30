@@ -5,7 +5,7 @@
 // A point is given with the country (as a two-letter code), its state or province (lower case, accents removed) and the style the old layout would give it.
 // The first rule that matches wins, so the specific places come first and the broad ones last.
 
-export type StyleId = 'nordic' | 'breton' | 'imperial' | 'argonian' | 'redguard' | 'khajiit' | 'hlaalu' | 'telvanni' | 'redoran' | 'velothi' | 'bosmer' | 'altmer' | 'ayleid' | 'orcish';
+export type StyleId = 'nordic' | 'breton' | 'imperial' | 'argonian' | 'redguard' | 'khajiit' | 'hlaalu' | 'telvanni' | 'redoran' | 'velothi' | 'bosmer' | 'altmer' | 'oblivion' | 'orcish';
 
 export interface Pt { lat: number; lng: number; iso2: string; adm1: string; legacy: StyleId }
 
@@ -48,11 +48,11 @@ export function styleFor(p: Pt): StyleId {
   if (near(p, 31.76, -106.49, 130)) return 'hlaalu';                 // El Paso
   if (near(p, 43.12, 131.9, 380) || near(p, 53.04, 158.65, 420)) return 'velothi'; // Vladivostok and Petropavlovsk
   if (near(p, 49.9, -97.14, 230) || near(p, 48.38, -89.25, 230)) return 'nordic';  // Winnipeg and Thunder Bay
-  if (near(p, 61.2, -149.9, 70) && c === 'US') return 'ayleid';      // Anchorage
+  if (near(p, 61.2, -149.9, 70) && c === 'US') return 'oblivion';      // Anchorage
   if (inPoly(p, CORRIDOR)) return 'imperial';                        // Colorado to Calgary and Edmonton, between Montana and Idaho
   if (inPoly(p, WEST_AFRICA_COAST) && any(c, ['AO', 'CD', 'CG', 'GA', 'GQ', 'CM', 'ST'])) return 'argonian'; // Luanda, Kinshasa, Douala
   if (inPoly(p, BANGKOK_VIENTIANE) && any(c, ['TH', 'LA'])) return 'argonian'; // Bangkok up the river to Vientiane
-  if (c === 'SG') return 'ayleid';
+  if (c === 'SG') return 'oblivion';
 
   // ===== the United States
   if (c === 'US') {
@@ -82,7 +82,7 @@ export function styleFor(p: Pt): StyleId {
     if (a === 'utah') return p.lat >= 39.3 ? 'imperial' : 'hlaalu';
     if (a === 'nevada') return p.lat >= 38 ? 'imperial' : 'velothi';
     if (a === 'california') return p.lat >= 35.1 ? 'imperial' : p.lat >= 33.3 ? 'velothi' : 'hlaalu';
-    if (a === 'alaska') return p.lng > 100 ? 'ayleid' : p.lng < -148 && p.lat < 62 ? 'ayleid' : p.lng < -165 ? 'ayleid' : 'telvanni';
+    if (a === 'alaska') return p.lng > 100 ? 'oblivion' : p.lng < -148 && p.lat < 62 ? 'oblivion' : p.lng < -165 ? 'oblivion' : 'telvanni';
     if (a === 'hawaii') return 'altmer';
   }
 
@@ -120,13 +120,13 @@ export function styleFor(p: Pt): StyleId {
   }
   if (c === 'UY') return 'breton';
   if (c === 'AR') {
-    if (p.lat < -51.3 || a === 'tierra del fuego') return 'ayleid';
+    if (p.lat < -51.3 || a === 'tierra del fuego') return 'oblivion';
     if (p.lat < -39.5) return 'breton';
     if (p.lat < -28.5) return 'imperial';
     return 'argonian';
   }
   if (c === 'CL') {
-    if (p.lat < -51.3 || a === 'magallanes y antartica chilena') return 'ayleid';
+    if (p.lat < -51.3 || a === 'magallanes y antartica chilena') return 'oblivion';
     if (p.lat < -39.5) return 'breton';
     if (p.lat < -28.5) return 'imperial';
     return 'argonian';
@@ -203,7 +203,7 @@ export function styleFor(p: Pt): StyleId {
   if (c === 'JP') return a === 'hokkaido' ? 'velothi' : 'altmer';
   if (c === 'PH') return 'altmer';
   if (any(c, ['VN', 'KH', 'LA', 'MM', 'TH', 'MY', 'BN'])) return 'bosmer';
-  if (c === 'ID') return box(p, 94.9, -6.1, 106.2, 5.95) ? 'khajiit' : 'ayleid';
+  if (c === 'ID') return box(p, 94.9, -6.1, 106.2, 5.95) ? 'khajiit' : 'oblivion';
 
   // ===== Oceania
   if (c === 'AU') {
@@ -211,11 +211,11 @@ export function styleFor(p: Pt): StyleId {
     if (near(p, -31.95, 115.86, 480)) return 'altmer';                // Perth
     if (near(p, -34.93, 138.6, 340)) return 'breton';                 // Adelaide
     if (near(p, -37.81, 144.96, 340)) return 'imperial';              // Melbourne
-    return 'ayleid';
+    return 'oblivion';
   }
   if (c === 'NZ') return p.lng < 174.5 && p.lat < -40.3 ? 'breton' : p.lat < -43 ? 'breton' : 'imperial';
   if (c === 'AQ' || p.lat < -60) return 'nordic';
-  if (any(c, ['PG', 'FJ', 'SB', 'VU', 'NC', 'WS', 'TO', 'KI', 'FM', 'MH', 'PW', 'NR', 'TV', 'GU', 'MP', 'PF', 'CK', 'NU', 'TL'])) return 'ayleid';
+  if (any(c, ['PG', 'FJ', 'SB', 'VU', 'NC', 'WS', 'TO', 'KI', 'FM', 'MH', 'PW', 'NR', 'TV', 'GU', 'MP', 'PF', 'CK', 'NU', 'TL'])) return 'oblivion';
 
   // ===== anything left: the older layout
   return p.legacy;
@@ -235,6 +235,6 @@ export const STYLES: { id: StyleId; tint: string; name: string }[] = [
   { id: 'velothi', tint: '#58566f', name: 'Velothi' },
   { id: 'bosmer', tint: '#4d8a3a', name: 'Bosmer' },
   { id: 'altmer', tint: '#efe3a0', name: 'Altmer' },
-  { id: 'ayleid', tint: '#d44fa0', name: 'Fever Isles' },
+  { id: 'oblivion', tint: '#d44fa0', name: 'Oblivion' },
   { id: 'orcish', tint: '#6e6558', name: 'Orcish' },
 ];

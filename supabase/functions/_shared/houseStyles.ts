@@ -1,7 +1,7 @@
 // The styles a house may be built in. The entryway is built in the style of the district the hearth stands in, and the imperial style is always available. If the hearth is in imperial country the
 // second style that is free is the one of the traveller's own shield (their sigil's city); if that is imperial too, the traveller chooses one style free. Every other style is bought, once, for 400 septims.
 
-export const STYLE_ORDER = ['nordic', 'breton', 'imperial', 'argonian', 'redguard', 'khajiit', 'hlaalu', 'telvanni', 'redoran', 'velothi', 'bosmer', 'altmer', 'ayleid', 'orcish'];
+export const STYLE_ORDER = ['nordic', 'breton', 'imperial', 'argonian', 'redguard', 'khajiit', 'hlaalu', 'telvanni', 'redoran', 'velothi', 'bosmer', 'altmer', 'oblivion', 'orcish'];
 export const HOUSE_STYLES = [...STYLE_ORDER, 'dwarven'];
 export const STYLE_COST = 4; // credits: 400 septims
 

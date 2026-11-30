@@ -13,7 +13,9 @@ export const KITS: Record<string, string> = {
   telvanni: 'Morrowind Telvanni style (like Sadrith Mora): huge living mushroom towers, bulbous and organic, spiral stairs, glowing fungus lights, grown rather than built, a wizard-tower feel.',
   velothi: 'Morrowind Vivec and Molag Mar canton style: colossal smooth curving cylindrical and tiered cantons of pale ochre-grey stone like weathered concrete, enormous blank curved walls with a few tall narrow arched openings, vast buttressed terraces each topped by a domed courtyard lined with manor-houses and shops, wide waterfront plazas with canals and arched stone bridges, bronze braziers and hanging banners, hazy ash sky.',
   ashland: 'Dunmer ash-land style: ash-grey basalt strongholds and hide-and-bone yurts, volcanic rock, ash drifting in the wind, red glow on the horizon.',
-  ayleid: 'Ayleid style: pale white-stone ruins with fluted columns, carved arches and glowing blue welkynd-stone lights, overgrown with ivy.',
+  ayleid: 'Ayleid style (the ancient elves of Cyrodiil): gleaming white marble and gold-leaf towers and halls, slender fluted columns, pointed carved arches, gilded spires, glowing blue welkynd stones and green-blue light wells, overgrown with ivy: ancient, ordered, graceful and a little eerie.',
+  oblivion: 'Oblivion style, the gloomy side of the Shivering Isles (Dementia and the plains of Oblivion): twisting spired towers of pale bone-grey and dim violet stone leaning at wrong angles, drifting ghost-green and cold violet mist, glowing amber windows, bare gnarled trees and lantern lights, heavy dark clouds, a hushed, ethereal, dreamlike gloom with floating motes of light.',
+  oblivionmanic: 'Oblivion style, the manic side of the Shivering Isles (Mania, the realm of Sheogorath): wildly colourful lopsided towers and houses of crimson, gold, magenta and lime, candy-striped leaning spires, spiralling roofs, giant bright flowers and glowing mushrooms, grinning carved ornament, an impossible swirling sky of pink and gold, joyous chaotic energy with floating petals and motes of light.',
   dwemer: 'Dwarven (Dwemer) style: verdigris-green bronze and brass machinery, gears and pipes, rectilinear halls, steam vents, brass-gold highlights.',
   barrow: 'Nordic barrow style: carved stone passages and doorways, dragon-claw motifs, burial alcoves, urns, cobwebs, cold blue light.',
   orcish: 'Orcish stronghold style: heavy stone and iron, tusk and hide longhouses, forges glowing orange, jagged palisades.',
@@ -25,12 +27,12 @@ export const KITS: Record<string, string> = {
 /** Which kit a province's countryside gets (a city's districts are given theirs separately). */
 export const KIT_OF_PROVINCE: Record<string, string> = {
   skyrim: 'nordic', atmora: 'nordic', solstheim: 'nordic', highrock: 'breton', cyrodiil: 'imperial', hammerfell: 'redguard', elsweyr: 'khajiit',
-  morrowind: 'ashland', summerset: 'altmer', valenwood: 'bosmer', blackmarsh: 'argonian', orsinium: 'orcish', shivering: 'ayleid',
+  morrowind: 'ashland', summerset: 'altmer', valenwood: 'bosmer', blackmarsh: 'argonian', orsinium: 'orcish', shivering: 'oblivion',
 };
 
 /** The kit of an old ruin or a cave in each province's countryside: caves and ruins become ancient ruins of that land (Ayleid, barrow, Dwemer, ...). */
 export const RUIN_KIT_OF_PROVINCE: Record<string, string> = {
-  skyrim: 'barrow', atmora: 'barrow', solstheim: 'barrow', highrock: 'ayleid', cyrodiil: 'ayleid', summerset: 'ayleid', shivering: 'ayleid',
+  skyrim: 'barrow', atmora: 'barrow', solstheim: 'barrow', highrock: 'ayleid', cyrodiil: 'ayleid', summerset: 'ayleid', shivering: 'oblivion',
   morrowind: 'dwemer', hammerfell: 'khajiit', elsweyr: 'khajiit', valenwood: 'bosmer', blackmarsh: 'argonian', orsinium: 'dwemer',
 };
 
@@ -38,21 +40,28 @@ export const RUIN_KIT_OF_PROVINCE: Record<string, string> = {
 export const kitFor = (kind: string, province: string): string => (kind === 'cave' || kind === 'ruin' || NATURAL.has(kind) ? RUIN_KIT_OF_PROVINCE[province] : KIT_OF_PROVINCE[province]) ?? 'imperial';
 
 /** The building styles a place can be given by where it lies on the map (the style names are the same as the kit names above). */
-export const STYLE_IDS = new Set(['nordic', 'breton', 'imperial', 'argonian', 'redguard', 'khajiit', 'hlaalu', 'telvanni', 'redoran', 'velothi', 'bosmer', 'altmer', 'ayleid', 'orcish']);
+export const STYLE_IDS = new Set(['nordic', 'breton', 'imperial', 'argonian', 'redguard', 'khajiit', 'hlaalu', 'telvanni', 'redoran', 'velothi', 'bosmer', 'altmer', 'oblivion', 'orcish']);
 /** The ruin style of a caves, ruins and natural places in each style's area. */
-const RUIN_KIT_OF_STYLE: Record<string, string> = { nordic: 'barrow', breton: 'ayleid', imperial: 'ayleid', argonian: 'argonian', redguard: 'khajiit', khajiit: 'khajiit', hlaalu: 'dwemer', telvanni: 'dwemer', redoran: 'dwemer', velothi: 'dwemer', bosmer: 'bosmer', altmer: 'ayleid', ayleid: 'ayleid', orcish: 'dwemer' };
+const RUIN_KIT_OF_STYLE: Record<string, string> = { nordic: 'barrow', breton: 'ayleid', imperial: 'ayleid', argonian: 'argonian', redguard: 'khajiit', khajiit: 'khajiit', hlaalu: 'dwemer', telvanni: 'dwemer', redoran: 'dwemer', velothi: 'dwemer', bosmer: 'bosmer', altmer: 'ayleid', oblivion: 'oblivion', orcish: 'dwemer' };
 /** The kit for a place in a given style's area: caves, ruins and natural places get that area's ancient-ruin kit, everything else the style itself. */
 export const kitForStyle = (kind: string, style: string): string => (kind === 'cave' || kind === 'ruin' || NATURAL.has(kind) ? RUIN_KIT_OF_STYLE[style] : style) ?? 'imperial';
 
 /** A sprinkling of two styles worldwide, whatever the region: the brass-machine ruins (the old-engineers' style) among about one ruin in eleven and one cave in twenty, and a few natural places and old sites too (about one in sixteen), with a very few natural places in the ash-land style (about one in thirty, and more of the volcanoes). The same place always gets the same answer. */
 export function sprinkleKit(kind: string, kit: string, placeId: string): string {
   const roll = flavorHash(placeId + ':sprinkle') % 1000;
-  if (kind === 'cave') return roll < 50 ? 'dwemer' : kit;                                          // about one in twenty
-  if (kind === 'ruin') return roll < 90 ? 'dwemer' : kit;                                          // about one in eleven
+  if (kind === 'cave') return roll < 50 ? 'dwemer' : roll < 100 ? 'ayleid' : kit;                  // about one in twenty brass, one in twenty white-and-gold
+  if (kind === 'ruin') return roll < 90 ? 'dwemer' : roll < 180 ? 'ayleid' : kit;                  // about one in eleven of each
   if (kind === 'volcano') return roll < 180 ? 'ashland' : roll < 260 ? 'dwemer' : kit;              // a few ash-land, a few brass ruins
-  if (NATURAL.has(kind)) return roll < 30 ? 'ashland' : roll < 90 ? 'dwemer' : kit;                // very few ash-land, a few brass ruins
-  if (kind === 'fort' || kind === 'shrine' || kind === 'tower' || kind === 'stones') return roll < 80 ? 'dwemer' : kit; // the odd old site
+  if (NATURAL.has(kind)) return roll < 30 ? 'ashland' : roll < 90 ? 'dwemer' : roll < 140 ? 'ayleid' : kit; // very few ash-land, a few brass ruins, a few Ayleid
+  if (kind === 'fort' || kind === 'shrine' || kind === 'tower' || kind === 'stones') return roll < 80 ? 'dwemer' : roll < 150 ? 'ayleid' : kit; // the odd old site
   return kit;
+}
+
+/** The Shivering Isles look has two moods: the manic (Mania, the colour and the whimsy) and the gloomy (Dementia, the hush). In the realm itself the north (the Indonesian side) is mostly manic and the south (the Australian side) mostly gloomy, with either turning up now and then on either side; everywhere else the style appears (the outposts) either at random. A place is always given the same one. */
+export function oblivionMood(placeId: string, lat: number, inRealm: boolean): 'oblivion' | 'oblivionmanic' {
+  const roll = (flavorHash(placeId + ':mood') % 1000) / 1000;
+  const manic = inRealm ? (lat > -10 ? 0.82 : lat < -17 ? 0.18 : 0.5) : 0.5;
+  return roll < manic ? 'oblivionmanic' : 'oblivion';
 }
 
 /** Natural places: the landform stays the star. */
@@ -106,7 +115,9 @@ const SIGNATURE: Record<string, string> = {
   redoran: 'dark chitin-shell domes and ribs, round doors, banners of red and brown, drifting ash and a red glow on the horizon',
   velothi: 'smooth curved ochre-grey stone, bronze braziers, hanging banners, canals, ash haze in the air',
   ashland: 'drifting ash, a red glow on the horizon, bone and shell ornament, fungal growth',
-  ayleid: 'glowing blue welkynd stone lights in the carved white stone, ivy, floating motes of light',
+  ayleid: 'glowing blue welkynd stone lights in the carved white marble, gold leaf catching the light, ivy, floating motes of light',
+  oblivion: 'cold violet mist, glowing amber windows, pale bone-grey stone, floating motes of light, a hushed dreamlike gloom',
+  oblivionmanic: 'swirling pink and gold sky, giant glowing mushrooms and flowers, candy-bright colour, drifting petals and motes of light',
   dwemer: 'verdigris brass pipes and gears, steam vents, glowing amber lamps',
   barrow: 'carved dragon-claw motifs, cold blue light, moss and cobweb',
   orcish: 'tusk and iron spikes, glowing forges, black smoke, hide banners',
@@ -131,7 +142,9 @@ const CITY_SWAPS: Record<string, string[]> = {
   bosmer: ['a living tree as tall as the real building it replaces, with homes, platforms and rope bridges grown into its trunk and crown', 'a great tree-trunk tower wound with a spiral stair and lanterns', 'a leaf-roofed tower grown from woven branches'],
   argonian: ['a tall hist-tree with a hollowed trunk and woven reed platforms', 'a moss-draped stepped stone ziggurat, old and half sunk', 'a stilted tower of reed, mud and dark wood with hanging totems and lanterns'],
   orcish: ['a heavy iron-bound stone stronghold tower with jagged tusk-like spikes and a glowing forge', 'a tall palisade watchtower of black timber and iron'],
-  ayleid: ['a tall pale white-stone Ayleid tower with fluted columns and glowing blue welkynd lights', 'a twisting golden-and-crimson tower of a mad god, leaning and ornate', 'a ruined Ayleid arch and spire overgrown with vines'],
+  ayleid: ['a tall white-marble and gold Ayleid tower with fluted columns and glowing blue welkynd lights', 'a slender white-and-gold spire ringed by pointed arches, with a green-blue light well at its foot', 'a ruined white-marble Ayleid arch and spire overgrown with vines'],
+  oblivion: ['a tall bone-grey tower of Oblivion that twists and leans, with amber windows glowing in the mist', 'a spired violet-stone hall with crooked arches and drifting ghost-green mist', 'a hunched gloomy keep of pale stone ringed by bare gnarled trees'],
+  oblivionmanic: ['a lopsided crimson-and-gold tower of a mad god, candy-striped and leaning, with a spiralling roof', 'a magenta spire wound round with giant flowers and glowing mushrooms', 'a grinning crooked hall of lime and gold with swirling pink clouds above it'],
 };
 
 /** For a city's skyline: a few ornate, ancient and ruined touches, and up to one building in five swapped for a building of the realm of the same height and size, blended in. */
@@ -158,7 +171,9 @@ const EMPTY_VIEW_OBJECT: Record<string, string> = {
   argonian: 'a moss-covered ancient totem, sunken ziggurat steps or the mouth of a flooded ruin',
   bosmer: 'a great hollow tree with a carved door and a rope bridge, or a ring of carved wooden totems',
   altmer: 'a slender golden crystal pillar shrine, or a ruined white arch with gold inlay',
-  ayleid: 'a twisted ruined Ayleid spire or a leaning glowing arch',
+  ayleid: 'a half-ruined white-marble Ayleid arch with a faint blue glow, or a broken gold-capped column',
+  oblivion: 'a twisted ruined spire or a leaning glowing arch in the mist',
+  oblivionmanic: 'a lopsided candy-striped spire or a giant bright glowing mushroom',
   orcish: 'a ruined iron-bound stone gate, a tusk-topped stone altar or a cave mouth with a forge glow',
 };
 

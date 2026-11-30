@@ -443,7 +443,7 @@ export default function App() {
         if (!inView(lat, lng) || (kind === 'crest' && !crestOk(zoom, pop, iso2, name))) continue;
         const province = world.provinceOfSpot(`c:${name}:${lat}`, lat, lng, iso2);
         const pic = kind === 'village' || kind === 'town' ? settlementPic(kind, name, pop, province) : undefined;
-        add({ id: `c:${name}:${lat}`, kind, real: name, name: loreName(name, province), province, lat, lng, fame: pop, pic, iso2,
+        add({ id: `c:${name}:${lat}`, kind, real: name, name: loreName(name, province, { lat, lng }), province, lat, lng, fame: pop, pic, iso2,
           note: kind === 'village' ? 'A settlement of farms, mills and mines about a bigger place' : `${Math.round(pop / 1000).toLocaleString('en-US')} thousand souls` }, kind !== 'village' || zoom >= 7);
         shown++;
       }
@@ -611,7 +611,7 @@ export default function App() {
           for (const c of [...world.cities.crest, ...world.cities.town]) { const d = distanceMeters({ lat: c[1], lng: c[2] }, { lat: m.lat, lng: m.lng }); if (d < gap) { gap = d; anchor = c; } }
           if (!anchor) continue;
           const prov = world.provinceOfSpot(`c:${anchor[0]}:${anchor[1]}`, anchor[1], anchor[2], anchor[5]);
-          discover({ id: `c:${anchor[0]}:${anchor[1]}`, kind: anchor[4], real: anchor[0], name: loreName(anchor[0], prov), province: prov, lat: anchor[1], lng: anchor[2], fame: anchor[3], note: '', iso2: anchor[5] }, here, m.id);
+          discover({ id: `c:${anchor[0]}:${anchor[1]}`, kind: anchor[4], real: anchor[0], name: loreName(anchor[0], prov, { lat: anchor[1], lng: anchor[2] }), province: prov, lat: anchor[1], lng: anchor[2], fame: anchor[3], note: '', iso2: anchor[5] }, here, m.id);
         }
       }
       if (localRef.current && fogCircles.current.length) { fogCircles.current[0] = { lat: here.lat, lng: here.lng, r: 900 }; drawFog(); }

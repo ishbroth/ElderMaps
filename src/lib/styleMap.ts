@@ -22,7 +22,7 @@ export const STYLE_TINT: Record<StyleId, string> = Object.fromEntries(STYLES.map
 /** The realm (name, voice, titles, loot, colours) each style stands for. A place takes these from the style of the ground it stands on, not from its continent. */
 export const PROVINCE_OF_STYLE: Record<StyleId, ProvinceId> = {
   nordic: 'skyrim', breton: 'highrock', imperial: 'cyrodiil', argonian: 'blackmarsh', redguard: 'hammerfell', khajiit: 'elsweyr', hlaalu: 'hlaalu', telvanni: 'telvanni', redoran: 'redoran', velothi: 'velothi',
-  bosmer: 'valenwood', altmer: 'summerset', ayleid: 'shivering', orcish: 'orsinium',
+  bosmer: 'valenwood', altmer: 'summerset', oblivion: 'shivering', orcish: 'orsinium',
 };
 
 let loading: Promise<StyleMap | null> | null = null;

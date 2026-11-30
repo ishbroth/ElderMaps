@@ -133,18 +133,64 @@ export function blend(base: string, suffix: string): string {
 /** The lore name of a real place in a province. Famous names stay recognisable; it only adds the flavour of the land. */
 /** Names chosen by hand for a place (by its real name and the realm it stands in), which win over the made-up ones. */
 const NAME_OVERRIDES: Record<string, string> = {
-  'Atlanta|orsinium': 'Atlagash',
   'Jacksonville|blackmarsh': 'Jacksonvale',
   'Los Angeles|velothi': 'Lus Angelvec',
   'San Antonio|hlaalu': 'Purta Antonio',
   'San Antonio|khajiit': 'Purta Antonio',
   'Montreal|*': 'Fortreal',
   'Montréal|*': 'Fortreal',
+  // the great cities of the middle of the continent, in any realm
+  'Houston|*': 'Hisston',
+  'Atlanta|*': 'Ashlanta',
+  'Miami|*': 'Marshami',
+  'Fort Worth|*': 'WorthHold',
+  'Oklahoma City|*': 'Oklahomalia',
+  'Kansas City|*': 'Kansatch',
+  'St. Louis|*': 'Sanctum Louisa',
+  'Saint Louis|*': 'Sanctum Louisa',
+  'Chicago|*': 'Chicagus',
+  'Detroit|*': 'Carriage City',
+  'Cleveland|*': 'Clevelum',
+  'Cincinnati|*': 'Cincinnaius',
+  'Columbus|*': 'Culumbica',
+  'Indianapolis|*': 'Endianepulum',
+  'Milwaukee|*': 'Millwater',
+  'Pittsburgh|*': 'Pittsburen',
+  'Washington|*': 'Imperial City',
+  'Philadelphia|*': 'Phillyus',
+  'New York|*': 'Olde York',
+  'New York City|*': 'Olde York',
+  'San Diego|*': 'Bal Diego',
 };
 
-export function loreName(real: string, province: ProvinceId): string {
-  const chosen = NAME_OVERRIDES[`${real}|${province}`] ?? NAME_OVERRIDES[`${real}|*`];
+/** Places that share a name with a great city but are not it (the other Columbus, Washington, Cleveland and Miami are ordinary towns), told apart by where they stand: the great city's own spot, and how near counts. */
+const GREAT_CITY_AT: Record<string, { lat: number; lng: number; within: number }> = {
+  Houston: { lat: 29.76, lng: -95.37, within: 0.6 }, Atlanta: { lat: 33.75, lng: -84.39, within: 0.6 }, Miami: { lat: 25.77, lng: -80.19, within: 0.5 }, 'Fort Worth': { lat: 32.73, lng: -97.32, within: 0.6 },
+  'Oklahoma City': { lat: 35.47, lng: -97.52, within: 0.6 }, 'Kansas City': { lat: 39.1, lng: -94.58, within: 0.6 }, Chicago: { lat: 41.85, lng: -87.65, within: 0.6 }, Detroit: { lat: 42.33, lng: -83.05, within: 0.6 },
+  Cleveland: { lat: 41.5, lng: -81.69, within: 0.5 }, Cincinnati: { lat: 39.13, lng: -84.51, within: 0.5 }, Columbus: { lat: 39.96, lng: -83, within: 0.5 }, Indianapolis: { lat: 39.77, lng: -86.16, within: 0.5 },
+  Milwaukee: { lat: 43.04, lng: -87.91, within: 0.5 }, Pittsburgh: { lat: 40.44, lng: -80, within: 0.5 }, Washington: { lat: 38.9, lng: -77.04, within: 0.5 }, Philadelphia: { lat: 39.95, lng: -75.16, within: 0.5 },
+  'St. Louis': { lat: 38.63, lng: -90.2, within: 0.5 }, 'Saint Louis': { lat: 38.63, lng: -90.2, within: 0.5 }, 'San Diego': { lat: 32.72, lng: -117.16, within: 0.6 },
+};
+
+/** The word that stands for Saint / San in each land, and for New in the four lands that say Old. */
+const SAINT_WORD: Partial<Record<ProvinceId, string[]>> = {
+  cyrodiil: ['Sanctum'], orsinium: ['Slog'], summerset: ['Serene'], valenwood: ['Xan'], morrowind: ['Ald', 'Skar', 'Bal'], telvanni: ['Ald', 'Skar', 'Bal'], redoran: ['Ald', 'Skar', 'Bal'], hlaalu: ['Ald', 'Skar', 'Bal'], velothi: ['Ald', 'Skar', 'Bal'],
+  hammerfell: ['Sand'], blackmarsh: ['Swamp'], elsweyr: ['Zan'], skyrim: ['Sankt'], solstheim: ['Sankt'], atmora: ['Sankt'], highrock: ['Seint'], shivering: ['Insanum'],
+};
+const NEW_WORD: Partial<Record<ProvinceId, string>> = { cyrodiil: 'Olde', skyrim: 'Uld', solstheim: 'Uld', atmora: 'Uld', highrock: 'Olt', valenwood: 'Niv' };
+
+export function loreName(real: string, province: ProvinceId, at?: { lat: number; lng: number }): string {
+  const here = GREAT_CITY_AT[real];
+  const isGreat = !at || !here || Math.hypot(at.lat - here.lat, (at.lng - here.lng) * 0.8) <= here.within;
+  // (Kansas City, Kansas is the old half, on the west side of the state line)
+  if (real === 'Kansas City' && at && isGreat && at.lng < -94.615) return 'Old Kansatch';
+  const chosen = NAME_OVERRIDES[`${real}|${province}`] ?? (isGreat ? NAME_OVERRIDES[`${real}|*`] : undefined);
   if (chosen) return chosen;
+  // Saint and San (and St.) become each land's own word, and New becomes Old in the lands that say so: the rest of the name is left as it is
+  const saint = SAINT_WORD[province];
+  if (saint && /(^|\s)(St\.?|Saint|Sainte|San)(\s|-|$)/i.test(real)) return real.replace(/\b(St\.?|Saint|Sainte|San)(?=[\s-])/gi, saint[hash(real) % saint.length]);
+  const newer = NEW_WORD[province];
+  if (newer && /(^|\s)New(\s|$)/.test(real)) return real.replace(/\bNew(?=\s)/g, newer);
   const p = PROVINCES[province];
   const base = stem(real);
   if (!base) return real;

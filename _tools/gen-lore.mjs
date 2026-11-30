@@ -36,9 +36,9 @@ const THEME = {
   telvanni: 'wizard-lords, towers that are grown not built, ruthless ambition, strange experiments, long lives and aloof power',
   redoran: 'duty and honour, discipline, stoic soldiers, fortress halls and steadfast watchfulness',
   velothi: 'ancestors, ancient temples, pilgrimage, solemn ritual and ghostly guardians of tradition',
-  ayleid: 'whimsy and madness, two moods in one place, paradox, delight and dread, bright oddities, nothing quite as expected',
+  oblivion: 'whimsy and madness, two moods in one place, paradox, delight and dread, bright oddities, nothing quite as expected',
 };
-const STYLE_NAMES = ['nordic', 'breton', 'imperial', 'argonian', 'redguard', 'khajiit', 'hlaalu', 'telvanni', 'redoran', 'velothi', 'bosmer', 'altmer', 'ayleid', 'orcish'];
+const STYLE_NAMES = ['nordic', 'breton', 'imperial', 'argonian', 'redguard', 'khajiit', 'hlaalu', 'telvanni', 'redoran', 'velothi', 'bosmer', 'altmer', 'oblivion', 'orcish'];
 
 async function wikiIntro(title, hint) {
   const key = title + '|' + hint;
