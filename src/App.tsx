@@ -3,14 +3,14 @@ import House, { HouseTest } from './House';
 import { onAppUrl } from './lib/native';
 import { completeSignInFromUrl } from './lib/account';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { distanceMeters, getFix, watchFix, type LatLng } from './lib/geo';
+import { distanceMeters, getFix, watchFixes, type LatLng } from './lib/geo';
 import { findPlace, loadGoogle } from './lib/google';
 import { createHtmlMarker, type HtmlMarkerHandle } from './lib/htmlMarker';
 import { glyph, glyphForCategory } from './lib/glyphs';
 import { settlementPic, wildPic } from './lib/glyphsMore';
 import { crestSvg, loadCrests } from './lib/crests';
 import { KIND_TITLE, PROVINCES, isOutpost, SEAS, kindTitle, loreName, placeLine, readableInk, type ProvinceId } from './lib/lore';
-import { flightsUrl, formatDistance, formatMinutes, isOverseas, progressAlong, requestRoute, turnArrow, type NavRoute } from './lib/navigation';
+import { flightsUrl, formatDistance, formatMinutes, isOverseas, progressAlong, requestRoute, snapToRoute, turnArrow, type NavRoute } from './lib/navigation';
 import { LOCAL_STYLE, PALETTE, WORLD_STYLES, localStyleFor, roadKitFor, roadKitName, type LookId } from './lib/styles';
 import { createStreetLayer, type StreetLayer } from './lib/streets';
 import SceneView, { GlimpseProgress, Reveal } from './SceneView';
@@ -571,6 +571,21 @@ export default function App() {
 
   // ---- find myself, and discover what is within reach ----
   const [following, setFollowing] = useState(false);
+  // the light load: after three minutes without moving a block the position is watched lazily (long moves only, a rough fix), and while the screen is off the places are looked at every ten seconds at most; on a journey it is watched closely
+  const [resting, setResting] = useState(false);
+  const restRef = useRef(false);
+  const stillAnchor = useRef<LatLng | null>(null);
+  const stillSince = useRef(Date.now());
+  useEffect(() => { restRef.current = resting; }, [resting]);
+  useEffect(() => {
+    if (!following || trip) { setResting(false); return; }
+    stillSince.current = Date.now();
+    const timer = window.setInterval(() => { if (!restRef.current && Date.now() - stillSince.current > 180_000) setResting(true); }, 20_000);
+    const wake = () => { if (document.visibilityState === 'visible') { stillSince.current = Date.now(); setResting(false); } };
+    document.addEventListener('visibilitychange', wake);
+    window.addEventListener('focus', wake);
+    return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', wake); window.removeEventListener('focus', wake); };
+  }, [following, !!trip]); // eslint-disable-line react-hooks/exhaustive-deps
   /** AUTO-DISCOVER on or off is kept on the traveller's profile, so it is as they left it the next time (and on another device). */
   const rememberFollow = (on: boolean) => { const id = accountRef.current?.session?.user.id; if (id) void db().from('profiles').upsert({ user_id: id, auto_discover: on }); };
   useEffect(() => {
@@ -591,10 +606,17 @@ export default function App() {
       youMark.current.setMap(map);
     } else youMark.current.setPosition(here);
   };
+  useEffect(() => { if (!following) showYou(null); }, [following]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     if (!following || !world) return;
-    const stop0 = watchFix((fix) => {
+    let stopFn: (() => void) | null = null, cancelled = false, lastWork = 0;
+    void watchFixes((fix) => {
       const here = { lat: fix.lat, lng: fix.lng };
+      // moved more than a block from where the phone last sat: not resting any more
+      const still = stillAnchor.current;
+      if (!still || distanceMeters(still, here) > 30) { stillAnchor.current = here; stillSince.current = Date.now(); if (restRef.current) setResting(false); }
+      if (document.hidden && !tripRef.current && Date.now() - lastWork < 10_000) return;
+      lastWork = Date.now();
       showYou(tripRef.current ? null : here);
       if (!tripRef.current) {
         for (const m of world.metros.slice(0, 1500)) {
@@ -626,17 +648,22 @@ export default function App() {
         const p = progressAlong(t.route, here);
         { const now = Date.now(), lf = lastFixAt.current; if (lf && now - lf.t > 400) { const v = distanceMeters(lf.pos, here) / ((now - lf.t) / 1000); speedRef.current = speedRef.current ? speedRef.current * 0.6 + v * 0.4 : v; lastFixAt.current = { pos: here, t: now }; } else if (!lf) lastFixAt.current = { pos: here, t: now }; }
         setTrip({ ...t, step: p.step, toTurn: p.toTurn, remaining: p.remaining, gps: true });
-        roadLayers.current.me?.setPosition(here);
-        aimRef.current(here);
-        if (followCam.current) mapRef.current?.panTo(here);
+        // the rider is drawn ON the road: a reading a few metres to one side is put on the road itself
+        const onRoad = snapToRoute(t.route, here, 30)?.point ?? here;
+        roadLayers.current.me?.setPosition(onRoad);
+        aimRef.current(onRoad);
+        if (followCam.current) mapRef.current?.panTo(onRoad);
         if (lastHere.current && distanceMeters(lastHere.current, here) > 4) { faceRider(bearingBetween(lastHere.current, here)); lastHere.current = here; } else if (!lastHere.current) lastHere.current = here;
         if (p.remaining < 60) arrive(t.to);
       }
-    }, () => { setFollowing(false); say('THE ROAD CANNOT FIND YOU: LOCATION IS OFF'); });
-    const stop = () => { stop0(); showYou(null); };
-    return stop;
+    },
+    // only a refusal turns it off: a moment without a signal (a tunnel, a bad fix) must not end a journey
+    (code) => { if (code === 1) { setFollowing(false); say('THE ROAD CANNOT FIND YOU: LOCATION IS OFF'); } },
+    { lowPower: !trip, idle: resting && !trip, background: { title: 'ElderMaps is exploring', message: 'Discovering places as you move. Turn AUTO-DISCOVER off to stop.' } },
+    ).then((off) => { if (cancelled) off(); else stopFn = off; });
+    return () => { cancelled = true; stopFn?.(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [following, world, discover]);
+  }, [following, world, discover, !!trip, resting]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // ---- the local view: ME zooms into the city, drawn like the Town Legend's streets, with everything beyond your neighbourhood (and what you have paid to have pictured) in fog ----
   const localRef = useRef(false);

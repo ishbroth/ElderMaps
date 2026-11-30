@@ -3,7 +3,14 @@
 <plist version="1.0">
 <dict>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>ElderMaps uses your location to show where you stand in the realm and to discover places as you reach them.</string>
+	<string>ElderMaps uses your location to show where you stand in the realm, to discover places as you reach them, and to give you directions along the road.</string>
+	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
+	<string>ElderMaps can keep discovering places as you walk or drive with your phone in your pocket. Your location is used only for that and for directions, and is never shared or sold.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>location</string>
+		<string>audio</string>
+	</array>
   <key>CAPACITOR_DEBUG</key>
 	<string>$(CAPACITOR_DEBUG)</string>
 	<key>CFBundleDevelopmentRegion</key>
