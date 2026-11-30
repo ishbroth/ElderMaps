@@ -51,9 +51,9 @@ export function sprinkleKit(kind: string, kit: string, placeId: string): string 
   const roll = flavorHash(placeId + ':sprinkle') % 1000;
   if (kind === 'cave') return roll < 50 ? 'dwemer' : roll < 100 ? 'ayleid' : kit;                  // about one in twenty brass, one in twenty white-and-gold
   if (kind === 'ruin') return roll < 90 ? 'dwemer' : roll < 180 ? 'ayleid' : kit;                  // about one in eleven of each
-  if (kind === 'volcano') return roll < 180 ? 'ashland' : roll < 260 ? 'dwemer' : kit;              // a few ash-land, a few brass ruins
-  if (NATURAL.has(kind)) return roll < 30 ? 'ashland' : roll < 90 ? 'dwemer' : roll < 140 ? 'ayleid' : kit; // very few ash-land, a few brass ruins, a few Ayleid
-  if (kind === 'fort' || kind === 'shrine' || kind === 'tower' || kind === 'stones') return roll < 80 ? 'dwemer' : roll < 150 ? 'ayleid' : kit; // the odd old site
+  if (kind === 'volcano') return roll < 180 ? 'ashland' : roll < 260 ? 'dwemer' : roll < 340 ? 'ayleid' : kit; // a few ash-land, and as many brass ruins as white-and-gold ones
+  if (NATURAL.has(kind)) return roll < 30 ? 'ashland' : roll < 90 ? 'dwemer' : roll < 150 ? 'ayleid' : kit; // very few ash-land; brass and Ayleid ruins alike (six in a hundred each)
+  if (kind === 'fort' || kind === 'shrine' || kind === 'tower' || kind === 'stones') return roll < 80 ? 'dwemer' : roll < 160 ? 'ayleid' : kit; // the odd old site: eight in a hundred each
   return kit;
 }
 
