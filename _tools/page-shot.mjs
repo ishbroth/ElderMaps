@@ -11,5 +11,6 @@ const send = (method, params = {}) => new Promise((res) => { const i = ++id; pen
 await send('Page.enable'); await send('Runtime.enable');
 await send('Emulation.setDeviceMetricsOverride', { width: Number(w), height: Number(h), deviceScaleFactor: 2, mobile: Number(w) < 700 });
 await send('Page.navigate', { url }); await wait(Number(ms));
-if (js) { await send('Runtime.evaluate', { expression: js, awaitPromise: true }); await wait(3000); }
+if (process.env.WAIT2) await wait(Number(process.env.WAIT2));
+if (js) { const r = await send('Runtime.evaluate', { expression: js, awaitPromise: true, returnByValue: true }); if (process.env.PRINT) console.log(JSON.stringify(r.result?.value ?? r)); await wait(3000); }
 const s = await send('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(out, Buffer.from(s.data, 'base64')); ws.close(); chrome.kill();

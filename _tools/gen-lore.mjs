@@ -1,6 +1,7 @@
 // Writes the lore of the larger places: it reads what a place is really known for (its Wikipedia introduction), and has a text model turn that into four or five short lines with a fantasy twist
 // in the voice of the style of that part of the world (thieves and plunder in the cat-folk country, noble warriors in the north, healing and kindness in the Breton lands, ...).
 //   node _tools/gen-lore.mjs cities [count]     (the shields: needs public/data/city-styles.json)
+//   node _tools/gen-lore.mjs towns [count]      (the other large towns and cities: population of 100,000 or more, MINPOP=250000 to raise it)
 //   node _tools/gen-lore.mjs sites [count]      (the best-known waterfalls, peaks, ruins, landmarks...)
 // Writes public/data/lore.json  ({ "<place id>": ["line", ...] }); a line says {n} where the place's name goes. Progress is kept in _data/lore-cache.json, so it can be stopped and run again.
 // The lines use the game world's own names for natural features and landmarks (the user asked for this), never real-world ones. Needs GEMINI_API_KEY in .env.local.
@@ -83,6 +84,10 @@ if (mode === 'cities') {
   const cities = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/cities.json'), 'utf8')).filter((c) => c[4] === 'crest').sort((a, b) => b[3] - a[3]);
   const styles = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/city-styles.json'), 'utf8'));
   items = cities.map((c) => { const id = `c:${c[0]}:${c[1]}`; return { id, name: c[0], country: countryName(c[5]), style: STYLE_NAMES[(styles[id] ?? 3) - 1] ?? 'imperial' }; });
+} else if (mode === 'towns') {
+  const minPop = Number(process.env.MINPOP ?? 100000);
+  const cities = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/cities.json'), 'utf8')).filter((c) => c[3] >= minPop).sort((a, b) => b[3] - a[3]);
+  items = cities.map((c) => ({ id: `c:${c[0]}:${c[1]}`, name: c[0], lat: c[1], lng: c[2], country: countryName(c[5]), style: 'imperial' }));
 } else {
   // the best-known sites: the highest-fame waterfalls, peaks, volcanoes, ruins, caves, forts, shrines and landmarks
   const wild = JSON.parse(fs.readFileSync(path.join(ROOT, 'public/data/wild.json'), 'utf8')).filter((w) => w[5] >= 40 && !['lighthouse', 'mill'].includes(w[4]));

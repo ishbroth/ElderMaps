@@ -131,7 +131,7 @@ export default function SceneView({ placeLineText = '', vacationOffer = false, o
         ) : (
           <>
             <div className="em-card-icon" dangerouslySetInnerHTML={{ __html: icon }} />
-            <h2>{spot.name}</h2>
+            <h2 translate="no">{spot.name}</h2>
             <p className="em-card-kind">{kindTitle(spot.kind, province.id, spot.real)}</p>
             {placeLineText && <p className="em-card-blurb">{placeLineText}</p>}
             <div className="em-scene-lore">{lines.map((l, i) => <p key={i}>{l}</p>)}</div>

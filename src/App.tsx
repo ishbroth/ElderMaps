@@ -1287,7 +1287,7 @@ export default function App() {
           <aside className="em-card" style={{ ['--prov' as string]: readableInk(province) }}>
             <button type="button" className="em-card-x" onClick={() => setSelected(null)} aria-label="Close">×</button>
             <div className="em-card-icon" dangerouslySetInnerHTML={{ __html: selected.kind === 'crest' ? crestSvg(selected.real, selected.iso2) : glyph(selected.pic ?? (selected.kind === 'landmark' ? glyphForCategory(selected.note) : selected.kind)) }} />
-            <h2>{selected.name} {cleared.has(selected.id) ? <span className="em-status">[Purged]</span> : glimpsed.has(selected.id) ? <span className="em-status">[Glimpsed]</span> : seen.has(selected.id) ? <span className="em-status">[Found]</span> : <span className="em-status em-uncharted">Uncharted</span>}</h2>
+            <h2><span translate="no">{selected.name}</span> {cleared.has(selected.id) ? <span className="em-status">[Purged]</span> : glimpsed.has(selected.id) ? <span className="em-status">[Glimpsed]</span> : seen.has(selected.id) ? <span className="em-status">[Found]</span> : <span className="em-status em-uncharted">Uncharted</span>}</h2>
             <p className="em-card-kind">{kindTitle(selected.kind, province.id, selected.real)} · {province.name}{world && isOutpost(province.id, world.homeProvinceAt(selected.lat, selected.lng)) ? ' [Outpost]' : ''}</p>
             {selected.real !== selected.name && <p className="em-card-real">in the old tongue: {selected.real}</p>}
             {selected.kind === 'crest' && <p className="em-card-note">{selected.note}</p>}

@@ -176,7 +176,7 @@ export default function Ledger({ account, found, cleared, selected, onOpenSpot, 
       </div>
       <div className="em-try">
         <button type="button" className="em-try-arrow" aria-label="Scroll the cities left" onClick={() => tryRow.current?.scrollBy({ left: -220, behavior: 'smooth' })}>‹</button>
-        <div className="em-try-row" ref={tryRow}>{TRY_CITIES.map((c) => <button key={c.name} type="button" onClick={() => onTryCity(c)}>{invent(c.name, c.iso)}</button>)}</div>
+        <div className="em-try-row" ref={tryRow} translate="no">{TRY_CITIES.map((c) => <button key={c.name} type="button" onClick={() => onTryCity(c)}>{invent(c.name, c.iso)}</button>)}</div>
         <button type="button" className="em-try-arrow" aria-label="Scroll the cities right" onClick={() => tryRow.current?.scrollBy({ left: 220, behavior: 'smooth' })}>›</button>
       </div>
       <div className="em-ledger-tabs" role="tablist">
@@ -203,7 +203,7 @@ export default function Ledger({ account, found, cleared, selected, onOpenSpot, 
                         <button type="button" onClick={() => onOpenSpot(s)}>
                           <span className="em-ledger-ico" dangerouslySetInnerHTML={{ __html: iconOf(s) }} />
                           <span className="em-ledger-name">
-                            <b>{s.name}</b>
+                            <b translate="no">{s.name}</b>
                             <small>{kindTitle(s.kind, s.province, s.real)}{cleared.has(s.id) ? ` · ${purgedTag(s.kind)}` : ''}</small>
                             {!cleared.has(s.id) && <small>FOES: {q.foes}</small>}
                             {!cleared.has(s.id) && <small>SPOILS: {q.spoils}</small>}
