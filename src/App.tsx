@@ -59,6 +59,8 @@ export interface Spot {
   iso2?: string;
   /** The city whose shield is shown small in the middle of the traveller's hearth. */
   sigilCity?: string;
+  /** On a hearth: how many banners fly over it (1 for the home, 2 for the first vacation hearth, and so on). */
+  flags?: number;
 }
 
 /** (dev only) a made-up forge for ?forgetest, to look at the screen without an account */
@@ -90,9 +92,17 @@ function loadSeen(): Set<string> {
 const showMap = () => { const app = document.querySelector('.em-app'); if (app && app.scrollTop > 4) app.scrollTo({ top: 0, behavior: 'smooth' }); };
 
 /** The hearth: a large castle whose door is the traveller's own shield, reshaped into an arched door. */
-function hearthSvg(sigilCity: string | undefined, sigilIso: string | undefined): string {
+function hearthSvg(sigilCity: string | undefined, sigilIso: string | undefined, flags = 1): string {
+  // the banners over the castle: one for the home, one more for each vacation hearth, standing from the middle outward in both directions
+  const n = Math.max(1, Math.min(4, flags));
+  let banners = '';
+  for (let i = 0; i < n; i++) {
+    const x = 24 + (i - (n - 1) / 2) * 7;
+    banners += `<path d="M${x} 12V-7" stroke="#14110d" stroke-width="1.2" stroke-linecap="round"/><path d="M${x} -7l7 3-7 3z" fill="#b8312f" stroke="#14110d" stroke-width="1" stroke-linejoin="round"/>`;
+  }
   const shield = sigilCity ? crestSvg(sigilCity, sigilIso ?? '', true) : '';
   return '<svg viewBox="0 0 48 48" width="100%" height="100%" overflow="visible" aria-hidden="true">'
+    + banners
     + '<path d="M4 44V14h5v-4h3v4h3v-4h3v4h4V8h-3V4l5 3 5-3v4h-3v6h4v-4h3v4h3v-4h3v4h5v30z" fill="#8f8776" stroke="#14110d" stroke-width="1.8" stroke-linejoin="round"/>'
     + '<path d="M4 44h40v2H4z" fill="#3a342a" stroke="#14110d" stroke-width="1.2"/>'
     + '<path d="M9 22v3M15 22v3M33 22v3M39 22v3" stroke="#14110d" stroke-width="1.6" stroke-linecap="round"/>'
@@ -113,7 +123,7 @@ function pinElement(spot: Spot, ink: string, seen: boolean, labelled: boolean, c
   el.setAttribute('aria-label', spot.name);
   const icon = document.createElement('span');
   icon.className = 'em-ico';
-  icon.innerHTML = spot.pic === 'hearth' ? hearthSvg(spot.sigilCity, spot.iso2) : spot.kind === 'crest' ? crestSvg(spot.real, spot.iso2, seen) : glyph(spot.pic ?? (spot.kind === 'landmark' ? glyphForCategory(spot.note) : spot.kind), seen);
+  icon.innerHTML = spot.pic === 'hearth' ? hearthSvg(spot.sigilCity, spot.iso2, spot.flags) : spot.kind === 'crest' ? crestSvg(spot.real, spot.iso2, seen) : glyph(spot.pic ?? (spot.kind === 'landmark' ? glyphForCategory(spot.note) : spot.kind), seen);
   el.appendChild(icon);
   if (cleared) { const c = document.createElement('span'); c.className = 'em-cleared'; c.textContent = purgedTag(spot.kind); el.appendChild(c); }
   if (labelled) {
@@ -445,8 +455,8 @@ export default function App() {
     };
 
     // the traveller's own hearth: a large castle with their shield in it, put down before everything else so that nothing crowds it, and seen even fully zoomed out
-    { const hh = accountRef.current?.home; const pf = accountRef.current?.profile; if (hh && hh.lat !== undefined && hh.lng !== undefined && hh.placeId && inView(hh.lat, hh.lng)) { add({ id: hh.placeId, kind: 'house', real: hh.address ?? 'Your hearth', name: (hh.address ?? 'Your hearth').split(',')[0], province: world.provinceAt(hh.lat, hh.lng), lat: hh.lat, lng: hh.lng, fame: 999, pic: 'hearth', note: 'Your hearth', iso2: pf?.sigilIso ?? undefined, sigilCity: pf?.sigilCity ?? undefined }, false); if (wanted.has(hh.placeId)) seenRef.current.add(hh.placeId); } }
-    for (const v of vacationsRef.current) { if (inView(v.lat, v.lng)) { const pf = accountRef.current?.profile; add({ id: v.placeId, kind: 'house', real: v.name, name: v.name, province: world.provinceAt(v.lat, v.lng), lat: v.lat, lng: v.lng, fame: 999, pic: 'hearth', note: 'Your vacation hearth', iso2: pf?.sigilIso ?? undefined, sigilCity: pf?.sigilCity ?? undefined }, false); seenRef.current.add(v.placeId); } }
+    { const hh = accountRef.current?.home; const pf = accountRef.current?.profile; if (hh && hh.lat !== undefined && hh.lng !== undefined && hh.placeId && inView(hh.lat, hh.lng)) { add({ id: hh.placeId, kind: 'house', real: hh.address ?? 'Your hearth', name: (hh.address ?? 'Your hearth').split(',')[0], province: world.provinceAt(hh.lat, hh.lng), lat: hh.lat, lng: hh.lng, fame: 999, pic: 'hearth', note: 'Your hearth', flags: 1, iso2: pf?.sigilIso ?? undefined, sigilCity: pf?.sigilCity ?? undefined }, false); if (wanted.has(hh.placeId)) seenRef.current.add(hh.placeId); } }
+    for (const [vi, v] of vacationsRef.current.entries()) { if (inView(v.lat, v.lng)) { const pf = accountRef.current?.profile; add({ id: v.placeId, kind: 'house', real: v.name, name: v.name, province: world.provinceAt(v.lat, v.lng), lat: v.lat, lng: v.lng, fame: 999, pic: 'hearth', note: 'Your vacation hearth', flags: vi + 2, iso2: pf?.sigilIso ?? undefined, sigilCity: pf?.sigilCity ?? undefined }, false); seenRef.current.add(v.placeId); } }
     // the cities, biggest first and more of them as you come in: crests (the anchors of metros over a million), towns (smaller metros that stand alone),
     // and villages (every other city over 60,000, drawn as a farm, a mill or a mine)
     const tiers: [typeof world.cities.crest, number, 'crest' | 'town' | 'village', number][] = [
@@ -875,7 +885,7 @@ export default function App() {
     if (!local || !map || !world || !hh || hh.lat === undefined || hh.lng === undefined || !hh.placeId) return;
     const c = map.getCenter(); const m = fogMetro.current;
     if (c && distanceMeters({ lat: c.lat(), lng: c.lng() }, { lat: hh.lat, lng: hh.lng }) > Math.max(30000, (m?.radiusKm ?? 30) * 1000)) return;
-    const spot: Spot = { id: hh.placeId, kind: 'house', real: hh.address ?? 'Your hearth', name: (hh.address ?? 'Your hearth').split(',')[0], province: world.provinceAt(hh.lat, hh.lng), lat: hh.lat, lng: hh.lng, fame: 999, pic: 'hearth', note: 'Your hearth', iso2: pf?.sigilIso ?? undefined, sigilCity: pf?.sigilCity ?? undefined };
+    const spot: Spot = { id: hh.placeId, kind: 'house', real: hh.address ?? 'Your hearth', name: (hh.address ?? 'Your hearth').split(',')[0], province: world.provinceAt(hh.lat, hh.lng), lat: hh.lat, lng: hh.lng, fame: 999, pic: 'hearth', note: 'Your hearth', flags: 1, iso2: pf?.sigilIso ?? undefined, sigilCity: pf?.sigilCity ?? undefined };
     const el = pinElement(spot, readableInk(PROVINCES[spot.province]), true, false, false, () => { setSelected(spot); showMap(); });
     homeLocal.current = createHtmlMarker({ position: { lat: hh.lat, lng: hh.lng }, element: el, zIndex: 25 });
     homeLocal.current.setMap(map);

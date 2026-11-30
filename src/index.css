@@ -775,3 +775,9 @@ button { font: inherit; }
 .em-progress-rows { list-style: none; margin: 4px 0; padding: 0; }
 .em-progress-rows li { display: flex; justify-content: space-between; gap: 10px; padding: 4px 2px; border-bottom: 1px solid var(--sky-line, rgba(201, 194, 176, 0.25)); font-size: 13px; }
 .em-progress-rows li b { font-weight: 400; }
+
+.em-price { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 26px; letter-spacing: 0.08em; margin: 2px 0; }
+.em-price b { font-weight: 400; }
+.em-previewbar .em-placebar-ok.em-buy { width: auto; min-width: 84px; padding: 0 12px; font-size: 18px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
+.em-stylebox.locked { opacity: 1; }
+.em-bldg-piece.held { filter: drop-shadow(0 0 2px rgba(255, 244, 200, 1)) drop-shadow(0 3px 3px rgba(0, 0, 0, 0.55)); }

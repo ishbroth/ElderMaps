@@ -9,6 +9,7 @@ import { LOOT } from './lib/loot';
 import { shortOf } from './Shop';
 import { buzz } from './lib/haptics';
 import { Quill } from './Sigil';
+import Coin from './Coin';
 import { concoctHouseName } from './lib/houseName';
 import { loadStyleMap, styleOfSpot } from './lib/styleMap';
 import { HallShell, StairDefs, StairShell, UStairShell, doorLook, doorOutline, stairPal } from './StairArt';
@@ -304,8 +305,9 @@ function Scene({ style, homeStyle, ownsStyle, septims, onBuyStyle, vault, level,
     const kMid = Math.min(size.w / (b.w + 2 * pad), usable / (b.h + 2 * pad), 3.2);
     // (with a piece in hand there is no menu, so the camera comes in on the room to give the piece room to be dragged)
     if (mode === 'mid' && !placing) return { cx: b.cx, cy: b.cy, k: kMid, oy: -(size.h - usable) / 2 };
-    return { cx: b.cx, cy: b.cy, k: Math.min(kMid * 1.9, 6), oy: 0 };
+    return { cx: b.cx, cy: b.cy, k: Math.min(kMid * 1.7, 5.4), oy: 0 };
   };
+  const [settled, setSettled] = useState(0);
   const roomCount = shaped.length;
   const first = useRef(true);
   useLayoutEffect(() => {
@@ -317,7 +319,7 @@ function Scene({ style, homeStyle, ownsStyle, septims, onBuyStyle, vault, level,
     const step = (t: number) => {
       const e = 1 - Math.pow(1 - Math.min(1, (t - t0) / 520), 3);
       apply({ cx: from.cx + (to.cx - from.cx) * e, cy: from.cy + (to.cy - from.cy) * e, k: from.k * Math.pow(to.k / from.k, e), oy: from.oy + (to.oy - from.oy) * e });
-      if (t - t0 < 520) flight.current = requestAnimationFrame(step);
+      if (t - t0 < 520) flight.current = requestAnimationFrame(step); else setSettled((n) => n + 1);
     };
     flight.current = requestAnimationFrame(step);
     return () => cancelAnimationFrame(flight.current);
@@ -520,9 +522,9 @@ function Scene({ style, homeStyle, ownsStyle, septims, onBuyStyle, vault, level,
       }).sort((q, z) => q.py - z.py);
       const live = idx === focus && mode !== 'layout' && canMove && !placing;
       for (const { item, p, px, py, held } of placed) {
-        const wd = (WIDTH[item] ?? 120) * (sm ? 0.86 : 1) * k;
+        const wd = (WIDTH[item] ?? 120) * (sm ? 0.86 : 1) * k * 0.9;
         parts.push(
-          <img key={`f${idx}-${item}`} className={'em-bldg-piece' + (held ? ' held' : '') + (live ? ' live' : '')} src={`${BASE}house/${rs}/f/${item}.webp`} onError={fallback} alt="" draggable={false}
+          <img key={`f${idx}-${item}-${settled}`} className={'em-bldg-piece' + (held ? ' held' : '') + (live ? ' live' : '')} src={`${BASE}house/${rs}/f/${item}.webp`} onError={fallback} alt="" draggable={false}
             style={{ left: px, top: py, width: wd, transform: `translate(-50%, -70%)${p.swap ? ' scaleX(-1)' : ''}` }}
             onPointerDown={live ? (e) => { const pid = e.pointerId; hold.current = { x: e.clientX, y: e.clientY, id: pid, timer: window.setTimeout(() => { hold.current = null; pickUp(item, pid); }, 550) }; } : undefined} />,
         );
@@ -602,7 +604,7 @@ function Scene({ style, homeStyle, ownsStyle, septims, onBuyStyle, vault, level,
             <small>Flip the styles in the menu above to see it in each. Setting it builds it.</small>
             <div>
               <button type="button" className="em-placebar-x" onClick={() => setPreview(null)} aria-label="Cancel: nothing is spent">×</button>
-              <button type="button" className="em-placebar-ok" disabled={busy} onClick={async () => { if (!ownsStyle) { setPlans(true); return; } await ask(buildRecipe(vault, preview.type), async (pay) => { const ok = await act({ action: 'build', type: preview.type, level, col: preview.col, row: preview.row, style, ...(pay ? { payShort: true } : {}), ...preview.extra }); if (ok) setPreview(null); return ok; }); }} aria-label="Set it: build the room">✓</button>
+              <button type="button" className={'em-placebar-ok' + (ownsStyle ? '' : ' em-buy')} disabled={busy} onClick={async () => { if (!ownsStyle) { setPlans(true); return; } await ask(buildRecipe(vault, preview.type), async (pay) => { const ok = await act({ action: 'build', type: preview.type, level, col: preview.col, row: preview.row, style, ...(pay ? { payShort: true } : {}), ...preview.extra }); if (ok) setPreview(null); return ok; }); }} aria-label={ownsStyle ? 'Set it: build the room' : 'Buy the plans of this style for 400 septims'}>{ownsStyle ? '✓' : <><Coin size={20} />400</>}</button>
             </div>
           </div>
         )}
@@ -623,7 +625,8 @@ function Scene({ style, homeStyle, ownsStyle, septims, onBuyStyle, vault, level,
         {preview && plans && (
           <div className="em-previewbar em-plansask" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
             <b>PURCHASE {style.toUpperCase()} BUILDING PLANS?</b>
-            <small>400 septims, once: every room you build can then be in this style. You hold {septims.toLocaleString('en-US')}.</small>
+            <div className="em-price"><Coin size={30} /><b>400</b></div>
+            <small>Once: every room you build can then be in this style. You hold {septims.toLocaleString('en-US')} septims.</small>
             <div>
               <button type="button" className="em-btn em-btn-ghost" onClick={() => setPlans(false)}>NOT NOW</button>
               <button type="button" className="em-btn" disabled={busy || septims < 400} onClick={async () => { await onBuyStyle(style); setPlans(false); }}>{septims < 400 ? 'NEED 400 SEPTIMS' : 'PURCHASE'}</button>
