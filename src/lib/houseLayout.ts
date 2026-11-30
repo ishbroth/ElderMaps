@@ -81,6 +81,8 @@ export const roomRect = (r: Shaped, has: Has): Rect => armsOf(r, has)[0];
 
 /** Where the doorways are cut: in the left back wall (for a neighbour on the left), and in the right back wall (for the neighbours behind), as the position along the wall. */
 export function doorsOf(room: VaultRoom, at: (col: number, row: number) => VaultRoom | undefined, has: Has): { doorsL: number[]; doorsR: number[] } {
+  // a hallway or a stairwell has no doorways: its ends are open to whatever joins them (a room cuts its own doorway in its own wall, in its own style)
+  if (room.type === 'hallway' || room.type === 'stairs') return { doorsL: [], doorsR: [] };
   const me = roomRect(room, has);
   const slots = roomDef(room.type).slots;
   const doorsL: number[] = [], doorsR: number[] = [];

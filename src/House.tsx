@@ -2,11 +2,12 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { Account } from './lib/account';
 import { db } from './lib/account';
 import {
-  COLS, ENTRY_AT, LEVELS, ROOM_DEFS, ROWS, applyBuild, applyDemolish, applyFurnish, applyPlace, buildRecipe, checkIn, hasWayDown, hasWayUp, newVault, slotOf, INSTRUMENTS, INSTRUMENT_NAMES, furnishRecipe, furnitureOf, hasDecon, isDoorCell, normalize, roomAt, roomDef, stairOptions, whyNotBuild, whyNotDemolish,
+  COLS, ENTRY_AT, LEVELS, ROOM_DEFS, ROWS, stairDir, applyBuild, applyDemolish, applyFurnish, applyPlace, buildRecipe, checkIn, hasWayDown, hasWayUp, newVault, slotOf, INSTRUMENTS, INSTRUMENT_NAMES, furnishRecipe, furnitureOf, hasDecon, isDoorCell, normalize, roomAt, roomDef, stairOptions, whyNotBuild, whyNotDemolish,
   type Face, type LootBag, type RoomType, type StairDir, type StairShape, type VaultHome, type VaultRoom,
 } from './lib/house';
 import { LOOT } from './lib/loot';
 import { shortOf } from './Shop';
+import { HallShell, StairDefs, StairShell, UStairShell, doorLook, doorOutline, stairPal } from './StairArt';
 import { CELL, KX, KY, P, armsOf, doorsOf, type Rect } from './lib/houseLayout';
 
 const BASE = import.meta.env.BASE_URL;
@@ -57,7 +58,7 @@ export default function House({ account, onClose, local, vaultKey, title }: { ac
   const [menuAt, setMenuAt] = useState(0);
   const [level, setLevel] = useState(0);
   const [style, setStyle] = useState<Style>(() => {
-    const saved = localStorage.getItem('eldermaps:housestyle');
+    const saved = (import.meta.env.DEV && new URLSearchParams(window.location.search).get('style')) || localStorage.getItem('eldermaps:housestyle');
     return STYLE_LIST.some(([id]) => id === saved) ? (saved as Style) : 'nordic'; // the northern style to begin with
   });
   const chooseStyle = (s: Style) => { setStyle(s); try { localStorage.setItem('eldermaps:housestyle', s); } catch { /* fine */ } };
@@ -65,7 +66,7 @@ export default function House({ account, onClose, local, vaultKey, title }: { ac
   const call = useCallback(async (body: Record<string, unknown>): Promise<Answer> => {
     if (local) {
       const now = Date.now();
-      const cur = (mine.current ??= newVault(now, 424242));
+      const cur = (mine.current ??= (import.meta.env.DEV && new URLSearchParams(window.location.search).has('seedhouse') ? seedHouse(now) : null) ?? newVault(now, 424242));
       let r: { ok: boolean; vault?: VaultHome; reason?: string } = { ok: false, reason: 'bad_action' };
       if (body.action === 'visit') r = { ok: true, vault: checkIn(cur, now) };
       else if (body.action === 'build') r = applyBuild(checkIn(cur, now), String(body.type) as RoomType, Number(body.level), Number(body.col), Number(body.row), now, body.dir === 'up' ? 'up' : 'down', body.shape === 'u' ? 'u' : 'straight', typeof body.side === 'string' ? (body.side as Face) : undefined);
@@ -420,27 +421,60 @@ function Scene({ style, homeStyle, ownsStyle, septims, onBuyStyle, vault, level,
     const rc = arms[0];
     const parts: React.ReactElement[] = [];
     const rs = r.style ?? homeStyle;
-    arms.forEach((arm, i) => parts.push(...art(type, arm, `a${idx}-${i}`, rs)));
-    // the doorways: a dark opening in the wall where this room joins the one beside it
+    if (type === 'stairs') {
+      // a stairwell is drawn the way WastelandMaps draws one (a corridor with a flight of steps, a pit where it goes down), in this style's colours
+      const pal = stairPal(rs), face = r.face ?? 'l', up = stairDir(vault, r) === 'down'; // (the rules call a flight to the floor above "down"; where it climbs, the steps are seen going up)
+      const xs = [rc.x, rc.x + rc.w], ys = [rc.y, rc.y + rc.d];
+      const all = xs.flatMap((x) => ys.flatMap((y) => [S(x, y, -120), S(x, y, 125)]));
+      const bx = Math.min(...all.map((q) => q[0])) - 12, by = Math.min(...all.map((q) => q[1])) - 12, bw = Math.max(...all.map((q) => q[0])) - bx + 24, bh = Math.max(...all.map((q) => q[1])) - by + 24;
+      parts.push(
+        <svg key={`stairs${idx}`} className="em-bldg-deco" style={{ left: bx, top: by }} width={bw} height={bh} viewBox={`${bx} ${by} ${bw} ${bh}`} aria-hidden="true">
+          <StairDefs style={rs} />
+          {r.shape === 'u' ? <UStairShell col={r.col} row={r.row} level={r.level} face={face} way={up ? 'up' : 'down'} entry={r.entry ?? 0} pal={pal} /> : <StairShell col={r.col} row={r.row} level={r.level} face={face} way={up ? 'up' : 'down'} pal={pal} />}
+        </svg>,
+      );
+      scene.push(<div key={`r${idx}`} className="em-bldg-room-g">{parts}</div>);
+      continue;
+    }
+    if (type === 'hallway') {
+      // a hallway is a plain corridor in the style's own material: it has no doorway of its own, only the ones cut where a room joins it
+      const pal = stairPal(rs), lv = r.level, nb = { l: has(lv, r.col - 1, r.row), r: has(lv, r.col + 1, r.row), b: has(lv, r.col, r.row - 1), f: has(lv, r.col, r.row + 1) };
+      const cell = [[r.col * CELL, r.row * CELL], [(r.col + 1) * CELL, r.row * CELL], [(r.col + 1) * CELL, (r.row + 1) * CELL], [r.col * CELL, (r.row + 1) * CELL]];
+      const all = cell.flatMap(([x, y]) => [S(x, y, -12), S(x, y, keep + 12)]);
+      const bx = Math.min(...all.map((q) => q[0])) - 8, by = Math.min(...all.map((q) => q[1])) - 8, bw = Math.max(...all.map((q) => q[0])) - bx + 16, bh = Math.max(...all.map((q) => q[1])) - by + 16;
+      parts.push(<svg key={`hall${idx}`} className="em-bldg-deco" style={{ left: bx, top: by }} width={bw} height={bh} viewBox={`${bx} ${by} ${bw} ${bh}`} aria-hidden="true"><StairDefs style={rs} /><HallShell col={r.col} row={r.row} nb={nb} pal={pal} H={Math.min(keep * 0.55, 62)} /></svg>);
+    } else arms.forEach((arm, i) => parts.push(...art(type, arm, `a${idx}-${i}`, rs)));
+    // the doorways: an opening in the wall where this room joins the one beside it, framed and lit in the style of the room whose wall it is cut in
     const { doorsL, doorsR } = doorsOf(r, at, has);
-    const DH = 38, DW = 17;
-    const doorPoly = (poly: [number, number][]) => poly;
-    const doors: [number, number][][] = [
-      ...doorsL.map((y) => doorPoly([S(rc.x, y - DW, 0), S(rc.x, y + DW, 0), S(rc.x, y + DW, DH * 0.9), S(rc.x, y, DH * 1.12), S(rc.x, y - DW, DH * 0.9)])),
-      ...doorsR.map((x) => doorPoly([S(x - DW, rc.y, 0), S(x + DW, rc.y, 0), S(x + DW, rc.y, DH * 0.9), S(x, rc.y, DH * 1.12), S(x - DW, rc.y, DH * 0.9)])),
-    ];
-    const caps = arms.map(capOf);
-    const allPts = [...caps.flat(), ...doors.flat()];
+    const look = doorLook(rs);
+    const DH = 46, DW = 19;
+    const doorAt = (wall: 'L' | 'R', pos: number) => {
+      const to = (u: number, z: number): [number, number] => (wall === 'L' ? S(rc.x, pos + u, z) : S(pos + u, rc.y, z));
+      return {
+        outer: doorOutline(look.kind, DW + 3.5, DH + 4).map(([u, z]) => to(u, z)),
+        inner: doorOutline(look.kind, DW - 1.2, DH - 2).map(([u, z]) => to(u, z + 0.5)),
+        lit: doorOutline(look.kind, DW - 5, DH * 0.55).map(([u, z]) => to(u, z + 0.5)),
+      };
+    };
+    const doors = [...doorsL.map((y) => doorAt('L', y)), ...doorsR.map((x) => doorAt('R', x))];
+    const caps = type === 'hallway' ? [] : arms.map(capOf);
+    const allPts = [...caps.flat(), ...doors.flatMap((d) => d.outer), ...(caps.length ? [] : [S(rc.x, rc.y), S(rc.x + rc.w, rc.y + rc.d)])];
     const bx = Math.min(...allPts.map((q) => q[0])) - 8, by = Math.min(...allPts.map((q) => q[1])) - 8;
     const bw = Math.max(...allPts.map((q) => q[0])) - bx + 16, bh = Math.max(...allPts.map((q) => q[1])) - by + 16;
     parts.push(
       <svg key={`d${idx}`} className="em-bldg-deco" style={{ left: bx, top: by }} width={bw} height={bh} viewBox={`${bx} ${by} ${bw} ${bh}`} aria-hidden="true">
         {caps.map((cp, i) => <polyline key={`c${i}`} points={pts(cp)} fill="none" stroke="#3a3128" strokeWidth="4" strokeLinejoin="round" strokeLinecap="round" />)}
-        {doors.map((dp, i) => <polygon key={`o${i}`} points={pts(dp)} fill="rgba(10,7,4,0.9)" stroke="#d6b87a" strokeWidth="2.5" strokeLinejoin="round" />)}
+        {doors.map((d, i) => (
+          <g key={`o${i}`}>
+            <polygon points={pts(d.outer)} fill={look.frame} stroke="#150e08" strokeWidth="1.6" strokeLinejoin="round" />
+            <polygon points={pts(d.inner)} fill={look.inner} stroke={look.glow} strokeOpacity="0.5" strokeWidth="1.3" strokeLinejoin="round" />
+            <polygon points={pts(d.lit)} fill={look.glow} opacity="0.22" />
+          </g>
+        ))}
       </svg>,
     );
     // the furniture: each piece where it stands in the room (a piece in hand is drawn where the finger has it)
-    if ((r.furniture.length || (placing && idx === focus)) && type !== 'hallway' && type !== 'stairs') {
+    if ((r.furniture.length || (placing && idx === focus)) && type !== 'hallway') {
       const w = rc.w, d = rc.d, k = KX * (w + d) / 2 / 400;
       const sm = SMALL.has(type);
       const mine = idx === focus ? placing : null;
@@ -665,6 +699,17 @@ function BuildSheet({ onPreview, style, ownsStyle, vault, level, cell, loot, bus
 }
 
 /** The house with a made-up bag of loot and no server (dev page: ?housetest). */
+/** (development: ?housetest&seedhouse) a house with hallways, rooms and a stairwell already built, to look at. */
+function seedHouse(now: number): VaultHome {
+  let v = newVault(now, 424242);
+  const take = (r: { ok: boolean; vault?: VaultHome }) => { if (r.ok && r.vault) v = r.vault; };
+  take(applyFurnish(checkIn(v, now), 0, 'decon', now, undefined));
+  const b = (type: RoomType, col: number, row: number, side?: Face) => take(applyBuild(checkIn(v, now), type, 0, col, row, now, 'down', 'straight', side));
+  const { col: ec, row: er } = ENTRY_AT;
+  b('hallway', ec + 1, er); b('hallway', ec + 2, er); b('living', ec + 3, er); b('hallway', ec, er - 1); b('bedroom', ec, er - 2); b('hallway', ec + 1, er + 1); b('stairs', ec + 1, er + 2, 'b');
+  return v;
+}
+
 export function HouseTest({ onClose }: { onClose: () => void }) {
   const account = { loot: Object.fromEntries(['wood', 'stone', 'leather', 'iron', 'dwarven', 'gold', 'ebony'].map((k) => [k, 99])), refresh: async () => undefined, profile: { sigilIso: 'US' } } as unknown as Account;
   return <House account={account} onClose={onClose} local />;

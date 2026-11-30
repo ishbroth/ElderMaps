@@ -16,6 +16,7 @@ import { createStreetLayer, type StreetLayer } from './lib/streets';
 import { lazy, Suspense } from 'react';
 import SceneView, { GlimpseProgress, Reveal } from './SceneView';
 const BannerArt = import.meta.env.DEV ? lazy(() => import('./dev/bannerArt')) : null;
+const StairArtTest = import.meta.env.DEV ? lazy(() => import('./dev/stairArt')) : null;
 import { purgedTag } from './lib/purge';
 import TownLegend from './TownLegend';
 import Shop, { ShopBody } from './Shop';
@@ -1270,6 +1271,7 @@ export default function App() {
         )}
 
         {import.meta.env.DEV && new URLSearchParams(window.location.search).has('revealtest') && <div style={{ position: 'fixed', inset: 0, zIndex: 90, background: '#0b0d10', padding: 20 }}><Reveal glimpse={{ url: '/_test-wide.png', before: '/_test-before.png', credit: null, discovered: { by: 'Test', at: '' } } as never} name="Reveal test" /></div>}
+        {import.meta.env.DEV && StairArtTest && new URLSearchParams(window.location.search).has('stairtest') && <Suspense fallback={null}><StairArtTest /></Suspense>}
         {import.meta.env.DEV && BannerArt && new URLSearchParams(window.location.search).has('bannerart') && <Suspense fallback={null}><BannerArt /></Suspense>}
         {import.meta.env.DEV && new URLSearchParams(window.location.search).has('combattest') && (
           <CombatScreen title="Chicago" imageUrl={new URLSearchParams(window.location.search).get("img") || "/_test.png"} plan={planFor('x', new URLSearchParams(window.location.search).get('combattest') || 'ruin', 50, 'cyrodiil')} spawns={{ horizon: 0.6, points: [], buildingM: 20 }} arsenal={{ onehand: 2, twohand: 2, bow: 2, shock: 2, frost: 2, fire: 2, drain: 2 }} spell="fire" dual={new URLSearchParams(window.location.search).has("dual")} level={0} potions={1} shouts={2} onDone={() => undefined} onExit={() => undefined} />
