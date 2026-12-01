@@ -6,6 +6,7 @@ import { glyph } from './lib/glyphs';
 import { settlementPic, wildPic } from './lib/glyphsMore';
 import { PROVINCES, loreName, type ProvinceId } from './lib/lore';
 import { createStreetLayer, type StreetLayer } from './lib/streets';
+import { createBuildingLayer, type BuildingLayer } from './lib/buildings';
 import { localStyleFor, roadKitFor, roadKitName } from './lib/styles';
 import { legendPlaces, legendStatus, legendUnlock, type LegendStatus } from './lib/townLegend';
 import type { Metro, World } from './lib/world';
@@ -71,6 +72,7 @@ export default function TownLegend({ onPlaces, metro, province, world, signedIn,
     let off = false;
     const markers: HtmlMarkerHandle[] = [];
     let streets: StreetLayer | null = null;
+    let buildings: BuildingLayer | null = null;
     const dLat = metro.radiusKm / 111.32, dLng = metro.radiusKm / (111.32 * Math.max(0.2, Math.cos((metro.lat * Math.PI) / 180)));
     const bounds = { north: metro.lat + dLat, south: metro.lat - dLat, east: metro.lng + dLng, west: metro.lng - dLng };
     // how far out it may go: about the whole metro on the screen
@@ -82,6 +84,7 @@ export default function TownLegend({ onPlaces, metro, province, world, signedIn,
     });
     if (import.meta.env.DEV) (window as unknown as { __legendMap?: google.maps.Map }).__legendMap = map; // for taking screenshots
     streets = createStreetLayer(map, kit, roadKitName(province));
+    buildings = createBuildingLayer(map);
     if (import.meta.env.DEV) (window as unknown as { __legend?: google.maps.Map }).__legend = map;
     const near = (lat: number, lng: number) => Math.hypot((lat - metro.lat) * 111.32, (lng - metro.lng) * 111.32 * Math.cos((metro.lat * Math.PI) / 180)) <= metro.radiusKm * 1.05;
     const shown: Spot[] = [];
@@ -115,7 +118,7 @@ export default function TownLegend({ onPlaces, metro, province, world, signedIn,
       if (off || !r.ok) return;
       for (const p of r.data.places) put({ id: p.id, kind: p.kind, real: p.name, name: p.name, province, lat: p.lat, lng: p.lng, fame: 0, pic: wildPic(p.kind, p.name), note: 'Glimpsed by travellers' }, true);
     });
-    return () => { off = true; onPlaces?.([]); markers.forEach((m) => m.setMap(null)); streets?.detach(); };
+    return () => { off = true; onPlaces?.([]); markers.forEach((m) => m.setMap(null)); streets?.detach(); buildings?.detach(); };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [status?.unlocked, metro.id]);
 
