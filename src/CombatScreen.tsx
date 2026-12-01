@@ -8,6 +8,8 @@ import { drawDragon } from './lib/combat/dragonDraw';
 import { ShoutIcon } from './Shop';
 import ItemIcon from './ItemIcon';
 import { SpellIcon } from './Shop';
+import { sfx, sfxOn, setSfxOn } from './lib/combat/sfx';
+import { drawDrainBeam, drawFireball, drawIceShard, drawLightning, drawOrb } from './lib/combat/magicFx';
 import { optionsFor, saveHands, startHands, type HandItem } from './lib/hands';
 import { DEFAULT_SPAWNS, Game, type Effect, type Enemy, type Spawns } from './lib/combat/engine';
 
@@ -80,7 +82,7 @@ export default function CombatScreen({ title, imageUrl, plan, spawns, tags, arse
       const skyPlan = plan.dragonSky && looked?.sky && looked.sky.fraction >= 0.12;
       const usedPlan: RaidPlan = skyPlan ? { worth: plan.worth, enemies: [], boss: 'dragon', waves: [], total: 1, dragonSky: true } : plan;
       const g = new Game({ plan: usedPlan, dragonSky: skyPlan && looked?.sky ? { v: looked.sky.v } : undefined, spawns: looked ?? { ...DEFAULT_SPAWNS, ...spawns }, arsenal, hands: ['onehand'], level, homeDragon: homeCity, potions, shouts, ratio: (e: Enemy) => { const f = assets.current.enemies[e.type.id]?.frames[0]; return f ? f.naturalWidth / f.naturalHeight : 0.45; } });
-      g.onBuzz = buzz;
+      g.onBuzz = (kind) => { buzz(kind); if (kind === 'hit') sfx('hit'); else if (kind === 'hurt') sfx('hurt'); };
       { const d = startHands(arsenal, dual, pair); g.arm({ left: d.left, right: d.right }); }
       game.current = g; if (import.meta.env.DEV) (window as unknown as { __game?: Game }).__game = g; setHands(g.slots.map((s) => s.weapon.cls));
       setPhase('fighting');
@@ -134,6 +136,16 @@ export default function CombatScreen({ title, imageUrl, plan, spawns, tags, arse
   const [side, setSide] = useState<'left' | 'right' | null>(null);
   const [pend, setPend] = useState<{ left: HandItem | null; right: HandItem | null }>({ left: null, right: null });
   const [from, setFrom] = useState(0);
+  useEffect(() => {
+    let autoPaused = false;
+    const onVis = () => {
+      const gg = game.current; if (!gg) return;
+      if (document.visibilityState === 'hidden') { if (!gg.paused) { gg.paused = true; autoPaused = true; } }
+      else if (autoPaused) { autoPaused = false; gg.paused = false; }
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, []);
   const closeWheel = () => { setWheel(false); setSide(null); if (g) g.paused = false; };
   // the two hands on the wheel show what is held now (and what was chosen last time, if a two-handed weapon or the bow is in both)
   const heldNow = (): { left: HandItem | null; right: HandItem | null } => {
@@ -143,6 +155,7 @@ export default function CombatScreen({ title, imageUrl, plan, spawns, tags, arse
     const l = g.slots.find((s) => s.hand === 'left'), r = g.slots.find((s) => s.hand === 'right');
     return { left: l ? of(l) : g.slots.some((s) => s.hand === 'both') ? rest.left : null, right: r ? of(r) : g.slots.some((s) => s.hand === 'both') ? rest.right : null };
   };
+  const [sound, setSound] = useState(sfxOn());
   const openWheel = () => { if (wheel) { closeWheel(); return; } if (g) g.paused = true; setPend(heldNow()); setSide(null); setFrom(0); setWheel(true); };
   const armBoth = (cls: ItemCls) => { if (!g) return; g.arm({ both: { cls, tier: arsenal[cls] as number } }); setHands(g.slots.map((x) => x.weapon.cls)); closeWheel(); };
   const itemOf = (it: HandItem | null) => (it ? weaponAt(it.cls, Math.max(1, it.tier) as 1 | 2 | 3 | 4) : null);
@@ -196,10 +209,15 @@ export default function CombatScreen({ title, imageUrl, plan, spawns, tags, arse
             <canvas ref={canvas} className="em-combat-canvas" width={960} height={Math.max(200, Math.round((960 * size.h) / size.w))} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onContextMenu={(e) => e.preventDefault()} />
             {g.bannerT > 0 && <div className="em-combat-banner">{g.banner}</div>}
           </div>
-          <div className="em-combat-flee"><button type="button" className="em-btn em-btn-ghost" onClick={onExit}>FLEE</button></div>
+          <div className="em-combat-flee">
+            <button type="button" className="em-btn em-btn-ghost em-combat-mute" aria-label={sound ? 'Sound on: tap to mute' : 'Sound muted: tap to turn on'} title={sound ? 'Mute the sounds' : 'Turn the sounds on'} onClick={() => { const on = !sound; setSfxOn(on); setSound(on); if (on) sfx('tap'); }}>
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M10 8 13 15 13 7" />{sound ? <><path d="M16 9c1 1 1 5 0 6" /><path d="M19 6c2.5 3 2.5 9 0 12" /></> : <path d="M17 8l5 8M22 8l-5 8" />}<circle cx="7" cy="16" r="2.6" /></svg>
+            </button>
+            <button type="button" className="em-btn em-btn-ghost" onClick={onExit}>FLEE</button>
+          </div>
           <div className="em-combat-low em-combat-left"><button type="button" className="em-btn em-btn-ghost em-combat-weapon" onClick={openWheel} aria-label="Choose your weapon">WEAPON</button></div>
           <div className="em-combat-low em-combat-right">
-            <button type="button" className="em-combat-round" disabled={g.potions <= 0 || g.health >= g.maxHealth} onClick={() => { g.quaff(); tick((n) => n + 1); }} aria-label={`Drink a health potion, ${g.potions} left`} title="A health potion"><ItemIcon kind="potion" size={34} /><b>× {g.potions}</b></button>
+            <button type="button" className="em-combat-round" disabled={g.potions <= 0 || g.health >= g.maxHealth} onClick={() => { g.quaff(); sfx('potion'); tick((n) => n + 1); }} aria-label={`Drink a health potion, ${g.potions} left`} title="A health potion"><ItemIcon kind="potion" size={34} /><b>× {g.potions}</b></button>
             <button type="button" className={'em-combat-round' + (g.shouting ? ' on' : '')} disabled={g.shouts <= 0 || g.shouting} onClick={() => { g.useShout(); tick((n) => n + 1); }} aria-label={`Shout, ${g.shouts} left`} title="A shout: it slows everything"><ShoutIcon size={34} /><b>× {g.shouts}</b></button>
           </div>
           {wheel && (
@@ -286,16 +304,19 @@ function draw(c: HTMLCanvasElement, img: HTMLImageElement, g: Game, art: CombatA
   const list = [...g.enemies].sort((a, b) => a.v - b.v);
   for (const e of list) drawEnemy(ctx, e, g, art, W, H);
   // effects
-  for (const f of g.effects) drawEffect(ctx, f, W, H, CH - vw.y0);
+  for (const f of g.effects) {
+    if (!heard.has(f)) { heard.add(f); const k = f.kind; if (k === 'slash' || k === 'miss') sfx('swing'); else if (k === 'arrow') sfx('arrow'); else if (k === 'bolt') sfx('shock'); else if (k === 'spike') sfx('frost'); else if (k === 'fireball') sfx('fire'); else if (k === 'shout') sfx('shout'); }
+    drawEffect(ctx, f, W, H, CH - vw.y0);
+  }
+  if (g.drainOn && performance.now() - lastHum > 650) { lastHum = performance.now(); sfx('drain'); }
   if (!art.enemies.dragonb) drawBreath(ctx, g, W, H); // (the new dragon draws its own breath)
   // the drain: a beam from the hand to what it is draining
   const drain = g.drainOn;
   if (drain) {
     const h = g.heightOf(drain);
-    ctx.strokeStyle = SPELL_COLOR.drain; ctx.lineWidth = 3 + Math.sin(performance.now() / 60) * 1.5; ctx.shadowColor = '#ff3b8a'; ctx.shadowBlur = 14;
-    ctx.beginPath(); ctx.moveTo(0.3 * W, CH - vw.y0);
-    for (let i = 1; i <= 12; i++) { const t = i / 12; ctx.lineTo((0.3 + (drain.u - 0.3) * t) * W + Math.sin(performance.now() / 70 + i) * 8, (1 + (drain.v - h * 0.5 - 1) * t) * H); }
-    ctx.stroke(); ctx.shadowBlur = 0;
+    const hand = g.slots.find((q) => q.weapon.cls === 'drain');
+    const hx = (hand && g.slots.length > 1 ? (hand.hand === 'left' ? 0.35 : 0.65) : hand?.hand === 'left' ? 0.4 : 0.6) * W;
+    drawDrainBeam(ctx, hx, CH - vw.y0 - H * 0.12, drain.u * W, (drain.v - h * 0.5) * H, performance.now() / 1000);
   }
   ctx.restore();
 
@@ -455,17 +476,13 @@ function drawEffect(ctx: CanvasRenderingContext2D, f: Effect, W: number, H: numb
     }
     const [hx, hy] = at(k); ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(hx, hy, 1.6 + 1.2 * Math.min(1, f.size), 0, 7); ctx.fill();
   } else if (f.kind === 'bolt') {
-    ctx.strokeStyle = `rgba(190,230,255,${1 - k})`; ctx.lineWidth = 3 + 3 * f.size; ctx.shadowColor = '#8fd0ff'; ctx.shadowBlur = 16; ctx.beginPath(); ctx.moveTo(x0, y0);
-    for (let i = 1; i <= 10; i++) { const t = i / 10; ctx.lineTo(x0 + (x1 - x0) * t + (Math.random() - 0.5) * 26 * (1 - t * 0.4), y0 + (y1 - y0) * t + (Math.random() - 0.5) * 26 * (1 - t * 0.4)); }
-    ctx.stroke();
+    drawLightning(ctx, x0, y0, x1, y1, 1 - k * 0.8, f.size, performance.now() / 1000);
   } else if (f.kind === 'spike') {
     const x = x0 + (x1 - x0) * k, y = y0 + (y1 - y0) * k;
-    ctx.fillStyle = '#cdeeff'; ctx.shadowColor = '#7cc8ff'; ctx.shadowBlur = 14; ctx.translate(x, y); ctx.rotate(Math.atan2(y1 - y0, x1 - x0));
-    ctx.beginPath(); ctx.moveTo(26 * f.size + 10, 0); ctx.lineTo(-18, -7 * f.size - 3); ctx.lineTo(-18, 7 * f.size + 3); ctx.closePath(); ctx.fill();
+    drawIceShard(ctx, x, y, Math.atan2(y1 - y0, x1 - x0), f.size, performance.now() / 1000);
   } else if (f.kind === 'fireball') {
-    const x = x0 + (x1 - x0) * k, y = y0 + (y1 - y0) * k - Math.sin(k * Math.PI) * 0.05 * H, r = 16 * f.size + 8;
-    const gr = ctx.createRadialGradient(x, y, 1, x, y, r); gr.addColorStop(0, '#fff6c8'); gr.addColorStop(0.45, '#ff9a3c'); gr.addColorStop(1, 'rgba(200,40,0,0)');
-    ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+    const x = x0 + (x1 - x0) * k, y = y0 + (y1 - y0) * k - Math.sin(k * Math.PI) * 0.05 * H;
+    drawFireball(ctx, x, y, x0, y0, f.size, performance.now() / 1000);
   } else if (f.kind === 'burst') {
     ctx.strokeStyle = `rgba(255,230,160,${1 - k})`; ctx.lineWidth = 5 * (1 - k) + 1; ctx.beginPath(); ctx.arc(x1, y1, 14 + 70 * f.size * k, 0, Math.PI * 2); ctx.stroke();
   } else if (f.kind === 'shout') {
@@ -532,10 +549,15 @@ function bentArm(img: HTMLImageElement, art: string, cls: string): { cv: HTMLCan
   return out;
 }
 
+const heard = new WeakSet<object>();
+let lastHum = 0;
+/** When each spell hand last finished a cast (for the ball to grow back after it). */
+const swingEnd = new WeakMap<object, number>();
 function drawHands(ctx: CanvasRenderingContext2D, g: Game, art: CombatAssets, W: number, H: number) {
   const pair = g.slots.length > 1;
   g.slots.forEach((s) => {
-    const img = art.weapons[s.weapon.art];
+    const spell = isSpell(s.weapon.cls);
+    const img = spell ? (art.weapons.palm ?? art.weapons[s.weapon.art]) : art.weapons[s.weapon.art];
     // a one-handed weapon or a spell is a single right hand (the first), off to the right; the second hand (the left, turned round) appears only with both hands bought.
     // Two-handed weapons and the bow hold in the middle with both hands in the picture.
     const bothInPicture = s.hand === 'both';
@@ -567,13 +589,25 @@ function drawHands(ctx: CanvasRenderingContext2D, g: Game, art: CombatAssets, W:
       } else if (s.style === 'cross') {
         const draw = seg(k, 0, 0.25), cut = seg(k, 0.25, 0.7), rec = seg(k, 0.7, 1);
         dx = w * (0.32 * draw - 0.75 * cut + 0.43 * rec); dy = h * (-0.2 * draw - 0.15 * cut + 0.35 * rec); rot = 0.75 * draw - 1.7 * cut + 0.95 * rec;
+      } else if (!s.weapon.melee && isSpell(s.weapon.cls)) {
+        const draw = seg(k, 0, 0.25), point = seg(k, 0.25, 0.55), rec = seg(k, 0.6, 1);
+        dy = h * (0.08 * draw - 0.42 * point + 0.42 * rec); rot = -0.1 * draw + 0.42 * point - 0.42 * rec; sx = sy = 1 + 0.05 * draw - 0.16 * point + 0.16 * rec;
       } else { rot = (s.weapon.melee ? -0.7 : -0.12) * a * (1 - k * 0.2); dy = -0.4 * h * a; dx = s.weapon.melee ? -0.1 * w * a : 0; }
     }
     ctx.save();
     // lower on the screen: the forearms rise from the bottom edge, with the hand and weapon in the lower part of the picture
     ctx.translate(baseX + (left ? -dx : dx), H + rest + dy); ctx.rotate(left ? -rot : rot); if (sx !== 1 || sy !== 1) ctx.scale(sx, sy);
     if (left && !bothInPicture) ctx.scale(-1, 1);
-    if (img) { const bent = bentArm(img, s.weapon.art, s.weapon.cls); if (bent) ctx.drawImage(bent.cv, -w / 2, -h * 0.92, w, h * bent.hk); else ctx.drawImage(img, -w / 2, -h * 0.92, w, h); }
+    if (img && spell) {
+      ctx.drawImage(img, -w / 2, -h * 0.92, w, h);
+      // the living ball held flat in the palm: it grows and brightens as the spell is charged, goes out into the cast and comes back after it
+      const now = performance.now() / 1000;
+      const back = swingEnd.get(s) ?? 0;
+      if (s.swing > 0) swingEnd.set(s, now);
+      const grow = s.swing > 0 ? Math.max(0, 0.25 - s.swing * 1.2) / 0.25 : Math.min(1, (now - back) / 0.5);
+      if (s.weapon.cls !== 'drain' || s.holding || grow > 0) drawOrb(ctx, s.weapon.cls as 'fire' | 'frost' | 'shock' | 'drain', -w / 2 + w * 0.15, -h * 0.92 + h * 0.07, w * 0.15, s.weapon.cls === 'drain' ? Math.max(s.charge, s.holding ? 0.6 : 0) : s.charge, grow, now);
+    }
+    else if (img) { const bent = bentArm(img, s.weapon.art, s.weapon.cls); if (bent) ctx.drawImage(bent.cv, -w / 2, -h * 0.92, w, h * bent.hk); else ctx.drawImage(img, -w / 2, -h * 0.92, w, h); }
     else { ctx.fillStyle = isSpell(s.weapon.cls) ? SPELL_COLOR[s.weapon.cls] : '#aaa'; ctx.fillRect(-w * 0.1, -h * 0.9, w * 0.2, h * 0.9); }
     ctx.restore();
   });

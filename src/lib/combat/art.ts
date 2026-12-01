@@ -33,7 +33,7 @@ export async function loadCombatAssets(enemyIds: string[], weaponArt: string[]):
       const frames = await Promise.all(entry.frames.map((f) => image(f.file)));
       if (frames.every(Boolean)) out.enemies[id] = { frames: frames as HTMLImageElement[] };
     }),
-    ...weaponArt.map(async (id) => { const entry = m.weapons[id]; if (!entry) return; const img = await image(entry.file); if (img) out.weapons[id] = img; }),
+    ...[...new Set([...weaponArt, 'palm'])].map(async (id) => { const entry = m.weapons[id]; if (!entry) return; const img = await image(entry.file); if (img) out.weapons[id] = img; }),
   ]);
   return out;
 }

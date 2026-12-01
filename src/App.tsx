@@ -167,9 +167,10 @@ export default function App() {
   const [seen, setSeen] = useState<Set<string>>(() => loadSeen());
   const [voiceOn, setVoiceOn] = useState(() => voiceEnabled());
   const [hapticsOn, setHapticsOn] = useState(() => hapticsEnabled());
-  const [houseOpen, setHouseOpen] = useState(false);
+  const [houseOpen, setHouseOpen] = useState(() => { try { return sessionStorage.getItem('eldermaps:resume') !== null; } catch { return false; } });
   /** Which house is open: the home (null) or one of the vacation hearths (its place's id). */
-  const [houseKey, setHouseKey] = useState<string | null>(null);
+  const [houseKey, setHouseKey] = useState<string | null>(() => { try { const v = sessionStorage.getItem('eldermaps:resume'); return v && v !== 'home' ? v : null; } catch { return null; } });
+  useEffect(() => { try { if (houseOpen) sessionStorage.setItem('eldermaps:resume', houseKey ?? 'home'); else sessionStorage.removeItem('eldermaps:resume'); } catch { /* fine */ } }, [houseOpen, houseKey]);
   /** The vacation hearths (second, third and fourth houses), and how many rooms the home house has (twelve are needed to make one). */
   const [vacations, setVacations] = useState<{ placeId: string; name: string; lat: number; lng: number }[]>([]);
   const [homeRooms, setHomeRooms] = useState(0);

@@ -67,13 +67,16 @@ export function DrawnSpellIcon({ school, size = 64 }: { school: ItemCls; size?: 
   );
 }
 
-/** A mouth in profile, open, shouting, with the waves of the shout going out from it. */
+/** An open mouth seen from the side, shouting, with the waves of the shout going out from it (only the mouth: the lips, a row of teeth and the tongue). */
 export function ShoutIcon({ size = 40 }: { size?: number }) {
   return (
-    <svg viewBox="0 0 40 40" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M4 29C2 15 7 5 15 5c5 0 7 4 6 8l3 5-3 1 1 2-3 2 3 4-4 1c-2 5-10 5-14 1Z" />
-      <path d="M20 22.5h3" strokeWidth="2" />
-      <path d="M28 14c2 2 2 7 0 9" /><path d="M31.5 10c4 4 4 15 0 19" /><path d="M35 6c6 6 6 23 0 29" />
+    <svg viewBox="0 0 40 40" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M4 10c6-3 12-2 17 4l1 1-1 1c-1 1-2 1-3 1" />
+      <path d="M4 30c6 3 12 2 17-4l1-1-1-1c-1-1-2-1-3-1" />
+      <path d="M4 10c-2 6-2 14 0 20" />
+      <path d="M9 14.5h8M9 25.5h8" strokeWidth="1.6" />
+      <path d="M8 20c3-2 7-2 10 0-3 2-7 2-10 0Z" strokeWidth="1.6" />
+      <path d="M27 14c2 3 2 9 0 12" /><path d="M31.5 10c4 5 4 15 0 20" /><path d="M36 6c6 7 6 21 0 28" />
     </svg>
   );
 }

@@ -73,7 +73,17 @@ export function speak(text: string): void {
   u.rate = rv.rate;
   const voice = pickVoice(rv);
   if (voice) { u.voice = voice; u.lang = voice.lang; } else u.lang = 'en-GB';
+  // a voice the phone lists but has not downloaded says nothing: if it has not begun in a moment, the phone's own voice says it instead (with this race's pitch and pace)
+  let started = false;
+  u.onstart = () => { started = true; };
   synth.speak(u);
+  window.setTimeout(() => {
+    if (started || synth.speaking) return;
+    synth.cancel();
+    const plain = new SpeechSynthesisUtterance(text);
+    plain.pitch = rv.pitch; plain.rate = rv.rate; plain.lang = 'en-US';
+    synth.speak(plain);
+  }, 1400);
 }
 
 /** The road's instruction, said the way a Nord guide would say it. */

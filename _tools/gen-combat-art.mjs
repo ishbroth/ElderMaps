@@ -119,6 +119,10 @@ Object.assign(WEAPONS, {
   'book-drain': BOOK('(the background must be the same bright pure magenta #FF00FF as everywhere, with no red tint) a realistic anatomical human heart, dark red, half of it withering and grey, with a swirl of dark red and violet energy streaming out of it'),
 });
 Object.assign(REFS, { night1h2: ['steel1h', 'night1h'], gilded1h2: ['steel1h', 'gilded1h'], dualagony: ['fire', 'iron1h'] });
+
+// the empty open hand for magic (the flame, the frost and the lightning are drawn live over it): one right hand, palm up and flat, as if holding a dish
+Object.assign(WEAPONS, { palm: `${STYLE} The FIRST reference picture is the player's single right gloved hand and forearm seen from behind and slightly above: keep the same glove, sleeve, forearm, camera angle, framing and flat magenta background, but the hand is held out FLAT in front with the palm facing UP and the fingers a little curled and spread, as if holding a dish, with NOTHING in the hand and nothing above it, the fingertips pointing away from the camera and a little up. Only ONE hand and ONE arm, the arm coming up from the bottom right.` });
+Object.assign(REFS, { palm: ['steel1h'] });
 const PROMPTS = { ...DRAGON_T, ...ENEMIES, ...WEAPONS, dragonb: DRAGON_BODY, dragonh: DRAGON_HEAD, ...DRAGON_C, ...DRAGON_MID, ...DRAGON_GLIDE };
 const wanted = process.argv.slice(2);
 const names = wanted.length ? wanted : Object.keys(PROMPTS);
