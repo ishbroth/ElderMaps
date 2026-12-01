@@ -5,10 +5,16 @@
 // The number for a city is about 6 for each 100,000 people (at least 2, at most 300).
 import fs from 'node:fs';
 import path from 'node:path';
+import { pickLine } from './city-lore-generic.mjs';
 const ROOT = path.resolve(import.meta.dirname, '..');
 const DATA = path.join(ROOT, 'public', 'data');
 const OUT = path.join(DATA, 'cityquests');
 fs.mkdirSync(OUT, { recursive: true });
+const RAWDIR = path.join(ROOT, '_data', 'cityquests', 'raw'), HAND = path.join(ROOT, '_data', 'cityquests', 'hand');
+fs.mkdirSync(RAWDIR, { recursive: true }); fs.mkdirSync(HAND, { recursive: true });
+const FLAGS = new Set(process.argv.slice(2).filter((a) => a.startsWith('--') && a !== '--top'));
+const RAW = FLAGS.has('--raw'), GEMINI = FLAGS.has('--gemini');
+const FAMOUS = 6;   // a rank of six or more means it has its own Wikipedia article or a Commons category
 const env = Object.fromEntries(fs.readFileSync(path.join(ROOT, '.env.local'), 'utf8').split(/\r?\n/).filter((l) => l.includes('=') && !l.startsWith('#')).map((l) => [l.slice(0, l.indexOf('=')).trim(), l.slice(l.indexOf('=') + 1).trim()]));
 const KEY = process.env.GEMINI_API_KEY || env.GEMINI_API_KEY;
 const MODEL = process.env.GEMINI_TEXT_MODEL || 'gemini-flash-lite-latest';
@@ -103,18 +109,34 @@ async function one(metro) {
     per[c.cat] = (per[c.cat] ?? 0) + 1; seen.add(k); picked.push(c);
     if (picked.length >= budget) break;
   }
+  if (RAW) {
+    fs.writeFileSync(path.join(RAWDIR, `${metro.id}.json`), JSON.stringify({ metro: metro.id, name: metro.name, budget, picks: picked.map((p) => ({ real: p.real, cat: p.cat, famous: p.r >= FAMOUS, deity: undefined, id: p.id, qid: p.qid, lat: p.lat, lng: p.lng })) }, null, 1));
+    console.log(metro.id, 'wanted', budget, 'found', cand.length, 'picked', picked.length, 'famous', picked.filter((p) => p.r >= FAMOUS).length);
+    return;
+  }
   const home = districts.styles[(districts.m[metro.id]?.[0] ?? 3) - 1] ?? 'imperial';
   for (const p of picked) p.deity = p.cat === 'temple' ? DIVINES[hash(p.real) % DIVINES.length] : p.cat === 'daedric' || p.cat === 'casino' || p.cat === 'cemetery' ? DAEDRA[hash(p.real) % DAEDRA.length] : undefined;
+  // what has been written by hand for this city (name and lore for the famous places, by their real name)
+  const handFile = path.join(HAND, `${metro.id}.json`);
+  const hand = new Map(fs.existsSync(handFile) ? JSON.parse(fs.readFileSync(handFile, 'utf8')).map((h) => [h.real, h]) : []);
   const quests = [];
-  for (let i = 0; i < picked.length; i += 8) {
-    const batch = picked.slice(i, i + 8);
-    const got = KEY ? await lore(metro, batch, home) : null;
-    batch.forEach((b, k) => quests.push({ id: `q:${metro.id}:${b.id}`, real: b.real, name: got?.[k]?.name ?? b.real, cat: b.cat, kind: CATS[b.cat].kind, pic: CATS[b.cat].pic, lat: b.lat, lng: b.lng, lore: got?.[k]?.lore ?? '', qid: b.qid }));
+  const needAi = [];
+  for (const p of picked) {
+    const h = hand.get(p.real);
+    const q = { id: `q:${metro.id}:${p.id}`, real: p.real, name: h?.name ?? p.real, cat: p.cat, kind: CATS[p.cat].kind, pic: CATS[p.cat].pic, lat: p.lat, lng: p.lng, lore: h?.lore ?? '', qid: p.qid, famous: p.r >= FAMOUS };
+    if (!h && q.famous && GEMINI && KEY) needAi.push({ q, p });
+    else if (!h) q.lore = pickLine(p.cat, p.real, { name: p.real, deity: p.deity ?? 'the gods', city: metro.name });
+    quests.push(q);
+  }
+  for (let i = 0; i < needAi.length; i += 8) {
+    const batch = needAi.slice(i, i + 8);
+    const got = await lore(metro, batch.map((x) => x.p), home);
+    batch.forEach((x, k) => { if (got?.[k]) { x.q.name = got[k].name; x.q.lore = got[k].lore; } else x.q.lore = pickLine(x.p.cat, x.p.real, { name: x.p.real, deity: x.p.deity ?? 'the gods', city: metro.name }); });
   }
   fs.writeFileSync(path.join(OUT, `${metro.id}.json`), JSON.stringify({ metro: metro.id, quests }));
   console.log(metro.id, 'wanted', budget, 'found', cand.length, 'wrote', quests.length);
 }
 
-const args = process.argv.slice(2);
+const args = process.argv.slice(2).filter((x) => !x.startsWith('--') || x === '--top');
 const list = args[0] === '--top' ? [...metros].sort((a, b) => b.pop - a.pop).slice(0, Number(args[1] ?? 30)) : args.map((id) => metros.find((m) => m.id === id)).filter(Boolean);
 for (const m of list) await one(m);
