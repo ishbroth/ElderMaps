@@ -447,7 +447,7 @@ const PHOTO_PICKS: Record<string, [string, number, number]> = {
   halifax: ['Halifax Harbour Sunset Skyline, Nova Scotia (24237034620).jpg', 44.65, -63.58],
   honolulu: ['2022 Views from Diamond Head 02.jpg', 21.31, -157.86],
   'new york city': ['View of Empire State Building from Rockefeller Center New York City dllu (cropped).jpg', 40.7, -74],
-  "tokyo": ['Tokio skyline from Tokyo Metropolitan Government Building.jpg', 35.7, 139.7],
+  "tokyo": ['Skyscrapers of Shinjuku 2009 January.jpg', 35.69, 139.69],
   "osaka": ['Skyline view of Osaka.jpg', 34.7, 135.5],
   "moscow": ['Moscow skyline (8012910457).jpg', 55.8, 37.6],
   "mexico city": ['Sobrevuelos CDMX HJ2A4913 (25514321687) (cropped).jpg', 19.4, -99.1],
