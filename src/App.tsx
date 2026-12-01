@@ -932,7 +932,7 @@ export default function App() {
     const map = mapRef.current;
     if (!local || !map || !cityQuests.length) return;
     for (const q of cityQuests) {
-      const el = pinElement(q, readableInk(PROVINCES[q.province]), seenRef.current.has(q.id), true, cleared.has(q.id), () => { setSelected(q); showMap(); });
+      const el = pinElement(q, readableInk(PROVINCES[q.province]), seenRef.current.has(q.id), false, cleared.has(q.id), () => { setSelected(q); showMap(); });
       const h = createHtmlMarker({ position: { lat: q.lat, lng: q.lng }, element: el, zIndex: 20 });
       h.setMap(map); questMarks.current.push(h);
     }
@@ -943,19 +943,19 @@ export default function App() {
     skinLayer.current?.detach(); skinLayer.current = null;
     skinPins.current.forEach((h) => h.setMap(null)); skinPins.current = [];
     const map = mapRef.current, m = fogMetro.current;
-    if (!local || !legendSkin || !map || !world || !m) { setLegendSpots([]); return; }
+    if (!local || !map || !world || !m) { setLegendSpots([]); return; }
     let off = false;
-    skinLayer.current = createBuildingLayer(map);
+    if (legendSkin) skinLayer.current = createBuildingLayer(map);
     const province = world.provinceOfSpot('', m.lat, m.lng, m.country);
     const put = (spot: Spot, glimpsed: boolean) => {
-      const el = pinElement(spot, readableInk(PROVINCES[spot.province]), glimpsed || seenRef.current.has(spot.id), true, cleared.has(spot.id), () => { setSelected(spot); showMap(); });
+      const el = pinElement(spot, readableInk(PROVINCES[spot.province]), seenRef.current.has(spot.id), false, cleared.has(spot.id), () => { setSelected(spot); showMap(); });
       const h = createHtmlMarker({ position: { lat: spot.lat, lng: spot.lng }, element: el, zIndex: glimpsed ? 9 : 6 });
       h.setMap(map); skinPins.current.push(h);
     };
     const base = legendBaseSpots(world, m, province);
     base.forEach((sp) => put(sp, false));
     setLegendSpots(base);
-    void legendGlimpsed(m, province).then((list) => { if (off) return; list.forEach((sp) => put(sp, true)); setLegendSpots((prev) => [...prev, ...list]); });
+    if (legendSkin) void legendGlimpsed(m, province).then((list) => { if (off) return; list.forEach((sp) => put(sp, true)); setLegendSpots((prev) => [...prev, ...list]); });
     return () => { off = true; skinLayer.current?.detach(); skinLayer.current = null; skinPins.current.forEach((h) => h.setMap(null)); skinPins.current = []; };
   }, [local, legendSkin, world]); // eslint-disable-line react-hooks/exhaustive-deps
   const locate = async () => {
@@ -1453,7 +1453,7 @@ export default function App() {
         <Ledger mapLink={() => { const m = mapRef.current; const c = m?.getCenter(); return c ? `${window.location.origin}/?at=${c.lat().toFixed(4)},${c.lng().toFixed(4)},${m?.getZoom() ?? 5}` : window.location.origin; }} mapWhere={() => { const c = mapRef.current?.getCenter(); return c ? `${Math.abs(c.lat()).toFixed(2)}°${c.lat() >= 0 ? 'N' : 'S'}  ${Math.abs(c.lng()).toFixed(2)}°${c.lng() >= 0 ? 'E' : 'W'}` : ''; }} mapTitle={() => (region ?? 'The Realm')} glimpsed={glimpsed} zoom={zoomShown} account={account} found={foundSpots} cleared={cleared} selected={selected} onOpenSpot={(sp) => { setSelected(sp); setViewing(sp); showMap(); mapRef.current?.panTo({ lat: sp.lat, lng: sp.lng }); }}
           onAccount={() => setAccountOpen(true)} onShop={() => setShopOpen(true)} onBuy={() => setBuyOpen(true)} onShareMap={() => void shareMap()} query={query} onQuery={setQuery} onSearch={(e) => void search(e)} onPick={(t) => { setQuery(t); void searchFor(t); }}
           following={following} onToggleFollow={() => { if (following) { setFollowing(false); rememberFollow(false); } else void locate(); }} voiceOn={voiceOn} onToggleVoice={() => { setVoiceEnabled(!voiceOn); setVoiceOn(!voiceOn); }}
-          onConscript={accountsEnabled && !account.session ? () => { buzz('tap'); setAccountOpen(true); } : undefined} onHouse={() => setHouseOpen(true)} nearby={local && cityQuests.length ? cityQuests : nearby} legendSpots={local && legendSkin ? [...legendSpots, ...cityQuests] : null} legendName={local && legendSkin && fogMetro.current && world ? loreName(fogMetro.current.name, world.provinceOfSpot('', fogMetro.current.lat, fogMetro.current.lng, fogMetro.current.country)) : null} invent={(name, iso) => (world ? loreName(name, world.provinceOfCountry(iso)) : name)} originName={originName} homeAddress={homeAddress} region={region} hapticsOn={hapticsOn} onToggleHaptics={() => { setHapticsEnabled(!hapticsOn); setHapticsOn(!hapticsOn); }} onTryCity={(c) => { const m = mapRef.current; if (!m) return; m.panTo({ lat: c.lat, lng: c.lng }); m.setZoom(Math.min(MAX_ZOOM, 9)); }} />
+          onConscript={accountsEnabled && !account.session ? () => { buzz('tap'); setAccountOpen(true); } : undefined} onHouse={() => setHouseOpen(true)} nearby={local && cityQuests.length ? cityQuests : nearby} legendSpots={local && fogMetro.current ? [...legendSpots, ...cityQuests] : null} legendName={local && fogMetro.current && world ? loreName(fogMetro.current.name, world.provinceOfSpot('', fogMetro.current.lat, fogMetro.current.lng, fogMetro.current.country)) : null} invent={(name, iso) => (world ? loreName(name, world.provinceOfCountry(iso)) : name)} originName={originName} homeAddress={homeAddress} region={region} hapticsOn={hapticsOn} onToggleHaptics={() => { setHapticsEnabled(!hapticsOn); setHapticsOn(!hapticsOn); }} onTryCity={(c) => { const m = mapRef.current; if (!m) return; m.panTo({ lat: c.lat, lng: c.lng }); m.setZoom(Math.min(MAX_ZOOM, 9)); }} />
       )}
     </div>
   );
