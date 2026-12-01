@@ -41,7 +41,7 @@ if (want('map')) {
   const s = await session(1311, 737, 2, 'http://localhost:5199/');
   await wait(20000);
   await s.run(HIDE);
-  await s.run(`window.__em.setCenter({ lat: 53.6, lng: -3.2 }); window.__em.setZoom(5)`);
+  await s.run(`window.__em.setCenter({ lat: 53.6, lng: 6 }); window.__em.setZoom(5)`);
   await wait(9000);
   await s.shot('map-uk.png');
   s.close();
