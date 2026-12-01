@@ -13,6 +13,7 @@ import { saveBlob, shareImage } from './lib/save';
 interface Item { id: string; name: string; lat: number | null; lng: number | null; at: string }
 interface Row { rank: number; name: string; points: number; places: number; mine: boolean }
 
+const US_STATES: Record<string, string> = { AL: 'Alabama', AK: 'Alaska', AZ: 'Arizona', AR: 'Arkansas', CA: 'California', CO: 'Colorado', CT: 'Connecticut', DE: 'Delaware', FL: 'Florida', GA: 'Georgia', HI: 'Hawaii', ID: 'Idaho', IL: 'Illinois', IN: 'Indiana', IA: 'Iowa', KS: 'Kansas', KY: 'Kentucky', LA: 'Louisiana', ME: 'Maine', MD: 'Maryland', MA: 'Massachusetts', MI: 'Michigan', MN: 'Minnesota', MS: 'Mississippi', MO: 'Missouri', MT: 'Montana', NE: 'Nebraska', NV: 'Nevada', NH: 'New Hampshire', NJ: 'New Jersey', NM: 'New Mexico', NY: 'New York', NC: 'North Carolina', ND: 'North Dakota', OH: 'Ohio', OK: 'Oklahoma', OR: 'Oregon', PA: 'Pennsylvania', RI: 'Rhode Island', SC: 'South Carolina', SD: 'South Dakota', TN: 'Tennessee', TX: 'Texas', UT: 'Utah', VT: 'Vermont', VA: 'Virginia', WA: 'Washington', WV: 'West Virginia', WI: 'Wisconsin', WY: 'Wyoming', DC: 'District of Columbia' };
 const share = (p: number): string => (p <= 0 ? '0%' : p >= 1 ? `${p.toFixed(1)}%` : `${p.toFixed(Math.min(6, 1 - Math.floor(Math.log10(p)))).replace(/0+$/, '')}%`);
 
 /** A list that shows a set number of rows and scrolls through the rest. */
@@ -128,6 +129,8 @@ export default function Proclaim({ account, mapLink, mapWhere, mapTitle }: { acc
   const [boardFailed, setBoardFailed] = useState(false);
   const [top, setTop] = useState<{ name: string; n: number }[] | null>(null);
   const [progress, setProgress] = useState<{ label: string; pct: number; done: number; total: number }[] | null>(null);
+  const [myLand, setMyLand] = useState<{ label: string; pct: number }[]>([]);
+  const accountRef = useRef(account); accountRef.current = account;
   useEffect(() => {
     let off = false;
     void (async () => {
@@ -147,16 +150,50 @@ export default function Proclaim({ account, mapLink, mapWhere, mapTitle }: { acc
       for (const k of w.wild) add(total, w.provinceOfSpot('', k[2], k[3]));
       for (const s of ((rs.data ?? []) as { lat: number; lng: number }[])) add(done, w.provinceOfSpot('', s.lat, s.lng));
       const sum = (m: Partial<Record<ProvinceId, number>>) => Object.values(m).reduce((a, b) => a + (b ?? 0), 0);
-      const out = [{ label: 'The Realm Rendered', done: sum(done), total: sum(total), pct: 0 }];
+      const out = [{ label: 'Total of all Earthriel', done: sum(done), total: sum(total), pct: 0 }];
       // Morrowind is one: the Dunmer houses (Redoran, Hlaalu, Telvanni, Velothi), the Cinderlands, Solstheim and Atmora count toward it
       const MORROWIND: ProvinceId[] = ['morrowind', 'redoran', 'hlaalu', 'telvanni', 'velothi', 'solstheim', 'atmora'];
       const groups: { label: string; ids: ProvinceId[] }[] = [{ label: 'Morrowind', ids: MORROWIND }, ...(Object.keys(PROVINCES) as ProvinceId[]).filter((id) => !MORROWIND.includes(id)).map((id) => ({ label: PROVINCES[id].name, ids: [id] }))];
+      groups.sort((p, q) => p.label.localeCompare(q.label));   // (the total stays at the top; the lands follow in alphabetical order)
       for (const g of groups) {
         const t = g.ids.reduce((n, id) => n + (total[id] ?? 0), 0), d = g.ids.reduce((n, id) => n + Math.min(done[id] ?? 0, total[id] ?? 0), 0);
         if (t) out.push({ label: g.label, done: d, total: t, pct: 0 });
       }
       for (const o of out) o.pct = o.total ? (o.done / o.total) * 100 : 0;
       setProgress(out);
+      // the traveller's own city and state (or province, or whatever the land calls it): how much of each has been rendered
+      const home = accountRef.current.home;
+      if (home && home.lat !== undefined && home.lng !== undefined) {
+        const rendered = new Map<string, number>();
+        const spots = (rs.data ?? []) as { lat: number; lng: number }[];
+        for (const sp of spots) {
+          let best: { id: string; d: number } | null = null;
+          for (const m of w.metros) {
+            if (Math.abs(m.lat - sp.lat) > 1.5 || Math.abs(m.lng - sp.lng) > 2.5) continue;
+            const d = distanceMeters({ lat: sp.lat, lng: sp.lng }, { lat: m.lat, lng: m.lng }) / 1000;
+            if (d <= m.radiusKm && (!best || d < best.d)) best = { id: m.id, d };
+          }
+          if (best) rendered.set(best.id, (rendered.get(best.id) ?? 0) + 1);
+        }
+        const metro = w.metros.find((m) => m.id === home.metro) ?? w.metros.map((m) => ({ m, d: distanceMeters({ lat: home.lat as number, lng: home.lng as number }, { lat: m.lat, lng: m.lng }) / 1000 })).filter((x) => x.d <= x.m.radiusKm).sort((a, b) => a.d - b.d)[0]?.m;
+        const mine: { label: string; pct: number }[] = [];
+        if (metro) {
+          const idx = (w.metros as unknown as { id: string; places?: number }[]);
+          const placesOf = (id: string): number => idx.find((m) => m.id === id)?.places ?? 0;
+          const prov = w.provinceOfSpot('', metro.lat, metro.lng, metro.country);
+          const cityTotal = placesOf(metro.id);
+          if (cityTotal > 0) mine.push({ label: loreName(metro.name, prov), pct: (Math.min(rendered.get(metro.id) ?? 0, cityTotal) / cityTotal) * 100 });
+          // the state: every city of the same state, by the code in the city's name (us-ga-savannah is Georgia)
+          const prefix = metro.id.split('-').slice(0, 2).join('-');
+          const same = idx.filter((m) => m.id.split('-').slice(0, 2).join('-') === prefix);
+          const stTotal = same.reduce((n, m) => n + (m.places ?? 0), 0), stDone = same.reduce((n, m) => n + Math.min(rendered.get(m.id) ?? 0, m.places ?? 0), 0);
+          const parts = (home.address ?? '').split(',').map((x) => x.trim()).filter(Boolean);
+          const token = (parts.length >= 3 ? parts[parts.length - 2] : '').replace(/[\d-]+/g, '').trim();
+          const name = US_STATES[token.toUpperCase()] ?? token;
+          if (stTotal > 0 && name) mine.push({ label: loreName(name, prov), pct: (stDone / stTotal) * 100 });
+        }
+        if (!off) setMyLand(mine);
+      }
     })();
     return () => { off = true; };
   }, [signedIn]);
@@ -226,6 +263,7 @@ export default function Proclaim({ account, mapLink, mapWhere, mapTitle }: { acc
 
       <div className="em-board">
         <h3>REALM EXPLORED</h3>
+        {myLand.length > 0 && <ul className="em-progress-rows em-myland">{myLand.map((r) => <li key={r.label}><span translate="no">{r.label}:</span> <b>{share(r.pct)}</b></li>)}</ul>}
         {progress === null ? <p className="em-fine">Counting…</p> : (
           <ul className="em-progress-rows">{progress.map((r) => <li key={r.label}><span>{r.label}:</span> <b>{share(r.pct)}</b></li>)}</ul>
         )}
