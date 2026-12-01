@@ -164,6 +164,11 @@ const NAME_OVERRIDES: Record<string, string> = {
   'Virginia Beach|*': 'Virginiumshore',
   'Columbus|*': 'Culumbica',
   'Indianapolis|*': 'Indianepulum',
+  'Minneapolis|*': 'Manyriverspass',
+  'Toronto|*': 'Torontus',
+  'Mexico City|*': 'Mexingdom',
+  'Rio de Janeiro|*': 'Swamp of January',
+  'Honolulu|*': 'Onolele',
   'Milwaukee|*': 'Millwater',
   'Pittsburgh|*': 'Pittsburen',
   'Washington|*': 'Imperial City',
@@ -318,8 +323,12 @@ export const REGION_TITLES: Record<ProvinceId, string[]> = {
 const titleHash = (t: string): number => { let h = 2166136261; for (let i = 0; i < t.length; i++) { h ^= t.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
 
 /** The line on a place's card: "Dominion of Ohio, Aurelia, the Imperial Heartland" (the first part only when the state or province is known). */
-export function placeLine(province: ProvinceId, region?: string | null): string {
+const PEOPLE: Partial<Record<ProvinceId, string>> = { skyrim: 'Nord', highrock: 'Breton', hammerfell: 'Redguard', elsweyr: 'Khajiit', blackmarsh: 'Argonian', morrowind: 'Dunmer', redoran: 'Redoran', hlaalu: 'Hlaalu', telvanni: 'Telvanni', velothi: 'Velothi', valenwood: 'Bosmer', summerset: 'Altmer', cyrodiil: 'Imperial', orsinium: 'Orsimer', shivering: 'Oblivion', solstheim: 'Nord', atmora: 'Nord' };
+export function placeLine(province: ProvinceId, region?: string | null, home?: ProvinceId): string {
   const p = PROVINCES[province];
   const forms = REGION_TITLES[province];
-  return [region ? forms[titleHash(region) % forms.length].split('{x}').join(region) : '', p.name, EPITHET[province]].filter(Boolean).join(', ');
+  const first = region ? forms[titleHash(region) % forms.length].split('{x}').join(region) : '';
+  // a place whose people are not those of the land it lies in is an outpost: its line names the land it is in
+  if (home && isOutpost(province, home)) return [first, `${PROVINCES[home].name} [${PEOPLE[province] ?? p.name} Outpost]`].filter(Boolean).join(', ');
+  return [first, EPITHET[province], p.name].filter(Boolean).join(', ');
 }

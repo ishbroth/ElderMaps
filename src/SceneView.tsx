@@ -5,6 +5,7 @@ import Coin from './Coin';
 import Padlock from './Padlock';
 import { useEffect, useRef, useState } from 'react';
 import { glimpseCost, hasTownLegend, sceneFor } from './lib/scenes';
+import { isStarter } from './lib/starter';
 import { loreFor } from './lib/loreText';
 import { kindTitle, readableInk, type Province } from './lib/lore';
 import { db } from './lib/account';
@@ -65,7 +66,7 @@ export default function SceneView({ placeLineText = '', vacationOffer = false, o
   const [written, setWritten] = useState<string[] | null>(null);
   useEffect(() => { let live = true; void loreFor(spot.id, spot.name).then((l) => { if (live) setWritten(l); }); return () => { live = false; }; }, [spot.id, spot.name]);
   const lines = written ?? sceneFor(spot.name, spot.kind, province.id);
-  const cost = glimpseCost(spot.kind);
+  const cost = glimpseCost(spot.kind, spot.id);
   const [state, setState] = useState<'idle' | 'working' | 'ready'>('idle');
   const [glimpse, setGlimpse] = useState<Glimpse | null>(null);
   const [problem, setProblem] = useState('');
@@ -140,7 +141,7 @@ export default function SceneView({ placeLineText = '', vacationOffer = false, o
         {paidLine && <p className="em-fine">{paidLine}</p>}
         {xpLine && <p className="em-fine">{xpLine}</p>}
         {run && glimpse && (
-          <CombatScreen title={spot.name} imageUrl={glimpse.url} plan={spot.pic === 'hearth' ? { worth, enemies: ['rathide'], boss: null, waves: [3], total: 3, exact: true } : planFor(spot.id, spot.kind, worth, province.id)} spawns={{ horizon: 0.56, points: [], buildingM: 20 }} tags={glimpse.spawns ?? null} arsenal={applyLoadout({ ...STARTING_ARSENAL, ...(run.arsenal as Arsenal) }).arsenal} spell={applyLoadout({ ...STARTING_ARSENAL, ...(run.arsenal as Arsenal) }).spell} dual={run.pack.dual} pair={!!run.pack.pair} level={level} homeCity={homeCity} potions={run.pack.potions} shouts={run.pack.shouts}
+          <CombatScreen title={spot.name} imageUrl={glimpse.url} plan={spot.pic === 'hearth' ? { worth, enemies: ['rathide'], boss: null, waves: [3], total: 3, exact: true } : isStarter(spot.id) ? { worth: 8, enemies: ['rathide'], boss: null, waves: [2, 3], total: 5, exact: true } : planFor(spot.id, spot.kind, worth, province.id)} spawns={{ horizon: 0.56, points: [], buildingM: 20 }} tags={glimpse.spawns ?? null} arsenal={applyLoadout({ ...STARTING_ARSENAL, ...(run.arsenal as Arsenal) }).arsenal} spell={applyLoadout({ ...STARTING_ARSENAL, ...(run.arsenal as Arsenal) }).spell} dual={run.pack.dual} pair={!!run.pack.pair} level={level} homeCity={homeCity} potions={run.pack.potions} shouts={run.pack.shouts}
             onDone={async (res) => {
               const end = await finishRun(run.runId, res.won, province.id, spot.kind, res.potionsUsed, res.shoutsUsed, res.kills);
               if (end && end.xp) setXpLine('+' + end.xp.toFixed(1) + ' XP FOR THE FIGHT');
@@ -153,7 +154,7 @@ export default function SceneView({ placeLineText = '', vacationOffer = false, o
         {!hush && known && <div className="em-card-buttons em-scene-buttons">
           {state !== 'ready' && (
             <button type="button" className="em-btn em-glimpse-btn" disabled={state === 'working'} onClick={() => void look()} title="See this place as it might stand in the realm">
-              {state === 'working' ? <span className="em-glimpsing">GLIMPSING…</span> : owned ? <span className="em-nowrap">GLIMPSE <Padlock open size={14} /></span> : <><span className="em-nowrap">GLIMPSE <Padlock size={14} /></span><span className="em-nowrap"><Coin size={13} /> {cost}</span></>}
+              {state === 'working' ? <span className="em-glimpsing">GLIMPSING…</span> : owned ? <span className="em-nowrap">GLIMPSE <Padlock open size={14} /></span> : <><span className="em-nowrap">GLIMPSE <Padlock size={14} /></span>{cost > 0 ? <span className="em-nowrap"><Coin size={13} /> {cost}</span> : <span className="em-nowrap">FREE</span>}</>}
             </button>
           )}
           {hasTownLegend(spot.kind) && onFoggedCity && (

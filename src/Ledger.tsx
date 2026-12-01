@@ -1,5 +1,6 @@
 import { purgedTag } from './lib/purge';
 import Proclaim from './Proclaim';
+import { STARTER } from './lib/starter';
 import Coin from './Coin';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Spot } from './App';
@@ -69,8 +70,10 @@ interface Props {
   mapTitle?: () => string;
 }
 
-/** A few well-known cities to try, as in WastelandMaps: each takes the map there. */
-const TRY_CITIES: { name: string; iso: string; lat: number; lng: number }[] = [
+/** The cities that welcome a new traveller (free glimpse, an easy first fight), each takes the map there. */
+const TRY_CITIES = STARTER;
+void (null as unknown as typeof TRY_CITIES_OLD);
+const TRY_CITIES_OLD: { name: string; iso: string; lat: number; lng: number }[] = [
   { name: 'Savannah', iso: 'US', lat: 32.08, lng: -81.09 }, { name: 'Kuala Lumpur', iso: 'MY', lat: 3.14, lng: 101.69 }, { name: 'St. Louis', iso: 'US', lat: 38.63, lng: -90.2 }, { name: 'Paris', iso: 'FR', lat: 48.86, lng: 2.35 },
   { name: 'Seattle', iso: 'US', lat: 47.61, lng: -122.33 }, { name: 'Edinburgh', iso: 'GB', lat: 55.95, lng: -3.19 }, { name: 'Cairo', iso: 'EG', lat: 30.04, lng: 31.24 }, { name: 'Kyoto', iso: 'JP', lat: 35.01, lng: 135.77 },
   { name: 'Istanbul', iso: 'TR', lat: 41.01, lng: 28.98 }, { name: 'Rome', iso: 'IT', lat: 41.9, lng: 12.5 }, { name: 'Oslo', iso: 'NO', lat: 59.91, lng: 10.75 }, { name: 'New Orleans', iso: 'US', lat: 29.95, lng: -90.07 },

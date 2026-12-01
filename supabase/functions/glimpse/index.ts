@@ -14,6 +14,7 @@ import { findPhotoFor, type PhotoHit } from '../_shared/photoSources.ts';
 import { bestStreetView } from '../_shared/streetViews.ts';
 import { keepsBuilding } from '../_shared/verifyRender.ts';
 import { tagSpawns } from '../_shared/spawnVision.ts';
+import { isStarter } from '../_shared/starter.ts';
 import { glimpsePrompt, KIT_OF_PROVINCE, kitFor, kitForStyle, oblivionMood, sprinkleKit, STYLE_IDS } from '../_shared/glimpsePrompt.ts';
 import { pickWaterFlavour, waterNear } from '../_shared/waterSetting.ts';
 
@@ -38,6 +39,7 @@ async function metroOf(lat: number, lng: number): Promise<string | null> {
 
 /** What it costs, in credits (1 credit = 100 septims): an address (a street-view picture, one that is not pre-plotted) 4, every plotted place (a city's skyline, a landmark, any icon) 1. */
 async function costOf(placeId: string): Promise<number> {
+  if (isStarter(placeId)) return 0;   // the starter cities are free
   return placeId.startsWith('a:') ? 4 : 1;
 }
 

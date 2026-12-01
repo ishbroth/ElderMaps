@@ -1,3 +1,4 @@
+import { isStarter } from './starter';
 // The lore of a place: a few lines of made-up history and rumour for the "scene" that opens from a place's card (the twin of WastelandMaps' scenes). It is written in our own
 // words, and nothing here may use names from the games. The same place always gets the same lines (picked by a hash of its name), and the land colours the voice.
 
@@ -83,7 +84,7 @@ export function sceneFor(name: string, kind: string, province: ProvinceId): stri
 }
 
 /** What a glimpse of a place costs, in septims: an address (a street-view picture) 400, every plotted place (a city's skyline, a landmark, any icon) 100. */
-export const glimpseCost = (kind: string): number => (kind === 'house' ? 400 : 100);
+export const glimpseCost = (kind: string, id = ''): number => (isStarter(id) ? 0 : kind === 'house' ? 400 : 100);
 
 /** Whether a place has a Town Legend to buy (a city mark). */
 export const hasTownLegend = (kind: string): boolean => kind === 'crest' || kind === 'town';
