@@ -554,7 +554,7 @@ function Scene({ style, homeStyle, ownsStyle, septims, onBuyStyle, vault, level,
     const doors = [...doorsL.map((y) => doorAt('L', y)), ...doorsR.map((x) => doorAt('R', x))];
     const caps = type === 'hallway' ? [] : arms.map(capOf);
     // the short passages: where a smaller room leaves black space between its wall and the next room's, a short corridor in this room's style runs from the doorway across the gap to the wall of the next room
-    if (type !== 'hallway' && type !== 'stairs') {
+    if (type !== 'hallway') {
       const pal = stairPal(rs), CW = 23, CH = Math.max(52, Math.min(keep * 0.55, 62));
       const links: { along: 'x' | 'y'; lo: number; hi: number; pos: number }[] = [];
       const lft = at(r.col - 1, r.row);
