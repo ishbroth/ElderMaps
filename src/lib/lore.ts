@@ -193,6 +193,16 @@ const SAINT_WORD: Partial<Record<ProvinceId, string[]>> = {
 };
 const NEW_WORD: Partial<Record<ProvinceId, string>> = { cyrodiil: 'Olde', skyrim: 'Uld', solstheim: 'Uld', atmora: 'Uld', highrock: 'Olt', valenwood: 'Niv' };
 
+/** Saint, San and New (and St.) in any text become the land's own words (as in the names of cities): for the names and the lore of the places inside a city. */
+export function saintWords(text: string, province: ProvinceId): string {
+  let out = text;
+  const saint = SAINT_WORD[province];
+  if (saint) out = out.replace(/\b(St\.?|Saint|Sainte|San)(?=[\s-])/gi, (m) => saint[hash(m + text.length) % saint.length]);
+  const newer = NEW_WORD[province];
+  if (newer) out = out.replace(/\bNew(?=\s)/g, newer);
+  return out;
+}
+
 export function loreName(real: string, province: ProvinceId, at?: { lat: number; lng: number }): string {
   const heres = GREAT_CITY_AT[real];
   const list = heres ? (Array.isArray(heres) ? heres : [heres]) : null;

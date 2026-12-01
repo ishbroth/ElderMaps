@@ -9,7 +9,7 @@ import { createHtmlMarker, type HtmlMarkerHandle } from './lib/htmlMarker';
 import { glyph, glyphForCategory } from './lib/glyphs';
 import { settlementPic, wildPic } from './lib/glyphsMore';
 import { crestSvg, loadCrests } from './lib/crests';
-import { KIND_TITLE, PROVINCES, isOutpost, SEAS, kindTitle, loreName, placeLine, readableInk, type ProvinceId } from './lib/lore';
+import { KIND_TITLE, PROVINCES, isOutpost, SEAS, kindTitle, loreName, saintWords, placeLine, readableInk, type ProvinceId } from './lib/lore';
 import { flightsUrl, formatDistance, formatMinutes, isOverseas, progressAlong, requestRoute, snapToRoute, turnArrow, type NavRoute } from './lib/navigation';
 import { LOCAL_STYLE, PALETTE, WORLD_STYLES, localStyleFor, roadKitFor, roadKitName, type LookId } from './lib/styles';
 import { createStreetLayer, type StreetLayer } from './lib/streets';
@@ -34,6 +34,8 @@ import { createVivid, type Vivid } from './lib/vivid';
 import AccountModal from './Account';
 import { accountsEnabled, db, loadFound, reportDiscovery, useAccount } from './lib/account';
 import FaceIdOffer from './FaceIdOffer';
+import { createBuildingLayer, type BuildingLayer } from './lib/buildings';
+import { legendBaseSpots, legendGlimpsed } from './lib/legendSpots';
 import Coin from './Coin';
 import { savedFaceIds } from './lib/faceid';
 import { buzz, hapticsEnabled, setHapticsEnabled } from './lib/haptics';
@@ -226,6 +228,10 @@ export default function App() {
   const clearedRef = useRef(cleared);
   // the Town Legend (the map of a whole city) that is open, if any
   const [legend, setLegend] = useState<Metro | null>(null);
+  /** The city's own map dressed in its Town Legend (the textured buildings, every place and address rendered there): on in place, when the legend is owned. */
+  const [legendSkin, setLegendSkin] = useState(false);
+  const skinLayer = useRef<BuildingLayer | null>(null);
+  const skinPins = useRef<HtmlMarkerHandle[]>([]);
   // (while developing, ?legendtest=<metro id> opens that city's map straight away)
   useEffect(() => {
     if (!import.meta.env.DEV || !world) return;
@@ -732,6 +738,7 @@ export default function App() {
     if (!map || !cv || !box) return;
     // when no haze is wanted the canvas is wiped (it kept the last haze drawn on it, which showed as a dark large map when a journey began from inside a city)
     if (!localRef.current && !navFogRef.current) { cv.getContext('2d')?.clearRect(0, 0, cv.width, cv.height); return; }
+    if (localRef.current && legendsRef.current.has(fogMetro.current?.id ?? '')) { cv.getContext('2d')?.clearRect(0, 0, cv.width, cv.height); return; }
     const proj = map.getProjection(), bounds = map.getBounds();
     if (!proj || !bounds) return;
     const W = box.clientWidth, H = box.clientHeight, dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -776,7 +783,7 @@ export default function App() {
   const leaveLocal = useCallback(() => {
     const map = mapRef.current;
     if (!localRef.current || !map) return;
-    localRef.current = false; setLocal(false);
+    localRef.current = false; setLocal(false); setLegendSkin(false);
     streets.current?.detach(); streets.current = null;
     map.setOptions({ styles: WORLD_STYLES[lookRef.current], maxZoom: MAX_ZOOM, backgroundColor: PALETTE[lookRef.current].backdrop });
     if (lookRef.current === 'vivid' && vividRef.current) {
@@ -837,7 +844,7 @@ export default function App() {
   const gateOf = async (metro: Metro) => {
     let cityId: string | null = null, gap = 30;
     for (const c of [...world!.cities.crest, ...world!.cities.town]) { const d = distanceMeters({ lat: c[1], lng: c[2] }, { lat: metro.lat, lng: metro.lng }) / 1000; if (d < gap) { gap = d; cityId = `c:${c[0]}:${c[1]}`; } }
-    let owned = false;
+    let owned = import.meta.env.DEV && new URLSearchParams(window.location.search).has('legendtest'); // (while developing, ?legendtest owns every legend)
     const bubbles: { lat: number; lng: number; r: number }[] = [];
     if (account.session) {
       const uid = account.session.user.id;
@@ -863,8 +870,9 @@ export default function App() {
     const map = mapRef.current;
     if (!map || !world) return;
     const gate = await gateOf(metro);
-    if (gate.owned) { setLegend(metro); return; }
-    const canPan = gate.cleared && (gate.bubbles.length > 0 || mode === 'me');
+    const owned = gate.owned;
+    if (owned) setLegendsOwned((p) => (p.has(metro.id) ? p : new Set(p).add(metro.id)));
+    const canPan = owned || (gate.cleared && (gate.bubbles.length > 0 || mode === 'me'));
     if (mode === 'card' && !canPan) { say(gate.cleared ? 'GLIMPSE AN ADDRESS IN THE CITY FIRST: THERE IS NOTHING LIT TO SEE' : GATE_NOTE); return; }
     const region = world.provinceAt(center.lat, center.lng);
     const kit = roadKitFor(region);
@@ -877,11 +885,11 @@ export default function App() {
     streets.current?.detach();
     streets.current = createStreetLayer(map, kit, roadKitName(region));
     setNearby([]);
-    const circles = [...(here ? [{ ...here, r: 900 }] : []), ...gate.bubbles, ...(address ? [{ lat: address.lat, lng: address.lng, r: 450 }] : [])];
+    const circles = owned ? [] : [...(here ? [{ ...here, r: 900 }] : []), ...gate.bubbles, ...(address ? [{ lat: address.lat, lng: address.lng, r: 450 }] : [])];
     fogCircles.current = circles;
     fogMetro.current = metro;
     fogCtx.current = { canPan, lock: canPan ? null : center, mode, lastNote: 0 };
-    localRef.current = true; setLocal(true);
+    localRef.current = true; setLocal(true); setLegendSkin(owned);
     map.setCenter(center); map.setZoom(mode === 'lookup' ? 17 : 15);
     if (address) setSelected(address);
     if (mode === 'me' && !canPan) { const who = accountRef.current?.session?.user.id; if (!who || !localStorage.getItem('eldermaps:bearings:' + who)) setBearings(true); }
@@ -915,7 +923,7 @@ export default function App() {
     let off = false;
     void fetch(`${import.meta.env.BASE_URL}data/cityquests/${m.id}.json`).then((r) => (r.ok ? r.json() : null)).then((d: { quests: { id: string; real: string; name: string; kind: string; pic: string; lat: number; lng: number; lore: string }[] } | null) => {
       if (off || !d) return;
-      setCityQuests(d.quests.map((q) => ({ id: q.id, kind: q.kind, real: q.real, name: q.name, province: world.provinceAt(q.lat, q.lng), lat: q.lat, lng: q.lng, fame: 500, pic: q.pic, note: q.lore })));
+      setCityQuests(d.quests.map((q) => { const prov = world.provinceAt(q.lat, q.lng); return { id: q.id, kind: q.kind, real: q.real, name: saintWords(q.name, prov), province: prov, lat: q.lat, lng: q.lng, fame: 500, pic: q.pic, note: saintWords(q.lore, prov) }; }));
     }).catch(() => undefined);
     return () => { off = true; };
   }, [local, world]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -924,13 +932,32 @@ export default function App() {
     const map = mapRef.current;
     if (!local || !map || !cityQuests.length) return;
     for (const q of cityQuests) {
-      const el = pinElement(q, readableInk(PROVINCES[q.province]), seenRef.current.has(q.id), false, cleared.has(q.id), () => { setSelected(q); showMap(); });
-      el.classList.add('em-quest-big');
+      const el = pinElement(q, readableInk(PROVINCES[q.province]), seenRef.current.has(q.id), true, cleared.has(q.id), () => { setSelected(q); showMap(); });
       const h = createHtmlMarker({ position: { lat: q.lat, lng: q.lng }, element: el, zIndex: 20 });
       h.setMap(map); questMarks.current.push(h);
     }
     return () => { questMarks.current.forEach((h) => h.setMap(null)); questMarks.current = []; };
   }, [local, cityQuests, cleared]); // eslint-disable-line react-hooks/exhaustive-deps
+  // the Town Legend skin on the city's own map, in place (it keeps up with panning because it is drawn by the map's own overlay): the textured buildings, the marks of the whole city and every address rendered there
+  useEffect(() => {
+    skinLayer.current?.detach(); skinLayer.current = null;
+    skinPins.current.forEach((h) => h.setMap(null)); skinPins.current = [];
+    const map = mapRef.current, m = fogMetro.current;
+    if (!local || !legendSkin || !map || !world || !m) { setLegendSpots([]); return; }
+    let off = false;
+    skinLayer.current = createBuildingLayer(map);
+    const province = world.provinceOfSpot('', m.lat, m.lng, m.country);
+    const put = (spot: Spot, glimpsed: boolean) => {
+      const el = pinElement(spot, readableInk(PROVINCES[spot.province]), glimpsed || seenRef.current.has(spot.id), true, cleared.has(spot.id), () => { setSelected(spot); showMap(); });
+      const h = createHtmlMarker({ position: { lat: spot.lat, lng: spot.lng }, element: el, zIndex: glimpsed ? 9 : 6 });
+      h.setMap(map); skinPins.current.push(h);
+    };
+    const base = legendBaseSpots(world, m, province);
+    base.forEach((sp) => put(sp, false));
+    setLegendSpots(base);
+    void legendGlimpsed(m, province).then((list) => { if (off) return; list.forEach((sp) => put(sp, true)); setLegendSpots((prev) => [...prev, ...list]); });
+    return () => { off = true; skinLayer.current?.detach(); skinLayer.current = null; skinPins.current.forEach((h) => h.setMap(null)); skinPins.current = []; };
+  }, [local, legendSkin, world]); // eslint-disable-line react-hooks/exhaustive-deps
   const locate = async () => {
     const map = mapRef.current;
     if (!map || !world) return;
@@ -968,8 +995,13 @@ export default function App() {
       map.overlayMapTypes.clear();
       streets.current?.detach();
       streets.current = createStreetLayer(map, kit, roadKitName(navRegion.current));
+      skinLayer.current?.detach(); skinLayer.current = null;
+      const c = map.getCenter();
+      const here = c && world ? world.metros.find((x) => distanceMeters({ lat: c.lat(), lng: c.lng() }, { lat: x.lat, lng: x.lng }) / 1000 <= x.radiusKm) : null;
+      if (here && legendsRef.current.has(here.id)) skinLayer.current = createBuildingLayer(map);
     } else {
       streets.current?.detach(); streets.current = null;
+      if (!localRef.current) { skinLayer.current?.detach(); skinLayer.current = null; }
       map.setOptions({ styles: WORLD_STYLES[lookRef.current], maxZoom: 19, backgroundColor: PALETTE[lookRef.current].backdrop });
       if (lookRef.current === 'vivid' && vividRef.current) { map.mapTypes.set('vivid', vividRef.current.base); map.setMapTypeId('vivid'); map.overlayMapTypes.clear(); } else { map.setMapTypeId('terrain'); map.overlayMapTypes.clear(); }
     }
@@ -1121,8 +1153,8 @@ export default function App() {
     roadLayers.current.glow = new google.maps.Polyline({ map, path: [], strokeColor: '#4aa8ff', strokeWeight: 26, strokeOpacity: 0, zIndex: 4 });
     // the hoofprints of an ethereal horse: a pair of horseshoes (one a little ahead of the other, to either side of the way), blue, shown where the shout has gone and left to fade behind it
     const shoe = (x: number, y: number): string => `M${x - 2.5} ${y + 3} C${x - 3.1} ${y - 1.2} ${x - 1.7} ${y - 3.4} ${x} ${y - 3.4} C${x + 1.7} ${y - 3.4} ${x + 3.1} ${y - 1.2} ${x + 2.5} ${y + 3} L${x + 1.2} ${y + 3} C${x + 1.6} ${y - 0.7} ${x + 0.95} ${y - 2} ${x} ${y - 2} C${x - 0.95} ${y - 2} ${x - 1.6} ${y - 0.7} ${x - 1.2} ${y + 3} Z`;
-    const printPath = shoe(-4.2, -5) + ' ' + shoe(4.2, 5);
-    const prints = (opacity: number, edge: number): google.maps.IconSequence[] => [{ icon: { path: printPath, fillColor: '#cfeeff', fillOpacity: opacity, strokeColor: '#2f9bff', strokeOpacity: edge, strokeWeight: 1.1, scale: 3 }, offset: '0', repeat: '38px' }];
+    const printPath = shoe(-1.6, -5.5) + ' ' + shoe(1.6, 5.5);   // (small, one behind the other down the middle of the road, so they never leave its lines)
+    const prints = (opacity: number, edge: number): google.maps.IconSequence[] => [{ icon: { path: printPath, fillColor: '#cfeeff', fillOpacity: opacity, strokeColor: '#2f9bff', strokeOpacity: edge, strokeWeight: 0.8, scale: 0.95 }, offset: '0', repeat: '26px' }];
     roadLayers.current.pulse = new google.maps.Polyline({ map, path: [], strokeColor: '#9fdcff', strokeWeight: 8, strokeOpacity: 0, zIndex: 6, icons: prints(1, 0.9) });
     roadLayers.current.trails = [[0.62, 0.55], [0.34, 0.3], [0.16, 0.14]].map(([o, e]) => new google.maps.Polyline({ map, path: [], strokeOpacity: 0, zIndex: 5, icons: prints(o, e) }));
     { const cum = [0]; for (let i = 1; i < route.path.length; i++) cum.push(cum[i - 1] + distanceMeters(route.path[i - 1], route.path[i])); routeCum.current = cum; }
@@ -1324,10 +1356,10 @@ export default function App() {
             <div className="em-tools">
                             <div className="em-look-switch" role="group" aria-label="Look of the map">
                 {local
-                  ? <button type="button" className={look === 'oblivion' ? '' : 'on'} aria-pressed={look !== 'oblivion'} onClick={() => setLook('skyrim')}>LEGACY</button>
+                  ? <button type="button" className={look === 'oblivion' || legendSkin ? '' : 'on'} aria-pressed={look !== 'oblivion' && !legendSkin} onClick={() => { setLegendSkin(false); setLook('skyrim'); }}>LEGACY</button>
                   : <button type="button" className={look === 'vivid' ? 'on' : ''} aria-pressed={look === 'vivid'} onClick={() => setLook('vivid')}>DRAGONVIEW</button>}
-                <button type="button" className={look === 'oblivion' ? 'on' : ''} aria-pressed={look === 'oblivion'} onClick={() => setLook('oblivion')}>PARCHMENT</button>
-                {local && fogMetro.current && legendsOwned.has(fogMetro.current.id) && <button type="button" onClick={() => { const m = fogMetro.current; if (m) setLegend(m); }}>TOWN LEGEND</button>}
+                <button type="button" className={look === 'oblivion' && !legendSkin ? 'on' : ''} aria-pressed={look === 'oblivion' && !legendSkin} onClick={() => { setLegendSkin(false); setLook('oblivion'); }}>PARCHMENT</button>
+                {local && fogMetro.current && legendsOwned.has(fogMetro.current.id) && <button type="button" className={legendSkin ? 'on' : ''} aria-pressed={legendSkin} onClick={() => { setLegendSkin(true); if (look === 'oblivion') setLook('skyrim'); }}>TOWN LEGEND</button>}
               </div>
               {look === 'vivid' && !local && <button type="button" className={'em-cloud' + (cloudsOn ? ' on' : '')} aria-pressed={cloudsOn} aria-label={cloudsOn ? 'Clouds on' : 'Clouds off'} onClick={() => setCloudsOn(!cloudsOn)} title="Clouds over the map (yesterday's, from a satellite)"><svg viewBox="0 0 24 24" width="20" height="20" fill={cloudsOn ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true"><path d="M7 18a4 4 0 0 1-.6-7.96A5.5 5.5 0 0 1 17 8.5a4.5 4.5 0 0 1 .5 9.5Z" /></svg></button>}
             </div>
@@ -1379,8 +1411,8 @@ export default function App() {
         )}
 
         {legend && world && !trip && (
-          <TownLegend onPlaces={setLegendSpots} metro={legend} province={world.provinceOfSpot('', legend.lat, legend.lng, legend.country)} world={world} signedIn={!!account.session} septims={account.septims}
-            onNeedsAccount={() => { setLegend(null); setAccountOpen(true); }} onSpent={() => void account.refresh()} onOpenSpot={(s) => setViewing(s)} onClose={() => setLegend(null)} />
+          <TownLegend metro={legend} province={world.provinceOfSpot('', legend.lat, legend.lng, legend.country)} signedIn={!!account.session} septims={account.septims}
+            onNeedsAccount={() => { setLegend(null); setAccountOpen(true); }} onSpent={() => void account.refresh()} onOwned={(m) => { setLegend(null); void openFogged(m, { lat: m.lat, lng: m.lng }, 'card'); }} onClose={() => setLegend(null)} />
         )}
 
         {import.meta.env.DEV && new URLSearchParams(window.location.search).has('revealtest') && <div style={{ position: 'fixed', inset: 0, zIndex: 90, background: '#0b0d10', padding: 20 }}><Reveal glimpse={{ url: '/_test-wide.png', before: '/_test-before.png', credit: null, discovered: { by: 'Test', at: '' } } as never} name="Reveal test" /></div>}
@@ -1421,7 +1453,7 @@ export default function App() {
         <Ledger mapLink={() => { const m = mapRef.current; const c = m?.getCenter(); return c ? `${window.location.origin}/?at=${c.lat().toFixed(4)},${c.lng().toFixed(4)},${m?.getZoom() ?? 5}` : window.location.origin; }} mapWhere={() => { const c = mapRef.current?.getCenter(); return c ? `${Math.abs(c.lat()).toFixed(2)}°${c.lat() >= 0 ? 'N' : 'S'}  ${Math.abs(c.lng()).toFixed(2)}°${c.lng() >= 0 ? 'E' : 'W'}` : ''; }} mapTitle={() => (region ?? 'The Realm')} glimpsed={glimpsed} zoom={zoomShown} account={account} found={foundSpots} cleared={cleared} selected={selected} onOpenSpot={(sp) => { setSelected(sp); setViewing(sp); showMap(); mapRef.current?.panTo({ lat: sp.lat, lng: sp.lng }); }}
           onAccount={() => setAccountOpen(true)} onShop={() => setShopOpen(true)} onBuy={() => setBuyOpen(true)} onShareMap={() => void shareMap()} query={query} onQuery={setQuery} onSearch={(e) => void search(e)} onPick={(t) => { setQuery(t); void searchFor(t); }}
           following={following} onToggleFollow={() => { if (following) { setFollowing(false); rememberFollow(false); } else void locate(); }} voiceOn={voiceOn} onToggleVoice={() => { setVoiceEnabled(!voiceOn); setVoiceOn(!voiceOn); }}
-          onConscript={accountsEnabled && !account.session ? () => { buzz('tap'); setAccountOpen(true); } : undefined} onHouse={() => setHouseOpen(true)} nearby={local && cityQuests.length ? cityQuests : nearby} legendSpots={legend ? legendSpots : null} legendName={legend && world ? loreName(legend.name, world.provinceOfSpot('', legend.lat, legend.lng, legend.country)) : null} invent={(name, iso) => (world ? loreName(name, world.provinceOfCountry(iso)) : name)} originName={originName} homeAddress={homeAddress} region={region} hapticsOn={hapticsOn} onToggleHaptics={() => { setHapticsEnabled(!hapticsOn); setHapticsOn(!hapticsOn); }} onTryCity={(c) => { const m = mapRef.current; if (!m) return; m.panTo({ lat: c.lat, lng: c.lng }); m.setZoom(Math.min(MAX_ZOOM, 9)); }} />
+          onConscript={accountsEnabled && !account.session ? () => { buzz('tap'); setAccountOpen(true); } : undefined} onHouse={() => setHouseOpen(true)} nearby={local && cityQuests.length ? cityQuests : nearby} legendSpots={local && legendSkin ? [...legendSpots, ...cityQuests] : null} legendName={local && legendSkin && fogMetro.current && world ? loreName(fogMetro.current.name, world.provinceOfSpot('', fogMetro.current.lat, fogMetro.current.lng, fogMetro.current.country)) : null} invent={(name, iso) => (world ? loreName(name, world.provinceOfCountry(iso)) : name)} originName={originName} homeAddress={homeAddress} region={region} hapticsOn={hapticsOn} onToggleHaptics={() => { setHapticsEnabled(!hapticsOn); setHapticsOn(!hapticsOn); }} onTryCity={(c) => { const m = mapRef.current; if (!m) return; m.panTo({ lat: c.lat, lng: c.lng }); m.setZoom(Math.min(MAX_ZOOM, 9)); }} />
       )}
     </div>
   );
