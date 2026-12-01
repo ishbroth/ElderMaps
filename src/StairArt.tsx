@@ -270,16 +270,16 @@ export function UStairShell({ col, row, level, face, way, entry, pal }: { col: n
 
 
 const BASE = import.meta.env.BASE_URL;
-/** The textures a stairwell of a style wears: its painted floor and its two walls, taken from the style's own hallway picture. */
+/** The textures a hallway or stairwell of a style wears: the painted floor and the two painted walls of the style's own room (the pictures of the rooms have solid walls, so there are no doorways in them to show). */
 export function StairDefs({ style }: { style: string }): ReactElement {
-  const src = `${BASE}house/${style}/hallway.webp`;
+  const src = `${BASE}house/${style}/study.webp`;
   const tile = (id: string, rx: number, ry: number, rw: number, rh: number, k: number, shade: number) => (
     <pattern key={id} id={id} patternUnits="userSpaceOnUse" x="0" y="0" width={rw * k} height={rh * k}>
       <image href={src} x={-rx * k} y={-ry * k} width={1024 * k} height={820 * k} preserveAspectRatio="none" />
       <rect width={rw * k} height={rh * k} fill="#000" opacity={shade} />
     </pattern>
   );
-  return <defs>{tile(`st-${style}-f`, 330, 590, 360, 70, 0.36, 0.1)}{tile(`st-${style}-l`, 330, 590, 360, 70, 0.36, 0.5)}{tile(`st-${style}-r`, 330, 590, 360, 70, 0.36, 0.38)}</defs>;
+  return <defs>{tile(`st-${style}-f`, 380, 500, 280, 110, 0.42, 0)}{tile(`st-${style}-l`, 250, 340, 150, 110, 0.55, 0.08)}{tile(`st-${style}-r`, 650, 340, 150, 110, 0.55, 0.02)}</defs>;
 }
 
 type Pt = [number, number];
