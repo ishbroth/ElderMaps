@@ -134,17 +134,26 @@ export function blend(base: string, suffix: string): string {
 export function fortBlend(base: string, h: number): string {
   const w = base.replace(/[^A-Za-z]/g, '');
   const vowel = (c: string) => /[aeiouy]/i.test(c);
-  const head = (): string => { let i = 4; while (i < w.length - 2 && vowel(w[i - 1])) i++; return `${w.slice(0, i)}fort`; };
+  // the words a place name is so often built from: split there, so the name's own words are what Fort is joined to (Spring|field, Barn|stable)
+  const part = /(field|stable|ville|burgh|burg|bury|mouth|port|chester|cester|wood|land|town|view|haven|worth|hill|ridge|dale|vale|side|bridge|stone|wick|well|ford|ham|ton)$/i.exec(w);
+  const head = (): string => {
+    if (part && w.length - part[0].length >= 4) return `${w.slice(0, w.length - part[0].length)}fort`;
+    let i = 4; while (i < w.length - 2 && vowel(w[i - 1])) i++;
+    return `${w.slice(0, i)}fort`;
+  };
   let out: string;
   if (w.length < 6) out = `${w}fort`;
   else if (h % 2 === 0) {
-    // Fort in place of the front of the name: the back of it from where its last syllable begins (Barnstable: Fortstable)
-    let j = Math.ceil(w.length / 2);
-    while (j < w.length - 2 && !(!vowel(w[j]) && vowel(w[j + 1]))) j++;
-    if (j >= w.length - 2) out = head();
+    // Fort in place of the front of the name: the back of it from where its last word or syllable begins (Barnstable: Fortstable)
+    if (part && part[0].length >= 4) out = `Fort${part[0].toLowerCase()}`;
     else {
-      if (j > 2 && /^(st|sp|sc|sk|tr|pl|br|cl|gr|fl|bl|cr|dr|fr|pr|sl|sm|sn|sw|th|ch|sh|wh)$/i.test(w.slice(j - 1, j + 1))) j--;
-      out = `Fort${w.slice(j).toLowerCase()}`;
+      let j = Math.ceil(w.length / 2);
+      while (j < w.length - 2 && !(!vowel(w[j]) && vowel(w[j + 1]))) j++;
+      if (j >= w.length - 2) out = head();
+      else {
+        if (j > 2 && /^(st|sp|sc|sk|tr|pl|br|cl|gr|fl|bl|cr|dr|fr|pr|sl|sm|sn|sw|th|ch|sh|wh)$/i.test(w.slice(j - 1, j + 1))) j--;
+        out = `Fort${w.slice(j).toLowerCase()}`;
+      }
     }
   } else out = head();
   return out.charAt(0).toUpperCase() + out.slice(1);
