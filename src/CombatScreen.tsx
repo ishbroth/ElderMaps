@@ -567,8 +567,13 @@ function drawHands(ctx: CanvasRenderingContext2D, g: Game, art: CombatAssets, W:
     const h = img ? w * (img.naturalHeight / img.naturalWidth) : w * 0.9;
     // pulled back while charging, then a quick swing through
     // at rest only the tops of the hands show above the bottom edge; they rise as the weapon is readied and come up fully into a strike
-    let rot = -0.08 * s.charge, dy = 0, dx = 0;
-    const rest = 0.14 * h - 0.14 * h * s.charge; // at rest the hand and the weapon's grip show above the bottom edge, and they come up as the weapon is readied
+    // at rest the arms hang low and relaxed: the weapon is held down at the side, tilted a little outward (never both pointing straight out), swaying and bobbing a little as someone does standing
+    // ready; as the finger goes down the arm lifts and straightens toward the foe, and in a strike it drives out and bends as worked out below
+    const tt = performance.now() / 1000, calm = 1 - s.charge, ph = s.hand === 'left' ? 2.1 : s.hand === 'both' ? 0.6 : 0;
+    const bob = Math.sin(tt * 1.7 + ph) * 0.016 * h * calm, sway = Math.sin(tt * 1.1 + ph * 1.3) * 0.012 * w * calm;
+    const outward = (bothInPicture ? 0.05 : spell ? 0.12 : 0.26) * calm + Math.sin(tt * 1.3 + ph) * 0.025 * calm;
+    let rot = outward - 0.08 * s.charge, dy = bob, dx = sway;
+    const rest = (spell ? 0.12 : bothInPicture ? 0.24 : 0.3) * h * calm;
     let sy = 1, sx = 1;
     if (s.swing > 0) {
       const k = s.swing, a = Math.sin(k * Math.PI), ease = (x: number) => x * x * (3 - 2 * x), seg = (x: number, lo: number, hi: number) => ease(Math.min(1, Math.max(0, (x - lo) / (hi - lo))));
