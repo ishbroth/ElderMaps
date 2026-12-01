@@ -10,7 +10,7 @@ const ROOT = path.resolve(import.meta.dirname, '..');
 const DATA = path.join(ROOT, 'public', 'data');
 const OUT = path.join(DATA, 'cityquests');
 fs.mkdirSync(OUT, { recursive: true });
-const RAWDIR = path.join(ROOT, '_data', 'cityquests', 'raw'), HAND = path.join(ROOT, '_data', 'cityquests', 'hand');
+const RAWDIR = path.join(ROOT, '_data', 'cityquests', 'raw'), HAND = path.join(ROOT, '_tools', 'cityquests-hand');
 fs.mkdirSync(RAWDIR, { recursive: true }); fs.mkdirSync(HAND, { recursive: true });
 const FLAGS = new Set(process.argv.slice(2).filter((a) => a.startsWith('--') && a !== '--top'));
 const RAW = FLAGS.has('--raw'), GEMINI = FLAGS.has('--gemini');
