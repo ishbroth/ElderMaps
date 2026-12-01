@@ -163,7 +163,7 @@ const NAME_OVERRIDES: Record<string, string> = {
   'Wilmington|*': 'Wilmingus',
   'Virginia Beach|*': 'Virginiumshore',
   'Columbus|*': 'Culumbica',
-  'Indianapolis|*': 'Endianepulum',
+  'Indianapolis|*': 'Indianepulum',
   'Milwaukee|*': 'Millwater',
   'Pittsburgh|*': 'Pittsburen',
   'Washington|*': 'Imperial City',
