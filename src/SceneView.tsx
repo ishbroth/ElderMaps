@@ -49,6 +49,8 @@ interface Props {
   already?: boolean;
   /** This place was purged already. */
   purged?: boolean;
+  /** What a purge of a place not yet visited holds back until it is (empty once the place is discovered). */
+  heldSpoils?: string;
   /** Open straight into the fight (the place was glimpsed before). */
   autoPurge?: boolean;
   /** The glimpse of this place is on screen: the map remembers it as glimpsed. */
@@ -61,7 +63,7 @@ interface Props {
 }
 
 /** The scene of a place: its story, the glimpse (the paid picture of it, arriving on a wave out of the real photograph) and, for a city, the Town Legend. */
-export default function SceneView({ placeLineText = '', vacationOffer = false, onEstablish, onEnter, already = false, style = null, purged = false, autoPurge = false, onGlimpsed, level = 0, homeCity = false, spot, province, icon, signedIn, onNeedsAccount, onSpent, onCleared, onFoggedCity, onHearth, onClose }: Props) {
+export default function SceneView({ placeLineText = '', vacationOffer = false, onEstablish, onEnter, already = false, style = null, purged = false, heldSpoils = '', autoPurge = false, onGlimpsed, level = 0, homeCity = false, spot, province, icon, signedIn, onNeedsAccount, onSpent, onCleared, onFoggedCity, onHearth, onClose }: Props) {
   // the written lore of the place if it has some (the larger cities and the best-known sites), otherwise the general lines for its kind
   const [written, setWritten] = useState<string[] | null>(null);
   useEffect(() => { let live = true; void loreFor(spot.id, spot.name).then((l) => { if (live) setWritten(l); }); return () => { live = false; }; }, [spot.id, spot.name]);
@@ -141,7 +143,7 @@ export default function SceneView({ placeLineText = '', vacationOffer = false, o
         {paidLine && <p className="em-fine">{paidLine}</p>}
         {xpLine && <p className="em-fine">{xpLine}</p>}
         {run && glimpse && (
-          <CombatScreen title={spot.name} imageUrl={glimpse.url} plan={spot.pic === 'hearth' ? { worth, enemies: ['rathide'], boss: null, waves: [3], total: 3, exact: true } : isStarter(spot.id) ? { worth: 8, enemies: ['rathide'], boss: null, waves: [2, 3], total: 5, exact: true } : planFor(spot.id, spot.kind, worth, province.id)} spawns={{ horizon: 0.56, points: [], buildingM: 20 }} tags={glimpse.spawns ?? null} arsenal={applyLoadout({ ...STARTING_ARSENAL, ...(run.arsenal as Arsenal) }).arsenal} spell={applyLoadout({ ...STARTING_ARSENAL, ...(run.arsenal as Arsenal) }).spell} dual={run.pack.dual} pair={!!run.pack.pair} level={level} homeCity={homeCity} potions={run.pack.potions} shouts={run.pack.shouts}
+          <CombatScreen held={heldSpoils} title={spot.name} imageUrl={glimpse.url} plan={spot.pic === 'hearth' ? { worth, enemies: ['rathide'], boss: null, waves: [3], total: 3, exact: true } : isStarter(spot.id) ? { worth: 8, enemies: ['rathide'], boss: null, waves: [2, 3], total: 5, exact: true } : planFor(spot.id, spot.kind, worth, province.id)} spawns={{ horizon: 0.56, points: [], buildingM: 20 }} tags={glimpse.spawns ?? null} arsenal={applyLoadout({ ...STARTING_ARSENAL, ...(run.arsenal as Arsenal) }).arsenal} spell={applyLoadout({ ...STARTING_ARSENAL, ...(run.arsenal as Arsenal) }).spell} dual={run.pack.dual} pair={!!run.pack.pair} level={level} homeCity={homeCity} potions={run.pack.potions} shouts={run.pack.shouts}
             onDone={async (res) => {
               const end = await finishRun(run.runId, res.won, province.id, spot.kind, res.potionsUsed, res.shoutsUsed, res.kills);
               if (end && end.xp) setXpLine('+' + end.xp.toFixed(1) + ' XP FOR THE FIGHT');

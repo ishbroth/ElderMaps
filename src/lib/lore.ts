@@ -130,6 +130,26 @@ export function blend(base: string, suffix: string): string {
   return g;
 }
 
+/** A Breton name with Fort fused into it: the front of the name given to Fort (Barnstable becomes Fortstable) or the back of it (Barnfort). */
+export function fortBlend(base: string, h: number): string {
+  const w = base.replace(/[^A-Za-z]/g, '');
+  const vowel = (c: string) => /[aeiouy]/i.test(c);
+  const head = (): string => { let i = 4; while (i < w.length - 2 && vowel(w[i - 1])) i++; return `${w.slice(0, i)}fort`; };
+  let out: string;
+  if (w.length < 6) out = `${w}fort`;
+  else if (h % 2 === 0) {
+    // Fort in place of the front of the name: the back of it from where its last syllable begins (Barnstable: Fortstable)
+    let j = Math.ceil(w.length / 2);
+    while (j < w.length - 2 && !(!vowel(w[j]) && vowel(w[j + 1]))) j++;
+    if (j >= w.length - 2) out = head();
+    else {
+      if (j > 2 && /^(st|sp|sc|sk|tr|pl|br|cl|gr|fl|bl|cr|dr|fr|pr|sl|sm|sn|sw|th|ch|sh|wh)$/i.test(w.slice(j - 1, j + 1))) j--;
+      out = `Fort${w.slice(j).toLowerCase()}`;
+    }
+  } else out = head();
+  return out.charAt(0).toUpperCase() + out.slice(1);
+}
+
 /** The lore name of a real place in a province. Famous names stay recognisable; it only adds the flavour of the land. */
 /** Names chosen by hand for a place (by its real name and the realm it stands in), which win over the made-up ones. */
 const NAME_OVERRIDES: Record<string, string> = {
@@ -169,7 +189,14 @@ const NAME_OVERRIDES: Record<string, string> = {
   'Toronto|*': 'Torontus',
   'Mexico City|*': 'Mexingdom',
   'Rio de Janeiro|*': 'Swamp of January',
-  'Honolulu|*': 'Onolele',
+  'Honolulu|*': 'Honorlikely',
+  'Winnipeg|*': 'Winterpeg',
+  'Kitchener|*': 'Kvitchner',
+  'Canberra|*': 'New Sheoth',
+  'Brisbane|*': 'Brinsane',
+  'Sydney|*': 'Sydness',
+  'Perth|*': 'Pyrth',
+  'Jakarta|*': 'Jokedarker',
   'Milwaukee|*': 'Millwater',
   'Pittsburgh|*': 'Pittsburen',
   'Washington|*': 'Imperial City',
@@ -182,7 +209,7 @@ const NAME_OVERRIDES: Record<string, string> = {
 /** Places that share a name with a great city but are not it (the other Columbus, Washington, Cleveland and Miami are ordinary towns), told apart by where they stand: the great city's own spot, and how near counts. */
 type At = { lat: number; lng: number; within: number };
 const GREAT_CITY_AT: Record<string, At | At[]> = {
-  Athens: { lat: 37.98, lng: 23.73, within: 0.5 }, Providence: { lat: 41.82, lng: -71.41, within: 0.4 }, Boston: { lat: 42.36, lng: -71.06, within: 0.4 }, Portland: [{ lat: 43.66, lng: -70.26, within: 0.4 }, { lat: 45.52, lng: -122.68, within: 0.5 }],
+  Athens: { lat: 37.98, lng: 23.73, within: 0.5 }, Sydney: { lat: -33.87, lng: 151.21, within: 0.6 }, Perth: { lat: -31.95, lng: 115.86, within: 0.6 }, Providence: { lat: 41.82, lng: -71.41, within: 0.4 }, Boston: { lat: 42.36, lng: -71.06, within: 0.4 }, Portland: [{ lat: 43.66, lng: -70.26, within: 0.4 }, { lat: 45.52, lng: -122.68, within: 0.5 }],
   Louisville: { lat: 38.25, lng: -85.76, within: 0.4 }, Lexington: { lat: 38, lng: -84.48, within: 0.4 }, Richmond: { lat: 37.55, lng: -77.46, within: 0.4 }, Norfolk: { lat: 36.85, lng: -76.29, within: 0.4 },
   Charlotte: { lat: 35.23, lng: -80.84, within: 0.4 }, Wilmington: [{ lat: 34.24, lng: -77.95, within: 0.3 }, { lat: 39.75, lng: -75.55, within: 0.3 }], 'Virginia Beach': { lat: 36.85, lng: -75.98, within: 0.4 },
   Houston: { lat: 29.76, lng: -95.37, within: 0.6 }, Atlanta: { lat: 33.75, lng: -84.39, within: 0.6 }, Miami: { lat: 25.77, lng: -80.19, within: 0.5 }, 'Fort Worth': { lat: 32.73, lng: -97.32, within: 0.6 },
@@ -226,6 +253,7 @@ export function loreName(real: string, province: ProvinceId, at?: { lat: number;
   const base = stem(real);
   if (!base) return real;
   const pattern = p.patterns[hash(real) % p.patterns.length];
+  if (province === 'highrock' && pattern === 'Fort {b}') return fortBlend(base, hash(real));
   // a pattern that glues a suffix on is joined by blending: the name is cut back to its bones (Sydney + nettle = Sydnettle, Columbus + icus = Columbicus, Pittsburgh + ium = Pittsburgium)
   const suffix = pattern.match(/{b}([a-z-]+)/)?.[1];
   const b = suffix ? blend(base, suffix) : base;

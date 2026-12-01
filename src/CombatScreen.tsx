@@ -17,6 +17,8 @@ export interface CombatResult { won: boolean; kills: Record<string, number>; kil
 
 interface Props {
   title: string;
+  /** The spoils held back for a place not yet visited in person (empty when there are none to wait for). */
+  held?: string;
   /** The picture the fight is played over (the place's glimpse). */
   imageUrl: string;
   plan: RaidPlan;
@@ -42,7 +44,7 @@ interface Props {
 const SPELL_COLOR: Record<string, string> = { shock: '#bfe6ff', frost: '#9fd8ff', fire: '#ff9a3c', drain: '#c0386e' };
 
 /** The fight: the place's picture, the enemies walking out of its ground, and the traveller's hands. Hold to charge, let go to strike. */
-export default function CombatScreen({ title, imageUrl, plan, spawns, tags, arsenal, pair = false, dual = false, level, homeCity = false, potions, shouts, onDone, onExit }: Props) {
+export default function CombatScreen({ held = '', title, imageUrl, plan, spawns, tags, arsenal, pair = false, dual = false, level, homeCity = false, potions, shouts, onDone, onExit }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const game = useRef<Game | null>(null);
@@ -246,7 +248,7 @@ export default function CombatScreen({ title, imageUrl, plan, spawns, tags, arse
               <button type="button" className="em-btn em-btn-ghost" onClick={() => { g.fall(); tick((n) => n + 1); }}>FALL</button></div>
           )}
           {g.outcome !== 'fighting' && (
-            <div className="em-combat-over"><h2>{g.outcome === 'won' ? 'THE PLACE IS CLEARED' : 'YOU FELL'}</h2><p>{g.killed} slain.</p><button type="button" className="em-btn" onClick={onExit}>{g.outcome === 'won' ? 'CONTINUE' : 'RETREAT'}</button></div>
+            <div className="em-combat-over"><h2>{g.outcome === 'won' ? 'THE PLACE IS CLEARED' : 'YOU FELL'}</h2><p>{g.killed} slain.</p>{g.outcome === 'won' && held && <p className="em-combat-held">You have purged this place from afar, but you must truly walk there to discover it. Its spoils ({held.toLowerCase()}) are held for you, and are yours the moment you do.</p>}<button type="button" className="em-btn" onClick={onExit}>{g.outcome === 'won' ? 'CONTINUE' : 'RETREAT'}</button></div>
           )}
         </>
       )}
