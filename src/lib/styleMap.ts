@@ -80,21 +80,21 @@ function gridAt(sm: StyleMap, lat: number, lng: number): number {
 }
 
 /** The realm of a point on the map, by the style of the ground (null in the older layout, before the map has loaded, or where the grid has nothing). The icy north keeps the names of its own lands. */
-export function realmAt(sm: StyleMap | null, lat: number, lng: number, legacy?: ProvinceId): ProvinceId | null {
+export function realmAt(sm: StyleMap | null, lat: number, lng: number, _legacy?: ProvinceId): ProvinceId | null {
   if (STYLE_MODE !== 'regions' || !sm) return null;
   const n = gridAt(sm, lat, lng);
   if (!n) return null;
   const p = PROVINCE_OF_STYLE[STYLES[n - 1].id];
-  return p === 'skyrim' && legacy === 'atmora' ? legacy : p;   // (Greenland is Skyrim's too: only the far south keeps a land of its own)
+  return p;   // (Greenland and the far south, once lands of their own, are Skyrim's)
 }
 
 /** The realm of a place: a shield or town by its own exact style, anything else by where it lies. */
-export function realmOfSpot(sm: StyleMap | null, id: string, lat: number, lng: number, legacy?: ProvinceId): ProvinceId | null {
+export function realmOfSpot(sm: StyleMap | null, id: string, lat: number, lng: number, _legacy?: ProvinceId): ProvinceId | null {
   if (STYLE_MODE !== 'regions' || !sm) return null;
   const n = sm.cities[id];
-  if (!n) return realmAt(sm, lat, lng, legacy);
+  if (!n) return realmAt(sm, lat, lng);
   const p = PROVINCE_OF_STYLE[STYLES[n - 1].id];
-  return p === 'skyrim' && legacy === 'atmora' ? legacy : p;
+  return p;   // (Greenland and the far south, once lands of their own, are Skyrim's)
 }
 
 /** The building style a place is rendered in: a shield or town by its own exact entry, anything else by where it lies. Null in the older layout (or before the map has loaded). */
