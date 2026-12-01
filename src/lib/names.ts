@@ -23,3 +23,9 @@ export function randomCharacterName(): string {
   }
   return pick(FIRST);
 }
+
+/** A name for a ward (ten letters at most, as the house allows). */
+export function randomWardName(): string {
+  const short = FIRST.filter((x) => x.length <= 10);
+  return pick(short);
+}

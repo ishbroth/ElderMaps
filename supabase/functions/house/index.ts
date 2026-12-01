@@ -4,7 +4,7 @@
 // POST { action: 'visit' }                                 -> { ok, vault, version }   (also records that the vault is being looked at)
 // POST { action: 'build', type, level, col, row }          -> { ok, vault, version } or { ok: false, reason }
 // POST { action: 'furnish', room, item }                   -> same
-// POST { action: 'settler', kind, name }                   -> same (the settler's name: 1 to 10 letters or numbers)
+// POST { action: 'settler', kind, race, name }                   -> same (the settler's name: 1 to 10 letters or numbers)
 // POST { action: 'rename', id, name }                      -> same
 // POST { action: 'instrument', room, choice }                -> same (the study's instrument: guitar, piano, harp or drums)
 // POST { action: 'demolish', room }                        -> same, and { refund } (half of the loot the room cost, picked at random)
@@ -105,7 +105,7 @@ Deno.serve(async (req) => {
       next = r.vault; break;
     }
     case 'settler': {
-      const r = applySettler(base, String(b.kind), b.name);
+      const r = applySettler(base, String(b.kind), b.name, b.race);
       if (!r.ok) return reply(req, { ok: false, reason: r.reason });
       next = r.vault; break;
     }

@@ -3,12 +3,14 @@ import type { Account } from './lib/account';
 import { db } from './lib/account';
 import {
   COLS, ENTRY_AT, LEVELS, ROOM_DEFS, ROWS, stairDir, applyBuild, applyDemolish, applyFurnish, applyPlace, buildRecipe, checkIn, hasWayDown, hasWayUp, newVault, slotOf, INSTRUMENTS, INSTRUMENT_NAMES, furnishRecipe, furnitureOf, hasDecon, isDoorCell, normalize, roomAt, roomDef, stairOptions, whyNotBuild, whyNotDemolish,
+  applySettler, applyRename, moodAt, settlersWaiting,
   type Face, type LootBag, type RoomType, type StairDir, type StairShape, type VaultHome, type VaultRoom,
 } from './lib/house';
 import { LOOT } from './lib/loot';
 import { shortOf } from './Shop';
 import { buzz } from './lib/haptics';
 import { Quill } from './Sigil';
+import { WardArrival, WardBar, WardLayer } from './Wards';
 import Coin from './Coin';
 import { concoctHouseName } from './lib/houseName';
 import { loadStyleMap, styleOfSpot } from './lib/styleMap';
@@ -50,7 +52,7 @@ type Style = 'dwarven' | 'nordic' | 'imperial' | 'hlaalu' | 'redoran' | 'telvann
 const STYLE_LIST: [Style, string][] = [['nordic', 'NORDIC'], ['imperial', 'IMPERIAL'], ['breton', 'BRETON'], ['hlaalu', 'HLAALU'], ['redoran', 'REDORAN'], ['telvanni', 'TELVANNI'], ['velothi', 'VELOTHI'], ['argonian', 'ARGONIAN'], ['redguard', 'REDGUARD'], ['altmer', 'ALTMER'], ['khajiit', 'KHAJIIT'], ['bosmer', 'BOSMER'], ['oblivion', 'OBLIVION'], ['orcish', 'ORCISH']];
 /** A picture that is not painted yet in a style shows the northern one in its place. */
 const fallback = (e: React.SyntheticEvent<HTMLImageElement>): void => { const im = e.currentTarget; if (!im.dataset.fb) { im.dataset.fb = '1'; im.src = im.src.replace(/house\/[a-z]+\//, 'house/nordic/'); } };
-interface Answer { ok?: boolean; reason?: string; vault?: VaultHome; version?: number; refund?: LootBag; error?: string }
+interface Answer { ok?: boolean; reason?: string; vault?: VaultHome; version?: number; refund?: LootBag; error?: string; /** Wards who have left, and loot that went missing, while the house was left alone. */ left?: { kind: string; name?: string }[]; stolen?: string[] }
 
 /** The house: each level seen whole (the rooms side by side, the way WastelandMaps lays out its vault), the rooms (painted, with their furniture placed by dragging), and building more of both out of loot. */
 export default function House({ account, onClose, local, vaultKey, title }: { account: Account; onClose: () => void; local?: boolean; /** A vacation hearth's house: the id of its place (the home house when it is not given). */ vaultKey?: string; title?: string }) {
@@ -63,6 +65,9 @@ export default function House({ account, onClose, local, vaultKey, title }: { ac
   const [styles, setStyles] = useState<{ owned: string[]; home: string; needsChoice: boolean; cost: number }>({ owned: ['imperial'], home: 'imperial', needsChoice: false, cost: 4 });
   const [offer, setOffer] = useState<Style | null>(null);
   const [naming, setNaming] = useState(false);
+  const [renameWard, setRenameWard] = useState<{ id: number; name: string } | null>(null);
+  const [moodTick, setMoodTick] = useState(0);
+  useEffect(() => { const t = window.setInterval(() => setMoodTick((c) => c + 1), 30000); return () => window.clearInterval(t); }, []);
   const [draft, setDraft] = useState('');
   /** The styles the district's name is drawn from: the district's own and the land round it (both, when they differ). */
   const [districtStyle, setDistrictStyle] = useState<string | null>(null);
@@ -83,6 +88,8 @@ export default function House({ account, onClose, local, vaultKey, title }: { ac
       else if (body.action === 'furnish') r = applyFurnish(checkIn(cur, now), Number(body.room), String(body.item), now, body.at);
       else if (body.action === 'place') r = applyPlace(cur, Number(body.room), String(body.item), body.at);
       else if (body.action === 'demolish') r = applyDemolish(checkIn(cur, now), Number(body.room), now);
+      else if (body.action === 'settler') r = applySettler(cur, String(body.kind), body.name, body.race);
+      else if (body.action === 'rename') r = applyRename(cur, Number(body.id), body.name);
       if (r.ok && r.vault) mine.current = r.vault;
       return r as Answer;
     }
@@ -123,7 +130,12 @@ export default function House({ account, onClose, local, vaultKey, title }: { ac
     await loadStyles(); void account.refresh(); chooseStyle(id); setOffer(null); setNote('');
   };
   const apply = useCallback((a: Answer): boolean => {
-    if (a.ok && a.vault) { setVault(normalize(a.vault)); setNote(''); void account.refresh(); return true; }
+    if (a.ok && a.vault) {
+      setVault(normalize(a.vault)); void account.refresh();
+      const told = [...(a.left ?? []).map((w) => `${(w.name ?? 'A ward').toUpperCase()} HAS LEFT THE HOUSE: TOO FEW ROOMS AND TOO LITTLE CHEER`), ...(a.stolen ?? []).map(() => 'A PIECE OF LOOT HAS GONE MISSING: YOU SUSPECT ONE OF YOUR WARDS, WHO HAVE BEEN GRUMBLING')];
+      setNote(told.join(' · '));
+      return true;
+    }
     if (a.reason === 'stale') void call({ action: 'visit' }).then((r) => { if (r.vault) setVault(normalize(r.vault)); });
     setNote(REASONS[a.reason ?? ''] ?? a.reason ?? 'That did not work.');
     return false;
@@ -138,6 +150,7 @@ export default function House({ account, onClose, local, vaultKey, title }: { ac
     return ok;
   };
 
+  const moodNow = vault && vault.settlers.length > 0 ? (() => { void moodTick; return moodAt(vault, Date.now()); })() : null;
   if (!vault) {
     return (
       <div className="em-house" role="dialog" aria-modal="true" aria-label="Your house">
@@ -163,6 +176,20 @@ export default function House({ account, onClose, local, vaultKey, title }: { ac
           <button type="button" aria-label="Next style" onClick={() => stepStyle(1)}>▼</button>
         </div>
       </div>
+      {vault && <WardBar vault={vault} mood={moodNow} onRename={(w) => setRenameWard({ id: w.id, name: w.name ?? '' })} />}
+      {vault && settlersWaiting(vault) > 0 && <WardArrival busy={busy} onWelcome={(race, sex, nm) => void act({ action: 'settler', kind: sex, race, name: nm })} />}
+      {renameWard && (
+        <div className="em-namer" role="dialog" aria-label="Rename a ward" onClick={() => setRenameWard(null)}>
+          <div className="em-namer-card" onClick={(e) => e.stopPropagation()}>
+            <p>WHAT SHOULD THEY BE CALLED?</p>
+            <input value={renameWard.name} maxLength={10} autoFocus autoComplete="off" spellCheck={false} onChange={(e) => setRenameWard({ ...renameWard, name: e.target.value })} />
+            <div className="em-namer-row">
+              <button type="button" className="em-btn em-btn-ghost" onClick={() => setRenameWard(null)}>CANCEL</button>
+              <button type="button" className="em-btn" disabled={busy || !renameWard.name.trim()} onClick={async () => { const ok = await act({ action: 'rename', id: renameWard.id, name: renameWard.name.trim() }); if (ok) setRenameWard(null); }}>INSCRIBE</button>
+            </div>
+          </div>
+        </div>
+      )}
       {naming && (
         <div className="em-namer" role="dialog" aria-label="Name your hearthstile" onClick={() => setNaming(false)}>
           <div className="em-namer-card" onClick={(e) => e.stopPropagation()}>
@@ -590,6 +617,7 @@ function Scene({ style, homeStyle, ownsStyle, septims, onBuyStyle, vault, level,
             </svg>
           )}
           {scene}
+          <WardLayer vault={vault} level={level} has={has} toPx={S} boxesOf={(rm) => { const rc = armsOf(rm, has)[0]; const small = SMALL.has(rm.type); return rm.type === 'hallway' || rm.type === 'stairs' ? [] : rm.furniture.map((item) => { const p = spotOf(rm, item); const sd = sideOf(item, small) / 2; return { id: slotOf(item), box: { x: rc.x + (p.u - sd) * rc.w, y: rc.y + (p.v - sd) * rc.d, w: 2 * sd * rc.w, d: 2 * sd * rc.d } }; }); }} />
           <svg className="em-bldg-hit" style={{ left: hb.x, top: hb.y }} width={hb.w} height={hb.h} viewBox={`${hb.x} ${hb.y} ${hb.w} ${hb.h}`}>
             {shaped.map(({ r, idx, arms }) => arms.map((rc, i) => (
               <polygon key={`h${idx}-${i}`} className="em-bldg-room" points={pts([S(rc.x, rc.y), S(rc.x + rc.w, rc.y), S(rc.x + rc.w, rc.y + rc.d), S(rc.x, rc.y + rc.d)])} onClick={(e) => { e.stopPropagation(); tapRoom(idx); }}><title>{roomDef(r.type).name}</title></polygon>
@@ -793,7 +821,7 @@ function seedHouse(now: number): VaultHome {
     b('hallway', ec + 1, er); b('hallway', ec + 2, er); b('hallway', ec + 3, er); b('hallway', ec + 2, er + 1); b('hallway', ec + 2, er + 2); b('hallway', ec + 3, er + 2); b('hallway', ec + 2, er - 1); b('living', ec + 4, er);
     return v;
   }
-  b('hallway', ec + 1, er); b('hallway', ec + 2, er); b('living', ec + 3, er); b('hallway', ec, er - 1); b('bedroom', ec, er - 2); b('hallway', ec + 1, er + 1); b('stairs', ec + 1, er + 2, 'b');
+  b('hallway', ec + 1, er); b('hallway', ec + 2, er); b('living', ec + 3, er); b('hallway', ec, er - 1); b('bedroom', ec, er - 2); b('hallway', ec + 1, er + 1); b('stairs', ec + 1, er + 2, 'b'); if (new URLSearchParams(window.location.search).has('wards')) { b('kitchen', ec + 3, er + 1); b('dining', ec + 3, er - 1); }
   return v;
 }
 

@@ -781,3 +781,28 @@ button { font: inherit; }
 .em-previewbar .em-placebar-ok.em-buy { width: auto; min-width: 84px; padding: 0 12px; font-size: 18px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; }
 .em-stylebox.locked { opacity: 1; }
 .em-bldg-piece.held { filter: drop-shadow(0 0 2px rgba(255, 244, 200, 1)) drop-shadow(0 3px 3px rgba(0, 0, 0, 0.55)); }
+
+/* the wards */
+.em-wards { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }
+.em-ward { position: absolute; max-width: none; pointer-events: none; filter: drop-shadow(0 3px 3px rgba(0, 0, 0, 0.55)); }
+.em-ward-bar { margin: 0 12px 4px; display: grid; gap: 4px; font-size: 11px; letter-spacing: 0.12em; }
+.em-ward-mood { display: flex; align-items: center; gap: 8px; }
+.em-ward-mood span { color: var(--sky-dim, #c9c2b0); }
+.em-ward-meter { flex: 1; max-width: 160px; height: 8px; border: 1px solid var(--sky-line, rgba(201, 194, 176, 0.6)); }
+.em-ward-meter > div { height: 100%; background: var(--sky-ink, #f2f2ee); }
+.em-ward-mood em { font-style: normal; color: var(--sky-dim, #c9c2b0); }
+.em-ward-roster { display: flex; flex-wrap: wrap; gap: 4px 6px; align-items: center; }
+.em-ward-roster span { color: var(--sky-dim, #c9c2b0); }
+.em-ward-roster button { background: transparent; color: inherit; border: 1px solid var(--sky-line, rgba(201, 194, 176, 0.5)); font: inherit; letter-spacing: 0.08em; padding: 2px 8px; cursor: pointer; }
+.em-ward-arrival { position: absolute; inset: 0; z-index: 40; display: grid; place-items: center; background: rgba(0, 0, 0, 0.68); }
+.em-ward-card { width: min(90vw, 380px); display: flex; flex-direction: column; gap: 10px; padding: 14px; background: rgba(11, 13, 16, 0.97); border: 1px solid var(--sky-line, rgba(201, 194, 176, 0.6)); max-height: 92vh; overflow-y: auto; }
+.em-ward-card h3 { margin: 0; font-weight: 400; font-size: 13px; letter-spacing: 0.24em; text-align: center; }
+.em-ward-card p { margin: 0; text-align: center; }
+.em-ward-pick { display: flex; align-items: center; justify-content: center; gap: 8px; }
+.em-ward-pick > button { width: 36px; height: 44px; background: transparent; color: inherit; border: 1px solid var(--sky-line, rgba(201, 194, 176, 0.5)); font-size: 22px; cursor: pointer; }
+.em-ward-pick figure { margin: 0; text-align: center; }
+.em-ward-pick img { display: block; width: 170px; height: 170px; object-fit: cover; border: 1px solid var(--sky-line, rgba(201, 194, 176, 0.5)); }
+.em-ward-pick figcaption { margin-top: 4px; font-size: 12px; letter-spacing: 0.18em; }
+.em-ward-name { display: grid; gap: 4px; font-size: 10px; letter-spacing: 0.14em; }
+.em-ward-name span { display: flex; gap: 6px; }
+.em-ward-name input { flex: 1; min-width: 0; padding: 8px 10px; background: transparent; color: inherit; border: 1px solid var(--sky-line, rgba(201, 194, 176, 0.5)); font: inherit; font-size: 16px; }
