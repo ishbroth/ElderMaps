@@ -906,6 +906,31 @@ export default function App() {
   }, [local, account.home?.lat, account.home?.lng, account.home?.placeId, account.profile?.sigilCity, world]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => { if (local && look === 'vivid') setLook('skyrim'); else if (!local && look === 'skyrim') setLook('vivid'); }, [local]); // eslint-disable-line react-hooks/exhaustive-deps
+  // the famous buildings of the city (its own quests), on the city's map only: large marks so they are seen well even when zoomed out, and in the Quests lists while in the city
+  const [cityQuests, setCityQuests] = useState<Spot[]>([]);
+  const questMarks = useRef<HtmlMarkerHandle[]>([]);
+  useEffect(() => {
+    const m = fogMetro.current;
+    if (!local || !m || !world) { setCityQuests([]); return; }
+    let off = false;
+    void fetch(`${import.meta.env.BASE_URL}data/cityquests/${m.id}.json`).then((r) => (r.ok ? r.json() : null)).then((d: { quests: { id: string; real: string; name: string; kind: string; pic: string; lat: number; lng: number; lore: string }[] } | null) => {
+      if (off || !d) return;
+      setCityQuests(d.quests.map((q) => ({ id: q.id, kind: q.kind, real: q.real, name: q.name, province: world.provinceAt(q.lat, q.lng), lat: q.lat, lng: q.lng, fame: 500, pic: q.pic, note: q.lore })));
+    }).catch(() => undefined);
+    return () => { off = true; };
+  }, [local, world]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    questMarks.current.forEach((h) => h.setMap(null)); questMarks.current = [];
+    const map = mapRef.current;
+    if (!local || !map || !cityQuests.length) return;
+    for (const q of cityQuests) {
+      const el = pinElement(q, readableInk(PROVINCES[q.province]), seenRef.current.has(q.id), false, cleared.has(q.id), () => { setSelected(q); showMap(); });
+      el.classList.add('em-quest-big');
+      const h = createHtmlMarker({ position: { lat: q.lat, lng: q.lng }, element: el, zIndex: 20 });
+      h.setMap(map); questMarks.current.push(h);
+    }
+    return () => { questMarks.current.forEach((h) => h.setMap(null)); questMarks.current = []; };
+  }, [local, cityQuests, cleared]); // eslint-disable-line react-hooks/exhaustive-deps
   const locate = async () => {
     const map = mapRef.current;
     if (!map || !world) return;
@@ -1333,6 +1358,7 @@ export default function App() {
             <button type="button" className="em-card-x" onClick={() => setSelected(null)} aria-label="Close">×</button>
             <div className="em-card-icon" dangerouslySetInnerHTML={{ __html: selected.kind === 'crest' ? crestSvg(selected.real, selected.iso2) : glyph(selected.pic ?? (selected.kind === 'landmark' ? glyphForCategory(selected.note) : selected.kind)) }} />
             <h2><span translate="no">{selected.name}</span> {cleared.has(selected.id) ? <span className="em-status">[Purged]</span> : glimpsed.has(selected.id) ? <span className="em-status">[Glimpsed]</span> : seen.has(selected.id) ? <span className="em-status">[Found]</span> : <span className="em-status em-uncharted">Uncharted</span>}</h2>
+            {selected.id.startsWith('q:') && <p className="em-card-blurb em-quest-lore">{selected.note}</p>}
             <p className="em-card-kind">{kindTitle(selected.kind, province.id, selected.real)} · {province.name}{world && isOutpost(province.id, world.homeProvinceAt(selected.lat, selected.lng)) ? ' [Outpost]' : ''}</p>
             {selected.real !== selected.name && <p className="em-card-real">in the old tongue: {selected.real}</p>}
             {!cleared.has(selected.id) && (() => { const q = questOf(selected); return <><p className="em-card-blurb em-card-foes">FOES: {q.foes}</p><p className="em-card-blurb em-card-foes">{seen.has(selected.id) ? 'SPOILS' : 'HELD SPOILS'}: {q.spoils}{seen.has(selected.id) ? '' : ' (paid when you visit in person)'}</p></>; })()}
@@ -1395,7 +1421,7 @@ export default function App() {
         <Ledger mapLink={() => { const m = mapRef.current; const c = m?.getCenter(); return c ? `${window.location.origin}/?at=${c.lat().toFixed(4)},${c.lng().toFixed(4)},${m?.getZoom() ?? 5}` : window.location.origin; }} mapWhere={() => { const c = mapRef.current?.getCenter(); return c ? `${Math.abs(c.lat()).toFixed(2)}°${c.lat() >= 0 ? 'N' : 'S'}  ${Math.abs(c.lng()).toFixed(2)}°${c.lng() >= 0 ? 'E' : 'W'}` : ''; }} mapTitle={() => (region ?? 'The Realm')} glimpsed={glimpsed} zoom={zoomShown} account={account} found={foundSpots} cleared={cleared} selected={selected} onOpenSpot={(sp) => { setSelected(sp); setViewing(sp); showMap(); mapRef.current?.panTo({ lat: sp.lat, lng: sp.lng }); }}
           onAccount={() => setAccountOpen(true)} onShop={() => setShopOpen(true)} onBuy={() => setBuyOpen(true)} onShareMap={() => void shareMap()} query={query} onQuery={setQuery} onSearch={(e) => void search(e)} onPick={(t) => { setQuery(t); void searchFor(t); }}
           following={following} onToggleFollow={() => { if (following) { setFollowing(false); rememberFollow(false); } else void locate(); }} voiceOn={voiceOn} onToggleVoice={() => { setVoiceEnabled(!voiceOn); setVoiceOn(!voiceOn); }}
-          onConscript={accountsEnabled && !account.session ? () => { buzz('tap'); setAccountOpen(true); } : undefined} onHouse={() => setHouseOpen(true)} nearby={nearby} legendSpots={legend ? legendSpots : null} legendName={legend && world ? loreName(legend.name, world.provinceOfSpot('', legend.lat, legend.lng, legend.country)) : null} invent={(name, iso) => (world ? loreName(name, world.provinceOfCountry(iso)) : name)} originName={originName} homeAddress={homeAddress} region={region} hapticsOn={hapticsOn} onToggleHaptics={() => { setHapticsEnabled(!hapticsOn); setHapticsOn(!hapticsOn); }} onTryCity={(c) => { const m = mapRef.current; if (!m) return; m.panTo({ lat: c.lat, lng: c.lng }); m.setZoom(Math.min(MAX_ZOOM, 9)); }} />
+          onConscript={accountsEnabled && !account.session ? () => { buzz('tap'); setAccountOpen(true); } : undefined} onHouse={() => setHouseOpen(true)} nearby={local && cityQuests.length ? cityQuests : nearby} legendSpots={legend ? legendSpots : null} legendName={legend && world ? loreName(legend.name, world.provinceOfSpot('', legend.lat, legend.lng, legend.country)) : null} invent={(name, iso) => (world ? loreName(name, world.provinceOfCountry(iso)) : name)} originName={originName} homeAddress={homeAddress} region={region} hapticsOn={hapticsOn} onToggleHaptics={() => { setHapticsEnabled(!hapticsOn); setHapticsOn(!hapticsOn); }} onTryCity={(c) => { const m = mapRef.current; if (!m) return; m.panTo({ lat: c.lat, lng: c.lng }); m.setZoom(Math.min(MAX_ZOOM, 9)); }} />
       )}
     </div>
   );

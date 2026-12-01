@@ -849,3 +849,7 @@ button { font: inherit; }
 .em-fog-note .em-legend-buy { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 12px; font-size: 10px; line-height: 1.1; }
 .em-legend-price { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; letter-spacing: 0.08em; }
 .em-count.up { bottom: 88px; }
+
+/* the city's own quests: large marks, seen well even when the city is zoomed out */
+.em-quest-big .em-ico { width: 44px; height: 44px; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.8)); }
+.em-quest-lore { font-style: italic; margin: 2px 0 6px; }

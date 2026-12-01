@@ -17,7 +17,28 @@ const spire = (x: number, w: number, h: number, peak: number): string => `M${x} 
 const keepBlock = (x: number, w: number, h: number): string => `M${x} 21.5V${21.5 - h}h${w * 0.2}v-1.4h${w * 0.2}v1.4h${w * 0.2}v-1.4h${w * 0.2}v1.4h${w * 0.2}V21.5Z`;
 const door = (x: number, w: number, h: number): string => `M${x} 21.5v-${h - w / 2}a${w / 2} ${w / 2} 0 0 1 ${w} 0v${h - w / 2}Z`;
 
+
+// ---- the places of a city (its quests): a hall, a court, a tavern, a temple, a gate of the Daedra, a cemetery, a funeral hall, a bank, a gaming house, an inn, a mages' tower, a shop of herbs, a weapon shop, a guild ----
+const fillP = (d: string): Part => ({ d });
+const lineP = (d: string, w = 1.8): Part => ({ d, line: w });
+const CITY: Record<string, Part[]> = {
+  townhall: [fillP('M3 21.5V11l9-6.6L21 11v10.5Zm6-0v-5.2a3 3 0 0 1 6 0v5.2Z'), lineP('M12 4.4V1.6M12 1.6l3 1.2-3 1.2', 1.4)],
+  courthouse: [fillP('M2.8 8.4 12 3l9.2 5.4Zm1.4 1.6h2.6v8H4.2Zm4.4 0h2.6v8H8.6Zm4.4 0h2.6v8H13Zm4.4 0h2.4v8h-2.4ZM2.8 19.2h18.4v2.2H2.8Z')],
+  tavern: [fillP('M5 7h10v11.4a2.6 2.6 0 0 1-2.6 2.6H7.6A2.6 2.6 0 0 1 5 18.4Z'), lineP('M15 9.4h2.6a2.2 2.2 0 0 1 0 4.4H15', 1.8), lineP('M7.6 3.4c0 1.4 1.4 1.4 1.4 2.6M11 3.4c0 1.4 1.4 1.4 1.4 2.6', 1.4)],
+  temple: [fillP('M12 2.4 21 9H3Z'), fillP('M5 10.4h2.4V18H5Zm5.8 0h2.4V18h-2.4Zm5.8 0H19V18h-2.4ZM3.2 19.2h17.6v2.2H3.2Z')],
+  daedric: [fillP('M3 21.5 12 2.6l9 18.9Z'), lineP('M12 9.2c3 0 5 2.2 5 3.6s-2 3.6-5 3.6-5-2.2-5-3.6 2-3.6 5-3.6Z', 1.4), fillP('M12 11.4a1.4 1.4 0 1 0 0 2.8 1.4 1.4 0 0 0 0-2.8Z')],
+  cemetery: [fillP('M4 21.5v-10a4 4 0 0 1 8 0v10Zm8 0v-7a3 3 0 0 1 6 0v7Z'), lineP('M8 12.6v4.2M6.4 14.4h3.2', 1.3)],
+  funeral: [fillP('M3 21.5V12l9-7 9 7v9.5Z'), lineP('M12 11.4v6.2M9.4 13.4h5.2', 1.8)],
+  bank: [fillP('M3 9.4 12 3l9 6.4v1.6H3Zm1.6 2.6h2.6v7H4.6Zm4.6 0h2.6v7H9.2Zm4.6 0h2.6v7h-2.6Zm4.6 0H21v7h-2.6ZM2.6 19.8h18.8v2H2.6Z')],
+  casino: [fillP('M5 5h14a1.6 1.6 0 0 1 1.6 1.6v10.8A1.6 1.6 0 0 1 19 19H5a1.6 1.6 0 0 1-1.6-1.6V6.6A1.6 1.6 0 0 1 5 5Zm3.4 3.6a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6Zm7.2 0a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6ZM12 11.4a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6Zm-3.6 2.6a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6Zm7.2 0a1.3 1.3 0 1 0 0 2.6 1.3 1.3 0 0 0 0-2.6Z')],
+  inn: [fillP('M3 21.5v-10l9-6.4 9 6.4v10Z'), lineP('M7 15.6h10M7 12.2h10', 1.4), fillP('M10.4 21.5v-3h3.2v3Z')],
+  mage: [fillP('M8 21.5V10L12 2.8l4 7.2v11.5Z'), lineP('M12 8.4l.9 2.2 2.3.2-1.8 1.5.6 2.3-2-1.3-2 1.3.6-2.3-1.8-1.5 2.3-.2Z', 1.1)],
+  herbs: [fillP('M7 12h10v6.4A2.6 2.6 0 0 1 14.4 21H9.6A2.6 2.6 0 0 1 7 18.4Z'), lineP('M12 12V5.6M12 8.6c-2.6 0-3.6-1.4-3.6-3.4 2.2 0 3.6 1.2 3.6 3.4Zm0 1.4c2.6 0 3.6-1.4 3.6-3.4-2.2 0-3.6 1.2-3.6 3.4Z', 1.4)],
+  weapons: [lineP('M5 19 19 5M14 4.4 19.6 5l.6 5.6M19 19 5 5M10 4.4 4.4 5l-.6 5.6', 2.2), lineP('M3.6 16.4l4 4M20.4 16.4l-4 4', 2)],
+  guild: [fillP('M12 2.4 20.6 6v6.6c0 4.4-3.4 7.6-8.6 9-5.2-1.4-8.6-4.6-8.6-9V6Z'), lineP('M12 7v8M8.4 9.6h7.2', 1.6)],
+};
 export const MORE: Record<string, Part[]> = {
+  ...CITY,
   // ---- ruins ----
   ruinarch: [fill('M3.5 21.5V10.5h3.2v11Zm13.8 0V8.2h3.2v13.3Z'), line('M6.7 10.5C7.2 5.8 12 4.4 14 6.2', 2.1), fill('M9 21.5l.7-3.2 1.5 1.1 1.3-2.5.8 4.6Z')],
   ruincolumns: [fill('M3.6 21.5V9.6h2.8v11.9Zm6.2 0V5.6h2.8v15.9Zm6.2 0v-9.4h2.8v9.4Z'), fill('M2.8 8.4h4.4V9.8H2.8Zm6.2-4h4.4v1.4H9Z'), fill('M2.5 21.5h19v1.1h-19Z')],

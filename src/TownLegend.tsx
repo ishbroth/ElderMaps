@@ -30,7 +30,7 @@ interface Props {
 function pin(spot: Spot, glimpsed: boolean, onPick: () => void): HTMLElement {
   const el = document.createElement('button');
   el.type = 'button';
-  el.className = `em-pin em-legend-pin em-k-${spot.kind}${glimpsed ? ' em-glimpsed' : ''}`;
+  el.className = `em-pin em-legend-pin em-k-${spot.kind}${glimpsed ? ' em-glimpsed' : ''}${spot.id.startsWith('q:') ? ' em-quest-big' : ''}`;
   el.setAttribute('aria-label', spot.name);
   const icon = document.createElement('span');
   icon.className = 'em-ico';
@@ -113,6 +113,11 @@ export default function TownLegend({ onPlaces, metro, province, world, signedIn,
       put({ id: `k:${metro.id}:${name}`, kind, real: name, name: kind === 'keep' ? `${loreName(metro.name, province)} Keep` : name, province, lat, lng, fame, note: kind === 'landmark' ? category : `Round ${loreName(metro.name, province)}` }, false);
     }
     onPlaces?.([...shown]);
+    // the famous buildings of the city, with large marks
+    void fetch(`${import.meta.env.BASE_URL}data/cityquests/${metro.id}.json`).then((r) => (r.ok ? r.json() : null)).then((d: { quests: { id: string; real: string; name: string; kind: string; pic: string; lat: number; lng: number; lore: string }[] } | null) => {
+      if (off || !d) return;
+      for (const q of d.quests) put({ id: q.id, kind: q.kind, real: q.real, name: q.name, province, lat: q.lat, lng: q.lng, fame: 500, pic: q.pic, note: q.lore }, false);
+    }).catch(() => undefined);
     // every place travellers have glimpsed in this city
     void legendPlaces(metro.id).then((r) => {
       if (off || !r.ok) return;
