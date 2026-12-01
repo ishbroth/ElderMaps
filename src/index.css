@@ -823,3 +823,16 @@ button { font: inherit; }
 .em-faceoffer-card h3 { margin: 0; font-weight: 400; font-size: 13px; letter-spacing: 0.22em; text-align: center; }
 .em-faceoffer-card p { margin: 0; font-size: 12px; line-height: 1.5; text-align: center; }
 .em-link { background: transparent; border: 0; color: inherit; text-decoration: underline; font: inherit; cursor: pointer; padding: 0; }
+
+/* the mini-games keep the dragonview look of the buttons and the text whatever look the map has */
+:root[data-look='oblivion'] .em-combat, :root[data-look='oblivion'] .em-house, :root[data-look='oblivion'] .em-scene.em-account ~ .em-house {
+  --sky-ink: #f2f2ee; --sky-on: #0c1014; --sky-dim: #9aa3a8; --sky-panel: rgba(12, 16, 20, 0.84); --sky-line: rgba(201, 194, 176, 0.45);
+}
+:root[data-look='oblivion'] .em-combat .em-btn, :root[data-look='oblivion'] .em-house .em-btn { color: var(--sky-panel); background: var(--sky-ink); border-color: var(--sky-ink); }
+:root[data-look='oblivion'] .em-combat .em-btn-ghost, :root[data-look='oblivion'] .em-house .em-btn-ghost { color: var(--sky-ink); background: transparent; border-color: var(--sky-line); }
+/* the ME button keeps its own dark face and light ink in both looks */
+.em-locate { color: #f2f2ee; }
+.em-locate.on { color: #0c1014; background: #f2f2ee; }
+/* the zoom buttons keep a solid dark face and white signs in both looks, in the haze of war too */
+.em-map .gm-bundled-control .gm-control-active { background-color: #14110d !important; border-color: rgba(242, 242, 238, 0.85) !important; filter: none !important; }
+.em-map .gm-bundled-control .gm-control-active img { filter: invert(1) brightness(2) !important; opacity: 1 !important; }

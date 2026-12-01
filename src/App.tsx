@@ -352,7 +352,7 @@ export default function App() {
   useEffect(() => onAppUrl((url) => { void completeSignInFromUrl(url).then((ok) => { if (ok) void account.refresh(); }); }), [account]);
 
   // anything opened from the info section (a place, the account, the shop, the house...) shows on the map: the page is brought back up to it
-  useEffect(() => { if (selected || viewing || legend || accountOpen || shopOpen || buyOpen || houseOpen || toast || trip) document.querySelector('.em-app')?.scrollTo({ top: 0, behavior: 'smooth' }); }, [selected, viewing, legend, accountOpen, shopOpen, buyOpen, houseOpen, toast, trip]);
+  useEffect(() => { if (selected || viewing || legend || accountOpen || shopOpen || buyOpen || houseOpen || trip) document.querySelector('.em-app')?.scrollTo({ top: 0, behavior: 'smooth' }); }, [selected, viewing, legend, accountOpen, shopOpen, buyOpen, houseOpen, trip]); // (not for a toast: one that came up while the ledger was being scrolled used to throw the page back to the map)
 
   const say = useCallback((text: string) => {
     setToast(text);
