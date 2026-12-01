@@ -308,6 +308,13 @@ function Scene({ style, homeStyle, ownsStyle, septims, onBuyStyle, vault, level,
     return { cx: b.cx, cy: b.cy, k: Math.min(kMid * 1.7, 5.4), oy: 0 };
   };
   const [settled, setSettled] = useState(0);
+  /** The room just set down: once the house has it, the camera stays on it (it would otherwise go back to the room that was open before). */
+  const justBuilt = useRef<{ level: number; col: number; row: number } | null>(null);
+  useEffect(() => {
+    const j = justBuilt.current; if (!j) return;
+    const i = vault.rooms.findIndex((r) => r.level === j.level && r.col === j.col && r.row === j.row);
+    if (i >= 0) { justBuilt.current = null; setFocus(i); setMode('close'); }
+  }, [vault]);
   const roomCount = shaped.length;
   const first = useRef(true);
   useLayoutEffect(() => {
@@ -604,7 +611,7 @@ function Scene({ style, homeStyle, ownsStyle, septims, onBuyStyle, vault, level,
             <small>Flip the styles in the menu above to see it in each. Setting it builds it.</small>
             <div>
               <button type="button" className="em-placebar-x" onClick={() => setPreview(null)} aria-label="Cancel: nothing is spent">×</button>
-              <button type="button" className={'em-placebar-ok' + (ownsStyle ? '' : ' em-buy')} disabled={busy} onClick={async () => { if (!ownsStyle) { setPlans(true); return; } await ask(buildRecipe(vault, preview.type), async (pay) => { const ok = await act({ action: 'build', type: preview.type, level, col: preview.col, row: preview.row, style, ...(pay ? { payShort: true } : {}), ...preview.extra }); if (ok) setPreview(null); return ok; }); }} aria-label={ownsStyle ? 'Set it: build the room' : 'Buy the plans of this style for 400 septims'}>{ownsStyle ? '✓' : <><Coin size={20} />400</>}</button>
+              <button type="button" className={'em-placebar-ok' + (ownsStyle ? '' : ' em-buy')} disabled={busy} onClick={async () => { if (!ownsStyle) { setPlans(true); return; } await ask(buildRecipe(vault, preview.type), async (pay) => { justBuilt.current = { level, col: preview.col, row: preview.row }; const ok = await act({ action: 'build', type: preview.type, level, col: preview.col, row: preview.row, style, ...(pay ? { payShort: true } : {}), ...preview.extra }); if (ok) setPreview(null); else justBuilt.current = null; return ok; }); }} aria-label={ownsStyle ? 'Set it: build the room' : 'Buy the plans of this style for 400 septims'}>{ownsStyle ? '✓' : <><Coin size={20} />400</>}</button>
             </div>
           </div>
         )}

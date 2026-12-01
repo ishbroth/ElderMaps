@@ -45,7 +45,9 @@ const ROOMS = {
 };
 const [style, ...only] = process.argv.slice(2);
 if (!KEY || !STYLES[style]) { console.log('usage: <style> [roomId ...]'); process.exit(1); }
-const ids = only.length ? only : Object.keys(ROOMS);
+// NODOORS=1: the rooms again with solid walls (the game cuts its own doorway where a room joins another, in the style of the room), the old painting given as the reference so the look stays
+const NODOORS = !!process.env.NODOORS;
+const ids = only.length ? only : NODOORS ? Object.keys(ROOMS).filter((r) => !['entry', 'stairs', 'hallway'].includes(r)) : Object.keys(ROOMS);
 const template = fs.readFileSync(path.join(ROOT, '_data', 'house', 'template.png')).toString('base64');
 
 /** Magenta to transparent: how far a pixel is from the key colour decides how see-through it is. */
@@ -60,12 +62,16 @@ async function cut(buf) {
   return sharp(data, { raw: info }).resize(1024, 820, { fit: "fill" }).webp({ quality: 88, alphaQuality: 95 }).toBuffer();
 }
 
+const SOLID = ' IMPORTANT, THE WALLS ARE SOLID: the two back walls have NO doorway, NO archway, NO open door, NO gateway, NO passage and NO floor-length opening of any kind, and no door-shaped panel, because a doorway will be cut into the middle of each wall by the game later. Keep the lower two thirds of each back wall, and especially the middle third of each wall, plain continuous wall material only (no fireplace, window, shelf, alcove, niche, hanging, banner, curtain, lamp or carving there). Put windows high and small (their sill well above head height, never reaching the floor) and spaced toward the ends of the walls, and put the decoration high up and in the corners. The painting in the second reference picture is this same room as it was, WITH doorways: keep its architecture, materials, colours, floor, lighting and mood exactly, and only remove the doorways, arches and openings by closing them with the same wall material.';
+
 async function one(id) {
   const out = path.join(ROOT, 'public', 'house', style, `${id}.webp`);
   if (fs.existsSync(out) && !process.env.REDO) return;
-  const prompt = `Keep this exact isometric cutaway silhouette (the floor diamond and the two back walls, the magenta stays flat magenta) and paint it as the inside of a ${ROOMS[id]} in ${STYLES[style]}. Realistic high-fantasy video game render, rich detailed textures, soft warm light, painterly realism, no outline. The room is EMPTY: no furniture, no people, no rugs and nothing standing on the floor, only the architecture, wall finishes, floor material, windows and doors in the walls. Do not move or resize any edge of the shape. IMPORTANT: everything outside the room stays flat pure magenta (#FF00FF); never paint a background or fill the frame, the room is only the floor diamond and its two back walls.`;
+  let prompt = `Keep this exact isometric cutaway silhouette (the floor diamond and the two back walls, the magenta stays flat magenta) and paint it as the inside of a ${ROOMS[id]} in ${STYLES[style]}. Realistic high-fantasy video game render, rich detailed textures, soft warm light, painterly realism, no outline. The room is EMPTY: no furniture, no people, no rugs and nothing standing on the floor, only the architecture, wall finishes, floor material, windows and doors in the walls. Do not move or resize any edge of the shape. IMPORTANT: everything outside the room stays flat pure magenta (#FF00FF); never paint a background or fill the frame, the room is only the floor diamond and its two back walls.`;
+  const oldRaw = NODOORS && !process.env.NOREF && fs.existsSync(path.join(RAW, `${style}-${id}.png`)) ? fs.readFileSync(path.join(RAW, `${style}-${id}.png`)).toString('base64') : null;
+  if (NODOORS) { prompt = prompt.replace(', only the architecture, wall finishes, floor material, windows and doors in the walls', ', only the architecture, wall finishes and floor material, and a few high small windows') + SOLID; if (oldRaw) fs.writeFileSync(path.join(RAW, `${style}-${id}.before.png`), Buffer.from(oldRaw, 'base64')); }
   for (let attempt = 0; attempt < 3; attempt++) {
-    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${KEY}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ contents: [{ parts: [{ inlineData: { mimeType: 'image/png', data: template } }, { text: prompt }] }], generationConfig: { responseModalities: ['TEXT', 'IMAGE'] } }) });
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${KEY}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ contents: [{ parts: [{ inlineData: { mimeType: 'image/png', data: template } }, ...(oldRaw ? [{ inlineData: { mimeType: 'image/png', data: oldRaw } }] : []), { text: prompt }] }], generationConfig: { responseModalities: ['TEXT', 'IMAGE'] } }) });
     const j = await r.json();
     const img = j.candidates?.[0]?.content?.parts?.find((p) => p.inlineData);
     if (!img) { console.log(id, 'no image, retrying'); continue; }
