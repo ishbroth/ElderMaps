@@ -853,3 +853,13 @@ button { font: inherit; }
 /* the city's own quests: large marks, seen well even when the city is zoomed out */
 .em-quest-big .em-ico { width: 44px; height: 44px; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.8)); }
 .em-quest-lore { font-style: italic; margin: 2px 0 6px; }
+
+/* the controls down the right side line up with the right edge of the look switch above them */
+.em-mapshare, .em-compass, .em-locate { right: max(14px, env(safe-area-inset-right)) !important; }
+.em-map .gm-bundled-control { margin-right: max(14px, env(safe-area-inset-right)) !important; }
+.em-tools .em-cloud { order: -1; }
+/* the dragon-tongue count */
+.em-dragon { display: inline-flex; align-items: center; flex-wrap: wrap; }
+.em-dragon-glyph { display: inline-grid; place-items: center; width: 0.95em; color: #d65a4a; }
+.em-dragon-real { display: inline-block; }
+.em-map .gm-bundled-control { margin-right: max(22px, calc(env(safe-area-inset-right) + 8px)) !important; }

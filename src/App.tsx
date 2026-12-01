@@ -34,6 +34,7 @@ import { createVivid, type Vivid } from './lib/vivid';
 import AccountModal from './Account';
 import { accountsEnabled, db, loadFound, reportDiscovery, useAccount } from './lib/account';
 import FaceIdOffer from './FaceIdOffer';
+import DragonCount from './DragonCount';
 import { createBuildingLayer, type BuildingLayer } from './lib/buildings';
 import { legendBaseSpots, legendGlimpsed } from './lib/legendSpots';
 import Coin from './Coin';
@@ -1333,7 +1334,6 @@ export default function App() {
   const pal = PALETTE[look];
   const step = trip?.route.steps[trip.step];
   const province = selected ? PROVINCES[selected.province] : null;
-  const seenCount = seen.size;
   const hint = useMemo(() => (zoomShown >= MAX_ZOOM ? 'THE MAP ENDS AT THE CITY GATES' : ''), [zoomShown]);
 
   return (
@@ -1354,6 +1354,7 @@ export default function App() {
           <header className="em-head">
             <div className="em-title"><h1>ELDERMAPS</h1><small>Traversing the Realm of Earthriel</small></div>
             <div className="em-tools">
+              {look === 'vivid' && !local && <button type="button" className={'em-cloud' + (cloudsOn ? ' on' : '')} aria-pressed={cloudsOn} aria-label={cloudsOn ? 'Clouds on' : 'Clouds off'} onClick={() => setCloudsOn(!cloudsOn)} title="Clouds over the map (yesterday's, from a satellite)"><svg viewBox="0 0 24 24" width="20" height="20" fill={cloudsOn ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true"><path d="M7 18a4 4 0 0 1-.6-7.96A5.5 5.5 0 0 1 17 8.5a4.5 4.5 0 0 1 .5 9.5Z" /></svg></button>}
                             <div className="em-look-switch" role="group" aria-label="Look of the map">
                 {local
                   ? <button type="button" className={look === 'oblivion' || legendSkin ? '' : 'on'} aria-pressed={look !== 'oblivion' && !legendSkin} onClick={() => { setLegendSkin(false); setLook('skyrim'); }}>LEGACY</button>
@@ -1361,7 +1362,6 @@ export default function App() {
                 <button type="button" className={look === 'oblivion' && !legendSkin ? 'on' : ''} aria-pressed={look === 'oblivion' && !legendSkin} onClick={() => { setLegendSkin(false); setLook('oblivion'); }}>PARCHMENT</button>
                 {local && fogMetro.current && legendsOwned.has(fogMetro.current.id) && <button type="button" className={legendSkin ? 'on' : ''} aria-pressed={legendSkin} onClick={() => { setLegendSkin(true); if (look === 'oblivion') setLook('skyrim'); }}>TOWN LEGEND</button>}
               </div>
-              {look === 'vivid' && !local && <button type="button" className={'em-cloud' + (cloudsOn ? ' on' : '')} aria-pressed={cloudsOn} aria-label={cloudsOn ? 'Clouds on' : 'Clouds off'} onClick={() => setCloudsOn(!cloudsOn)} title="Clouds over the map (yesterday's, from a satellite)"><svg viewBox="0 0 24 24" width="20" height="20" fill={cloudsOn ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true"><path d="M7 18a4 4 0 0 1-.6-7.96A5.5 5.5 0 0 1 17 8.5a4.5 4.5 0 0 1 .5 9.5Z" /></svg></button>}
             </div>
           </header>
         )}
@@ -1379,7 +1379,7 @@ export default function App() {
             <button type="button" className="em-btn" onClick={() => { const who = account.session?.user.id; if (who) { try { localStorage.setItem('eldermaps:bearings:' + who, '1'); } catch { /* fine */ } } setBearings(false); }}>YES, M'LORD</button>
           </div>
         )}
-        {!trip && <div className={'em-count' + (fogBar ? ' up' : '')}>{seenCount} PLACES DISCOVERED{hint ? ` · ${hint}` : ''}</div>}
+        {!trip && <div className={'em-count' + (fogBar ? ' up' : '')}><DragonCount text={`${(() => { const have = new Set(foundSpots.map((x) => x.id)); return (local ? [...legendSpots, ...cityQuests] : nearby).filter((x) => !(have.has(x.id) && glimpsed.has(x.id) && cleared.has(x.id))).length; })()} QUESTS AVAILABLE${hint ? ` · ${hint}` : ''}`} /></div>}
 
         {!ready && !problem && <div className="em-loading">UNFURLING THE MAP…</div>}
         {problem && <div className="em-loading em-problem">{problem}</div>}
