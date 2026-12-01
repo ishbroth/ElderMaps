@@ -553,6 +553,33 @@ function Scene({ style, homeStyle, ownsStyle, septims, onBuyStyle, vault, level,
     };
     const doors = [...doorsL.map((y) => doorAt('L', y)), ...doorsR.map((x) => doorAt('R', x))];
     const caps = type === 'hallway' ? [] : arms.map(capOf);
+    // the short passages: where a smaller room leaves black space between its wall and the next room's, a short corridor in this room's style runs from the doorway across the gap to the wall of the next room
+    if (type !== 'hallway' && type !== 'stairs') {
+      const pal = stairPal(rs), CW = 23, CH = Math.max(52, Math.min(keep * 0.55, 62));
+      const links: { along: 'x' | 'y'; lo: number; hi: number; pos: number }[] = [];
+      const lft = at(r.col - 1, r.row);
+      if (lft) { const l = armsOf(lft, has)[0]; if (rc.x - (l.x + l.w) > 2) links.push({ along: 'x', lo: l.x + l.w, hi: rc.x, pos: l.yc ?? (Math.max(rc.y, l.y) + Math.min(rc.y + rc.d, l.y + l.d)) / 2 }); }
+      for (let c = r.col; c < r.col + roomDef(type).slots; c++) {
+        const bk = at(c, r.row - 1); if (!bk) continue;
+        const b = armsOf(bk, has)[0];
+        if (rc.y - (b.y + b.d) > 2) links.push({ along: 'y', lo: b.y + b.d, hi: rc.y, pos: b.xc ?? (Math.max(rc.x, b.x, c * CELL) + Math.min(rc.x + rc.w, b.x + b.w, (c + 1) * CELL)) / 2 });
+      }
+      links.forEach((k, i) => {
+        const X = (a: number, v: number): number => (k.along === 'x' ? a : k.pos + v), Y = (a: number, v: number): number => (k.along === 'x' ? k.pos + v : a);
+        const q = (a: number, v: number, z: number) => S(X(a, v), Y(a, v), z);
+        const all = [k.lo, k.hi].flatMap((a) => [-CW, CW].flatMap((v) => [q(a, v, -9), q(a, v, CH)]));
+        const bx = Math.min(...all.map((p) => p[0])) - 6, by = Math.min(...all.map((p) => p[1])) - 6, bw = Math.max(...all.map((p) => p[0])) - bx + 12, bh = Math.max(...all.map((p) => p[1])) - by + 12;
+        parts.push(
+          <svg key={`link${idx}-${i}`} className="em-bldg-deco" style={{ left: bx, top: by }} width={bw} height={bh} viewBox={`${bx} ${by} ${bw} ${bh}`} aria-hidden="true">
+            <StairDefs style={rs} />
+            <polygon points={pts([q(k.lo, CW, 0), q(k.hi, CW, 0), q(k.hi, CW, -9), q(k.lo, CW, -9)])} fill={pal.slab} stroke={pal.ink} strokeWidth="1" strokeLinejoin="round" />
+            <polygon points={pts([q(k.lo, -CW, 0), q(k.hi, -CW, 0), q(k.hi, CW, 0), q(k.lo, CW, 0)])} fill={pal.floor} stroke={pal.ink} strokeWidth="1.1" strokeLinejoin="round" />
+            <polygon points={pts([q(k.lo, -CW, 0), q(k.hi, -CW, 0), q(k.hi, -CW, CH), q(k.lo, -CW, CH)])} fill={k.along === 'x' ? pal.faceR : pal.faceL} stroke={pal.dim} strokeWidth="0.8" strokeLinejoin="round" />
+            <polygon points={pts([q(k.lo, -CW, 0), q(k.hi, -CW, 0), q(k.hi, -CW, 12), q(k.lo, -CW, 12)])} fill="rgba(0,0,0,0.34)" />
+          </svg>,
+        );
+      });
+    }
     const allPts = [...caps.flat(), ...doors.flatMap((d) => d.outer), ...(caps.length ? [] : [S(rc.x, rc.y), S(rc.x + rc.w, rc.y + rc.d)])];
     const bx = Math.min(...allPts.map((q) => q[0])) - 8, by = Math.min(...allPts.map((q) => q[1])) - 8;
     const bw = Math.max(...allPts.map((q) => q[0])) - bx + 16, bh = Math.max(...allPts.map((q) => q[1])) - by + 16;
@@ -847,6 +874,11 @@ function seedHouse(now: number): VaultHome {
   if (new URLSearchParams(window.location.search).get('seedhouse') === '2') {
     // hallways joined every way: a straight run, a tee, a crossing and an elbow
     b('hallway', ec + 1, er); b('hallway', ec + 2, er); b('hallway', ec + 3, er); b('hallway', ec + 2, er + 1); b('hallway', ec + 2, er + 2); b('hallway', ec + 3, er + 2); b('hallway', ec + 2, er - 1); b('living', ec + 4, er);
+    return v;
+  }
+  if (new URLSearchParams(window.location.search).get('seedhouse') === '3') {
+    // small rooms (bathhouse, washhouse) set against bigger ones with no hallway between: the doorways get short passages across the gap
+    b('bathroom', ec + 1, er); b('living', ec + 2, er); b('laundry', ec + 2, er - 1); b('bedroom', ec + 1, er - 1); b('bathroom', ec + 3, er);
     return v;
   }
   b('hallway', ec + 1, er); b('hallway', ec + 2, er); b('living', ec + 3, er); b('hallway', ec, er - 1); b('bedroom', ec, er - 2); b('hallway', ec + 1, er + 1); b('stairs', ec + 1, er + 2, 'b'); if (new URLSearchParams(window.location.search).has('wards')) { b('kitchen', ec + 3, er + 1); b('dining', ec + 3, er - 1); }
