@@ -145,6 +145,7 @@ Deno.serve(async (req) => {
     // the building style: the one the app worked out from where the place lies on the map (checked here), else the realm's own
     const style = typeof b.style === 'string' && STYLE_IDS.has(b.style) ? b.style : null;
     let kit = sprinkleKit(kind, style ? kitForStyle(kind, style) : kitFor(kind, province), placeId);
+    if (/^c:Nuuk:/.test(placeId)) kit = 'seydaneen';   // (Nuuk is dressed as Seyda Neen)
     if (kit === 'oblivion') kit = oblivionMood(placeId, lat, province === 'shivering');
     const metro = await metroOf(lat, lng);
     await db.from('renders').upsert({ place_id: placeId, place_name: name, kit, kind, metro_id: metro, status: 'generating', started_at: new Date().toISOString(), lat, lng, discovered_by: user, created_at: new Date().toISOString() }, { onConflict: 'place_id' });

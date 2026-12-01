@@ -3,6 +3,8 @@
 
 /** The look of each style kit: what things are built of, their shapes, the mood. Used by province (the countryside) and, later, by district (inside a city). */
 export const KITS: Record<string, string> = {
+  // Nuuk alone: the look of Seyda Neen, the little Bitter Coast fishing village of Morrowind
+  seydaneen: 'the look of Seyda Neen from Morrowind, a tiny grey fishing village on a marshy coast: low rounded cream-and-sand plaster and old timber houses with curved, rust-brown tiled and thatched roofs, a squat Imperial census office of weathered timber and stone, a stout stone lighthouse, rickety wooden boardwalks and piers on stilts over shallow dark water and mud flats, rope, barrels, fishing nets and small rowboats, reeds, mossy rocks and gnarled marsh trees, drifting sea mist under a heavy overcast sky, muted grey-green and ochre colours, damp, lonely and weathered, lit by a pale cold daylight with a few warm lamplit windows.',
   nordic: 'Nordic style: heavy stone footings and weathered dark timber, steep turf and shingle roofs, carved dragon-head gables, iron-bound doors, smoke from roof vents, fur banners, pine forests and snow, cold blue-grey light with warm firelight in windows.',
   imperial: 'Imperial style: pale stone and whitewash with dark timber framing, red clay-tile roofs, round arches and columns, wrought iron lamps, banners, tidy cobbled streets, a warm temperate light.',
   breton: 'Breton high-medieval style: grey stone keeps and towers with steep slate roofs, pointed arches, heraldic banners, mist over green hills.',
