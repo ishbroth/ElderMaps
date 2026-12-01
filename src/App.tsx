@@ -1,6 +1,6 @@
 import { levelInfo } from './lib/points';
 import House, { HouseTest } from './House';
-import { onAppUrl } from './lib/native';
+import { isNative, onAppUrl } from './lib/native';
 import { completeSignInFromUrl } from './lib/account';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { distanceMeters, getFix, watchFixes, type LatLng } from './lib/geo';
@@ -33,6 +33,8 @@ import { bearingBetween, riderSvg } from './lib/rider';
 import { createVivid, type Vivid } from './lib/vivid';
 import AccountModal from './Account';
 import { accountsEnabled, db, loadFound, reportDiscovery, useAccount } from './lib/account';
+import FaceIdOffer from './FaceIdOffer';
+import { savedFaceIds } from './lib/faceid';
 import { buzz, hapticsEnabled, setHapticsEnabled } from './lib/haptics';
 import VoiceButton from './VoiceButton';
 import { nordify, setVoiceEnabled, speak, spokenDistance, stopSpeaking, voiceAvailable, voiceEnabled } from './lib/voice';
@@ -266,6 +268,14 @@ export default function App() {
   };
   const originName = (() => { const c = account.profile?.sigilCity; if (!c) return null; if (!world) return null; const iso = account.profile?.sigilIso ?? ''; const hit = [...world.cities.crest, ...world.cities.town, ...world.cities.village].find((x) => x[0] === c && x[5] === iso); return loreName(c, hit ? world.provinceOfSpot(`c:${hit[0]}:${hit[1]}`, hit[1], hit[2], hit[5]) : world.provinceOfCountry(iso)); })();
   const [accountOpen, setAccountOpen] = useState(false);
+  // in the app, opening signed out with an account saved behind Face ID: the sign-in opens by itself and starts the check
+  const [accountAuto, setAccountAuto] = useState(false);
+  const autoFaceTried = useRef(false);
+  useEffect(() => {
+    if (autoFaceTried.current || !isNative() || !accountsEnabled || !account.loaded || account.session) return;
+    autoFaceTried.current = true;
+    if (savedFaceIds().length > 0) { setAccountAuto(true); setAccountOpen(true); }
+  }, [account.loaded, account.session]); // eslint-disable-line react-hooks/exhaustive-deps
   const [shopOpen, setShopOpen] = useState(false);
   const [buyOpen, setBuyOpen] = useState(false);
   // coming back from Stripe: the septims arrive a moment after the payment, so the balance is looked at a few times
@@ -591,7 +601,8 @@ export default function App() {
   };
 
   // ---- find myself, and discover what is within reach ----
-  const [following, setFollowing] = useState(false);
+  // AUTO-DISCOVER is on from the first opening (so the phone asks for its permissions at once) and stays on every time the app is opened, until the traveller turns it off
+  const [following, setFollowing] = useState(() => { try { return localStorage.getItem('eldermaps:follow') !== 'off'; } catch { return true; } });
   // the light load: after three minutes without moving a block the position is watched lazily (long moves only, a rough fix), and while the screen is off the places are looked at every ten seconds at most; on a journey it is watched closely
   const [resting, setResting] = useState(false);
   const restRef = useRef(false);
@@ -608,7 +619,7 @@ export default function App() {
     return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', wake); window.removeEventListener('focus', wake); };
   }, [following, !!trip]); // eslint-disable-line react-hooks/exhaustive-deps
   /** AUTO-DISCOVER on or off is kept on the traveller's profile, so it is as they left it the next time (and on another device). */
-  const rememberFollow = (on: boolean) => { const id = accountRef.current?.session?.user.id; if (id) void db().from('profiles').upsert({ user_id: id, auto_discover: on }); };
+  const rememberFollow = (on: boolean) => { try { if (on) localStorage.removeItem('eldermaps:follow'); else localStorage.setItem('eldermaps:follow', 'off'); } catch { /* fine */ } const id = accountRef.current?.session?.user.id; if (id) void db().from('profiles').upsert({ user_id: id, auto_discover: on }); };
   useEffect(() => {
     const id = account.session?.user.id;
     if (!id) return;
@@ -1348,7 +1359,8 @@ export default function App() {
           <CombatScreen title="Chicago" imageUrl={new URLSearchParams(window.location.search).get("img") || "/_test.png"} plan={planFor('x', new URLSearchParams(window.location.search).get('combattest') || 'ruin', 50, 'cyrodiil')} spawns={{ horizon: 0.6, points: [], buildingM: 20 }} arsenal={{ onehand: 2, twohand: 2, bow: 2, shock: 2, frost: 2, fire: 2, drain: 2 }} spell="fire" dual={new URLSearchParams(window.location.search).has("dual")} level={0} potions={1} shouts={2} onDone={() => undefined} onExit={() => undefined} />
         )}
 
-        {accountOpen && !trip && <AccountModal account={account} onClose={() => setAccountOpen(false)} />}
+        {accountOpen && !trip && <AccountModal account={account} auto={accountAuto} onClose={() => { setAccountOpen(false); setAccountAuto(false); }} />}
+        <FaceIdOffer />
         {typeof window !== 'undefined' && window.location.search.includes('housetest') && <HouseTest onClose={() => { window.location.href = window.location.pathname; }} />}
         {houseOpen && !trip && account.session && <House key={houseKey ?? 'home'} account={account} vaultKey={houseKey ?? undefined} title={houseKey ? vacations.find((v) => v.placeId === houseKey)?.name : undefined} onClose={() => setHouseOpen(false)} />}
         {(buyOpen || (import.meta.env.DEV && new URLSearchParams(window.location.search).has('buytest'))) && !trip && <BuySeptims onBought={() => void account.refresh()} onClose={() => setBuyOpen(false)} />}

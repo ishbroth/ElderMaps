@@ -1,6 +1,7 @@
 // Accounts: signing in (an emailed link, then the serf number), the character, the home and the septims. The twin of WastelandMaps' account.ts, cut down to what step 1 needs.
 
 import { APP_SCHEME, NATIVE_AUTH_REDIRECT, isNative } from './native';
+import { forgetFaceId, offerFaceId, readFaceId } from './faceid';
 import { useCallback, useEffect, useState } from 'react';
 import { createClient, type Session, type SupabaseClient } from '@supabase/supabase-js';
 
@@ -119,12 +120,26 @@ export async function signInWithHearth(email: string, digits: string): Promise<s
     const body = (await res.json().catch(() => ({}))) as { ok?: boolean; access_token?: string; refresh_token?: string; error?: string; left?: number };
     if (body.ok && body.access_token && body.refresh_token) {
       const { error } = await db().auth.setSession({ access_token: body.access_token, refresh_token: body.refresh_token });
-      return error ? 'Signing in did not go through. Try again.' : null;
+      if (error) return 'Signing in did not go through. Try again.';
+      offerFaceId(email, `serf-${digits}`); // in the app, asks whether to use Face ID next time
+      return null;
     }
     if (body.error === 'locked') return 'Too many wrong tries: this account is locked. Write to support@eldermaps.com and we will unlock it.';
     if (body.error === 'wrong') return `That email and number do not match.${typeof body.left === 'number' && body.left > 0 ? ` ${body.left} ${body.left === 1 ? 'try' : 'tries'} left.` : ''}`;
     return 'Signing in did not go through. Check your connection and try again.';
   } catch { return 'Signing in did not go through. Check your connection and try again.'; }
+}
+
+/** Signs in with what Face ID (or Touch ID) unlocks for this email. Null when it worked, 'cancelled' when they backed out or the check did not match, else a message. */
+export async function signInWithFaceId(email: string): Promise<string | null> {
+  const saved = await readFaceId(email);
+  if (saved === 'cancelled') return 'cancelled';
+  if (!saved) return 'No sign-in is saved for that account on this phone. Enter with your serf number.';
+  const digits = /^serf-(\d{4})$/.exec(saved.password)?.[1];
+  if (!digits) { await forgetFaceId(email); return 'That saved sign-in no longer works. Enter with your email and serf number.'; }
+  const problem = await signInWithHearth(saved.email, digits);
+  if (problem && /do not match/.test(problem)) { await forgetFaceId(email); return 'That saved sign-in no longer works. Enter with your email and serf number.'; }
+  return problem;
 }
 
 /** Saves the character and the home, then sets the hearth password from the saved number. Null when it all went; else a message. */
@@ -156,7 +171,7 @@ export async function reportDiscovery(userId: string, spot: { id: string; name: 
 /** Deletes the account and everything tied to it. The server needs the word DELETE and the serf number. Null when it is gone; else a message. */
 export async function deleteAccount(serf: string): Promise<string | null> {
   const { data, error } = await db().functions.invoke('delete-account', { body: { confirm: 'DELETE', serf } });
-  if (!error && (data as { ok?: boolean } | null)?.ok) { await db().auth.signOut(); return null; }
+  if (!error && (data as { ok?: boolean } | null)?.ok) { await forgetFaceId(); await db().auth.signOut(); return null; }
   let reason = 'server';
   const response = (error as { context?: Response } | null)?.context;
   if (response) { try { reason = ((await response.json()) as { error?: string }).error ?? 'server'; } catch { /* no body */ } }

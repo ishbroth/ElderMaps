@@ -49,7 +49,7 @@ if (args[0] === '--cut') {
     manifest[key] = {};
     for (let p = 0; p < 6; p++) {
       const cx = (p % 3) * cw, cy = Math.floor(p / 3) * ch;
-      const cell = await sharp(data, { raw: { width, height, channels: 4 } }).extract({ left: cx, top: cy, width: cw, height: ch }).png().toBuffer();
+      const cell = await sharp(data, { raw: { width, height, channels: 4 } }).extract({ left: cx + Math.round(cw * 0.04), top: cy + Math.round(ch * 0.03), width: cw - 2 * Math.round(cw * 0.04), height: ch - 2 * Math.round(ch * 0.03) }).png().toBuffer();
       const trimmed = await sharp(cell).trim({ threshold: 8 }).toBuffer({ resolveWithObject: true });
       const out = await sharp(trimmed.data).webp({ quality: 88, alphaQuality: 95 }).toBuffer();
       fs.writeFileSync(path.join(PUB, `${key}-${POSES[p]}.webp`), out);

@@ -1,11 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
 import HearthAddress, { type HearthPick } from './HearthAddress';
-import { CHARACTER_TYPES, saveSetup, sendSignInLink, signInWithHearth, type Account } from './lib/account';
+import { CHARACTER_TYPES, saveSetup, sendSignInLink, signInWithFaceId, signInWithHearth, type Account } from './lib/account';
 import { loadWorld } from './lib/world';
 import { randomCharacterName } from './lib/names';
 import SigilPicker, { Quill, type SigilChoice } from './Sigil';
 import { db } from './lib/account';
 import { nameIsClean, FOUL_NOTE } from './lib/clean';
+import { faceIdName, forgetFaceId, savedFaceIds } from './lib/faceid';
 
 /** The portrait of a character type. (A drawn emblem for now; the painted portraits replace it when they are made: public/portraits/<id>.jpg is used when it exists.) */
 function Portrait({ id, name, sex }: { id: string; name: string; sex: 'm' | 'f' }) {
@@ -55,7 +56,7 @@ function TypePicker({ value, onChange, sex, onSex }: { value: string; onChange: 
 }
 
 /** Signing in, the first-time setup (character, home, hearth number) and the account's own card. */
-export default function AccountModal({ account, onClose }: { account: Account; onClose: () => void }) {
+export default function AccountModal({ account, onClose, auto }: { account: Account; onClose: () => void; /** Opened by the app itself because an account is saved behind Face ID: the check starts at once. */ auto?: boolean }) {
   const signedIn = !!account.session;
   const needsSetup = signedIn && account.loaded && (!account.profile?.characterName || !account.home?.hearthNumber || !account.profile?.sigilCity);
   const [mode, setMode] = useState<'in' | 'new'>('in');
@@ -79,6 +80,18 @@ export default function AccountModal({ account, onClose }: { account: Account; o
     setBusy(false);
     if (problem) setNote(problem); else setSent(true);
   };
+  const [face, setFace] = useState<string | null>(null);
+  const [saved, setSaved] = useState(savedFaceIds());
+  const autoTried = useRef(false);
+  const withFace = async (who: string) => {
+    setBusy(true); setNote('');
+    const result = await signInWithFaceId(who);
+    if (result === null) { await account.refresh(); onClose(); return; }
+    if (result !== 'cancelled') setNote(result);
+    setBusy(false);
+  };
+  useEffect(() => { let off = false; void faceIdName().then((n) => { if (!off) setFace(n); }); return () => { off = true; }; }, []);
+  useEffect(() => { if (auto && face && saved.length === 1 && !autoTried.current) { autoTried.current = true; void withFace(saved[0]); } }, [auto, face, saved.length]); // eslint-disable-line react-hooks/exhaustive-deps
   const hearth = async () => {
     setBusy(true); setNote('');
     const problem = await signInWithHearth(email.trim().toLowerCase(), digits);
@@ -143,6 +156,13 @@ export default function AccountModal({ account, onClose }: { account: Account; o
             {mode === 'in' && <label className="em-field">SERF NUMBER<input value={digits} inputMode="numeric" maxLength={4} pattern="[0-9]*" type="password" autoComplete="current-password" onChange={(e) => setDigits(e.target.value.replace(/\D/g, '').slice(0, 4))} placeholder="four digits" /></label>}
             {mode === 'new' && !sent && <p className="em-fine">A link will be sent to this address. Open it on this device to confirm it is yours: you will then make your character and choose your serf number.</p>}
             {mode === 'new' && sent && <p className="em-fine">The link is on its way. Open it on this device to finish.</p>}
+            {mode === 'in' && face && saved.length > 0 && (
+              <div className="em-faceid">
+                {saved.length === 1
+                  ? <button type="button" className="em-btn" disabled={busy} onClick={() => void withFace(saved[0])}>ENTER WITH {face}</button>
+                  : <><p className="em-fine">Which account? ({face})</p>{saved.map((who) => <button key={who} type="button" className="em-btn" disabled={busy} onClick={() => void withFace(who)}>{who}</button>)}</>}
+              </div>
+            )}
             {note && <p className="em-note">{note}</p>}
             <div className="em-card-buttons">
               {mode === 'in' ? (
@@ -157,6 +177,7 @@ export default function AccountModal({ account, onClose }: { account: Account; o
                 </>
               )}
             </div>
+            {mode === 'in' && face && saved.length > 0 && <p className="em-fine">{face === 'FACE ID' ? 'Face ID' : face === 'TOUCH ID' ? 'Touch ID' : 'Biometric'} entry is on for this phone. <button type="button" className="em-link" onClick={() => void forgetFaceId().then(() => setSaved([]))}>Turn it off</button></p>}
           </>
         )}
 

@@ -816,3 +816,10 @@ button { font: inherit; }
 .em-build-list li { gap: 8px; }
 .em-house-demolish .em-btn { font-size: 10px; padding: 7px 8px; line-height: 1.3; letter-spacing: 0.08em; width: 100%; }
 .em-build-scroll { max-height: 164px; }
+
+.em-faceid { display: grid; gap: 6px; margin: 6px 0; }
+.em-faceoffer { position: fixed; inset: 0; z-index: 90; display: grid; place-items: center; background: rgba(0, 0, 0, 0.7); }
+.em-faceoffer-card { width: min(88vw, 360px); display: flex; flex-direction: column; gap: 10px; padding: 16px; background: rgba(11, 13, 16, 0.98); border: 1px solid var(--sky-line, rgba(201, 194, 176, 0.6)); }
+.em-faceoffer-card h3 { margin: 0; font-weight: 400; font-size: 13px; letter-spacing: 0.22em; text-align: center; }
+.em-faceoffer-card p { margin: 0; font-size: 12px; line-height: 1.5; text-align: center; }
+.em-link { background: transparent; border: 0; color: inherit; text-decoration: underline; font: inherit; cursor: pointer; padding: 0; }
