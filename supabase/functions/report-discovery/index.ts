@@ -39,7 +39,8 @@ Deno.serve(async (req) => {
     if (!m || km(m.lat, m.lng, userLat, userLng) > m.radiusKm - 0.8) return reply(req, { error: 'too_far' }, 403);
   } else if (km(lat, lng, userLat, userLng) * 1000 > REACH_M) return reply(req, { error: 'too_far' }, 403);
   const asked = Number(b.points);
-  const points = WORTHS.includes(asked) ? asked : 10;
+  // Nuuk, the one town of Greenland, pays five times the usual for being reached in person
+  const points = (WORTHS.includes(asked) ? asked : 10) * (/^c:Nuuk:/.test(placeId) ? 5 : 1);
 
   const db = serviceClient();
   const { data: done } = await db.from('discoveries').select('place_id').eq('user_id', user).eq('place_id', placeId).maybeSingle();

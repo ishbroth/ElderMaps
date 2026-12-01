@@ -85,7 +85,7 @@ export function realmAt(sm: StyleMap | null, lat: number, lng: number, legacy?: 
   const n = gridAt(sm, lat, lng);
   if (!n) return null;
   const p = PROVINCE_OF_STYLE[STYLES[n - 1].id];
-  return p === 'skyrim' && (legacy === 'solstheim' || legacy === 'atmora') ? legacy : p;
+  return p === 'skyrim' && legacy === 'atmora' ? legacy : p;   // (Greenland is Skyrim's too: only the far south keeps a land of its own)
 }
 
 /** The realm of a place: a shield or town by its own exact style, anything else by where it lies. */
@@ -94,7 +94,7 @@ export function realmOfSpot(sm: StyleMap | null, id: string, lat: number, lng: n
   const n = sm.cities[id];
   if (!n) return realmAt(sm, lat, lng, legacy);
   const p = PROVINCE_OF_STYLE[STYLES[n - 1].id];
-  return p === 'skyrim' && (legacy === 'solstheim' || legacy === 'atmora') ? legacy : p;
+  return p === 'skyrim' && legacy === 'atmora' ? legacy : p;
 }
 
 /** The building style a place is rendered in: a shield or town by its own exact entry, anything else by where it lies. Null in the older layout (or before the map has loaded). */
