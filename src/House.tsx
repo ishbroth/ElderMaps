@@ -296,7 +296,7 @@ function Scene({ style, homeStyle, ownsStyle, septims, onBuyStyle, vault, level,
     const ro = new ResizeObserver(measure); ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const sheetH = Math.round(Math.min(size.h * 0.46, 360));
+  const sheetH = Math.round(Math.min(size.h * 0.55, 372));
   const cam = useRef<Cam | null>(null);
   const flight = useRef(0);
   const apply = (c: Cam) => {
@@ -674,6 +674,7 @@ function Scene({ style, homeStyle, ownsStyle, septims, onBuyStyle, vault, level,
             <div className="em-bldg-menu-head"><b>{roomDef(room.type).name.toUpperCase()}</b><button type="button" className="em-card-x" onClick={() => setMode('close')} aria-label="Close the menu">×</button></div>
             <div className="em-bldg-menu-body">
               <p className="em-fine">FURNISHINGS{canMove && room.furniture.length > 0 ? ': hold a finger on a piece, close up, to move it.' : ''}</p>
+              <div className="em-build-scroll">
               <ul className="em-build-list">
                 {pieces(room).map((f) => {
                   const placedItem = room.furniture.find((x) => slotOf(x) === f.id);
@@ -684,22 +685,24 @@ function Scene({ style, homeStyle, ownsStyle, septims, onBuyStyle, vault, level,
                   const name = placedItem && f.id === 'instrument' ? INSTRUMENT_NAMES[placedItem] ?? f.name : f.name;
                   return (
                     <li key={f.id} className={have ? 'em-shop-owned' : ''}>
-                      <div>
+                      <div className="em-build-text">
                         <b>{name.toUpperCase()}</b>
                         <small>{have ? 'IN THE ROOM' : full ? 'A HALLWAY HOLDS ONE PIECE' : describe(recipe)}</small>
                         {!have && f.id === 'instrument' && (
                           <div className="em-seg em-inst">{INSTRUMENTS.map((k) => <button key={k} type="button" className={inst === k ? 'on' : ''} onClick={() => setInst(k)}>{INSTRUMENT_NAMES[k].toUpperCase()}</button>)}</div>
                         )}
                       </div>
+                      <img className="em-build-thumb" src={`${BASE}house/${room.style ?? homeStyle}/f/${makeItem}.webp`} onError={fallback} alt="" draggable={false} />
                       {!have && (
                         room.type === 'hallway'
-                          ? <button type="button" className="em-btn" disabled={busy || full} onClick={() => void ask(recipe, (pay) => act({ action: 'furnish', room: focus, item: makeItem, ...(pay ? { payShort: true } : {}) }))}>MAKE</button>
-                          : <button type="button" className="em-btn" disabled={busy || full || !!placing} onClick={() => startNew(makeItem)}>MAKE</button>
+                          ? <button type="button" className="em-btn" disabled={busy || full} onClick={() => void ask(recipe, (pay) => act({ action: 'furnish', room: focus, item: makeItem, ...(pay ? { payShort: true } : {}) }))}>CRAFT</button>
+                          : <button type="button" className="em-btn" disabled={busy || full || !!placing} onClick={() => startNew(makeItem)}>CRAFT</button>
                       )}
                     </li>
                   );
                 })}
               </ul>
+              </div>
               {room.type !== 'entry' && (
                 <div className="em-house-demolish">
                   {!sure

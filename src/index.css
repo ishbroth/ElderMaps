@@ -806,3 +806,13 @@ button { font: inherit; }
 .em-ward-name { display: grid; gap: 4px; font-size: 10px; letter-spacing: 0.14em; }
 .em-ward-name span { display: flex; gap: 6px; }
 .em-ward-name input { flex: 1; min-width: 0; padding: 8px 10px; background: transparent; color: inherit; border: 1px solid var(--sky-line, rgba(201, 194, 176, 0.5)); font: inherit; font-size: 16px; }
+
+/* the furnishings: a window of nearly three rows that scrolls (the third cut off to show it does), the tear-down button always below it */
+.em-bldg-menu-body { display: flex; flex-direction: column; overflow: hidden; }
+.em-bldg-menu-body > .em-fine { flex: 0 0 auto; margin: 4px 0; }
+.em-build-scroll { flex: 0 1 auto; min-height: 0; max-height: 172px; overflow-y: auto; overscroll-behavior: contain; -webkit-overflow-scrolling: touch; }
+.em-house-demolish { flex: 0 0 auto; margin-top: 8px; }
+.em-build-thumb { flex: 0 0 auto; width: 46px; height: 46px; object-fit: contain; filter: drop-shadow(0 2px 2px rgba(0, 0, 0, 0.6)); }
+.em-build-list li { gap: 8px; }
+.em-house-demolish .em-btn { font-size: 10px; padding: 7px 8px; line-height: 1.3; letter-spacing: 0.08em; width: 100%; }
+.em-build-scroll { max-height: 164px; }
