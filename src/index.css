@@ -836,3 +836,15 @@ button { font: inherit; }
 /* the zoom buttons keep a solid dark face and white signs in both looks, in the haze of war too */
 .em-map .gm-bundled-control .gm-control-active { background-color: #14110d !important; border-color: rgba(242, 242, 238, 0.85) !important; filter: none !important; }
 .em-map .gm-bundled-control .gm-control-active img { filter: invert(1) brightness(2) !important; opacity: 1 !important; }
+
+/* the loot ledger's paper grain is a small picture kept as it is (it used to be computed again as the page scrolled past it, which made the scroll hesitate at the end of the paper) */
+.em-lootbook { background-image: url('./textures/paper.png'), radial-gradient(ellipse at 50% 40%, rgba(240, 226, 186, 0.6), rgba(150, 110, 55, 0.35) 85%); contain: paint; transform: translateZ(0); }
+
+/* the picture's own buttons sit on one line, no arrows */
+.em-reveal-row { display: flex; gap: 6px; justify-content: center; flex-wrap: nowrap; }
+.em-reveal-row .em-btn { flex: 1 1 0; min-width: 0; padding: 8px 4px; font-size: 10px; letter-spacing: 0.1em; white-space: nowrap; }
+/* the haze bar: the count above it, the Town Legend button thick enough for its price under its name */
+.em-fog-note { align-items: stretch; padding: 6px 10px; }
+.em-fog-note .em-legend-buy { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 12px; font-size: 10px; line-height: 1.1; }
+.em-legend-price { display: inline-flex; align-items: center; gap: 4px; font-size: 12px; letter-spacing: 0.08em; }
+.em-count.up { bottom: 88px; }

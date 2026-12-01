@@ -1,6 +1,5 @@
 import { createPortal } from 'react-dom';
 import { createFire } from './lib/portalFx';
-import ScrollRow from './ScrollRow';
 import { downloadImage, saveBlob, shareImage } from './lib/save';
 import Coin from './Coin';
 import Padlock from './Padlock';
@@ -61,7 +60,7 @@ interface Props {
 }
 
 /** The scene of a place: its story, the glimpse (the paid picture of it, arriving on a wave out of the real photograph) and, for a city, the Town Legend. */
-export default function SceneView({ placeLineText = '', vacationOffer = false, onEstablish, onEnter, already = false, style = null, gateCleared = false, purged = false, autoPurge = false, onGlimpsed, level = 0, homeCity = false, spot, province, icon, signedIn, onNeedsAccount, onSpent, onCleared, onFoggedCity, onHearth, onClose }: Props) {
+export default function SceneView({ placeLineText = '', vacationOffer = false, onEstablish, onEnter, already = false, style = null, purged = false, autoPurge = false, onGlimpsed, level = 0, homeCity = false, spot, province, icon, signedIn, onNeedsAccount, onSpent, onCleared, onFoggedCity, onHearth, onClose }: Props) {
   // the written lore of the place if it has some (the larger cities and the best-known sites), otherwise the general lines for its kind
   const [written, setWritten] = useState<string[] | null>(null);
   useEffect(() => { let live = true; void loreFor(spot.id, spot.name).then((l) => { if (live) setWritten(l); }); return () => { live = false; }; }, [spot.id, spot.name]);
@@ -157,15 +156,14 @@ export default function SceneView({ placeLineText = '', vacationOffer = false, o
               {state === 'working' ? <span className="em-glimpsing">GLIMPSING…</span> : owned ? <span className="em-nowrap">GLIMPSE <Padlock open size={14} /></span> : <><span className="em-nowrap">GLIMPSE <Padlock size={14} /></span><span className="em-nowrap"><Coin size={13} /> {cost}</span></>}
             </button>
           )}
-          {hasTownLegend(spot.kind) && state !== 'ready' && onFoggedCity && (
-            <button type="button" className={'em-btn em-btn-ghost' + (gateCleared ? '' : ' em-subdued')} onClick={() => { if (gateCleared) onFoggedCity(); else setProblem('CLEAR THE ENEMIES GUARDING THE CITY GATES FIRST: GLIMPSE THE CITY, THEN PURGE IT'); }} title="Through the gates to the map of the city, once the gate is cleared (or the Town Legend is yours)">ENTER<br />THE GATES</button>
+          {hasTownLegend(spot.kind) && onFoggedCity && (
+            <button type="button" className={'em-btn' + (state === 'ready' ? '' : ' em-btn-ghost em-subdued')} onClick={() => { if (state === 'ready') onFoggedCity(); else setProblem(state === 'working' ? 'THE GLIMPSE IS STILL OPENING' : 'GLIMPSE THE CITY FIRST: THEN ITS TOWN LEGEND OPENS'); }} title="Through the gates to the map of the city, once the gate is cleared (or the Town Legend is yours)">ENTER<br />THE GATES</button>
           )}
           {state === 'ready' && (spot.pic === 'hearth' && onEnter && purged
             ? <button type="button" className="em-btn" onClick={onEnter}>ENTER</button>
             : purged
             ? <button type="button" className="em-btn em-btn-ghost em-subdued" disabled>{spot.kind === 'crest' || spot.kind === 'town' ? 'GATES CLEARED' : 'PURGED'}</button>
             : <button type="button" className="em-btn" onClick={() => void clearOut()}>PURGE</button>)}
-          {state === 'ready' && <button type="button" className="em-btn em-btn-ghost" onClick={() => setState('idle')}>LEGEND</button>}
           {state === 'ready' && vacationOffer && onEstablish && <button type="button" className="em-btn em-btn-ghost" onClick={onEstablish} title="Make a house of your own here (it costs a mix of loot)">ESTABLISH HEARTH</button>}
           {state === 'ready' && spot.kind === 'house' && onHearth && <button type="button" className="em-btn em-btn-ghost" onClick={onHearth} title="Make this address your home hearth">ESTABLISH HEARTH</button>}
         </div>}
@@ -330,12 +328,12 @@ export function Reveal({ glimpse, name, instant = false }: { glimpse: Glimpse; n
   return (
     <figure className="em-reveal">
       <div className="em-reveal-actions">
-        <ScrollRow label="Picture options">
+        <div className="em-reveal-row" role="group" aria-label="Picture options">
           {!!glimpse.before && <button type="button" className="em-btn em-btn-ghost" disabled={phase !== 'done' || recording} onClick={replay}>REPLAY</button>}
           <button type="button" className="em-btn em-btn-ghost" onClick={() => void downloadImage(glimpse.url, fileName)}>SAVE</button>
           {canRecord && !!glimpse.before && <button type="button" className="em-btn em-btn-ghost" disabled={phase !== 'done' || recording} onClick={saveVideo}>{recording ? 'RECORDING…' : 'SAVE VIDEO'}</button>}
           <button type="button" className="em-btn em-btn-ghost" onClick={() => void shareImage(glimpse.url, fileName, name)}>SHARE</button>
-        </ScrollRow>
+        </div>
       </div>
       <div className="em-reveal-frame" ref={frame} onClick={() => setBig(true)} role="button" aria-label={`${name}: tap to enlarge`}>
         {glimpse.before && <img ref={before} className="em-reveal-before" src={glimpse.before} alt="" draggable={false} crossOrigin="anonymous" />}

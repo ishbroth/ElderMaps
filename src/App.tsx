@@ -34,6 +34,7 @@ import { createVivid, type Vivid } from './lib/vivid';
 import AccountModal from './Account';
 import { accountsEnabled, db, loadFound, reportDiscovery, useAccount } from './lib/account';
 import FaceIdOffer from './FaceIdOffer';
+import Coin from './Coin';
 import { savedFaceIds } from './lib/faceid';
 import { buzz, hapticsEnabled, setHapticsEnabled } from './lib/haptics';
 import VoiceButton from './VoiceButton';
@@ -352,7 +353,7 @@ export default function App() {
   useEffect(() => onAppUrl((url) => { void completeSignInFromUrl(url).then((ok) => { if (ok) void account.refresh(); }); }), [account]);
 
   // anything opened from the info section (a place, the account, the shop, the house...) shows on the map: the page is brought back up to it
-  useEffect(() => { if (selected || viewing || legend || accountOpen || shopOpen || buyOpen || houseOpen || trip) document.querySelector('.em-app')?.scrollTo({ top: 0, behavior: 'smooth' }); }, [selected, viewing, legend, accountOpen, shopOpen, buyOpen, houseOpen, trip]); // (not for a toast: one that came up while the ledger was being scrolled used to throw the page back to the map)
+  useEffect(() => { if (selected || viewing || legend || accountOpen || shopOpen || buyOpen || houseOpen || toast || trip) document.querySelector('.em-app')?.scrollTo({ top: 0, behavior: 'smooth' }); }, [selected, viewing, legend, accountOpen, shopOpen, buyOpen, houseOpen, toast, trip]);
 
   const say = useCallback((text: string) => {
     setToast(text);
@@ -903,6 +904,7 @@ export default function App() {
     return () => { homeLocal.current?.setMap(null); homeLocal.current = null; };
   }, [local, account.home?.lat, account.home?.lng, account.home?.placeId, account.profile?.sigilCity, world]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  useEffect(() => { if (local && look === 'vivid') setLook('skyrim'); else if (!local && look === 'skyrim') setLook('vivid'); }, [local]); // eslint-disable-line react-hooks/exhaustive-deps
   const locate = async () => {
     const map = mapRef.current;
     if (!map || !world) return;
@@ -1284,7 +1286,7 @@ export default function App() {
           {(local || navFog) && <canvas ref={fogCv} className="em-fog" aria-hidden="true" />}
         </div>
         {local && fogBar && fogMetro.current && (
-          <div className="em-fog-note"><span>THE REST OF {fogMetro.current.name.toUpperCase()} LIES IN FOG</span><button type="button" className="em-btn" onClick={() => { const m = fogMetro.current; if (m) setLegend(m); }}>TOWN LEGEND</button></div>
+          <div className="em-fog-note"><span>THE REST OF {fogMetro.current.name.toUpperCase()} LIES IN FOG</span><button type="button" className="em-btn em-legend-buy" onClick={() => { const m = fogMetro.current; if (m) setLegend(m); }}><span>TOWN LEGEND</span><span className="em-legend-price"><Coin size={13} /> 4,400</span></button></div>
         )}
         {ready && world && !trip && <TintLayer map={mapRef.current} world={world} look={look} styleMap={styleMap} />}
         <div className="em-vignette" aria-hidden="true" />
@@ -1295,10 +1297,13 @@ export default function App() {
             <div className="em-title"><h1>ELDERMAPS</h1><small>Traversing the Realm of Earthriel</small></div>
             <div className="em-tools">
                             <div className="em-look-switch" role="group" aria-label="Look of the map">
-                <button type="button" className={look === 'vivid' ? 'on' : ''} aria-pressed={look === 'vivid'} onClick={() => setLook('vivid')}>DRAGONVIEW</button>
+                {local
+                  ? <button type="button" className={look === 'oblivion' ? '' : 'on'} aria-pressed={look !== 'oblivion'} onClick={() => setLook('skyrim')}>LEGACY</button>
+                  : <button type="button" className={look === 'vivid' ? 'on' : ''} aria-pressed={look === 'vivid'} onClick={() => setLook('vivid')}>DRAGONVIEW</button>}
                 <button type="button" className={look === 'oblivion' ? 'on' : ''} aria-pressed={look === 'oblivion'} onClick={() => setLook('oblivion')}>PARCHMENT</button>
+                {local && fogMetro.current && legendsOwned.has(fogMetro.current.id) && <button type="button" onClick={() => { const m = fogMetro.current; if (m) setLegend(m); }}>TOWN LEGEND</button>}
               </div>
-              {look === 'vivid' && <button type="button" className={'em-cloud' + (cloudsOn ? ' on' : '')} aria-pressed={cloudsOn} aria-label={cloudsOn ? 'Clouds on' : 'Clouds off'} onClick={() => setCloudsOn(!cloudsOn)} title="Clouds over the map (yesterday's, from a satellite)"><svg viewBox="0 0 24 24" width="20" height="20" fill={cloudsOn ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true"><path d="M7 18a4 4 0 0 1-.6-7.96A5.5 5.5 0 0 1 17 8.5a4.5 4.5 0 0 1 .5 9.5Z" /></svg></button>}
+              {look === 'vivid' && !local && <button type="button" className={'em-cloud' + (cloudsOn ? ' on' : '')} aria-pressed={cloudsOn} aria-label={cloudsOn ? 'Clouds on' : 'Clouds off'} onClick={() => setCloudsOn(!cloudsOn)} title="Clouds over the map (yesterday's, from a satellite)"><svg viewBox="0 0 24 24" width="20" height="20" fill={cloudsOn ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true"><path d="M7 18a4 4 0 0 1-.6-7.96A5.5 5.5 0 0 1 17 8.5a4.5 4.5 0 0 1 .5 9.5Z" /></svg></button>}
             </div>
           </header>
         )}
@@ -1329,7 +1334,6 @@ export default function App() {
             <h2><span translate="no">{selected.name}</span> {cleared.has(selected.id) ? <span className="em-status">[Purged]</span> : glimpsed.has(selected.id) ? <span className="em-status">[Glimpsed]</span> : seen.has(selected.id) ? <span className="em-status">[Found]</span> : <span className="em-status em-uncharted">Uncharted</span>}</h2>
             <p className="em-card-kind">{kindTitle(selected.kind, province.id, selected.real)} · {province.name}{world && isOutpost(province.id, world.homeProvinceAt(selected.lat, selected.lng)) ? ' [Outpost]' : ''}</p>
             {selected.real !== selected.name && <p className="em-card-real">in the old tongue: {selected.real}</p>}
-            {selected.kind === 'crest' && <p className="em-card-note">{selected.note}</p>}
             {!cleared.has(selected.id) && (() => { const q = questOf(selected); return <><p className="em-card-blurb em-card-foes">FOES: {q.foes}</p><p className="em-card-blurb em-card-foes">{seen.has(selected.id) ? 'SPOILS' : 'HELD SPOILS'}: {q.spoils}{seen.has(selected.id) ? '' : ' (paid when you visit in person)'}</p></>; })()}
             {account.session && !ledgerReady ? <GlimpseProgress long={false} fast /> : <div className="em-card-buttons em-card-buttons-one">
               <button type="button" className="em-btn" onClick={() => void startTravel(selected)}>EMBARK</button>
