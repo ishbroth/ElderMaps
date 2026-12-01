@@ -365,6 +365,17 @@ function Scene({ style, homeStyle, ownsStyle, septims, onBuyStyle, vault, level,
   const dragged = useRef(false);
   const dragging = useRef<number | null>(null);
   const hold = useRef<{ x: number; y: number; id: number; timer: number } | null>(null);
+  /** The fingers down, for a pinch: with the furnishing menu closed (and no piece in hand) two fingers zoom the floor from the whole house down to the closest view. */
+  const fingers = useRef(new Map<number, { x: number; y: number }>());
+  const pinch = useRef<{ d: number; k: number } | null>(null);
+  const freeZoom = () => (mode === 'layout' || mode === 'close') && !placingRef.current && !preview;
+  const zoomTo = (k: number) => {
+    const c = cam.current; if (!c) return;
+    const b = boxOf(allRects.length ? allRects : [{ x: ENTRY_AT.col * CELL, y: ENTRY_AT.row * CELL, w: CELL, d: CELL }]);
+    const kMin = Math.min(size.w / (b.w + 32), size.h / (b.h + 32), 2.4) * 0.9;
+    cancelAnimationFrame(flight.current);
+    apply({ ...c, k: Math.max(kMin, Math.min(5.4, k)) });
+  };
   const pieces = (room: VaultRoom | undefined) => (room ? furnitureOf(room.type) : []);
   const room = focus !== null ? vault.rooms[focus] : undefined;
   const rc0 = room ? armsOf(room, has)[0] : undefined;
@@ -421,11 +432,23 @@ function Scene({ style, homeStyle, ownsStyle, septims, onBuyStyle, vault, level,
 
   const onDown = (e: React.PointerEvent) => {
     dragged.current = false;
+    fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (fingers.current.size === 2 && freeZoom() && cam.current) {
+      const [a, b2] = [...fingers.current.values()];
+      pinch.current = { d: Math.max(20, Math.hypot(a.x - b2.x, a.y - b2.y)), k: cam.current.k }; pan.current = null; dragged.current = true;
+      return;
+    }
     if (placingRef.current) { dragging.current = e.pointerId; try { wrap.current?.setPointerCapture?.(e.pointerId); } catch { /* the pointer ended */ } const f = toFloor(e); if (f) setPlacing({ ...placingRef.current, ...f }); return; }
     const c = cam.current; if (!c) return;
     pan.current = { x: e.clientX, y: e.clientY, cx: c.cx, cy: c.cy, id: e.pointerId, moved: false };
   };
   const onMove = (e: React.PointerEvent) => {
+    if (fingers.current.has(e.pointerId)) fingers.current.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch.current) {
+      const [a, b2] = [...fingers.current.values()];
+      if (a && b2) { dragged.current = true; zoomTo(pinch.current.k * Math.hypot(a.x - b2.x, a.y - b2.y) / pinch.current.d); }
+      return;
+    }
     if (hold.current && Math.hypot(e.clientX - hold.current.x, e.clientY - hold.current.y) > 8) { window.clearTimeout(hold.current.timer); hold.current = null; }
     if (dragging.current === e.pointerId && placingRef.current) { const f = toFloor(e); if (f) setPlacing({ ...placingRef.current, ...f }); return; }
     const p = pan.current, c = cam.current;
@@ -437,6 +460,8 @@ function Scene({ style, homeStyle, ownsStyle, septims, onBuyStyle, vault, level,
     apply({ ...c, cx: p.cx - dx / c.k, cy: p.cy - dy / c.k });
   };
   const onUp = (e: React.PointerEvent) => {
+    fingers.current.delete(e.pointerId);
+    if (pinch.current) { if (fingers.current.size < 2) pinch.current = null; pan.current = null; return; }
     if (hold.current) { window.clearTimeout(hold.current.timer); hold.current = null; }
     if (dragging.current === e.pointerId) dragging.current = null;
     pan.current = null;
@@ -599,7 +624,7 @@ function Scene({ style, homeStyle, ownsStyle, septims, onBuyStyle, vault, level,
           {canUp ? <button type="button" className="em-lv" onClick={() => setLevel(level + 1)} aria-label="Up one floor">▲</button> : <span className="em-lv-gap" />}
         </div>
       )}
-      <div className="em-bldg" ref={wrap} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onClick={blank}>
+      <div className="em-bldg" ref={wrap} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onClick={blank} onWheel={(e) => { if (freeZoom() && cam.current) zoomTo(cam.current.k * Math.exp(-e.deltaY * 0.0015)); }}>
         <div className="em-bldg-in" ref={layer}>
           {showCells && (
             <svg className="em-bldg-hit em-bldg-cells" style={{ left: hb.x, top: hb.y }} width={hb.w} height={hb.h} viewBox={`${hb.x} ${hb.y} ${hb.w} ${hb.h}`}>

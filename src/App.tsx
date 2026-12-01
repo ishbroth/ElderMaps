@@ -95,7 +95,7 @@ function loadSeen(): Set<string> {
 }
 
 /** Back up to the map (the page scrolls, upright): used whenever a map icon is tapped, even when its card was already the open one. */
-const showMap = () => { const app = document.querySelector('.em-app'); if (app && app.scrollTop > 4) app.scrollTo({ top: 0, behavior: 'smooth' }); };
+const showMap = () => { const go = () => { const app = document.querySelector('.em-app'); if (app && app.scrollTop > 4) app.scrollTo({ top: 0, behavior: 'smooth' }); if (window.scrollY > 2) window.scrollTo({ top: 0, behavior: 'smooth' }); }; go(); window.setTimeout(go, 350); };
 
 /** The hearth: a large castle whose door is the traveller's own shield, reshaped into an arched door. */
 function hearthSvg(sigilCity: string | undefined, sigilIso: string | undefined, flags = 1): string {
@@ -361,7 +361,7 @@ export default function App() {
   useEffect(() => onAppUrl((url) => { void completeSignInFromUrl(url).then((ok) => { if (ok) void account.refresh(); }); }), [account]);
 
   // anything opened from the info section (a place, the account, the shop, the house...) shows on the map: the page is brought back up to it
-  useEffect(() => { if (selected || viewing || legend || accountOpen || shopOpen || buyOpen || houseOpen || toast || trip) document.querySelector('.em-app')?.scrollTo({ top: 0, behavior: 'smooth' }); }, [selected, viewing, legend, accountOpen, shopOpen, buyOpen, houseOpen, toast, trip]);
+  useEffect(() => { if (selected || viewing || legend || accountOpen || shopOpen || buyOpen || houseOpen || toast || trip) showMap(); }, [selected, viewing, legend, accountOpen, shopOpen, buyOpen, houseOpen, toast, trip]);
 
   const say = useCallback((text: string) => {
     setToast(text);
@@ -1195,6 +1195,7 @@ export default function App() {
   };
 
   if (import.meta.env.DEV) (window as unknown as { __travel?: typeof startTravel }).__travel = startTravel; // for taking screenshots
+  if (import.meta.env.DEV) (window as unknown as { __fog?: (id: string, lat: number, lng: number) => void }).__fog = (id, lat, lng) => { const m = world?.metros.find((x) => x.id === id); if (m) void openFogged(m, { lat, lng }, 'card'); }; // (the city map in its town legend, for screenshots)
   if (import.meta.env.DEV) (window as unknown as { __legend?: (id: string) => void }).__legend = (id: string) => { const m = world?.metros.find((x) => x.id === id); if (m) setLegend(m); }; // (and the town legend)
 
   // the road calls each turn by how fast you are going: far ahead (about half a minute before it), nearer (about ten seconds), and as you come to it; and, if the turn went by unsaid, at once

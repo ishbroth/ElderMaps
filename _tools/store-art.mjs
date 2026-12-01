@@ -41,9 +41,9 @@ if (want('map')) {
   const s = await session(1311, 737, 2, 'http://localhost:5199/');
   await wait(20000);
   await s.run(HIDE);
-  await s.run(`window.__em.setCenter({ lat: 37.62, lng: -121.62 }); window.__em.setZoom(9)`);
+  await s.run(`window.__em.setCenter({ lat: 53.6, lng: -3.2 }); window.__em.setZoom(5)`);
   await wait(9000);
-  await s.shot('map-sf.png');
+  await s.shot('map-uk.png');
   s.close();
 }
 if (want('legend')) {
@@ -62,5 +62,21 @@ if (want('nav')) {
   // (the pulse of blue light goes out from the rider and fades; the picture is taken a little way into it)
   for (let i = 0; i < 40; i++) { const ph = await s.run(`(performance.now() % 2600) / 2600`); if (ph > 0.3 && ph < 0.4) break; await wait(40); }
   await s.shot('nav-sf.png');
+  s.close();
+}
+if (want('city')) {
+  // the city map in its town legend (the textured buildings), as the app shows it once the legend is owned
+  const s = await session(390, 844, 3, 'http://localhost:5199/?legendtest=us-ca-san-francisco', [37.7749, -122.4194]);
+  await wait(4000);
+  await s.run(`localStorage.setItem('eldermaps:look', 'oblivion'); location.reload()`);
+  await wait(22000);
+  console.log('fog', await s.run(`typeof window.__fog + ' ' + JSON.stringify(window.__em?.getCenter()?.toJSON())`));
+  await s.run(`window.__fog('us-ca-san-francisco', 37.806, -122.455)`);
+  await wait(12000);
+  console.log('after', await s.run(`JSON.stringify(window.__em?.getCenter()?.toJSON()) + ' z' + window.__em?.getZoom()`));
+  await s.run(HIDE);
+  await s.run(`window.__em.setZoom(15)`);
+  await wait(16000);
+  await wait(14000); await s.shot('legend-sf-town.png');
   s.close();
 }

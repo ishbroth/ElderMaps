@@ -16,14 +16,14 @@ const CH = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 const jpeg = async (input, opts = {}) => { let img = sharp(input); if (opts.crop) img = img.extract(opts.crop); return `data:image/jpeg;base64,${(await img.jpeg({ quality: 92 }).toBuffer()).toString('base64')}`; };
 
-const MAP = await jpeg(path.join(ART, 'map-sf.png'));
+const MAP = await jpeg(path.join(ART, 'map-uk.png'));
 const EIFFEL = (h) => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${Math.round(h / 2)}" height="${h}" viewBox="0 0 100 200"><g fill="#9a7f70" opacity="0.8"><path d="M8 200C22 150 34 110 42 70L46 40 48 8 50 0 52 8 54 40 58 70C66 110 78 150 92 200L80 200C72 172 64 158 50 158 36 158 28 172 20 200Z"/><rect x="30" y="104" width="40" height="6"/><rect x="36" y="64" width="28" height="5"/><rect x="44" y="30" width="12" height="4"/><rect x="18" y="150" width="64" height="4"/><path d="M40 70L60 110M60 70L40 110M34 110L66 154M66 110L34 154" stroke="#9a7f70" stroke-width="1.6" fill="none"/></g></svg>`);
-const NYC_BUF = await sharp(path.join(ART, 'nyc-dragon.png')).composite([{ input: await sharp(EIFFEL(200)).blur(0.6).toBuffer(), left: 950, top: 800 }]).jpeg({ quality: 92 }).toBuffer();
+const NYC_BUF = await sharp(path.join(ART, 'nyc-dragon.png')).composite([{ input: await sharp(EIFFEL(200)).blur(0.6).toBuffer(), left: 1215, top: 805 }]).jpeg({ quality: 92 }).toBuffer();
 const NYC = `data:image/jpeg;base64,${NYC_BUF.toString('base64')}`;
 const WALL = await jpeg(path.join(ART, 'imperial-wall.png'));
 // the two phone scenes, cut to wide pictures (the middle of each)
 const NAV = await jpeg(path.join(ART, 'nav-sf.png'), { crop: { left: 0, top: 880, width: 1170, height: 900 } });
-const LEG = await jpeg(path.join(ART, 'legend-sf.png'), { crop: { left: 0, top: 900, width: 1125, height: 860 } });
+const LEG = await jpeg(path.join(ART, 'legend-sf.png'), { crop: { left: 0, top: 640, width: 1125, height: 750 } });
 const ICON = `data:image/png;base64,${fs.readFileSync(path.join(ROOT, 'resources', 'icon-only.png')).toString('base64')}`;
 
 const fontOf = async (family) => {
@@ -44,16 +44,16 @@ html, body { margin: 0; width: ${W}px; height: ${H}px; overflow: hidden; backgro
 :root { --u: ${H / 100}px; }
 .map { position: absolute; inset: 0; background: url(${MAP}) center / cover; filter: saturate(1.1) contrast(1.04); }
 .shade { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(8,11,16,0.74) 0%, rgba(8,11,16,0.46) 30%, rgba(8,11,16,0.08) 55%, rgba(8,11,16,0) 70%), linear-gradient(0deg, rgba(8,11,16,0.55), rgba(8,11,16,0) 40%); }
-.city { position: absolute; top: 0; right: 0; width: ${Math.max(48, Math.round(H * 1.05 / W * 100 + 6))}%; height: 100%; background: url(${NYC}) 50% 45% / cover; -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 30%); mask-image: linear-gradient(90deg, transparent 0%, #000 30%); }
+.city { position: absolute; top: 0; right: 0; width: ${Math.max(58, Math.round(H * 1.05 / W * 100 + 16))}%; height: 100%; background: url(${NYC}) 50% 45% / cover; -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 30%); mask-image: linear-gradient(90deg, transparent 0%, #000 30%); }
 .brand { position: absolute; left: 6%; top: calc(var(--u) * 9); display: flex; align-items: center; gap: calc(var(--u) * 3.2); }
 .brand img { width: calc(var(--u) * 15); height: calc(var(--u) * 15); border-radius: 22%; box-shadow: 0 0 calc(var(--u) * 3) rgba(0,0,0,0.6); }
 .brand h1 { margin: 0; font: 300 calc(var(--u) * 10.5) 'Jost', sans-serif; letter-spacing: 0.34em; color: #f2f2ee; text-shadow: 0 calc(var(--u) * 0.5) calc(var(--u) * 2.4) rgba(0,0,0,0.85); }
 .tag { position: absolute; left: 6%; top: calc(var(--u) * 27); font: 400 calc(var(--u) * 3.3) 'Jost', sans-serif; text-transform: uppercase; letter-spacing: 0.4em; color: #e6e1cf; text-shadow: 0 calc(var(--u) * 0.4) calc(var(--u) * 2) rgba(0,0,0,0.85); }
 .card { position: absolute; border: calc(var(--u) * 0.45) solid #f1e4bd; border-radius: calc(var(--u) * 1.4); box-shadow: 0 calc(var(--u) * 1.6) calc(var(--u) * 4.5) rgba(0,0,0,0.7); background-size: cover; background-position: center; }
-.legend { left: 6%; bottom: calc(var(--u) * 6); width: calc(var(--u) * 82); height: calc(var(--u) * 54.7); background-image: url(${LEG}); }
-.nav { left: calc(6% + var(--u) * 58); bottom: calc(var(--u) * 3); width: calc(var(--u) * 46); height: calc(var(--u) * 35.4); background-image: url(${NAV}); }
-.wall { position: absolute; top: 0; right: 0; height: 100%; width: ${Math.round(H * 0.62 / W * 100)}%; background: url(${WALL}) 70% 50% / cover; -webkit-mask-image: linear-gradient(90deg, transparent 0%, rgba(0,0,0,0.55) 22%, #000 58%); mask-image: linear-gradient(90deg, transparent 0%, rgba(0,0,0,0.55) 22%, #000 58%); }
-.wallshade { position: absolute; top: 0; right: 0; height: 100%; width: ${Math.round(H * 0.8 / W * 100)}%; background: linear-gradient(90deg, rgba(6,8,12,0) 0%, rgba(6,8,12,0.55) 32%, rgba(6,8,12,0.2) 100%); pointer-events: none; }
+.legend { left: 6%; bottom: calc(var(--u) * 6); width: calc(var(--u) * 72); height: calc(var(--u) * 48); background-image: url(${LEG}); }
+.nav { left: calc(6% + var(--u) * 42); bottom: calc(var(--u) * 3); width: calc(var(--u) * 46); height: calc(var(--u) * 35.4); background-image: url(${NAV}); }
+.wall { position: absolute; top: 0; right: 0; height: 100%; width: ${Math.round(H * 0.17 / W * 100)}%; background: url(${WALL}) 70% 50% / cover; -webkit-mask-image: linear-gradient(90deg, transparent 0%, rgba(0,0,0,0.5) 30%, #000 80%); mask-image: linear-gradient(90deg, transparent 0%, rgba(0,0,0,0.5) 30%, #000 80%); }
+.wallshade { position: absolute; top: 0; right: 0; height: 100%; width: ${Math.round(H * 0.24 / W * 100)}%; background: linear-gradient(90deg, rgba(6,8,12,0) 0%, rgba(6,8,12,0.55) 32%, rgba(6,8,12,0.2) 100%); pointer-events: none; }
 .cap { position: absolute; font: 400 calc(var(--u) * 2.1) 'Jost', sans-serif; letter-spacing: 0.28em; color: #f6ecce; text-shadow: 0 0 calc(var(--u) * 1) #000; }
 </style>
 <div class="map"></div><div class="shade"></div><div class="city"></div><div class="wallshade"></div><div class="wall"></div>

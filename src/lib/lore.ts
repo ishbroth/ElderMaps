@@ -148,6 +148,7 @@ const NAME_OVERRIDES: Record<string, string> = {
   'Kansas City|*': 'Kansatch',
   'St. Louis|*': 'Sanctum Lus',
   'Saint Louis|*': 'Sanctum Lus',
+  'Athens|*': 'Athenius',
   'Chicago|*': 'Chicagus',
   'Detroit|*': 'Carriage City',
   'Cleveland|*': 'Clevelum',
@@ -181,7 +182,7 @@ const NAME_OVERRIDES: Record<string, string> = {
 /** Places that share a name with a great city but are not it (the other Columbus, Washington, Cleveland and Miami are ordinary towns), told apart by where they stand: the great city's own spot, and how near counts. */
 type At = { lat: number; lng: number; within: number };
 const GREAT_CITY_AT: Record<string, At | At[]> = {
-  Providence: { lat: 41.82, lng: -71.41, within: 0.4 }, Boston: { lat: 42.36, lng: -71.06, within: 0.4 }, Portland: [{ lat: 43.66, lng: -70.26, within: 0.4 }, { lat: 45.52, lng: -122.68, within: 0.5 }],
+  Athens: { lat: 37.98, lng: 23.73, within: 0.5 }, Providence: { lat: 41.82, lng: -71.41, within: 0.4 }, Boston: { lat: 42.36, lng: -71.06, within: 0.4 }, Portland: [{ lat: 43.66, lng: -70.26, within: 0.4 }, { lat: 45.52, lng: -122.68, within: 0.5 }],
   Louisville: { lat: 38.25, lng: -85.76, within: 0.4 }, Lexington: { lat: 38, lng: -84.48, within: 0.4 }, Richmond: { lat: 37.55, lng: -77.46, within: 0.4 }, Norfolk: { lat: 36.85, lng: -76.29, within: 0.4 },
   Charlotte: { lat: 35.23, lng: -80.84, within: 0.4 }, Wilmington: [{ lat: 34.24, lng: -77.95, within: 0.3 }, { lat: 39.75, lng: -75.55, within: 0.3 }], 'Virginia Beach': { lat: 36.85, lng: -75.98, within: 0.4 },
   Houston: { lat: 29.76, lng: -95.37, within: 0.6 }, Atlanta: { lat: 33.75, lng: -84.39, within: 0.6 }, Miami: { lat: 25.77, lng: -80.19, within: 0.5 }, 'Fort Worth': { lat: 32.73, lng: -97.32, within: 0.6 },
