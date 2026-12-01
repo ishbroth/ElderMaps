@@ -863,3 +863,14 @@ button { font: inherit; }
 .em-dragon-glyph { display: inline-grid; place-items: center; width: 0.95em; color: #d65a4a; }
 .em-dragon-real { display: inline-block; }
 .em-map .gm-bundled-control { margin-right: max(22px, calc(env(safe-area-inset-right) + 8px)) !important; }
+
+/* the Proclaim tab never grows wider than the screen (an open anthology used to push everything below it off to the right) */
+.em-proclaim { min-width: 0; width: 100%; max-width: 100%; grid-template-columns: minmax(0, 1fr); }
+.em-proclaim > * { min-width: 0; max-width: 100%; }
+.em-anthology, .em-anthology-body, .em-anthology-track { min-width: 0; max-width: 100%; }
+.em-anthology-track { width: 100%; overflow-x: auto; }
+.em-anthology-slide figcaption { display: grid; gap: 1px; }
+.em-anthology-slide figcaption i { font-style: normal; font-size: 11px; letter-spacing: 0.14em; color: var(--sky-dim, #c9c2b0); }
+.em-sort-toggle { display: flex; justify-content: center; gap: 0; margin-top: 8px; }
+.em-sort-toggle button { padding: 5px 16px; font: inherit; font-size: 11px; letter-spacing: 0.2em; background: transparent; color: var(--sky-dim, #c9c2b0); border: 1px solid var(--sky-line, rgba(201, 194, 176, 0.5)); cursor: pointer; }
+.em-sort-toggle button.on { background: var(--sky-ink, #f2f2ee); color: var(--sky-on, #0c1014); }

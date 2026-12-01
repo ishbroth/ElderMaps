@@ -2,9 +2,11 @@
 // another traveller had it made first); the leaderboard of characters; the progress of each realm; and the top contributors of pictures.
 
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+
 import { db, type Account } from './lib/account';
 import { loadWorld } from './lib/world';
-import { PROVINCES, type ProvinceId } from './lib/lore';
+import { PROVINCES, loreName, type ProvinceId } from './lib/lore';
+import { distanceMeters } from './lib/geo';
 import { levelInfo } from './lib/points';
 import { saveBlob, shareImage } from './lib/save';
 
@@ -62,6 +64,26 @@ export default function Proclaim({ account, mapLink, mapWhere, mapTitle }: { acc
   const track = useRef<HTMLDivElement>(null);
   const asked = useRef(new Set<string>());
   const signedIn = !!account.session;
+  // the order of the pictures: newest first, or nearest to home first
+  const [sort, setSort] = useState<'time' | 'dist'>('time');
+  const [world, setWorld] = useState<Awaited<ReturnType<typeof loadWorld>> | null>(null);
+  useEffect(() => { void loadWorld().then(setWorld); }, []);
+  const homeAt = account.home?.lat !== undefined && account.home?.lng !== undefined ? { lat: account.home.lat, lng: account.home.lng } : null;
+  const list = useMemo(() => {
+    const rows = (items ?? []).map((it) => ({ it, d: homeAt && it.lat !== null && it.lng !== null ? distanceMeters(homeAt, { lat: it.lat, lng: it.lng }) : Number.POSITIVE_INFINITY }));
+    rows.sort(sort === 'dist' ? (a, b) => a.d - b.d : (a, b) => (a.it.at < b.it.at ? 1 : a.it.at > b.it.at ? -1 : 0));
+    return rows.map((r) => r.it);
+  }, [items, sort, homeAt?.lat, homeAt?.lng]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** The city a picture belongs to (the nearest city whose area it falls in), under the realm's name for it. */
+  const cityOf = (it: Item): string | null => {
+    if (it.lat === null || it.lng === null) return null;
+    let best: { name: string; gap: number; country: string } | null = null;
+    for (const m of world?.metros ?? []) { const d = distanceMeters({ lat: it.lat, lng: it.lng }, { lat: m.lat, lng: m.lng }) / 1000; if (d <= m.radiusKm && (!best || d < best.gap)) best = { name: m.name, gap: d, country: m.country }; }
+    if (!best || !world) return null;
+    const m = world.metros.find((x) => x.name === best?.name);
+    return loreName(best.name, m ? world.provinceOfSpot('', m.lat, m.lng, m.country) : 'cyrodiil');
+  };
+  useEffect(() => { setIndex(0); track.current?.scrollTo({ left: 0 }); }, [sort]);
 
   // the anthology, asked for when it is first opened
   useEffect(() => {
@@ -75,10 +97,10 @@ export default function Proclaim({ account, mapLink, mapWhere, mapTitle }: { acc
     asked.current.add(it.id);
     void db().functions.invoke('anthology', { body: { action: 'url', id: it.id } }).then(({ data }) => setUrls((p) => ({ ...p, [it.id]: (data as { url?: string } | null)?.url ?? 'none' })));
   };
-  useEffect(() => { if (open && items) for (const k of [index, index + 1, index - 1]) want(items[k]); }, [open, index, items]); // eslint-disable-line react-hooks/exhaustive-deps
-  const current = open && items ? items[index] : undefined;
+  useEffect(() => { if (open && items) for (const k of [index, index + 1, index - 1]) want(list[k]); }, [open, index, list]); // eslint-disable-line react-hooks/exhaustive-deps
+  const current = open && items ? list[index] : undefined;
   const currentUrl = current && urls[current.id] && urls[current.id] !== 'none' ? urls[current.id] : null;
-  const onScroll = () => { const el = track.current; if (!el?.clientWidth || !items) return; const i = Math.round(el.scrollLeft / el.clientWidth); if (i !== index) setIndex(Math.max(0, Math.min(items.length - 1, i))); };
+  const onScroll = () => { const el = track.current; if (!el?.clientWidth || !items) return; const i = Math.round(el.scrollLeft / el.clientWidth); if (i !== index) setIndex(Math.max(0, Math.min(list.length - 1, i))); };
 
   const link = current && current.lat !== null && current.lng !== null ? `${window.location.origin}/?at=${current.lat.toFixed(4)},${current.lng.toFixed(4)},11` : mapLink();
   const say = (t: string) => { setNote(t); window.setTimeout(() => setNote(''), 3000); };
@@ -126,7 +148,13 @@ export default function Proclaim({ account, mapLink, mapWhere, mapTitle }: { acc
       for (const s of ((rs.data ?? []) as { lat: number; lng: number }[])) add(done, w.provinceOfSpot('', s.lat, s.lng));
       const sum = (m: Partial<Record<ProvinceId, number>>) => Object.values(m).reduce((a, b) => a + (b ?? 0), 0);
       const out = [{ label: 'The Realm Rendered', done: sum(done), total: sum(total), pct: 0 }];
-      for (const id of Object.keys(PROVINCES) as ProvinceId[]) if (total[id]) out.push({ label: PROVINCES[id].name, done: Math.min(done[id] ?? 0, total[id] as number), total: total[id] as number, pct: 0 });
+      // Morrowind is one: the Dunmer houses (Redoran, Hlaalu, Telvanni, Velothi), the Cinderlands, Solstheim and Atmora count toward it
+      const MORROWIND: ProvinceId[] = ['morrowind', 'redoran', 'hlaalu', 'telvanni', 'velothi', 'solstheim', 'atmora'];
+      const groups: { label: string; ids: ProvinceId[] }[] = [{ label: 'Morrowind', ids: MORROWIND }, ...(Object.keys(PROVINCES) as ProvinceId[]).filter((id) => !MORROWIND.includes(id)).map((id) => ({ label: PROVINCES[id].name, ids: [id] }))];
+      for (const g of groups) {
+        const t = g.ids.reduce((n, id) => n + (total[id] ?? 0), 0), d = g.ids.reduce((n, id) => n + Math.min(done[id] ?? 0, total[id] ?? 0), 0);
+        if (t) out.push({ label: g.label, done: d, total: t, pct: 0 });
+      }
       for (const o of out) o.pct = o.total ? (o.done / o.total) * 100 : 0;
       setProgress(out);
     })();
@@ -153,10 +181,16 @@ export default function Proclaim({ account, mapLink, mapWhere, mapTitle }: { acc
             {signedIn && items === null && !failed && <p className="em-fine">Gathering your pictures…</p>}
             {failed && <p className="em-fine">The anthology could not be reached. Try again in a moment.</p>}
             {items !== null && items.length === 0 && <p className="em-fine">Nothing yet. Pay for a glimpse of a place and its picture is kept here.</p>}
+            {items !== null && items.length > 1 && (
+              <div className="em-sort-toggle" role="group" aria-label="Order of the pictures">
+                <button type="button" className={sort === 'dist' ? 'on' : ''} aria-pressed={sort === 'dist'} onClick={() => setSort('dist')}>DIST</button>
+                <button type="button" className={sort === 'time' ? 'on' : ''} aria-pressed={sort === 'time'} onClick={() => setSort('time')}>TIME</button>
+              </div>
+            )}
             {items !== null && items.length > 0 && (
               <>
                 <div className="em-anthology-track" ref={track} onScroll={onScroll}>
-                  {items.map((it) => {
+                  {list.map((it) => {
                     const u = urls[it.id];
                     return (
                       <figure className="em-anthology-slide" key={it.id}>
@@ -164,12 +198,12 @@ export default function Proclaim({ account, mapLink, mapWhere, mapTitle }: { acc
                           {u && u !== 'none' ? <img src={u} alt={it.name} draggable={false} /> : <div className="em-anthology-wait">{u === 'none' ? 'THIS PICTURE IS NOT AVAILABLE RIGHT NOW' : 'LOADING…'}</div>}
                           {u && u !== 'none' && <button type="button" className="em-anthology-share" aria-label={`Share the picture of ${it.name}`} onClick={() => void shareOne(it)}><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg></button>}
                         </div>
-                        <figcaption><b translate="no">{it.name}</b></figcaption>
+                        <figcaption><b translate="no">{it.name}</b>{cityOf(it) ? <i translate="no">{cityOf(it)}</i> : null}</figcaption>
                       </figure>
                     );
                   })}
                 </div>
-                <p className="em-fine em-anthology-count">{Math.min(index + 1, items.length)} OF {items.length}</p>
+                <p className="em-fine em-anthology-count">{Math.min(index + 1, list.length)} OF {list.length}</p>
               </>
             )}
           </div>
@@ -191,7 +225,7 @@ export default function Proclaim({ account, mapLink, mapWhere, mapTitle }: { acc
       </div>
 
       <div className="em-board">
-        <h3>PROGRESS OF THE REALMS</h3>
+        <h3>REALM EXPLORED</h3>
         {progress === null ? <p className="em-fine">Counting…</p> : (
           <ul className="em-progress-rows">{progress.map((r) => <li key={r.label}><span>{r.label}:</span> <b>{share(r.pct)}</b></li>)}</ul>
         )}
