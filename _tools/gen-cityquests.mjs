@@ -72,6 +72,7 @@ async function overpass(q) {
   return null;
 }
 
+const USED = { calls: 0, input: 0, output: 0, entries: 0 };
 async function lore(metro, batch, homeStyle) {
   const prompt = `You write the map entries for a fantasy game in the world of The Elder Scrolls, in which every real city has been reimagined as a city of Tamriel (this one, ${metro.name}, in the style of the ${homeStyle}). For each real place below give it an invented Elder Scrolls name (keep a hint of the real name's sound or meaning, in the language and manner of its land: a "Hall", "House", "Tower", "Court", "Temple of ...", "the ... Inn"), and ONE or TWO sentences of fresh, specific lore (a rumour, a founder, a curse, a famous guest; no real-world facts). Use the deity named, if one is given. Never use rude words. Return ONLY a JSON array of objects {"name": "...", "lore": "..."} in the same order.\n\n${JSON.stringify(batch.map((b) => ({ real: b.real, kind: CATS[b.cat].what, deity: b.deity ?? null })))}`;
   for (let attempt = 0; attempt < 3; attempt++) {
@@ -79,6 +80,7 @@ async function lore(metro, batch, homeStyle) {
       const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${MODEL}:generateContent`, { method: 'POST', headers: { 'x-goog-api-key': KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0.9, responseMimeType: 'application/json' } }) });
       if (!res.ok) continue;
       const body = await res.json();
+      USED.calls++; USED.input += body.usageMetadata?.promptTokenCount ?? 0; USED.output += (body.usageMetadata?.candidatesTokenCount ?? 0) + (body.usageMetadata?.thoughtsTokenCount ?? 0); USED.entries += batch.length;
       const arr = JSON.parse(String(body.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('') ?? '').replace(/^```json\s*|```\s*$/g, ''));
       if (Array.isArray(arr) && arr.length === batch.length) return arr;
     } catch { /* again */ }
@@ -124,7 +126,7 @@ async function one(metro) {
   for (const p of picked) {
     const h = hand.get(p.real);
     const q = { id: `q:${metro.id}:${p.id}`, real: p.real, name: h?.name ?? p.real, cat: p.cat, kind: CATS[p.cat].kind, pic: CATS[p.cat].pic, lat: p.lat, lng: p.lng, lore: h?.lore ?? '', qid: p.qid, famous: p.r >= FAMOUS };
-    if (!h && q.famous && GEMINI && KEY) needAi.push({ q, p });
+    if (!h && q.famous && GEMINI && KEY && needAi.length < 40) needAi.push({ q, p });
     else if (!h) q.lore = pickLine(p.cat, p.real, { name: p.real, deity: p.deity ?? 'the gods', city: metro.name });
     quests.push(q);
   }
@@ -138,5 +140,18 @@ async function one(metro) {
 }
 
 const args = process.argv.slice(2).filter((x) => !x.startsWith('--') || x === '--top');
-const list = args[0] === '--top' ? [...metros].sort((a, b) => b.pop - a.pop).slice(0, Number(args[1] ?? 30)) : args.map((id) => metros.find((m) => m.id === id)).filter(Boolean);
-for (const m of list) await one(m);
+const done = (m) => fs.existsSync(path.join(OUT, `${m.id}.json`));
+const list = FLAGS.has('--all') ? [...metros].sort((x, y) => y.pop - x.pop).filter((m) => !done(m))
+  : args[0] === '--top' ? [...metros].sort((x, y) => y.pop - x.pop).slice(0, Number(args[1] ?? 30)) : args.map((id) => metros.find((m) => m.id === id)).filter(Boolean);
+let next = 0, finished = 0;
+const COST_IN = 0.1 / 1e6, COST_OUT = 0.4 / 1e6;   // (dollars a token for a cheap Gemini text model: an assumption, to be checked against the real bill)
+async function worker() {
+  while (next < list.length) {
+    const metro = list[next++];
+    try { await one(metro); } catch (e) { console.log(metro.id, 'error', e.message); }
+    finished++;
+    if (finished % 10 === 0) console.log(`-- ${finished}/${list.length} cities; Gemini ${USED.calls} calls, ${USED.entries} entries, ${USED.input} in / ${USED.output} out tokens, about $${(USED.input * COST_IN + USED.output * COST_OUT).toFixed(3)} (assumed prices)`);
+  }
+}
+await Promise.all(FLAGS.has('--all') ? [worker(), worker(), worker()] : [worker()]);
+console.log(`DONE ${finished} cities; Gemini ${USED.calls} calls, ${USED.entries} entries, ${USED.input} in / ${USED.output} out tokens, about $${(USED.input * COST_IN + USED.output * COST_OUT).toFixed(3)} (assumed prices)`);
