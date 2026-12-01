@@ -152,8 +152,10 @@ export default function Proclaim({ account, mapLink, mapWhere, mapTitle }: { acc
       const sum = (m: Partial<Record<ProvinceId, number>>) => Object.values(m).reduce((a, b) => a + (b ?? 0), 0);
       const out = [{ label: 'Total of all Earthriel', done: sum(done), total: sum(total), pct: 0 }];
       // Morrowind is one: the Dunmer houses (Redoran, Hlaalu, Telvanni, Velothi), the Cinderlands, Solstheim and Atmora count toward it
-      const MORROWIND: ProvinceId[] = ['morrowind', 'redoran', 'hlaalu', 'telvanni', 'velothi', 'solstheim', 'atmora'];
-      const groups: { label: string; ids: ProvinceId[] }[] = [{ label: 'Morrowind', ids: MORROWIND }, ...(Object.keys(PROVINCES) as ProvinceId[]).filter((id) => !MORROWIND.includes(id)).map((id) => ({ label: PROVINCES[id].name, ids: [id] }))];
+      const MORROWIND: ProvinceId[] = ['morrowind', 'redoran', 'hlaalu', 'telvanni', 'velothi', 'solstheim'];
+      // Atmora (the far south) counts toward Skyrim
+      const SKYRIM: ProvinceId[] = ['skyrim', 'atmora'];
+      const groups: { label: string; ids: ProvinceId[] }[] = [{ label: 'Morrowind', ids: MORROWIND }, { label: PROVINCES.skyrim.name, ids: SKYRIM }, ...(Object.keys(PROVINCES) as ProvinceId[]).filter((id) => !MORROWIND.includes(id) && !SKYRIM.includes(id)).map((id) => ({ label: PROVINCES[id].name, ids: [id] }))];
       groups.sort((p, q) => p.label.localeCompare(q.label));   // (the total stays at the top; the lands follow in alphabetical order)
       for (const g of groups) {
         const t = g.ids.reduce((n, id) => n + (total[id] ?? 0), 0), d = g.ids.reduce((n, id) => n + Math.min(done[id] ?? 0, total[id] ?? 0), 0);
