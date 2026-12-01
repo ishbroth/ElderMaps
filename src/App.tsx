@@ -920,14 +920,33 @@ export default function App() {
   const questMarks = useRef<HtmlMarkerHandle[]>([]);
   useEffect(() => {
     const m = fogMetro.current;
-    if (!local || !m || !world) { setCityQuests([]); return; }
+    if (!local || !m || !world || !legendsOwned.has(m.id)) { setCityQuests([]); return; }
     let off = false;
     void fetch(`${import.meta.env.BASE_URL}data/cityquests/${m.id}.json`).then((r) => (r.ok ? r.json() : null)).then((d: { quests: { id: string; real: string; name: string; kind: string; pic: string; lat: number; lng: number; lore: string }[] } | null) => {
       if (off || !d) return;
       setCityQuests(d.quests.map((q) => { const prov = world.provinceAt(q.lat, q.lng); return { id: q.id, kind: q.kind, real: q.real, name: saintWords(q.name, prov), province: prov, lat: q.lat, lng: q.lng, fame: 500, pic: q.pic, note: saintWords(q.lore, prov) }; }));
     }).catch(() => undefined);
     return () => { off = true; };
-  }, [local, world]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [local, world, legendsOwned]); // eslint-disable-line react-hooks/exhaustive-deps
+  // a plotted quest whose very building the person has already paid to have pictured (as a landmark of the large map) counts as theirs: glimpsed, purged and found the same way
+  useEffect(() => {
+    const m = fogMetro.current;
+    if (!m || !world || !cityQuests.length) return;
+    const keys = world.keys[m.id] ?? [];
+    const norm = (t: string) => t.toLowerCase().replace(/[^a-z0-9]/g, '');
+    const g: string[] = [], c: string[] = [], n: string[] = [];
+    for (const q of cityQuests) {
+      const twin = keys.find((k) => norm(k[0]) === norm(q.real) || distanceMeters({ lat: k[1], lng: k[2] }, { lat: q.lat, lng: q.lng }) < 40);
+      if (!twin) continue;
+      const tid = `k:${m.id}:${twin[0]}`;
+      if (glimpsed.has(tid) && !glimpsed.has(q.id)) g.push(q.id);
+      if (cleared.has(tid) && !cleared.has(q.id)) c.push(q.id);
+      if (seen.has(tid) && !seen.has(q.id)) n.push(q.id);
+    }
+    if (g.length) setGlimpsed((p) => new Set([...p, ...g]));
+    if (c.length) setCleared((p) => new Set([...p, ...c]));
+    if (n.length) setSeen((p) => new Set([...p, ...n]));
+  }, [cityQuests, glimpsed, cleared, seen, world]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     questMarks.current.forEach((h) => h.setMap(null)); questMarks.current = [];
     const map = mapRef.current;
@@ -1345,7 +1364,7 @@ export default function App() {
           {(local || navFog) && <canvas ref={fogCv} className="em-fog" aria-hidden="true" />}
         </div>
         {local && fogBar && fogMetro.current && (
-          <div className="em-fog-note"><span>THE REST OF {fogMetro.current.name.toUpperCase()} LIES IN FOG</span><button type="button" className="em-btn em-legend-buy" onClick={() => { const m = fogMetro.current; if (m) setLegend(m); }}><span>TOWN LEGEND</span><span className="em-legend-price"><Coin size={13} /> 4,400</span></button></div>
+          <div className="em-fog-note"><span>THE TOWN LEGEND CLEARS THE HAZE OF WAR AND PLOTS THE LOCATIONS FELLOW ADVENTURERS HAVE GLIMPSED WITHIN THE CITY WALLS</span><button type="button" className="em-btn em-legend-buy" onClick={() => { const m = fogMetro.current; if (m) setLegend(m); }}><span>TOWN LEGEND</span><span className="em-legend-price"><Coin size={13} /> 4,400</span></button></div>
         )}
         {ready && world && !trip && <TintLayer map={mapRef.current} world={world} look={look} styleMap={styleMap} />}
         <div className="em-vignette" aria-hidden="true" />
@@ -1404,7 +1423,7 @@ export default function App() {
         )}
 
         {viewing && !trip && (
-          <SceneView placeLineText={placeLine(PROVINCES[viewing.province].id, viewing.id === selected?.id ? regionName : null, world ? world.homeProvinceAt(viewing.lat, viewing.lng) : undefined)} onEnter={() => { const vk = vacations.some((v) => v.placeId === viewing.id) ? viewing.id : null; setViewing(null); setSelected(null); openHouse(vk); }} vacationOffer={vacationOfferFor(viewing)} onEstablish={() => void establishVacation(viewing)} already={glimpsed.has(viewing.id)} style={styleOfSpot(styleMap, viewing)} key={viewing.id + (purgeNow ? ':p' : '')} gateCleared={cleared.has(viewing.id) || (!!world && !!metroForSpot(world, viewing) && legendsOwned.has(metroForSpot(world, viewing)!.id))} purged={cleared.has(viewing.id)} heldSpoils={seen.has(viewing.id) ? '' : questOf(viewing).spoils} autoPurge={purgeNow} onGlimpsed={(id) => setGlimpsed((prev) => new Set(prev).add(id))} onHearth={undefined} level={levelInfo(account.points).level} homeCity={!!viewing && !!world && !!account.home?.metro && (account.home.changes ?? 0) <= 3 && (viewing.kind === 'crest' || viewing.kind === 'town') && metroForSpot(world, viewing)?.id === account.home.metro} spot={viewing} province={PROVINCES[viewing.province]} icon={viewing.kind === 'crest' ? crestSvg(viewing.real, viewing.iso2) : glyph(viewing.pic ?? (viewing.kind === 'landmark' ? glyphForCategory(viewing.note) : viewing.kind))}
+          <SceneView placeLineText={placeLine(PROVINCES[viewing.province].id, viewing.id === selected?.id ? regionName : null, world ? world.homeProvinceAt(viewing.lat, viewing.lng) : undefined)} onEnter={() => { const vk = vacations.some((v) => v.placeId === viewing.id) ? viewing.id : null; setViewing(null); setSelected(null); openHouse(vk); }} vacationOffer={vacationOfferFor(viewing)} onEstablish={() => void establishVacation(viewing)} already={glimpsed.has(viewing.id)} style={styleOfSpot(styleMap, viewing)} key={viewing.id + (purgeNow ? ':p' : '')} gateCleared={cleared.has(viewing.id) || (!!world && !!metroForSpot(world, viewing) && legendsOwned.has(metroForSpot(world, viewing)!.id))} purged={cleared.has(viewing.id)} heldSpoils={seen.has(viewing.id) ? '' : questOf(viewing).spoils} easyHearth={!(viewing.id === account.home?.placeId && (account.home?.changes ?? 0) > 3)} autoPurge={purgeNow} onGlimpsed={(id) => setGlimpsed((prev) => new Set(prev).add(id))} onHearth={undefined} level={levelInfo(account.points).level} homeCity={!!viewing && !!world && !!account.home?.metro && (account.home.changes ?? 0) <= 3 && (viewing.kind === 'crest' || viewing.kind === 'town') && metroForSpot(world, viewing)?.id === account.home.metro} spot={viewing} province={PROVINCES[viewing.province]} icon={viewing.kind === 'crest' ? crestSvg(viewing.real, viewing.iso2) : glyph(viewing.pic ?? (viewing.kind === 'landmark' ? glyphForCategory(viewing.note) : viewing.kind))}
             signedIn={!!account.session} onSpent={() => void account.refresh()} onCleared={(id) => setCleared((prev) => new Set(prev).add(id))}
             onTownLegend={() => { const m = world ? metroForSpot(world, viewing) : null; if (!m) { say('THIS PLACE HAS NO CITY MAP'); return; } setViewing(null); setSelected(null); setLegend(m); }}
             onFoggedCity={() => { const m = world ? metroForSpot(world, viewing) : null; if (!m) return; setViewing(null); setSelected(null); void openFogged(m, { lat: m.lat, lng: m.lng }, 'card'); }}
