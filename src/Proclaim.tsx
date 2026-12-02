@@ -8,7 +8,9 @@ import { loadWorld } from './lib/world';
 import { PROVINCES, loreName, placeLine, type ProvinceId } from './lib/lore';
 import { distanceMeters } from './lib/geo';
 import { levelInfo } from './lib/points';
-import { downloadImage, saveBlob, shareImage } from './lib/save';
+import { printBlob, saveBlob } from './lib/save';
+import { framed } from './lib/frame';
+import { Reveal } from './SceneView';
 import { isNative } from './lib/native';
 import { Share as NativeShare } from '@capacitor/share';
 
@@ -70,7 +72,7 @@ async function posterOf(title: string, where: string, link: string): Promise<Blo
   return await new Promise<Blob>((res) => c.toBlob((b) => res(b ?? new Blob()), 'image/png'));
 }
 
-export default function Proclaim({ onOpenPlace, account, mapCenter, mapLink, mapWhere, mapTitle }: { account: Account; /** Opens a place on the map with its card (by its id). */ onOpenPlace?: (id: string) => void; /** Where the middle of the map is now. */ mapCenter?: () => { lat: number; lng: number } | null; /** The link to what the map shows now, and a line telling where that is. */ mapLink: () => string; mapWhere: () => string; mapTitle: () => string }) {
+export default function Proclaim({ mapSaveBlocked, onOpenPlace, account, mapCenter, mapLink, mapWhere, mapTitle }: { account: Account; /** The map cannot be saved or printed now (the haze of a city whose Town Atlas is not owned). */ mapSaveBlocked?: boolean; /** Opens a place on the map with its card (by its id). */ onOpenPlace?: (id: string) => void; /** Where the middle of the map is now. */ mapCenter?: () => { lat: number; lng: number } | null; /** The link to what the map shows now, and a line telling where that is. */ mapLink: () => string; mapWhere: () => string; mapTitle: () => string }) {
   const [copied, setCopied] = useState(false);
   const [note, setNote] = useState('');
   const [working, setWorking] = useState(false);
@@ -78,6 +80,7 @@ export default function Proclaim({ onOpenPlace, account, mapCenter, mapLink, map
   const [items, setItems] = useState<Item[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [urls, setUrls] = useState<Record<string, string | 'none'>>({});
+  const [metas, setMetas] = useState<Record<string, { before?: string; discovered?: { by: string | null; at: string } | null }>>({});
   const [index, setIndex] = useState(0);
   /** A picture opened large (tap it). */
   const [bigUrl, setBigUrl] = useState<{ url: string; name: string } | null>(null);
@@ -146,20 +149,30 @@ export default function Proclaim({ onOpenPlace, account, mapCenter, mapLink, map
   const want = (it?: Item) => {
     if (!it || asked.current.has(it.id)) return;
     asked.current.add(it.id);
-    void db().functions.invoke('anthology', { body: { action: 'url', id: it.id } }).then(({ data }) => setUrls((p) => ({ ...p, [it.id]: (data as { url?: string } | null)?.url ?? 'none' })));
+    void db().functions.invoke('anthology', { body: { action: 'url', id: it.id } }).then(({ data }) => { const d = data as { url?: string; before?: string; discovered?: { by: string | null; at: string } | null } | null; setMetas((p) => ({ ...p, [it.id]: { before: d?.before, discovered: d?.discovered ?? null } })); setUrls((p) => ({ ...p, [it.id]: d?.url ?? 'none' })); });
   };
   useEffect(() => { if (open && items) for (const k of [index, index + 1, index - 1]) want(list[k]); }, [open, index, list]); // eslint-disable-line react-hooks/exhaustive-deps
   const current = open && items ? list[index] : undefined;
-  const currentUrl = current && urls[current.id] && urls[current.id] !== 'none' ? urls[current.id] : null;
   const onScroll = () => { const el = track.current; if (!el?.clientWidth || !items) return; const i = Math.round(el.scrollLeft / el.clientWidth); if (i !== index) setIndex(Math.max(0, Math.min(list.length - 1, i))); };
 
-  const link = current && current.lat !== null && current.lng !== null ? `${window.location.origin}/?at=${current.lat.toFixed(4)},${current.lng.toFixed(4)},11` : mapLink();
+  const link = mapLink();
   const say = (t: string) => { setNote(t); window.setTimeout(() => setNote(''), 3000); };
+  /** The map as it is now: a picture of the same ground and zoom from Google (in the parchment colours when the map wears them), inside the frame; a poster with the link when the picture cannot be had. */
   const picture = async (): Promise<Blob> => {
-    if (current && currentUrl) return await (await fetch(currentUrl)).blob();
-    return posterOf(current ? current.name : mapTitle(), current ? 'A picture of the realm' : mapWhere(), link);
+    const m = /[?&]at=(-?[\d.]+),(-?[\d.]+),(\d+)/.exec(mapLink());
+    const key = import.meta.env.VITE_GOOGLE_MAPS_API_KEY as string | undefined;
+    if (m && key) {
+      try {
+        const parch = document.documentElement.dataset.look === 'oblivion';
+        const style = parch ? '&style=feature:all|element:geometry|color:0xd8c7a0&style=feature:water|element:geometry|color:0xb9a67c&style=feature:all|element:labels.text.fill|color:0x4a3520&style=feature:all|element:labels.text.stroke|color:0xe8dcb8&style=feature:poi|visibility:off&style=feature:transit|visibility:off' : '&style=feature:poi|visibility:off&style=feature:transit|visibility:off';
+        const z = Math.max(3, Math.min(19, Number(m[3])));
+        const res = await fetch(`https://maps.googleapis.com/maps/api/staticmap?center=${m[1]},${m[2]}&zoom=${z}&size=640x640&scale=2&maptype=roadmap${style}&key=${key}`);
+        if (res.ok && (res.headers.get('content-type') ?? '').startsWith('image')) return await framed(await res.blob());
+      } catch { /* the poster instead */ }
+    }
+    return posterOf(mapTitle(), mapWhere(), link);
   };
-  const fileName = `${(current?.name ?? mapTitle()).replace(/[^A-Za-z0-9]+/g, '-')}-eldermaps.png`;
+  const fileName = `${mapTitle().replace(/[^A-Za-z0-9]+/g, '-')}-eldermaps.png`;
   const copy = async () => {
     try { await navigator.clipboard.writeText(link); setCopied(true); window.setTimeout(() => setCopied(false), 1800); } catch { /* the share menu may still do it */ }
     try {
@@ -167,18 +180,14 @@ export default function Proclaim({ onOpenPlace, account, mapCenter, mapLink, map
       else if (navigator.share) await navigator.share({ title: current?.name ?? mapTitle(), url: link });
     } catch { /* cancelled */ }
   };
-  const save = async () => { setWorking(true); try { await saveBlob(await picture(), fileName, current?.name ?? 'ElderMaps'); } catch { say('That could not be saved'); } finally { setWorking(false); } };
+  const save = async () => { if (mapSaveBlocked) { say('THE TOWN ATLAS CLEARS THE HAZE: GET IT TO SAVE THIS MAP'); return; } setWorking(true); try { await saveBlob(await picture(), fileName, mapTitle()); } catch { say('That could not be saved'); } finally { setWorking(false); } };
   const print = async () => {
+    if (mapSaveBlocked) { say('THE TOWN ATLAS CLEARS THE HAZE: GET IT TO PRINT THIS MAP'); return; }
     setWorking(true);
     try {
-      const url = URL.createObjectURL(await picture());
-      const w = window.open('', '_blank');
-      if (!w) { say('Allow pop-ups to print'); return; }
-      w.document.write(`<html><body style="margin:0"><img src="${url}" style="width:100%" onload="setTimeout(function(){window.print()},300)"></body></html>`); w.document.close();
+      if (!printBlob(await picture())) say('Allow pop-ups to print');
     } catch { say('That could not be printed'); } finally { setWorking(false); }
   };
-  const saveOne = async (it: Item) => { const u = urls[it.id]; if (u && u !== 'none') { try { await downloadImage(u, `${it.name.replace(/[^A-Za-z0-9]+/g, '-')}-eldermaps.png`); } catch { say('That could not be saved'); } } };
-  const shareOne = async (it: Item) => { const u = urls[it.id]; if (u && u !== 'none') void shareImage(u, `${it.name.replace(/[^A-Za-z0-9]+/g, '-')}-eldermaps.png`, it.name); };
 
   // the leaderboard, the progress of the realms and the top contributors
   const [rows, setRows] = useState<Row[] | null>(null);
@@ -292,20 +301,12 @@ export default function Proclaim({ onOpenPlace, account, mapCenter, mapLink, map
             )}
             {items !== null && items.length > 0 && (
               <>
-                <div className="em-reveal-actions"><div className="em-reveal-row" role="group" aria-label="Picture options">
-                  <button type="button" className="em-btn em-btn-ghost" disabled={!list[index] || !urls[list[index]?.id]} onClick={() => list[index] && void saveOne(list[index])}>SAVE</button>
-                  <button type="button" className="em-btn em-btn-ghost" disabled={!list[index] || !urls[list[index]?.id]} onClick={() => list[index] && void shareOne(list[index])}>SHARE</button>
-                </div></div>
                 <div className="em-anthology-track" ref={track} onScroll={onScroll}>
                   {list.map((it) => {
                     const u = urls[it.id];
                     return (
                       <figure className="em-anthology-slide" key={it.id}>
-                        <div className="em-anthology-frame">
-                          {u && u !== 'none' ? <img src={u} alt={it.name} draggable={false} className="em-anthology-img" onClick={() => setBigUrl({ url: u, name: it.name })} /> : <div className="em-anthology-wait">{u === 'none' ? 'THIS PICTURE IS NOT AVAILABLE RIGHT NOW' : 'LOADING…'}</div>}
-
-                        </div>
-                        <figcaption>{(() => { const t = captionOf(it); return <button type="button" className="em-anthology-name" onClick={() => onOpenPlace?.(it.id)}><b translate="no">{t.title}</b>{t.under ? <i translate="no">{t.under}</i> : null}</button>; })()}</figcaption>
+                        {u && u !== 'none' ? <Reveal instant name={it.name} glimpse={{ url: u, before: metas[it.id]?.before, discovered: metas[it.id]?.discovered ?? null, credit: null, charged: false }} caption={(() => { const t = captionOf(it); return <button type="button" className="em-anthology-name" onClick={() => onOpenPlace?.(it.id)}><b translate="no">{t.title}</b>{t.under ? <i translate="no">{t.under}</i> : null}</button>; })()} /> : <div className="em-anthology-frame"><div className="em-anthology-wait">{u === 'none' ? 'THIS PICTURE IS NOT AVAILABLE RIGHT NOW' : 'LOADING…'}</div></div>}
                       </figure>
                     );
                   })}

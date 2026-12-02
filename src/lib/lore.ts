@@ -163,6 +163,7 @@ export function fortBlend(base: string, h: number): string {
 /** Names chosen by hand for a place (by its real name and the realm it stands in), which win over the made-up ones. */
 const NAME_OVERRIDES: Record<string, string> = {
   'Jacksonville|blackmarsh': 'Jacksonvale',
+  'New Orleans|*': 'Newt Orleans',
   'Los Angeles|velothi': 'Lus Angelvec',
   'San Antonio|hlaalu': 'Purta Antonio',
   'San Antonio|khajiit': 'Purta Antonio',
@@ -234,7 +235,9 @@ const SAINT_WORD: Partial<Record<ProvinceId, string[]>> = {
   cyrodiil: ['Sanctum'], orsinium: ['Slog'], summerset: ['Serene'], valenwood: ['Xan'], morrowind: ['Ald', 'Skar', 'Bal'], telvanni: ['Ald', 'Skar', 'Bal'], redoran: ['Ald', 'Skar', 'Bal'], hlaalu: ['Ald', 'Skar', 'Bal'], velothi: ['Ald', 'Skar', 'Bal'],
   hammerfell: ['Sand'], blackmarsh: ['Swamp'], elsweyr: ['Zan'], skyrim: ['Sankt'], solstheim: ['Sankt'], atmora: ['Sankt'], highrock: ['Seint'], shivering: ['Insanum'],
 };
-const NEW_WORD: Partial<Record<ProvinceId, string>> = { cyrodiil: 'Olde', skyrim: 'Uld', solstheim: 'Uld', atmora: 'Uld', highrock: 'Olt', valenwood: 'Niv' };
+const NEW_WORD: Partial<Record<ProvinceId, string>> = { cyrodiil: 'Olde', skyrim: 'Uld', solstheim: 'Uld', atmora: 'Uld', highrock: 'Olt', valenwood: 'Niv', blackmarsh: 'Newt' };
+/** What counts as "new" in a name: in Black Marsh the Spanish and Portuguese ones too (Nuevo, Nueva, Novo, Nova) become Newt. */
+const NEW_RE = (province: ProvinceId, g = false) => (province === 'blackmarsh' ? new RegExp(String.raw`\b(New|Nuevo|Nueva|Novo|Nova)(?=\s)`, g ? 'g' : '') : new RegExp(String.raw`\bNew(?=\s)`, g ? 'g' : ''));
 
 /** Saint, San and New (and St.) in any text become the land's own words (as in the names of cities): for the names and the lore of the places inside a city. */
 export function saintWords(text: string, province: ProvinceId): string {
@@ -242,7 +245,7 @@ export function saintWords(text: string, province: ProvinceId): string {
   const saint = SAINT_WORD[province];
   if (saint) out = out.replace(/\b(St\.?|Saint|Sainte|San)(?=[\s-])/gi, (m) => saint[hash(m + text.length) % saint.length]);
   const newer = NEW_WORD[province];
-  if (newer) out = out.replace(/\bNew(?=\s)/g, newer);
+  if (newer) out = out.replace(NEW_RE(province, true), newer);
   return out;
 }
 
@@ -258,7 +261,7 @@ export function loreName(real: string, province: ProvinceId, at?: { lat: number;
   const saint = SAINT_WORD[province];
   if (saint && /(^|\s)(St\.?|Saint|Sainte|San)(\s|-|$)/i.test(real)) return real.replace(/\b(St\.?|Saint|Sainte|San)(?=[\s-])/gi, saint[hash(real) % saint.length]);
   const newer = NEW_WORD[province];
-  if (newer && /(^|\s)New(\s|$)/.test(real)) return real.replace(/\bNew(?=\s)/g, newer);
+  if (newer && NEW_RE(province).test(real)) return real.replace(NEW_RE(province, true), newer);
   const p = PROVINCES[province];
   const base = stem(real);
   if (!base) return real;

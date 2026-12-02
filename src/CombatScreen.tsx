@@ -165,7 +165,7 @@ export default function CombatScreen({ enchants, held = '', title, imageUrl, pla
   const armBoth = (cls: ItemCls) => { if (!g) return; g.arm({ both: { cls, tier: arsenal[cls] as number } }); setHands(g.slots.map((x) => x.weapon.cls)); closeWheel(); };
   const itemOf = (it: HandItem | null) => (it ? weaponAt(it.cls, Math.max(1, it.tier) as 1 | 2 | 3 | 4) : null);
   const thumbOf = (it: HandItem): string | null => { const w = itemOf(it); return w ? `${import.meta.env.BASE_URL}combat/weapons/${w.art}-solo.webp` : null; };
-  const labelOf = (it: HandItem): string => (isSpell(it.cls) ? CLASS_NAME[it.cls].replace('LIFE ', '').replace('FIRE', 'FLAME') : 'WEAPON');
+  const labelOf = (it: HandItem): string => (isSpell(it.cls) ? CLASS_NAME[it.cls].replace('LIFE ', '').replace('FIRE', 'FLAME') : (itemOf(it)?.name ?? 'WEAPON').toUpperCase());
   const openSide = (sd: 'left' | 'right') => { setSide(sd); setFrom(0); };
   const pickHand = (sd: 'left' | 'right', it: HandItem) => {
     if (!g) return;
@@ -182,7 +182,7 @@ export default function CombatScreen({ enchants, held = '', title, imageUrl, pla
     const src = it ? thumbOf(it) : null;
     return (
       <button key={sd} type="button" className={`em-wheel-slot em-wheel-${sd}${side === sd ? ' on' : ''}`} onClick={() => openSide(sd)} title={sd === 'left' ? 'The left hand' : 'The right hand'}>
-        {it ? (isSpell(it.cls) ? <SpellIcon school={it.cls} size={52} /> : (src ? <i style={{ backgroundImage: `url(${src})` }} aria-hidden="true" /> : null)) : <span aria-hidden="true">{sd === 'left' ? '◀' : '▶'}</span>}
+        {it ? (isSpell(it.cls) ? <SpellIcon school={it.cls} size={46} /> : (src ? <i style={{ backgroundImage: `url(${src})` }} aria-hidden="true" /> : null)) : <span aria-hidden="true">{sd === 'left' ? '◀' : '▶'}</span>}
         <small>{it ? labelOf(it) : sd === 'left' ? 'LEFT HAND' : 'RIGHT HAND'}</small>
       </button>
     );
@@ -234,14 +234,14 @@ export default function CombatScreen({ enchants, held = '', title, imageUrl, pla
                     {menu.length > 3 && <button type="button" className="em-wheel-arrow" aria-label="Earlier" disabled={from <= 0} onClick={() => setFrom(Math.max(0, from - 1))}>▲</button>}
                     {shownMenu.map((it) => (
                       <button key={it.cls + it.tier} type="button" role="menuitem" className="em-wheel-opt" onClick={() => pickHand(side, it)} title={itemOf(it)?.name}>
-                        {isSpell(it.cls) ? <SpellIcon school={it.cls} size={50} /> : <i style={{ backgroundImage: `url(${thumbOf(it)})` }} aria-hidden="true" />}
+                        {isSpell(it.cls) ? <SpellIcon school={it.cls} size={44} /> : <i style={{ backgroundImage: `url(${thumbOf(it)})` }} aria-hidden="true" />}
                         <small>{labelOf(it)}</small>
                       </button>
                     ))}
                     {menu.length > 3 && <button type="button" className="em-wheel-arrow" aria-label="More" disabled={from + 3 >= menu.length} onClick={() => setFrom(Math.min(menu.length - 3, from + 1))}>▼</button>}
                   </div>
                 )}
-                <div className="em-wheel-hub"><small>{dual ? 'BOTH HANDS COME UP' : 'ONE HAND'}</small></div>
+                <div className="em-wheel-hub" aria-hidden="true"><svg viewBox="0 0 100 100" width="92" height="92"><circle cx="50" cy="50" r="46" fill="none" stroke="rgba(230,236,255,0.22)" strokeWidth="0.6" /><path d="M50 3 L52.2 47.8 L97 50 L52.2 52.2 L50 97 L47.8 52.2 L3 50 L47.8 47.8 Z" fill="rgba(238,242,255,0.92)" /><circle cx="50" cy="50" r="2.2" fill="#fff" /></svg></div>
               </div>
             </div>
           )}

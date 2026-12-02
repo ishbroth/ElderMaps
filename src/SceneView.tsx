@@ -1,6 +1,7 @@
 import { createPortal } from 'react-dom';
 import { createFire } from './lib/portalFx';
-import { downloadImage, saveBlob, shareImage } from './lib/save';
+import { downloadImage, printBlob, saveBlob, shareBlob, shareImage } from './lib/save';
+import { framed } from './lib/frame';
 import Coin from './Coin';
 import Padlock from './Padlock';
 import { useEffect, useRef, useState } from 'react';
@@ -187,7 +188,7 @@ export default function SceneView({ placeLineText = '', vacationOffer = false, o
  *  of fire turns inside, throws embers, and fades to show the realm's own picture beneath. */
 const HOLD_MS = 1100, GROW_MS = 4400, FLASH_MS = 140, RECEDE_MS = 700;
 const ease = (x: number): number => (x < 0 ? 0 : x > 1 ? 1 : x * x * (3 - 2 * x));
-export function Reveal({ glimpse, name, instant = false }: { glimpse: Glimpse; name: string; instant?: boolean }) {
+export function Reveal({ glimpse, name, instant = false, caption }: { glimpse: Glimpse; name: string; instant?: boolean; /** Words to stand under the picture in place of the usual ones. */ caption?: React.ReactNode }) {
   const instantRef = useRef(instant);
   const [loaded, setLoaded] = useState(false);
   const frame = useRef<HTMLDivElement>(null);
@@ -312,6 +313,11 @@ export function Reveal({ glimpse, name, instant = false }: { glimpse: Glimpse; n
   }, [loaded, glimpse.before, playId]);
 
   const replay = () => { if (phase === 'playing' || recording) return; setPlayId((n) => n + 1); };
+  /** The picture inside the frame the map is wearing (parchment, or none). */
+  const framedBlob = async () => framed(await (await fetch(glimpse.url)).blob(), glimpse.discovered ? 'FIRST GLIMPSED BY ' + (by ?? 'A TRAVELLER').toUpperCase() : undefined);
+  const saveFramed = async () => { try { await saveBlob(await framedBlob(), fileName, name); } catch { await downloadImage(glimpse.url, fileName); } };
+  const shareFramed = async () => { try { await shareBlob(await framedBlob(), fileName, name); } catch { await shareImage(glimpse.url, fileName, name); } };
+  const printFramed = async () => { try { if (!printBlob(await framedBlob())) window.alert('Allow pop-ups to print'); } catch { /* not possible */ } };
   const saveVideo = () => {
     const box = frame.current;
     if (!box || recording || phase !== 'done') return;
@@ -340,9 +346,10 @@ export function Reveal({ glimpse, name, instant = false }: { glimpse: Glimpse; n
       <div className="em-reveal-actions">
         <div className="em-reveal-row" role="group" aria-label="Picture options">
           {!!glimpse.before && <button type="button" className="em-btn em-btn-ghost" disabled={phase !== 'done' || recording} onClick={replay}>REPLAY</button>}
-          <button type="button" className="em-btn em-btn-ghost" onClick={() => void downloadImage(glimpse.url, fileName)}>SAVE</button>
+          <button type="button" className="em-btn em-btn-ghost" onClick={() => void saveFramed()}>SAVE</button>
+          <button type="button" className="em-btn em-btn-ghost" onClick={() => void printFramed()}>PRINT</button>
           {canRecord && !!glimpse.before && <button type="button" className="em-btn em-btn-ghost" disabled={phase !== 'done' || recording} onClick={saveVideo}>{recording ? 'RECORDING…' : 'SAVE VIDEO'}</button>}
-          <button type="button" className="em-btn em-btn-ghost" onClick={() => void shareImage(glimpse.url, fileName, name)}>SHARE</button>
+          <button type="button" className="em-btn em-btn-ghost em-share-ico" aria-label="Share" title="Share" onClick={() => void shareFramed()}><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5" /><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" /></svg></button>
         </div>
       </div>
       <div className="em-reveal-frame" ref={frame} onClick={() => setBig(true)} role="button" aria-label={`${name}: tap to enlarge`}>
@@ -361,13 +368,13 @@ export function Reveal({ glimpse, name, instant = false }: { glimpse: Glimpse; n
         </div>,
         document.body,
       )}
-      <figcaption>
+      {caption ? <figcaption>{caption}</figcaption> : <figcaption>
         <b>{name}</b>
         {glimpse.credit && glimpse.credit.photo && glimpse.credit.author !== 'Google' && (
           <small>Made from “{glimpse.credit.photo}” by {glimpse.credit.author}, {glimpse.credit.license}, via <a href={glimpse.credit.page} target="_blank" rel="noreferrer">its page</a>. Shared under the same license.</small>
         )}
         {glimpse.credit?.author === 'Google' && <small>Made from Google Street View imagery. The original is not kept.</small>}
-      </figcaption>
+      </figcaption>}
     </figure>
   );
 }

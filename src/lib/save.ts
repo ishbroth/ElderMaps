@@ -43,3 +43,22 @@ export async function shareImage(url: string, filename: string, title: string): 
   } catch { /* cancelled or not possible: fall back to saving */ }
   await downloadImage(url, filename);
 }
+
+/** The phone's share sheet (or the browser's) with a picture already in hand; saves it where sharing is not possible. */
+export async function shareBlob(blob: Blob, filename: string, title: string): Promise<void> {
+  try {
+    if (isNative()) { await saveBlob(blob, filename, title); return; }
+    const file = new File([blob], filename, { type: blob.type || 'image/png' });
+    if (navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], title, text: `${title}, as it might stand in the realm. eldermaps.com` }); return; }
+  } catch { /* cancelled or not possible: fall back to saving */ }
+  await saveBlob(blob, filename, title);
+}
+
+/** Opens a picture in a page of its own and brings up the print dialog. False when pop-ups are blocked. */
+export function printBlob(blob: Blob): boolean {
+  const url = URL.createObjectURL(blob);
+  const w = window.open('', '_blank');
+  if (!w) return false;
+  w.document.write(`<html><body style="margin:0"><img src="${url}" style="width:100%" onload="setTimeout(function(){window.print()},300)"></body></html>`); w.document.close();
+  return true;
+}
