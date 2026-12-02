@@ -200,12 +200,12 @@ export const worthFor = (kind: string, fame: number): number => (kind === 'crest
 export const BASE_HEALTH = 100;
 export const healthForLevel = (level: number): number => BASE_HEALTH * (1 + 0.01 * Math.max(0, level));
 /** How hard a foe's blow lands against the traveller's health: it grows faster than health does, so the higher levels have reason to carry health potions and shouts. */
-export const strengthForLevel = (level: number): number => 1 + 0.008 * Math.max(0, level);
+export const strengthForLevel = (level: number): number => 1 + 0.010 * Math.max(0, level);
 export function scaledWaves(plan: RaidPlan, level: number): number[] {
   if (level <= 0) return plan.waves;
-  // 6% more in every wave for each level (never more than three and a half times as many), and one more full wave for every 25 levels
-  const mult = Math.min(3.5, 1 + 0.06 * level);
+  // 7% more in every wave for each level (never more than five times as many), and one more full wave for every 20 levels: a character who does not keep their weapons up with their level starts to lose
+  const mult = Math.min(5, 1 + 0.07 * level);
   const waves = plan.waves.map((size) => Math.max(size, Math.floor(size * mult + 1e-9)));
-  for (let i = 0; i < Math.floor(level / 25); i++) waves.push(waves[waves.length - 1]);
+  for (let i = 0; i < Math.floor(level / 20); i++) waves.push(waves[waves.length - 1]);
   return waves;
 }
