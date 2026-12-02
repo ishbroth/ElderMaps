@@ -1328,15 +1328,27 @@ export default function App() {
     const pts = new Map<number, { x: number; y: number }>();
     let base = 0;
     const gap = () => { const [a, b] = [...pts.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
-    const down = (e: PointerEvent) => { pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (pts.size === 2) base = gap(); };
+    // let go of the pinch, wherever the map was left (the large map, or any zoom), and within a few seconds it comes back in on the rider
+    let snap = 0, pinched = false;
+    const snapBack = () => {
+      const m = mapRef.current;
+      pinched = false;
+      if (!m || !tripRef.current || Date.now() < overviewUntil.current) return;
+      navApply('city'); m.setZoom(NAV_ZOOM);
+      const p = riderPos.current;
+      if (p) { m.setCenter(p); for (let i = 0; i < 4; i++) aimMap(p); }
+      navSettle();
+      followCam.current = true;
+    };
+    const down = (e: PointerEvent) => { window.clearTimeout(snap); pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (pts.size === 2) base = gap(); };
     const move = (e: PointerEvent) => {
       if (!pts.has(e.pointerId)) return;
       pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
       if (pts.size !== 2 || base <= 0) return;
       const ratio = gap() / base, z = map.getZoom() ?? NAV_ZOOM;
-      if (ratio > 1.28 && z < 19) { map.setZoom(z + 1); base = gap(); } else if (ratio < 0.78 && z > 4) { map.setZoom(z - 1); base = gap(); }
+      if (ratio > 1.28 && z < 19) { map.setZoom(z + 1); base = gap(); pinched = true; } else if (ratio < 0.78 && z > 4) { map.setZoom(z - 1); base = gap(); pinched = true; }
     };
-    const up = (e: PointerEvent) => { pts.delete(e.pointerId); base = 0; };
+    const up = (e: PointerEvent) => { pts.delete(e.pointerId); base = 0; if (pts.size === 0 && pinched) { window.clearTimeout(snap); snap = window.setTimeout(snapBack, 3500); } };
     stage.addEventListener('pointerdown', down, true); stage.addEventListener('pointermove', move, true);
     stage.addEventListener('pointerup', up, true); stage.addEventListener('pointercancel', up, true);
     stage.style.touchAction = 'none';
@@ -1344,6 +1356,7 @@ export default function App() {
     const level = () => { if (Date.now() < overviewUntil.current) return; navApply((map.getZoom() ?? NAV_ZOOM) >= CITY_ZOOM ? 'city' : 'wide'); navSettle(); };
     const hs = [map.addListener('zoom_changed', level), map.addListener('bounds_changed', () => { if (navFogRef.current) drawFog(); }), map.addListener('idle', () => { if (navFogRef.current) drawFog(); })];
     return () => {
+      window.clearTimeout(snap);
       hs.forEach((h) => h.remove());
       ro?.disconnect();
       stage.removeEventListener('pointerdown', down, true); stage.removeEventListener('pointermove', move, true);
