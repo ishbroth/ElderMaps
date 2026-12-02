@@ -1295,6 +1295,16 @@ export default function App() {
     return () => window.cancelAnimationFrame(raf);
   }, [!!trip]);
 
+  /** The shield button on the road: the map comes back in on the rider, facing the way ahead, and follows again. */
+  const recenterNav = () => {
+    const m = mapRef.current, p = riderPos.current;
+    if (!m || !tripRef.current) return;
+    overviewUntil.current = 0;
+    navApply('city'); m.setZoom(NAV_ZOOM);
+    if (p) { m.setCenter(p); for (let i = 0; i < 4; i++) aimMap(p); }
+    navSettle();
+    followCam.current = true;
+  };
   // without a position to follow, the traveller steps along by hand
   const nextStep = () => {
     const t = tripRef.current;
@@ -1412,11 +1422,9 @@ export default function App() {
           </header>
         )}
 
-        {!trip && (
-          <button type="button" className={'em-locate' + (following ? ' on' : '')} onClick={() => void locate()} title="Find where you stand and discover what is near" aria-label="Find where you stand">
-            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5 18.6 20 12 16.2 5.4 20Z" fill="currentColor" /></svg><span>ME</span>
-          </button>
-        )}
+        <button type="button" className={'em-locate' + (following ? ' on' : '')} onClick={() => (trip ? recenterNav() : void locate())} title={trip ? 'Bring the map back to the rider' : 'Find where you stand and discover what is near'} aria-label={trip ? 'Recenter on the rider' : 'Find where you stand'}>
+          <svg viewBox="0 0 40 48" aria-hidden="true"><path d="M20 2 4 8v14c0 11 7 20 16 24 9-4 16-13 16-24V8Z" fill="#12385f" stroke="#f4e8c6" strokeWidth="2.5" strokeLinejoin="round" /><path d="M20 11 28 33 20 28 12 33Z" fill="#f4e8c6" /></svg>
+        </button>
         {!trip && <button type="button" className="em-mapshare" aria-label="Share this map" title="Share the map" onClick={() => void shareMap()}><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5" /><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" /></svg></button>}
         {!trip && <div className="em-compass" aria-hidden="true"><svg viewBox="0 0 48 48"><path d="M24 3 29 24 24 45 19 24Z" fill="currentColor" /><path d="M3 24 24 19 45 24 24 29Z" fill="currentColor" opacity="0.5" /><text x="24" y="14" textAnchor="middle" fontSize="9" fill="#000">N</text></svg></div>}
         {bearings && (

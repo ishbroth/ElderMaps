@@ -371,10 +371,10 @@ button { font: inherit; }
 .em-try-row button { flex: 0 0 auto; background: transparent; color: var(--sky-ink, #f2f2ee); border: 1px solid var(--sky-line, rgba(201, 194, 176, 0.45)); font-family: inherit; font-size: 12px; padding: 6px 10px; cursor: pointer; white-space: nowrap; }
 
 /* the ME locator sits on the map above the zoom buttons */
-.em-locate { position: absolute; z-index: 8; right: max(27px, calc(env(safe-area-inset-right) + 17px)); bottom: calc(186px + var(--zoom-lift, 0px)); width: 46px; height: 46px; display: grid; place-items: center; gap: 0; padding: 4px 0 2px; background: rgba(12, 16, 20, 0.94); color: var(--sky-ink, #f2f2ee); border: 1px solid rgba(201, 194, 176, 0.7); cursor: pointer; font-family: inherit; }
-.em-locate svg { width: 20px; height: 20px; }
+.em-locate { position: absolute; z-index: 8; right: max(27px, calc(env(safe-area-inset-right) + 17px)); bottom: calc(186px + var(--zoom-lift, 0px)); width: 46px; height: 46px; display: grid; place-items: center; padding: 0; background: none; border: none; cursor: pointer; filter: drop-shadow(0 2px 4px rgba(0, 0, 0, 0.7)); -webkit-tap-highlight-color: transparent; }
+.em-locate svg { width: 40px; height: 48px; }
 .em-locate span { font-size: 9px; letter-spacing: 0.18em; line-height: 1; }
-.em-locate.on { color: #0c1014; background: var(--sky-ink, #f2f2ee); }
+.em-locate.on { filter: drop-shadow(0 0 7px rgba(255, 224, 140, 0.95)) drop-shadow(0 2px 4px rgba(0, 0, 0, 0.7)); }
 
 /* the house */
 .em-house { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; background: #0b0d10; color: var(--sky-ink, #f2f2ee); overflow-y: auto; padding-bottom: env(safe-area-inset-bottom); }
@@ -841,8 +841,7 @@ button { font: inherit; }
 :root[data-look='oblivion'] .em-combat .em-btn, :root[data-look='oblivion'] .em-house .em-btn { color: var(--sky-panel); background: var(--sky-ink); border-color: var(--sky-ink); }
 :root[data-look='oblivion'] .em-combat .em-btn-ghost, :root[data-look='oblivion'] .em-house .em-btn-ghost { color: var(--sky-ink); background: transparent; border-color: var(--sky-line); }
 /* the ME button keeps its own dark face and light ink in both looks */
-.em-locate { color: #f2f2ee; }
-.em-locate.on { color: #0c1014; background: #f2f2ee; }
+
 /* the zoom buttons keep a solid dark face and white signs in both looks, in the haze of war too */
 .em-map .gm-bundled-control .gm-control-active { background-color: #14110d !important; border-color: rgba(242, 242, 238, 0.85) !important; filter: none !important; }
 .em-map .gm-bundled-control .gm-control-active img { filter: invert(1) brightness(2) !important; opacity: 1 !important; }
