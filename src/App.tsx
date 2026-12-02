@@ -1,6 +1,7 @@
 import { levelInfo } from './lib/points';
 import House, { HouseTest } from './House';
 import { isNative, onAppUrl } from './lib/native';
+import { Share as NativeShare } from '@capacitor/share';
 import { completeSignInFromUrl } from './lib/account';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { distanceMeters, getFix, watchFixes, type LatLng } from './lib/geo';
@@ -213,8 +214,10 @@ export default function App() {
     const map = mapRef.current; if (!map) return;
     const c = map.getCenter(); if (!c) return;
     const url = `${window.location.origin}/?at=${c.lat().toFixed(4)},${c.lng().toFixed(4)},${map.getZoom() ?? 5}`;
-    if (navigator.share) { try { await navigator.share({ title: 'ElderMaps', text: 'A look at the realm on ElderMaps', url }); return; } catch { /* cancelled */ } }
-    try { await navigator.clipboard.writeText(url); say('LINK COPIED'); } catch { say(url); }
+    // the phone's own share menu (the app's, or the browser's); on a computer with none, the mail program with the link in it
+    try { if (isNative()) { await NativeShare.share({ title: 'ElderMaps', text: 'A look at the realm on ElderMaps', url, dialogTitle: 'Share the map' }); return; } } catch { return; /* cancelled */ }
+    if (navigator.share) { try { await navigator.share({ title: 'ElderMaps', text: 'A look at the realm on ElderMaps', url }); return; } catch { return; /* cancelled */ } }
+    window.location.href = `mailto:?subject=${encodeURIComponent('A look at the realm on ElderMaps')}&body=${encodeURIComponent('A look at the realm on ElderMaps: ' + url)}`;
   };
   // the places this person has cleared (a small [Cleared] shows under their marks)
   const [cleared, setCleared] = useState<Set<string>>(new Set());

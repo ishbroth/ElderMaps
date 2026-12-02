@@ -8,7 +8,7 @@ import { loadWorld } from './lib/world';
 import { PROVINCES, loreName, type ProvinceId } from './lib/lore';
 import { distanceMeters } from './lib/geo';
 import { levelInfo } from './lib/points';
-import { saveBlob, shareImage } from './lib/save';
+import { downloadImage, saveBlob, shareImage } from './lib/save';
 
 interface Item { id: string; name: string; lat: number | null; lng: number | null; at: string }
 interface Row { rank: number; name: string; points: number; places: number; mine: boolean }
@@ -77,6 +77,8 @@ export default function Proclaim({ account, mapCenter, mapLink, mapWhere, mapTit
   const [failed, setFailed] = useState(false);
   const [urls, setUrls] = useState<Record<string, string | 'none'>>({});
   const [index, setIndex] = useState(0);
+  /** A picture opened large (tap it). */
+  const [bigUrl, setBigUrl] = useState<{ url: string; name: string } | null>(null);
   const track = useRef<HTMLDivElement>(null);
   const asked = useRef(new Set<string>());
   const signedIn = !!account.session;
@@ -98,6 +100,16 @@ export default function Proclaim({ account, mapCenter, mapLink, mapWhere, mapTit
     if (!best || !world) return null;
     const m = world.metros.find((x) => x.name === best?.name);
     return loreName(best.name, m ? world.provinceOfSpot('', m.lat, m.lng, m.country) : 'cyrodiil');
+  };
+  /** The realm's name for the picture's place: it is the large title, with the real name under it (a place the realm does not rename keeps its own name over the city's realm name). */
+  const titleOf = (it: Item): { title: string; under: string | null } => {
+    if (it.lat !== null && it.lng !== null && world) {
+      let best: { m: (typeof world.metros)[number]; gap: number } | null = null;
+      for (const m of world.metros) { const d = distanceMeters({ lat: it.lat, lng: it.lng }, { lat: m.lat, lng: m.lng }) / 1000; if (d <= m.radiusKm && (!best || d < best.gap)) best = { m, gap: d }; }
+      const lore = loreName(it.name, best ? world.provinceOfSpot('', best.m.lat, best.m.lng, best.m.country) : 'cyrodiil', { lat: it.lat, lng: it.lng });
+      if (lore !== it.name) return { title: lore, under: it.name };
+    }
+    return { title: it.name, under: cityOf(it) };
   };
   useEffect(() => { setIndex(0); track.current?.scrollTo({ left: 0 }); }, [sort]);
 
@@ -136,6 +148,7 @@ export default function Proclaim({ account, mapCenter, mapLink, mapWhere, mapTit
       w.document.write(`<html><body style="margin:0"><img src="${url}" style="width:100%" onload="setTimeout(function(){window.print()},300)"></body></html>`); w.document.close();
     } catch { say('That could not be printed'); } finally { setWorking(false); }
   };
+  const saveOne = async (it: Item) => { const u = urls[it.id]; if (u && u !== 'none') { try { await downloadImage(u, `${it.name.replace(/[^A-Za-z0-9]+/g, '-')}-eldermaps.png`); } catch { say('That could not be saved'); } } };
   const shareOne = async (it: Item) => { const u = urls[it.id]; if (u && u !== 'none') void shareImage(u, `${it.name.replace(/[^A-Za-z0-9]+/g, '-')}-eldermaps.png`, it.name); };
 
   // the leaderboard, the progress of the realms and the top contributors
@@ -226,13 +239,13 @@ export default function Proclaim({ account, mapCenter, mapLink, mapWhere, mapTit
   return (
     <div className="em-proclaim">
       <p className="em-fine">Proclaim the realm: a link to what you see, to copy, print or keep.</p>
-      <input className="em-link" readOnly value={link} onFocus={(e) => e.currentTarget.select()} aria-label="Link to share" />
       <div className="em-proclaim-row">
-        <button type="button" className="em-btn" onClick={() => void copy()}>{copied ? 'COPIED' : 'COPY'}</button>
+        <button type="button" className="em-btn" onClick={() => void copy()}>{copied ? 'COPIED' : 'COPY LINK'}</button>
         <button type="button" className="em-btn" disabled={working} onClick={() => void print()}>PRINT</button>
         <button type="button" className="em-btn" disabled={working} onClick={() => void save()}>{working ? 'WORKING…' : 'SAVE'}</button>
       </div>
       {note && <p className="em-fine" role="status">{note}</p>}
+      {bigUrl && <div className="em-lightbox" role="dialog" aria-label={bigUrl.name} onClick={() => setBigUrl(null)}><img src={bigUrl.url} alt={bigUrl.name} /><button type="button" className="em-lightbox-x" aria-label="Close" onClick={() => setBigUrl(null)}>×</button></div>}
 
       <section className="em-anthology" aria-label="Anthology">
         <button type="button" className="em-anthology-head" aria-expanded={open} onClick={() => setOpen((o) => !o)}><h3>ANTHOLOGY</h3><span aria-hidden="true">{open ? '▲' : '▼'}</span></button>
@@ -256,10 +269,10 @@ export default function Proclaim({ account, mapCenter, mapLink, mapWhere, mapTit
                     return (
                       <figure className="em-anthology-slide" key={it.id}>
                         <div className="em-anthology-frame">
-                          {u && u !== 'none' ? <img src={u} alt={it.name} draggable={false} /> : <div className="em-anthology-wait">{u === 'none' ? 'THIS PICTURE IS NOT AVAILABLE RIGHT NOW' : 'LOADING…'}</div>}
-                          {u && u !== 'none' && <button type="button" className="em-anthology-share" aria-label={`Share the picture of ${it.name}`} onClick={() => void shareOne(it)}><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg></button>}
+                          {u && u !== 'none' ? <img src={u} alt={it.name} draggable={false} className="em-anthology-img" onClick={() => setBigUrl({ url: u, name: it.name })} /> : <div className="em-anthology-wait">{u === 'none' ? 'THIS PICTURE IS NOT AVAILABLE RIGHT NOW' : 'LOADING…'}</div>}
+                          {u && u !== 'none' && <><button type="button" className="em-anthology-share em-anthology-save" aria-label={`Save the picture of ${it.name}`} onClick={() => void saveOne(it)}><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 20h14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg></button><button type="button" className="em-anthology-share" aria-label={`Share the picture of ${it.name}`} onClick={() => void shareOne(it)}><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg></button></>}
                         </div>
-                        <figcaption><b translate="no">{it.name}</b>{cityOf(it) ? <i translate="no">{cityOf(it)}</i> : null}</figcaption>
+                        <figcaption>{(() => { const t = titleOf(it); return <><b translate="no">{t.title}</b>{t.under ? <i translate="no">{t.under}</i> : null}</>; })()}</figcaption>
                       </figure>
                     );
                   })}
@@ -271,6 +284,13 @@ export default function Proclaim({ account, mapCenter, mapLink, mapWhere, mapTit
         )}
       </section>
 
+      <div className="em-board">
+        <h3>REALM EXPLORED</h3>
+        {myLand.length > 0 && <ul className="em-progress-rows em-myland">{myLand.map((r) => <li key={r.label}><span translate="no">{r.label}:</span> <b>{share(r.pct)}</b></li>)}</ul>}
+        {progress === null ? <p className="em-fine">Counting…</p> : (
+          <ul className="em-progress-rows em-progress-all">{progress.map((r, i) => <li key={r.label} className={i === 0 ? 'em-progress-total' : ''}><span>{r.label}:</span> <b>{share(r.pct)}</b></li>)}</ul>
+        )}
+      </div>
       <div className="em-board">
         <h3>LEADERBOARD</h3>
         {boardFailed && <p className="em-fine">The leaderboard is not open yet. Check back soon.</p>}
@@ -286,11 +306,6 @@ export default function Proclaim({ account, mapCenter, mapLink, mapWhere, mapTit
       </div>
 
       <div className="em-board">
-        <h3>REALM EXPLORED</h3>
-        {myLand.length > 0 && <ul className="em-progress-rows em-myland">{myLand.map((r) => <li key={r.label}><span translate="no">{r.label}:</span> <b>{share(r.pct)}</b></li>)}</ul>}
-        {progress === null ? <p className="em-fine">Counting…</p> : (
-          <ul className="em-progress-rows em-progress-all">{progress.map((r, i) => <li key={r.label} className={i === 0 ? 'em-progress-total' : ''}><span>{r.label}:</span> <b>{share(r.pct)}</b></li>)}</ul>
-        )}
         <h4>TOP CONTRIBUTORS</h4>
         {top === null ? <p className="em-fine">Loading…</p> : top.length === 0 ? <p className="em-fine">Nobody yet.</p> : (
           <Window count={top.length} rows={5} label="Top contributors">

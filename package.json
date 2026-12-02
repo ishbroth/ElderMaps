@@ -12,6 +12,7 @@
     "keys": "node _tools/build-keys.mjs",
     "cities": "node _tools/build-cities.mjs",
     "icon": "node _tools/make-icon.mjs",
+    "seo": "npx --yes esbuild _tools/build-seo.ts --bundle --platform=node --format=esm --define:import.meta.env={} --log-level=error --outfile=_data/build-seo.mjs && node _data/build-seo.mjs",
     "app:sync": "npm run build && cap sync",
     "app:assets": "capacitor-assets generate",
     "app:android": "npm run app:sync && cap open android",

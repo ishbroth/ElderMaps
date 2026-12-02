@@ -773,7 +773,7 @@ button { font: inherit; }
 .em-anthology-frame { position: relative; border: 1px solid var(--sky-line, rgba(201, 194, 176, 0.35)); background: #000; min-height: 160px; display: grid; place-items: center; }
 .em-anthology-frame img { display: block; width: 100%; max-height: 60vh; object-fit: contain; }
 .em-anthology-wait { padding: 40px 12px; text-align: center; font-size: 11px; letter-spacing: 0.2em; color: var(--sky-dim, #c9c2b0); }
-.em-anthology-share { position: absolute; right: 8px; bottom: 8px; width: 36px; height: 36px; display: grid; place-items: center; background: rgba(0, 0, 0, 0.7); color: #f2f2ee; border: 1px solid rgba(201, 194, 176, 0.6); cursor: pointer; }
+.em-anthology-share { position: absolute; right: 8px; bottom: 8px; width: 28px; height: 28px; padding: 0; display: grid; place-items: center; line-height: 0; background: rgba(0, 0, 0, 0.7); color: #f2f2ee; border: 1px solid rgba(201, 194, 176, 0.6); cursor: pointer; }
 .em-anthology-slide figcaption { margin-top: 6px; text-align: center; font-size: 13px; letter-spacing: 0.14em; }
 .em-anthology-count { text-align: center; }
 .em-board { border-top: 1px solid var(--sky-line, rgba(201, 194, 176, 0.35)); padding-top: 10px; }
@@ -922,3 +922,10 @@ button { font: inherit; }
 .em-gun-stats { flex-wrap: wrap; gap: 2px 10px; }
 .em-gun-main { min-width: 0; }
 .em-gun-name { flex-wrap: wrap; }
+
+.em-anthology-share svg { display: block; }
+.em-anthology-share.em-anthology-save { right: 42px; }
+.em-anthology-img { cursor: zoom-in; }
+.em-lightbox { position: fixed; inset: 0; z-index: 400; display: grid; place-items: center; background: rgba(0, 0, 0, 0.92); padding: env(safe-area-inset-top) 10px env(safe-area-inset-bottom); }
+.em-lightbox img { max-width: 100%; max-height: 100%; object-fit: contain; }
+.em-lightbox-x { position: absolute; top: calc(env(safe-area-inset-top) + 10px); right: 12px; width: 40px; height: 40px; background: rgba(0, 0, 0, 0.7); color: #f2f2ee; border: 1px solid rgba(201, 194, 176, 0.6); font-size: 26px; cursor: pointer; }
