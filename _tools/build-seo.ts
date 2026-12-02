@@ -68,7 +68,7 @@ const loreOfMetro = (m: Metro) => loreName(m.name, realmOf(m), { lat: m.lat, lng
 const questFiles = new Map<string, Quest[]>();
 for (const m of metros) {
   const f = path.join(DATA, 'cityquests', `${m.id}.json`);
-  if (fs.existsSync(f)) { try { questFiles.set(m.id, (JSON.parse(fs.readFileSync(f, 'utf8')) as { quests: Quest[] }).quests); } catch { /* skip */ } }
+  if (fs.existsSync(f)) { try { questFiles.set(m.id, (JSON.parse(fs.readFileSync(f, 'utf8')) as { quests: Quest[] }).quests.filter((q) => q.name && q.real && q.lore)); } catch { /* skip */ } }
 }
 const metroById = new Map(metros.map((m) => [m.id, m]));
 const placeSlugs = new Map<string, string>();
