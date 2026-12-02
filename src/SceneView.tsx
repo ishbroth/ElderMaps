@@ -164,8 +164,8 @@ export default function SceneView({ placeLineText = '', vacationOffer = false, o
             </button>
           )}
           {state !== 'ready' && state !== 'working' && owned && !purged && onPurge && <button type="button" className="em-btn" onClick={onPurge}>PURGE</button>}
-          {hasTownLegend(spot.kind) && onFoggedCity && (
-            <button type="button" className={'em-btn' + (state === 'ready' || atlasOwned ? '' : ' em-btn-ghost em-subdued')} onClick={() => { if (state === 'ready' || atlasOwned) onFoggedCity(); else setProblem(state === 'working' ? 'THE GLIMPSE IS STILL OPENING' : 'GLIMPSE THE CITY FIRST: THEN ITS TOWN ATLAS OPENS'); }} title="Through the gates to the map of the city, once the gate is cleared (or the Town Atlas is yours)">ENTER<br />THE GATES</button>
+          {hasTownLegend(spot.kind) && onFoggedCity && atlasOwned && (
+            <button type="button" className="em-btn" onClick={() => { if (state === 'ready' || atlasOwned) onFoggedCity(); else setProblem(state === 'working' ? 'THE GLIMPSE IS STILL OPENING' : 'GLIMPSE THE CITY FIRST: THEN ITS TOWN ATLAS OPENS'); }} title="Through the gates to the map of the city, once the gate is cleared (or the Town Atlas is yours)">ENTER<br />THE GATES</button>
           )}
           {state === 'ready' && (spot.pic === 'hearth' && onEnter && purged
             ? <button type="button" className="em-btn" onClick={onEnter}>ENTER</button>
