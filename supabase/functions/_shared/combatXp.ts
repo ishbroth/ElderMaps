@@ -1,4 +1,4 @@
-// Experience from fighting, in tenths of a point (discovering a place gives 10 to 75 whole points; a whole place cleared here gives about 5 to 25). A foe is worth by how hard it is.
+// Experience from fighting, in tenths of a point (discovering a place gives 10 to 75 whole points; a whole place cleared here gives a few points, more the bigger the place). A foe is worth by how hard it is.
 // Only a fight that clears the place pays (a lost or abandoned one pays nothing). A fight can happen once per place (and only for a glimpse that was paid for), so this cannot be farmed.
 
 /** Tenths of a point for each kind of foe vanquished. */
@@ -8,8 +8,8 @@ export const KILL_TENTHS: Record<string, number> = {
   gjenganger: 70, vampirelord: 80, colossus: 90, giantchief: 100, dragon: 120,
 };
 
-/** What a fight is worth: the foes killed (capped, since the phone reports them) and a bonus for clearing the place, paid ONLY when the place is cleared. A lost or abandoned fight pays nothing. */
-export function xpTenths(kills: Record<string, unknown>, won: boolean, worth: number): number {
+/** What a fight is worth: only the foes killed (capped, since the phone reports them), paid ONLY when the place is cleared; there is no bonus for the clearing itself. A lost or abandoned fight pays nothing. */
+export function xpTenths(kills: Record<string, unknown>, won: boolean, _worth = 0): number {
   if (!won) return 0;
   let total = 0, count = 0;
   for (const [id, n] of Object.entries(kills)) {
@@ -20,6 +20,5 @@ export function xpTenths(kills: Record<string, unknown>, won: boolean, worth: nu
     if (count > 60) break;
     total += each * k;
   }
-  total += Math.round(worth * 1.5);
   return Math.min(total, 600);
 }
