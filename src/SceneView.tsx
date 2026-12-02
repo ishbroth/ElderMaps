@@ -50,6 +50,8 @@ interface Props {
   purged?: boolean;
   /** What a purge of a place not yet visited holds back until it is (empty once the place is discovered). */
   heldSpoils?: string;
+  /** Begins the fight for a place already glimpsed (the card was opened without the picture yet in hand). */
+  onPurge?: () => void;
   easyHearth?: boolean;
   /** Open straight into the fight (the place was glimpsed before). */
   autoPurge?: boolean;
@@ -63,7 +65,7 @@ interface Props {
 }
 
 /** The scene of a place: its story, the glimpse (the paid picture of it, arriving on a wave out of the real photograph) and, for a city, the Town Legend. */
-export default function SceneView({ placeLineText = '', vacationOffer = false, onEstablish, onEnter, already = false, style = null, purged = false, heldSpoils = '', easyHearth = true, autoPurge = false, onGlimpsed, level = 0, homeCity = false, spot, province, icon, signedIn, onNeedsAccount, onSpent, onCleared, onFoggedCity, onHearth, onClose }: Props) {
+export default function SceneView({ placeLineText = '', vacationOffer = false, onEstablish, onEnter, already = false, style = null, purged = false, heldSpoils = '', onPurge, easyHearth = true, autoPurge = false, onGlimpsed, level = 0, homeCity = false, spot, province, icon, signedIn, onNeedsAccount, onSpent, onCleared, onFoggedCity, onHearth, onClose }: Props) {
   // the written lore of the place if it has some (the larger cities and the best-known sites), otherwise the general lines for its kind
   const [written, setWritten] = useState<string[] | null>(null);
   useEffect(() => { let live = true; void loreFor(spot.id, spot.name).then((l) => { if (live) setWritten(l); }); return () => { live = false; }; }, [spot.id, spot.name]);
@@ -159,6 +161,7 @@ export default function SceneView({ placeLineText = '', vacationOffer = false, o
               {state === 'working' ? <span className="em-glimpsing">GLIMPSING…</span> : owned ? <span className="em-nowrap">GLIMPSE <Padlock open size={14} /></span> : <><span className="em-nowrap">GLIMPSE <Padlock size={14} /></span>{cost > 0 ? <span className="em-nowrap"><Coin size={13} /> {cost}</span> : <span className="em-nowrap">FREE</span>}</>}
             </button>
           )}
+          {state !== 'ready' && state !== 'working' && owned && !purged && onPurge && <button type="button" className="em-btn" onClick={onPurge}>PURGE</button>}
           {hasTownLegend(spot.kind) && onFoggedCity && (
             <button type="button" className={'em-btn' + (state === 'ready' ? '' : ' em-btn-ghost em-subdued')} onClick={() => { if (state === 'ready') onFoggedCity(); else setProblem(state === 'working' ? 'THE GLIMPSE IS STILL OPENING' : 'GLIMPSE THE CITY FIRST: THEN ITS TOWN LEGEND OPENS'); }} title="Through the gates to the map of the city, once the gate is cleared (or the Town Legend is yours)">ENTER<br />THE GATES</button>
           )}
