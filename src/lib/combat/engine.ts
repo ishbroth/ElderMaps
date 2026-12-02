@@ -2,7 +2,7 @@
 // the traveller holds a finger on the screen to charge an attack and lets go to strike, so a quick tap is a weak blow and a held one a heavy one. A sword or axe needs its swing
 // to finish before the next blow counts; the bow draws and arcs its arrow; magic builds a bolt, a spike or a fireball; life drain is a stream that runs while the finger is down.
 
-import { BOSSES, ENEMIES, STRIKE_SHARE, enemyById, healthForLevel, isSpell, scaledWaves, strengthForLevel, threatOf, weaponAt, type Arsenal, type BossId, type EnemyId, type EnemyType, type ItemCls, type RaidPlan, type Weapon } from './data';
+import { BOSSES, ENEMIES, STRIKE_SHARE, enemyById, healthForLevel, isSpell, scaledWaves, strengthForLevel, threatOf, weaponAt, type Arsenal, type BossId, type EnemyId, type EnemyType, type Enchant, type ItemCls, type RaidPlan, type Weapon } from './data';
 
 /** Where enemies come from: the horizon line (v), spots on the ground (u, v) they step out of, and how big people look in the picture. */
 export interface Spawns {
@@ -84,7 +84,7 @@ export interface Enemy {
 }
 
 export interface Effect {
-  kind: 'slash' | 'arrow' | 'bolt' | 'spike' | 'fireball' | 'burst' | 'miss' | 'shout' | 'number' | 'incoming';
+  kind: 'slash' | 'arrow' | 'bolt' | 'spike' | 'fireball' | 'burst' | 'miss' | 'shout' | 'number' | 'incoming' | 'enchant';
   /** For an incoming shot: what it is (arrow, spell, dark, fire, ice). */
   style?: string;
   u0: number; v0: number; u: number; v: number;
@@ -123,6 +123,8 @@ export interface GameOptions {
   plan: RaidPlan;
   spawns: Spawns;
   arsenal: Arsenal;
+  /** The enchantment picked for each Enchanted weapon (by kind). */
+  enchants?: Partial<Record<ItemCls, Enchant | null>>;
   /** What is in the hands (one or two items: a second only when two hands are unlocked). */
   hands: ItemCls[];
   level?: number;
@@ -142,6 +144,7 @@ export class Game {
   readonly plan: RaidPlan;
   readonly spawns: Spawns;
   readonly arsenal: Arsenal;
+  readonly enchants: Partial<Record<ItemCls, Enchant | null>>;
   slots: Slot[] = [];
   maxHealth: number;
   health: number;
@@ -196,7 +199,7 @@ export class Game {
   private dragonSky: { v: number } | null;
 
   constructor(o: GameOptions) {
-    this.plan = o.plan; this.spawns = o.spawns; this.arsenal = o.arsenal;
+    this.plan = o.plan; this.spawns = o.spawns; this.arsenal = o.arsenal; this.enchants = o.enchants ?? {};
     this.random = o.random ?? Math.random;
     this.ratio = o.ratio ?? (() => 0.5);
     this.maxHealth = healthForLevel(o.level ?? 0);
@@ -206,7 +209,7 @@ export class Game {
     this.strength = strengthForLevel(o.level ?? 0);
     // a beginner meets weaker foes: they toughen with the traveller's level (the dragons most of all)
     const lv = Math.max(0, o.level ?? 0);
-    const best = Math.max(...(Object.entries(o.arsenal) as [ItemCls, number][]).filter(([, t]) => t > 0).map(([c, t]) => weaponAt(c, Math.min(4, Math.max(1, t)) as 1 | 2 | 3 | 4).damage), 16);
+    const best = Math.max(...(Object.entries(o.arsenal) as [ItemCls, number][]).filter(([, t]) => t > 0).map(([c, t]) => weaponAt(c, Math.max(1, t)).damage), 16);
     const power = Math.pow(best / 16, 0.85); // a stronger weapon meets tougher foes, so a fight takes about as long whatever you carry
     const late = lv > 12 ? 1 + 0.015 * (lv - 12) : 1; // and beyond the early levels the foes keep growing a little faster than you
     this.easy = (0.45 + 0.55 * Math.min(1, lv / 12)) * late * power;
@@ -223,11 +226,14 @@ export class Game {
     if (o.plan.worth >= 30 && this.random() < 0.125) this.finalBoss = 'dragon';
   }
 
+  /** A weapon as it is carried: an Enchanted one has the enchantment its owner chose. */
+  private armed(c: ItemCls, tier: number): Weapon { const w = weaponAt(c, tier); return w.enchanted ? { ...w, enchant: this.enchants[c] ?? 'fire' } : w; }
+
   /** Puts these into the hands (the weapons the traveller owns, up to two, and a two-handed weapon or a bow takes both). */
   setHands(classes: ItemCls[]) {
     const owned = classes.filter((c) => this.arsenal[c] > 0);
     const list = owned.length ? owned : (['onehand'] as ItemCls[]);
-    const mk = (c: ItemCls, hand: Slot['hand']): Slot => ({ weapon: weaponAt(c, (this.arsenal[c] || 1) as 1 | 2 | 3 | 4), charge: 0, cd: 0, swing: 0, charging: false, held: 0, hand, holding: false, aim: { u: 0.5, v: 0.6 }, alt: hand === 'left' });
+    const mk = (c: ItemCls, hand: Slot['hand']): Slot => ({ weapon: this.armed(c, this.arsenal[c] || 1), charge: 0, cd: 0, swing: 0, charging: false, held: 0, hand, holding: false, aim: { u: 0.5, v: 0.6 }, alt: hand === 'left' });
     const first = list[0];
     if (first === 'twohand' || first === 'bow') { this.slots = [mk(first, 'both')]; return; }
     // the right hand holds the one-handed weapon and the left hand holds magic, always; a hand with nothing for it stays empty
@@ -238,7 +244,7 @@ export class Game {
 
   /** Arms the hands as the wheel chose: a two-handed weapon or the bow (both), or an item in the left and/or the right hand (each a one-handed weapon or a school of magic, at the tier given). */
   arm(choice: { both?: { cls: ItemCls; tier: number } | null; left?: { cls: ItemCls; tier: number } | null; right?: { cls: ItemCls; tier: number } | null }) {
-    const mk = (it: { cls: ItemCls; tier: number }, hand: Slot['hand']): Slot => ({ weapon: weaponAt(it.cls, Math.max(1, Math.min(4, it.tier)) as 1 | 2 | 3 | 4), charge: 0, cd: 0, swing: 0, charging: false, held: 0, hand, holding: false, aim: { u: 0.5, v: 0.6 }, alt: hand === 'left' });
+    const mk = (it: { cls: ItemCls; tier: number }, hand: Slot['hand']): Slot => ({ weapon: this.armed(it.cls, it.tier), charge: 0, cd: 0, swing: 0, charging: false, held: 0, hand, holding: false, aim: { u: 0.5, v: 0.6 }, alt: hand === 'left' });
     if (choice.both) { this.slots = [mk(choice.both, 'both')]; return; }
     const slots: Slot[] = [];
     if (choice.right) slots.push(mk(choice.right, 'right'));
@@ -308,9 +314,11 @@ export class Game {
     if (this.health <= 0) { if (this.potions > 0) { this.health = 0; this.downed = true; } else { this.health = 0; this.outcome = 'lost'; } }
   }
 
-  private damage(e: Enemy, amount: number, crit = false) {
+  private damage(e: Enemy, amount: number, crit = false, ench?: Enchant | null) {
     if (e.state === 'dying') return;
     e.hp -= amount; e.hurt = 0.18; this.onBuzz?.('hit');
+    // an Enchanted weapon leaves a little fire, frost or shock on the foe it strikes (only on that foe)
+    if (ench) this.effects.push({ kind: 'enchant', style: ench, u0: e.u, v0: e.v - this.heightOf(e) * 0.55, u: e.u, v: e.v - this.heightOf(e) * 0.55, t: 0, life: 0.75, size: Math.max(0.6, Math.min(2.2, this.heightOf(e) * 4)) });
     this.effects.push({ kind: 'number', u0: e.u, v0: e.v - this.heightOf(e) * 0.8, u: e.u, v: e.v - this.heightOf(e) * 0.8, t: 0, life: 0.8, size: crit ? 1.4 : 1, value: Math.round(amount), crit });
     if (e.hp <= 0) { e.state = 'dying'; e.t = 0; this.killed++; this.killedBy[e.type.id] = (this.killedBy[e.type.id] ?? 0) + 1; }
   }
@@ -339,7 +347,7 @@ export class Game {
     const alive = () => this.enemies.find((x) => x.id === id && x.state !== 'dying');
     if (w.melee) {
       this.effects.push({ kind: 'slash', u0: fromU, v0: 1, u: tu, v: tv, t: 0, life: 0.32, size: 1 });
-      this.pending.push({ t: w.swing * 0.5, run: () => { const e = alive(); if (e) { this.damage(e, dmg, crit); this.shake = Math.max(this.shake, 0.15); } } });
+      this.pending.push({ t: w.swing * 0.5, run: () => { const e = alive(); if (e) { this.damage(e, dmg, crit, w.enchant); this.shake = Math.max(this.shake, 0.15); } } });
       return;
     }
     if (w.cls === 'shock') {
@@ -381,7 +389,7 @@ export class Game {
         if (t && t.p >= WEAK_P) {
           const id = t.id, tu = t.u, tv = t.v - this.heightOf(t) * 0.55;
           this.effects.push({ kind: 'arrow', u0: 0.5, v0: 1, u: tu, v: tv, t: 0, life: tapLife, size: 0.3, arc: 0 });
-          later(tapLife, () => { const e = this.enemies.find((x) => x.id === id && x.state !== 'dying'); if (e) this.damage(e, dmg); });
+          later(tapLife, () => { const e = this.enemies.find((x) => x.id === id && x.state !== 'dying'); if (e) this.damage(e, dmg, false, w.enchant); });
         } else {
           // too far off: it flies a little way and drops
           this.effects.push({ kind: 'arrow', u0: 0.5, v0: 1, u: 0.5 + (au - 0.5) * 0.35, v: 1 + (av - 1) * 0.35, t: 0, life: tapLife, size: 0.3, arc: 0 });
@@ -394,7 +402,7 @@ export class Game {
       const reach = WEAK_P * Math.pow(1 - Math.min(1, strength), 1.5);
       later(flight, () => {
         const e0 = this.pick(au, av), e = e0 && e0.p >= reach ? e0 : null;
-        if (e) this.damage(e, dmg, crit);
+        if (e) this.damage(e, dmg, crit, w.enchant);
         this.effects.push({ kind: 'burst', u0: au, v0: av, u: au, v: av, t: 0, life: 0.25, size: e ? 0.6 : 0.3 });
       });
       return;
@@ -404,7 +412,7 @@ export class Game {
         // a sweep: it takes in the near enemies on both sides of where it was aimed, for a modest blow each
         const hit = this.alive.filter((e) => e.p >= REACH_P && Math.abs(e.u - au) < 0.32).map((e) => e.id);
         this.effects.push({ kind: 'slash', u0: fromU, v0: 1, u: au, v: av, t: 0, life: 0.4, size: 1.9, pose: 'sweep' });
-        later(w.swing * 0.5, () => { for (const id of hit) { const e = this.enemies.find((x) => x.id === id && x.state !== 'dying'); if (e) this.damage(e, w.damage * 0.45); } this.shake = Math.max(this.shake, 0.25); });
+        later(w.swing * 0.5, () => { for (const id of hit) { const e = this.enemies.find((x) => x.id === id && x.state !== 'dying'); if (e) this.damage(e, w.damage * 0.45, false, w.enchant); } this.shake = Math.max(this.shake, 0.25); });
         return;
       }
       const t = this.pick(au, av, true);
@@ -412,7 +420,7 @@ export class Game {
       const id = t.id, tu = t.u, tv = t.v - this.heightOf(t) * 0.55, dmg = w.damage * (0.6 + 0.9 * strength) * (crit ? 1.25 : 1);
       this.effects.push({ kind: 'slash', u0: tu, v0: 0, u: tu, v: tv, t: 0, life: 0.38, size: 1.8, pose: 'overhead' });
       later(w.swing * 0.55, () => {
-        const e = this.enemies.find((x) => x.id === id && x.state !== 'dying'); if (e) this.damage(e, dmg, crit);
+        const e = this.enemies.find((x) => x.id === id && x.state !== 'dying'); if (e) this.damage(e, dmg, crit, w.enchant);
         for (const o of this.alive) if (o.id !== id && Math.hypot(o.u - tu, o.v - tv) < 0.14 && o.p >= REACH_P) this.damage(o, dmg * 0.5);
         this.shake = Math.max(this.shake, 0.55);
       });
@@ -423,7 +431,7 @@ export class Game {
       if (!t) { this.effects.push({ kind: 'miss', u0: fromU, v0: 1, u: au, v: av, t: 0, life: 0.35, size: 1.3 }); return; }
       const id = t.id, tu = t.u, tv = t.v - this.heightOf(t) * 0.55, dmg = w.damage * 1.7;
       this.effects.push({ kind: 'slash', u0: fromU, v0: 1, u: tu, v: tv, t: 0, life: 0.36, size: 1.5, pose: 'dual' });
-      later(w.swing * 0.5, () => { const e = this.enemies.find((x) => x.id === id && x.state !== 'dying'); if (e) this.damage(e, dmg, true); this.shake = Math.max(this.shake, 0.45); });
+      later(w.swing * 0.5, () => { const e = this.enemies.find((x) => x.id === id && x.state !== 'dying'); if (e) this.damage(e, dmg, true, w.enchant); this.shake = Math.max(this.shake, 0.45); });
     }
   }
 

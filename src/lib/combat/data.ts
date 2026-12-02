@@ -66,7 +66,12 @@ export const STRIKE_SHARE: Record<Threat, [number, number]> = { weak: [0.06, 0.1
 export type ItemCls = 'onehand' | 'twohand' | 'bow' | 'shock' | 'frost' | 'fire' | 'drain';
 export const ITEM_CLASSES: ItemCls[] = ['onehand', 'twohand', 'bow', 'shock', 'frost', 'fire', 'drain'];
 export const isSpell = (c: ItemCls): boolean => c === 'shock' || c === 'frost' || c === 'fire' || c === 'drain';
-export type Tier = 1 | 2 | 3 | 4;
+export type Tier = 1 | 2 | 3 | 4 | 5;
+/** The enchantments of the Enchanted weapons (the fifth tier of the sword, the greatsword and the bow): a little fire, frost or shock on the foe that is struck. */
+export type Enchant = 'fire' | 'frost' | 'shock';
+export const ENCHANTS: Enchant[] = ['fire', 'frost', 'shock'];
+/** The highest tier of each kind: the spells have four, the sword, the greatsword and the bow have the Enchanted fifth. */
+export const MAX_TIER: Record<ItemCls, number> = { onehand: 5, twohand: 5, bow: 5, shock: 4, frost: 4, fire: 4, drain: 4 };
 /** What the traveller owns: the tier of each (0 = not yet). */
 export type Arsenal = Record<ItemCls, 0 | Tier>;
 export const STARTING_ARSENAL: Arsenal = { onehand: 1, twohand: 0, bow: 0, shock: 0, frost: 0, fire: 0, drain: 0 };
@@ -84,6 +89,10 @@ export interface Weapon {
   melee: boolean;
   /** The picture of the hands holding it. */
   art: string;
+  /** An Enchanted weapon: the top weapon's picture with a glimmer pulsing down it. */
+  enchanted?: boolean;
+  /** The enchantment chosen for it (set when the fight begins, from what the traveller picked in the forge). */
+  enchant?: Enchant | null;
 }
 
 const W = (cls: ItemCls, tier: Tier, name: string, damage: number, charge: number, swing: number, melee: boolean, art: string): Weapon => ({ cls, tier, name, damage, charge, swing, melee, art });
@@ -96,7 +105,9 @@ const TABLE: Record<ItemCls, Weapon[]> = {
   fire: [W('fire', 1, 'Firebolt', 26, 1, 0.5, false, 'fire'), W('fire', 2, 'Fireball', 38, 1, 0.5, false, 'fire'), W('fire', 3, 'Inferno', 58, 1, 0.5, false, 'fire'), W('fire', 4, 'Sun\'s Wrath', 84, 1, 0.5, false, 'fire')],
   drain: [W('drain', 1, 'Life Drain', 12, 0, 0.1, false, 'drain'), W('drain', 2, 'Soul Siphon', 18, 0, 0.1, false, 'drain'), W('drain', 3, 'Vampiric Grasp', 26, 0, 0.1, false, 'drain'), W('drain', 4, 'Heart Tide', 38, 0, 0.1, false, 'drain')],
 };
-export const weaponAt = (cls: ItemCls, tier: Tier): Weapon => TABLE[cls][tier - 1];
+// the Enchanted fifth tier: the same weapon as the top one (no stronger), named for its enchantment once one is chosen
+for (const [cls, name] of [['onehand', 'Enchanted Ebony Blade'], ['twohand', 'Enchanted Ebony Greatblade'], ['bow', 'Enchanted Ebony Bow']] as [ItemCls, string][]) TABLE[cls].push({ ...TABLE[cls][3], tier: 5, name, enchanted: true });
+export const weaponAt = (cls: ItemCls, tier: number): Weapon => TABLE[cls][Math.max(1, Math.min(TABLE[cls].length, Math.round(tier))) - 1];
 /** What each class is called on the wheel. */
 export const CLASS_NAME: Record<ItemCls, string> = { onehand: 'ONE-HANDED', twohand: 'TWO-HANDED', bow: 'BOW', shock: 'SHOCK', frost: 'FROST', fire: 'FIRE', drain: 'LIFE DRAIN' };
 
@@ -189,10 +200,12 @@ export const worthFor = (kind: string, fame: number): number => (kind === 'crest
 export const BASE_HEALTH = 100;
 export const healthForLevel = (level: number): number => BASE_HEALTH * (1 + 0.01 * Math.max(0, level));
 /** How hard a foe's blow lands against the traveller's health: it grows faster than health does, so the higher levels have reason to carry health potions and shouts. */
-export const strengthForLevel = (level: number): number => 1 + 0.012 * Math.max(0, level);
+export const strengthForLevel = (level: number): number => 1 + 0.008 * Math.max(0, level);
 export function scaledWaves(plan: RaidPlan, level: number): number[] {
   if (level <= 0) return plan.waves;
-  const waves = plan.waves.map((size) => Math.max(size, Math.floor(size * (1 + 0.1 * level) + 1e-9)));
-  for (let i = 0; i < Math.floor(level / 20); i++) waves.push(waves[waves.length - 1]);
+  // 6% more in every wave for each level (never more than three and a half times as many), and one more full wave for every 25 levels
+  const mult = Math.min(3.5, 1 + 0.06 * level);
+  const waves = plan.waves.map((size) => Math.max(size, Math.floor(size * mult + 1e-9)));
+  for (let i = 0; i < Math.floor(level / 25); i++) waves.push(waves[waves.length - 1]);
   return waves;
 }

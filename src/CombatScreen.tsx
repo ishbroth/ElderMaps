@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { analyzeSpawns } from './lib/combat/analyze';
 import { loadCombatAssets, type CombatAssets } from './lib/combat/art';
-import { CLASS_NAME, ENEMIES, BOSSES, ITEM_CLASSES, isSpell, weaponAt, type Arsenal, type ItemCls, type RaidPlan } from './lib/combat/data';
+import { CLASS_NAME, ENEMIES, BOSSES, ITEM_CLASSES, isSpell, weaponAt, type Arsenal, type Enchant, type ItemCls, type RaidPlan } from './lib/combat/data';
 import { drawDragon } from './lib/combat/dragonDraw';
 import { ShoutIcon } from './Shop';
 import ItemIcon from './ItemIcon';
@@ -26,6 +26,8 @@ interface Props {
   /** The spots and the size of a person tagged on this picture when it was made: they replace what the fight would work out by looking at the pixels. */
   tags?: { horizon: number; points: { u: number; v: number }[]; edges: { u: number; v: number }[]; high: { u: number; v: number }[]; person: { v: number; h: number } } | null;
   arsenal: Arsenal;
+  /** The enchantment chosen for each Enchanted weapon. */
+  enchants?: Partial<Record<ItemCls, Enchant | null>>;
   /** The spell in the left hand (chosen in the inventory), if any is known. */
   spell?: ItemCls | null;
   /** The Ebony Pair is made: with ebony one-handed weapon equipped, both hands may hold it. */
@@ -44,7 +46,7 @@ interface Props {
 const SPELL_COLOR: Record<string, string> = { shock: '#bfe6ff', frost: '#9fd8ff', fire: '#ff9a3c', drain: '#c0386e' };
 
 /** The fight: the place's picture, the enemies walking out of its ground, and the traveller's hands. Hold to charge, let go to strike. */
-export default function CombatScreen({ held = '', title, imageUrl, plan, spawns, tags, arsenal, pair = false, dual = false, level, homeCity = false, potions, shouts, onDone, onExit }: Props) {
+export default function CombatScreen({ enchants, held = '', title, imageUrl, plan, spawns, tags, arsenal, pair = false, dual = false, level, homeCity = false, potions, shouts, onDone, onExit }: Props) {
   const box = useRef<HTMLDivElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
   const game = useRef<Game | null>(null);
@@ -83,7 +85,7 @@ export default function CombatScreen({ held = '', title, imageUrl, plan, spawns,
       // a big city with sky in its picture is a dragon at once, in the sky (and the plan's ground enemies are the fallback when there is no sky)
       const skyPlan = plan.dragonSky && looked?.sky && looked.sky.fraction >= 0.12;
       const usedPlan: RaidPlan = skyPlan ? { worth: plan.worth, enemies: [], boss: 'dragon', waves: [], total: 1, dragonSky: true } : plan;
-      const g = new Game({ plan: usedPlan, dragonSky: skyPlan && looked?.sky ? { v: looked.sky.v } : undefined, spawns: looked ?? { ...DEFAULT_SPAWNS, ...spawns }, arsenal, hands: ['onehand'], level, homeDragon: homeCity, potions, shouts, ratio: (e: Enemy) => { const f = assets.current.enemies[e.type.id]?.frames[0]; return f ? f.naturalWidth / f.naturalHeight : 0.45; } });
+      const g = new Game({ plan: usedPlan, dragonSky: skyPlan && looked?.sky ? { v: looked.sky.v } : undefined, spawns: looked ?? { ...DEFAULT_SPAWNS, ...spawns }, arsenal, enchants, hands: ['onehand'], level, homeDragon: homeCity, potions, shouts, ratio: (e: Enemy) => { const f = assets.current.enemies[e.type.id]?.frames[0]; return f ? f.naturalWidth / f.naturalHeight : 0.45; } });
       g.onBuzz = (kind) => { buzz(kind); if (kind === 'hit') sfx('hit'); else if (kind === 'hurt') sfx('hurt'); };
       { const d = startHands(arsenal, dual, pair); g.arm({ left: d.left, right: d.right }); }
       game.current = g; if (import.meta.env.DEV) (window as unknown as { __game?: Game }).__game = g; setHands(g.slots.map((s) => s.weapon.cls));
@@ -455,6 +457,28 @@ function drawEffect(ctx: CanvasRenderingContext2D, f: Effect, W: number, H: numb
       ctx.lineWidth = 8 * (1 - k * 0.6); const a = 70 * f.size * Math.min(1, k * 2.2);
       ctx.beginPath(); ctx.moveTo(x1 - a, y1 - a); ctx.lineTo(x1 + a, y1 + a); ctx.moveTo(x1 + a, y1 - a); ctx.lineTo(x1 - a, y1 + a); ctx.stroke();
     } else { ctx.beginPath(); ctx.arc(x1, y1, 60 * f.size, -2.4 + k * 1.2, -0.8 + k * 1.6); ctx.stroke(); }
+  } else if (f.kind === 'enchant') {
+    // a little fire, frost or shock on the one foe struck: nothing across the screen
+    const u = 20 * f.size, now = performance.now() / 1000;
+    ctx.globalCompositeOperation = 'lighter';
+    if (f.style === 'fire') {
+      const gl = ctx.createRadialGradient(x1, y1, 1, x1, y1, u * 1.6); gl.addColorStop(0, `rgba(255,170,60,${0.5 * (1 - k)})`); gl.addColorStop(1, 'rgba(255,60,0,0)'); ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(x1, y1, u * 1.6, 0, Math.PI * 2); ctx.fill();
+      for (let i = 0; i < 5; i++) {
+        const bx = x1 + (i - 2) * u * 0.55, rise = (0.35 + 0.65 * k) * u * (1.1 + 0.4 * Math.sin(now * 14 + i * 2.1)), hh = u * (0.9 + 0.5 * Math.sin(now * 11 + i)) * (1 - k * 0.7);
+        const fl = ctx.createLinearGradient(bx, y1 - rise - hh, bx, y1 - rise + u * 0.5); fl.addColorStop(0, 'rgba(255,230,120,0)'); fl.addColorStop(0.5, `rgba(255,150,40,${0.85 * (1 - k)})`); fl.addColorStop(1, `rgba(220,50,10,${0.6 * (1 - k)})`);
+        ctx.fillStyle = fl; ctx.beginPath(); ctx.moveTo(bx - u * 0.22, y1 - rise + u * 0.4); ctx.quadraticCurveTo(bx - u * 0.2, y1 - rise - hh * 0.5, bx, y1 - rise - hh); ctx.quadraticCurveTo(bx + u * 0.2, y1 - rise - hh * 0.5, bx + u * 0.22, y1 - rise + u * 0.4); ctx.fill();
+      }
+    } else if (f.style === 'frost') {
+      const gl = ctx.createRadialGradient(x1, y1, 1, x1, y1, u * 1.7); gl.addColorStop(0, `rgba(170,225,255,${0.45 * (1 - k)})`); gl.addColorStop(1, 'rgba(60,140,255,0)'); ctx.fillStyle = gl; ctx.beginPath(); ctx.arc(x1, y1, u * 1.7, 0, Math.PI * 2); ctx.fill();
+      ctx.globalCompositeOperation = 'source-over';
+      for (let i = 0; i < 4; i++) { const a = -Math.PI / 2 + (i - 1.5) * 0.9, d = u * (0.5 + 0.9 * k); ctx.globalAlpha = 1 - k * 0.8; drawIceShard(ctx, x1 + Math.cos(a) * d, y1 + Math.sin(a) * d * 0.8, a, 0.42, now); }
+    } else {
+      for (let i = 0; i < 4; i++) {
+        const a = (i / 4) * Math.PI * 2 + Math.floor(now * 18) * 0.7, r1 = u * (0.5 + 0.8 * ((i * 7 + Math.floor(now * 20)) % 3) / 3), r2 = r1 + u * 0.9;
+        drawLightning(ctx, x1 + Math.cos(a) * r1, y1 + Math.sin(a) * r1, x1 + Math.cos(a + 0.4) * r2, y1 + Math.sin(a + 0.4) * r2, 1 - k, 0.45, now + i);
+      }
+      ctx.fillStyle = `rgba(255,250,170,${0.9 * (1 - k)})`; for (let i = 0; i < 6; i++) { const a = i * 2.3 + now * 30, d = u * (0.4 + k * 1.2); ctx.fillRect(x1 + Math.cos(a) * d, y1 + Math.sin(a) * d * 0.8, 2.5, 2.5); }
+    }
   } else if (f.kind === 'miss') {
     ctx.strokeStyle = `rgba(255,255,255,${0.5 * (1 - k)})`; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(x1, y1, 50, -2.4 + k, -0.8 + k * 1.4); ctx.stroke();
   } else if (f.kind === 'arrow') {
@@ -551,6 +575,23 @@ function bentArm(img: HTMLImageElement, art: string, cls: string): { cv: HTMLCan
   return out;
 }
 
+/** The Enchanted weapons' picture with a faint blue-to-orange glimmer that runs down it every few seconds (drawn onto a copy, only where the weapon itself is). */
+const glimmers = new Map<string, HTMLCanvasElement>();
+function glimmerOf(src: HTMLImageElement | HTMLCanvasElement, key: string): HTMLCanvasElement {
+  const W = src instanceof HTMLCanvasElement ? src.width : src.naturalWidth, H = src instanceof HTMLCanvasElement ? src.height : src.naturalHeight;
+  let cv = glimmers.get(key);
+  if (!cv) { cv = document.createElement('canvas'); glimmers.set(key, cv); }
+  if (cv.width !== W || cv.height !== H) { cv.width = W; cv.height = H; }
+  const g = cv.getContext('2d') as CanvasRenderingContext2D;
+  g.globalCompositeOperation = 'source-over'; g.clearRect(0, 0, W, H); g.drawImage(src, 0, 0);
+  const phase = ((performance.now() / 1000) % 2.8) / 2.8, mid = (-0.3 + phase * 1.6) * H, half = H * 0.3;
+  const gr = g.createLinearGradient(0, mid - half, 0, mid + half);
+  gr.addColorStop(0, 'rgba(110,185,255,0)'); gr.addColorStop(0.35, 'rgba(110,185,255,0.5)'); gr.addColorStop(0.65, 'rgba(255,165,70,0.55)'); gr.addColorStop(1, 'rgba(255,165,70,0)');
+  g.globalCompositeOperation = 'source-atop'; g.fillStyle = gr; g.fillRect(0, mid - half, W, half * 2);
+  g.globalCompositeOperation = 'source-over';
+  return cv;
+}
+
 const heard = new WeakSet<object>();
 let lastHum = 0;
 /** When each spell hand last finished a cast (for the ball to grow back after it). */
@@ -635,7 +676,7 @@ function drawHands(ctx: CanvasRenderingContext2D, g: Game, art: CombatAssets, W:
       const grow = s.swing > 0 ? Math.max(0, 0.25 - s.swing * 1.2) / 0.25 : Math.min(1, (now - back) / 0.5);
       if (s.weapon.cls !== 'drain' || s.holding || grow > 0) drawOrb(ctx, s.weapon.cls as 'fire' | 'frost' | 'shock' | 'drain', -w / 2 + w * 0.15, -h * 0.92 + h * 0.07, w * 0.15, s.weapon.cls === 'drain' ? Math.max(s.charge, s.holding ? 0.6 : 0) : s.charge, grow, now);
     }
-    else if (img) { const bent = bentArm(img, s.weapon.art, s.weapon.cls); if (bent) ctx.drawImage(bent.cv, -w / 2, -h * 0.92, w, h * bent.hk); else ctx.drawImage(img, -w / 2, -h * 0.92, w, h); }
+    else if (img) { const bent = bentArm(img, s.weapon.art, s.weapon.cls); const pic = bent ? bent.cv : img; ctx.drawImage(s.weapon.enchanted ? glimmerOf(pic, s.weapon.art + (bent ? ':b' : '')) : pic, -w / 2, -h * 0.92, w, bent ? h * bent.hk : h); }
     else { ctx.fillStyle = isSpell(s.weapon.cls) ? SPELL_COLOR[s.weapon.cls] : '#aaa'; ctx.fillRect(-w * 0.1, -h * 0.9, w * 0.2, h * 0.9); }
     ctx.restore();
   });
