@@ -5,7 +5,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { db, type Account } from './lib/account';
 import { loadWorld } from './lib/world';
-import { PROVINCES, loreName, type ProvinceId } from './lib/lore';
+import { PROVINCES, loreName, placeLine, type ProvinceId } from './lib/lore';
 import { distanceMeters } from './lib/geo';
 import { levelInfo } from './lib/points';
 import { downloadImage, saveBlob, shareImage } from './lib/save';
@@ -92,24 +92,45 @@ export default function Proclaim({ account, mapCenter, mapLink, mapWhere, mapTit
     rows.sort(sort === 'dist' ? (a, b) => a.d - b.d : (a, b) => (a.it.at < b.it.at ? 1 : a.it.at > b.it.at ? -1 : 0));
     return rows.map((r) => r.it);
   }, [items, sort, homeAt?.lat, homeAt?.lng]); // eslint-disable-line react-hooks/exhaustive-deps
-  /** The city a picture belongs to (the nearest city whose area it falls in), under the realm's name for it. */
-  const cityOf = (it: Item): string | null => {
-    if (it.lat === null || it.lng === null) return null;
-    let best: { name: string; gap: number; country: string } | null = null;
-    for (const m of world?.metros ?? []) { const d = distanceMeters({ lat: it.lat, lng: it.lng }, { lat: m.lat, lng: m.lng }) / 1000; if (d <= m.radiusKm && (!best || d < best.gap)) best = { name: m.name, gap: d, country: m.country }; }
-    if (!best || !world) return null;
-    const m = world.metros.find((x) => x.name === best?.name);
-    return loreName(best.name, m ? world.provinceOfSpot('', m.lat, m.lng, m.country) : 'cyrodiil');
+  /** The state or province of each picture's city (asked of Google once per city). */
+  const [stateBy, setStateBy] = useState<Record<string, string>>({});
+  const metroOfItem = (it: Item) => {
+    if (it.lat === null || it.lng === null || !world) return null;
+    let best: { m: (typeof world.metros)[number]; gap: number } | null = null;
+    for (const m of world.metros) { const d = distanceMeters({ lat: it.lat, lng: it.lng }, { lat: m.lat, lng: m.lng }) / 1000; if (d <= m.radiusKm && (!best || d < best.gap)) best = { m, gap: d }; }
+    return best?.m ?? null;
   };
-  /** The realm's name for the picture's place: it is the large title, with the real name under it (a place the realm does not rename keeps its own name over the city's realm name). */
-  const titleOf = (it: Item): { title: string; under: string | null } => {
-    if (it.lat !== null && it.lng !== null && world) {
-      let best: { m: (typeof world.metros)[number]; gap: number } | null = null;
-      for (const m of world.metros) { const d = distanceMeters({ lat: it.lat, lng: it.lng }, { lat: m.lat, lng: m.lng }) / 1000; if (d <= m.radiusKm && (!best || d < best.gap)) best = { m, gap: d }; }
-      const lore = loreName(it.name, best ? world.provinceOfSpot('', best.m.lat, best.m.lng, best.m.country) : 'cyrodiil', { lat: it.lat, lng: it.lng });
-      if (lore !== it.name) return { title: lore, under: it.name };
+  useEffect(() => {
+    if (!world || !items) return;
+    let off = false;
+    const seen = new Set<string>();
+    for (const it of items) {
+      const m = metroOfItem(it);
+      if (!m || seen.has(m.id) || stateBy[m.id] !== undefined) continue;
+      seen.add(m.id);
+      const cc = m.id.split('-')[0];
+      void stateNameOf(m.id, m.lat, m.lng, cc).then((n) => { if (!off) setStateBy((p) => ({ ...p, [m.id]: n ?? '' })); });
     }
-    return { title: it.name, under: cityOf(it) };
+    return () => { off = true; };
+  }, [world, items]); // eslint-disable-line react-hooks/exhaustive-deps
+  /**
+   * The words under a picture: the realm's full name for the place (the place, its city, the title of its state, its realm and any outpost mark), and under it, smaller, the real place with the
+   * same details (the place, the city, the state, the country: no zip code). A city is only its city, state and realm.
+   */
+  const captionOf = (it: Item): { title: string; under: string | null } => {
+    const m = metroOfItem(it);
+    if (!m || !world || it.lat === null || it.lng === null) return { title: it.name, under: null };
+    const at = { lat: it.lat, lng: it.lng };
+    const prov = world.provinceOfSpot('', m.lat, m.lng, m.country);
+    const state = stateBy[m.id] || null;
+    const line = placeLine(prov, state, world.homeProvinceAt(it.lat, it.lng));
+    const cityIsIt = it.name.trim().toLowerCase() === m.name.trim().toLowerCase();
+    const loreCity = loreName(m.name, prov);
+    const lorePlace = loreName(it.name, prov, at);
+    const country = (() => { try { return new Intl.DisplayNames(['en'], { type: 'region' }).of(m.country) ?? m.country; } catch { return m.country; } })();
+    const title = [cityIsIt ? loreCity : lorePlace, cityIsIt ? '' : loreCity, line].filter(Boolean).join(', ');
+    const under = [cityIsIt ? '' : it.name, m.name, state ?? '', country].filter(Boolean).join(', ');
+    return { title, under };
   };
   useEffect(() => { setIndex(0); track.current?.scrollTo({ left: 0 }); }, [sort]);
 
@@ -272,7 +293,7 @@ export default function Proclaim({ account, mapCenter, mapLink, mapWhere, mapTit
                           {u && u !== 'none' ? <img src={u} alt={it.name} draggable={false} className="em-anthology-img" onClick={() => setBigUrl({ url: u, name: it.name })} /> : <div className="em-anthology-wait">{u === 'none' ? 'THIS PICTURE IS NOT AVAILABLE RIGHT NOW' : 'LOADING…'}</div>}
                           {u && u !== 'none' && <><button type="button" className="em-anthology-share em-anthology-save" aria-label={`Save the picture of ${it.name}`} onClick={() => void saveOne(it)}><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 20h14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg></button><button type="button" className="em-anthology-share" aria-label={`Share the picture of ${it.name}`} onClick={() => void shareOne(it)}><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg></button></>}
                         </div>
-                        <figcaption>{(() => { const t = titleOf(it); return <><b translate="no">{t.title}</b>{t.under ? <i translate="no">{t.under}</i> : null}</>; })()}</figcaption>
+                        <figcaption>{(() => { const t = captionOf(it); return <><b translate="no">{t.title}</b>{t.under ? <i translate="no">{t.under}</i> : null}</>; })()}</figcaption>
                       </figure>
                     );
                   })}

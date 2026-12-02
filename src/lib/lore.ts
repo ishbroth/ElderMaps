@@ -179,6 +179,7 @@ const NAME_OVERRIDES: Record<string, string> = {
   'Saint Louis|*': 'Sanctum Lus',
   'Athens|*': 'Athenius',
   'Chicago|*': 'Chicagus',
+  'California|*': 'Califurnum',
   'Detroit|*': 'Carriage City',
   'Cleveland|*': 'Clevelum',
   'Cincinnati|*': 'Cincinnium',
