@@ -49,7 +49,7 @@ button { font: inherit; }
 .em-tools button:hover { border-color: var(--sky-ink); }
 
 .em-compass { position: absolute; right: max(34px, calc(env(safe-area-inset-right) + 22px)); top: 120px; width: 54px; height: 54px; z-index: 6; color: var(--sky-ink); opacity: 0.85; pointer-events: none; filter: drop-shadow(0 1px 3px rgba(0, 0, 0, 0.6)); }
-.em-count { position: absolute; left: 0; right: 0; bottom: 0; padding: 3px max(14px, env(safe-area-inset-left)) max(3px, env(safe-area-inset-bottom)); line-height: 1.2; background: rgba(11, 13, 16, 0.55); z-index: 6; font-size: 10px; letter-spacing: 0.3em; text-transform: uppercase; color: var(--sky-dim); text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8); pointer-events: none; }
+.em-count { position: relative; flex: 0 0 auto; height: 18px; box-sizing: border-box; display: flex; align-items: center; padding: 0 max(14px, env(safe-area-inset-left)); line-height: 1; background: rgba(11, 13, 16, 0.92); z-index: 6; font-size: 10px; letter-spacing: 0.3em; text-transform: uppercase; color: var(--sky-dim); text-shadow: 0 1px 4px rgba(0, 0, 0, 0.8); pointer-events: none; }
 .em-oblivion .em-count { text-shadow: none; }
 
 .em-loading { position: absolute; inset: 0; z-index: 20; display: grid; place-items: center; background: #0b0d10; color: var(--sky-ink); font-size: 18px; letter-spacing: 0.4em; text-align: center; padding: 20px; }
@@ -271,11 +271,12 @@ button { font: inherit; }
 
 /* the ledger: under the map (upright) or beside it (sideways). Upright, the map fills the screen but for the top of the ledger (the search and the tabs); scroll the page to bring the rest up. */
 .em-app { display: flex; flex-direction: column; overflow-y: auto; overflow-x: hidden; overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch; }
-.em-stage { position: relative; flex: 0 0 calc(100dvh - 176px - env(safe-area-inset-top)); min-height: 330px; inset: auto; }
+.em-stage { position: relative; flex: 0 0 calc(100dvh - 194px - env(safe-area-inset-top)); min-height: 330px; inset: auto; }
 .em-ledger { flex: 0 0 auto; height: calc(100dvh - env(safe-area-inset-top)); display: flex; flex-direction: column; background: var(--sky-panel, rgba(12, 16, 20, 0.96)); color: var(--sky-ink, #f2f2ee); border-top: 1px solid var(--sky-line, rgba(201, 194, 176, 0.45)); padding-bottom: env(safe-area-inset-bottom); }
 @media (orientation: landscape) and (min-width: 700px) {
   .em-app { flex-direction: row; overflow: hidden; }
   .em-stage { flex: 1 1 auto; min-height: 0; }
+  .em-count { position: fixed; left: 0; bottom: 0; width: calc(100% - min(380px, 38%)); background: rgba(11, 13, 16, 0.55); }
   .em-ledger { flex: 0 0 min(380px, 38%); height: auto; min-height: 0; border-top: none; border-left: 1px solid var(--sky-line, rgba(201, 194, 176, 0.45)); padding-bottom: 0; }
 }
 .em-ledger-search { display: flex; flex: 0 0 auto; margin: 8px 10px 4px; border: 1px solid var(--sky-line, rgba(201, 194, 176, 0.45)); }
