@@ -1,8 +1,8 @@
 import { buzz } from './lib/haptics';
 import { useEffect, useRef, useState } from 'react';
-import { buyItem, loadShop, type ShopItem, type ShopState } from './lib/shop';
+import { buyItem, chooseEnchant, loadShop, type ShopItem, type ShopState } from './lib/shop';
 import { LOOT, isHerb, lootNameIn } from './lib/loot';
-import { CLASS_NAME, weaponAt, type ItemCls } from './lib/combat/data';
+import { CLASS_NAME, MAX_TIER, weaponAt, type ItemCls } from './lib/combat/data';
 import ItemIcon from './ItemIcon';
 import { SPELL_ORDER, equip, equippedTier, getLoadout } from './lib/loadout';
 
@@ -100,10 +100,12 @@ function GunCard({ cls, state, region, busy, onCraft, label, noBack }: { cls: It
   const [, tick] = useState(0);
   const mine = equippedTier(state.arsenal, cls);
   const floor = noBack ? Math.max(1, owned) : 1;
-  const [shown, setShown] = useState<number>(Math.max(floor, Math.min(4, owned > 0 ? (noBack ? owned : mine) : 1)));
+  const maxTier = MAX_TIER[cls];
+  const [shown, setShown] = useState<number>(Math.max(floor, Math.min(maxTier, owned > 0 ? (noBack ? owned : mine) : 1)));
   const last = useRef(owned);
   useEffect(() => { if (owned > last.current) { setShown(owned); equip(cls, owned); tick((n) => n + 1); } last.current = owned; }, [owned, cls]);
-  const w = weaponAt(cls, shown as 1 | 2 | 3 | 4);
+  const w = weaponAt(cls, shown);
+  const enchant = state.enchants?.[cls] ?? null;
   const item = state.items.find((i) => i.id === `${cls}${shown}`);
   const have = shown <= owned;
   const next = shown === owned + 1;
@@ -112,7 +114,7 @@ function GunCard({ cls, state, region, busy, onCraft, label, noBack }: { cls: It
   const equipped = have && (spell ? shown === owned : equippedTier(state.arsenal, cls, loadout) === shown);
   const affordable = !!item && canPay(item.cost, state.loot);
   const go = (to: number) => {
-    const t = Math.max(floor, Math.min(4, to));
+    const t = Math.max(floor, Math.min(maxTier, to));
     if (t === shown) return;
     setShown(t);
     if (t <= owned) { equip(cls, t); tick((n) => n + 1); }
@@ -126,19 +128,31 @@ function GunCard({ cls, state, region, busy, onCraft, label, noBack }: { cls: It
         onPointerUp={(e) => { const y0 = swipe.current; swipe.current = null; if (y0 === null) return; const d = e.clientY - y0; if (Math.abs(d) > 28) go(shown + (d < 0 ? 1 : -1)); }}>
         <div className="em-gun-main">
           <div className="em-gun-name"><b>{w.name.toUpperCase()}</b></div>
-          <div className="em-gun-stats"><span>DAMAGE <b>{w.damage}</b></span><span>TIER <b>{shown}</b></span></div>
+          <div className="em-gun-stats"><span>DAMAGE <b>{w.damage}</b></span><span>TIER <b>{shown}</b></span>{w.enchanted && have && enchant && <span>ENCHANTED <b>{enchant.toUpperCase()}</b></span>}</div>
           {!have && item && <CostLine cost={item.cost} loot={state.loot} region={region} />}
           {!have && (next
             ? <button type="button" className="em-btn" disabled={busy === item?.id} onClick={() => item && onCraft(item)}>{busy === item?.id ? '…' : spell ? 'INCANTATE' : 'CRAFT'}</button>
-            : <small>CRAFT {weaponAt(cls, Math.max(1, shown - 1) as 1 | 2 | 3).name.toUpperCase()} FIRST</small>)}
+            : <small>CRAFT {weaponAt(cls, Math.max(1, shown - 1)).name.toUpperCase()} FIRST</small>)}
           {have && <button type="button" className="em-btn em-btn-ghost" disabled>{equipped ? 'EQUIPPED' : 'EQUIPPING…'}</button>}
         </div>
-        <div className="em-gun-pic">{spell ? <SpellIcon school={cls} size={84} /> : <i style={{ backgroundImage: `url(${art})` }} aria-hidden="true" />}</div>
+        <div className="em-gun-pic">{spell ? <SpellIcon school={cls} size={84} /> : <i className={w.enchanted ? 'em-enchanted' : undefined} style={{ backgroundImage: `url(${art})`, ['--art' as string]: `url(${art})` }} aria-hidden="true" />}</div>
       </div>
       <div className="em-gun-arrows">
-        <button type="button" aria-label="The next one up" disabled={shown >= 4} onClick={() => go(shown + 1)}>▲</button>
+        <button type="button" aria-label="The next one up" disabled={shown >= maxTier} onClick={() => go(shown + 1)}>▲</button>
         <button type="button" aria-label="The one below" disabled={shown <= floor} onClick={() => go(shown - 1)}>▼</button>
       </div>
+    </div>
+  );
+}
+
+/** The pick of an enchantment, asked when an Enchanted weapon is made (and again if it has been owned without one). */
+function EnchantPick({ name, onPick }: { name: string; onPick: (e: 'fire' | 'frost' | 'shock') => void }) {
+  const opts: ['fire' | 'frost' | 'shock', string, string][] = [['fire', 'FIRE', 'A lick of flame and a burn on the foe it strikes.'], ['frost', 'FROST', 'Crystals of ice and a cold blue chill on the foe.'], ['shock', 'SHOCK', 'Crackling sparks on the foe it strikes.']];
+  return (
+    <div className="em-enchant-pick" role="dialog" aria-label="Choose the enchantment">
+      <p><b>{name.toUpperCase()}</b></p>
+      <small>Choose its enchantment. It is made once and cannot be changed.</small>
+      <div>{opts.map(([id, label, text]) => <button key={id} type="button" className="em-btn" onClick={() => onPick(id)}><b>{label}</b><small>{text}</small></button>)}</div>
     </div>
   );
 }
@@ -174,6 +188,9 @@ export function ShopBody({ onBought, region, preview, septims = 0 }: { onBought:
   useEffect(() => { if (state?.windowEnds && now >= state.windowEnds) void loadShop().then((s) => s && setState(s)); }, [now, state?.windowEnds]);
 
   const [exchange, setExchange] = useState<ShopItem | null>(null);
+  // an Enchanted weapon owned without its enchantment asks for it
+  const needsEnchant = state ? (['onehand', 'twohand', 'bow'] as ItemCls[]).find((c) => Number(state.arsenal[c]) >= 5 && !state.enchants?.[c]) : undefined;
+  const pickEnchant = async (e: 'fire' | 'frost' | 'shock') => { if (!needsEnchant) return; setBusy('enchant'); const ok = await chooseEnchant(needsEnchant, e); setBusy(''); if (ok) { buzz('success'); setState(await loadShop()); onBought(); } else setNote('THE ENCHANTMENT DID NOT TAKE: TRY AGAIN'); };
   /** Crafting: if the bag is short of some pieces the question of paying septims for them comes first. */
   const craft = (item: ShopItem) => { if (state && shortOf(item.cost, state.loot).length > 0) { setExchange(item); return; } void doCraft(item, false); };
   const doCraft = async (item: ShopItem, payShort: boolean) => {
@@ -195,6 +212,7 @@ export function ShopBody({ onBought, region, preview, septims = 0 }: { onBought:
   return (
     <div className="em-forge">
       {note && <p className="em-note">{note}</p>}
+      {needsEnchant && !preview && <EnchantPick name={weaponAt(needsEnchant, 5).name} onPick={(e) => void pickEnchant(e)} />}
       {exchange && <Exchange item={exchange} loot={state.loot} septims={septims} region={region} busy={!!busy} onYes={() => void doCraft(exchange, true)} onNo={() => setExchange(null)} />}
       <h2 className="em-forge-title">VITALITY</h2>
       <section>

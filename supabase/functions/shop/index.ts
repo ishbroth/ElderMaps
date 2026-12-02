@@ -17,6 +17,8 @@ const RECIPES: Recipe[] = [
   // the one-handed weapon is where everyone begins (tier 1 is free)
   W('onehand', 2, 'Steel Sword', { iron: 6, leather: 2 }), W('onehand', 3, 'Dwarven Blade', { gold: 5, iron: 4 }), W('onehand', 4, 'Ebony Blade', { ebony: 5, gold: 3 }),
   W('twohand', 1, 'Iron Greatsword', { iron: 8, wood: 4, leather: 2 }), W('twohand', 2, 'Steel Battleaxe', { iron: 10, dwarven: 2, leather: 3 }), W('twohand', 3, 'Dwarven Warhammer', { gold: 8, iron: 6 }), W('twohand', 4, 'Ebony Greatblade', { ebony: 7, gold: 4 }),
+  // the Enchanted fifth tier (the same weapon as the top one, with an enchantment to pick): more pieces than the top weapon asks
+  W('onehand', 5, 'Enchanted Ebony Blade', { ebony: 8, gold: 4, dwarven: 2 }), W('twohand', 5, 'Enchanted Ebony Greatblade', { ebony: 10, gold: 5, dwarven: 3 }), W('bow', 5, 'Enchanted Ebony Bow', { ebony: 9, wood: 4, gold: 3 }),
   W('bow', 1, 'Hunting Bow', { wood: 6, leather: 3 }), W('bow', 2, 'Longbow', { wood: 8, iron: 3, leather: 2 }), W('bow', 3, 'Dwarven Bow', { gold: 4, wood: 6 }), W('bow', 4, 'Ebony Bow', { ebony: 4, wood: 6 }),
   W('shock', 1, 'Sparks', { stone: 4, gold: 1 }), W('shock', 2, 'Lightning', { stone: 6, gold: 2 }), W('shock', 3, 'Chain Lightning', { stone: 8, gold: 4, dwarven: 1 }), W('shock', 4, 'Thunderstorm', { stone: 10, gold: 6, ebony: 2 }),
   W('frost', 1, 'Ice Spike', { stone: 4, gold: 1 }), W('frost', 2, 'Ice Lance', { stone: 6, gold: 2 }), W('frost', 3, 'Glacier Spear', { stone: 8, gold: 4, dwarven: 1 }), W('frost', 4, "Winter's Fang", { stone: 10, gold: 6, ebony: 2 }),
@@ -55,14 +57,15 @@ Deno.serve(async (req) => {
   const state = async () => {
     const [{ data: bag }, { data: arsenalRows }, { data: pack }] = await Promise.all([
       db.from('loot_bag').select('loot_id,qty').eq('user_id', user),
-      db.from('arsenal').select('cls,tier').eq('user_id', user),
+      db.from('arsenal').select('cls,tier,enchant').eq('user_id', user),
       db.from('pack').select('potions,shouts,dual,pair').eq('user_id', user).maybeSingle(),
     ]);
     const loot: Record<string, number> = {};
     for (const r of bag ?? []) loot[r.loot_id as string] = r.qty as number;
     const arsenal: Record<string, number> = { onehand: 1 };
-    for (const r of arsenalRows ?? []) arsenal[r.cls as string] = Math.max(arsenal[r.cls as string] ?? 0, r.tier as number);
-    return { loot, arsenal, pack: { potions: pack?.potions ?? 0, shouts: pack?.shouts ?? 0, dual: pack?.dual ?? false, pair: pack?.pair ?? false } };
+    const enchants: Record<string, string | null> = {};
+    for (const r of arsenalRows ?? []) { arsenal[r.cls as string] = Math.max(arsenal[r.cls as string] ?? 0, r.tier as number); if (r.enchant) enchants[r.cls as string] = r.enchant as string; }
+    return { loot, arsenal, enchants, pack: { potions: pack?.potions ?? 0, shouts: pack?.shouts ?? 0, dual: pack?.dual ?? false, pair: pack?.pair ?? false } };
   };
   const windowNo = Math.floor(Date.now() / WINDOW_MS);
   const windowEnds = (windowNo + 1) * WINDOW_MS;
@@ -95,11 +98,27 @@ Deno.serve(async (req) => {
     if (r.kind === 'pair' && !(s.pack.dual && (s.arsenal.onehand ?? 1) >= 4)) return reply(req, { error: 'need_previous' }, 409);
     const { data: paid } = await db.rpc('spend_loot', { p_user: user, p_cost: r.cost, p_herbs: 0, p_herb_ids: HERBS, p_pay_short: b.payShort === true });
     if (!paid) return reply(req, { error: 'cannot_pay' }, 402);
-    if (r.kind === 'weapon') await db.from('arsenal').upsert({ user_id: user, cls: r.cls, tier: r.tier }, { onConflict: 'user_id,cls' });
-    else {
+    let xp = 0;
+    if (r.kind === 'weapon') {
+      await db.from('arsenal').upsert({ user_id: user, cls: r.cls, tier: r.tier }, { onConflict: 'user_id,cls' });
+      // making a weapon pays a little experience, once for each tier of each kind: 2, 4, 5, 8 and 10 points
+      const { data: gained } = await db.rpc('award_xp', { p_user: user, p_key: `weapon:${r.cls}:${r.tier}`, p_tenths: ([2, 4, 5, 8, 10][(r.tier as number) - 1] ?? 2) * 10 });
+      xp = Number(gained ?? 0) / 10;
+    } else {
       const now = s.pack;
       await db.from('pack').upsert({ user_id: user, potions: now.potions + (r.kind === 'potion' ? 1 : 0), shouts: now.shouts + (r.kind === 'shout' ? 1 : 0), dual: now.dual || r.kind === 'dual', pair: ((now as { pair?: boolean }).pair ?? false) || r.kind === 'pair' }, { onConflict: 'user_id' });
     }
+    return reply(req, { ok: true, ...(xp ? { xp } : {}) });
+  }
+
+  // the enchantment of an Enchanted weapon, picked once (when it is made)
+  if (b.action === 'enchant') {
+    const cls = String(b.cls), pick = String(b.enchant);
+    if (!['onehand', 'twohand', 'bow'].includes(cls) || !['fire', 'frost', 'shock'].includes(pick)) return reply(req, { error: 'bad_item' }, 400);
+    const { data: row } = await db.from('arsenal').select('tier,enchant').eq('user_id', user).eq('cls', cls).maybeSingle();
+    if (!row || (row.tier as number) < 5) return reply(req, { error: 'need_previous' }, 409);
+    if (row.enchant) return reply(req, { error: 'owned' }, 409);
+    await db.from('arsenal').update({ enchant: pick }).eq('user_id', user).eq('cls', cls);
     return reply(req, { ok: true });
   }
   return reply(req, { error: 'bad_action' }, 400);

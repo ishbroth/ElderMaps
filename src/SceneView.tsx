@@ -12,6 +12,7 @@ import { GLIMPSE_MESSAGES, requestGlimpse, type Glimpse } from './lib/glimpse';
 import { buzz } from './lib/haptics';
 import CombatScreen from './CombatScreen';
 import { finishRun, startRun, type RunStart } from './lib/clear';
+import { showXp } from './lib/xp';
 import { STARTING_ARSENAL, planFor, worthFor, type Arsenal } from './lib/combat/data';
 import { applyLoadout } from './lib/loadout';
 import { lootNameIn } from './lib/loot';
@@ -147,9 +148,10 @@ export default function SceneView({ placeLineText = '', vacationOffer = false, o
         {paidLine && <p className="em-fine">{paidLine}</p>}
         {xpLine && <p className="em-fine">{xpLine}</p>}
         {run && glimpse && (
-          <CombatScreen held={heldSpoils} title={spot.name} imageUrl={glimpse.url} plan={spot.pic === 'hearth' && easyHearth ? { worth, enemies: ['rathide'], boss: null, waves: [3], total: 3, exact: true } : planFor(spot.id, spot.kind, worth, province.id)} spawns={{ horizon: 0.56, points: [], buildingM: 20 }} tags={glimpse.spawns ?? null} arsenal={applyLoadout({ ...STARTING_ARSENAL, ...(run.arsenal as Arsenal) }).arsenal} spell={applyLoadout({ ...STARTING_ARSENAL, ...(run.arsenal as Arsenal) }).spell} dual={run.pack.dual} pair={!!run.pack.pair} level={level} homeCity={homeCity} potions={run.pack.potions} shouts={run.pack.shouts}
+          <CombatScreen enchants={run.enchants as never} held={heldSpoils} title={spot.name} imageUrl={glimpse.url} plan={spot.pic === 'hearth' && easyHearth ? { worth, enemies: ['rathide'], boss: null, waves: [3], total: 3, exact: true } : planFor(spot.id, spot.kind, worth, province.id)} spawns={{ horizon: 0.56, points: [], buildingM: 20 }} tags={glimpse.spawns ?? null} arsenal={applyLoadout({ ...STARTING_ARSENAL, ...(run.arsenal as Arsenal) }).arsenal} spell={applyLoadout({ ...STARTING_ARSENAL, ...(run.arsenal as Arsenal) }).spell} dual={run.pack.dual} pair={!!run.pack.pair} level={level} homeCity={homeCity} potions={run.pack.potions} shouts={run.pack.shouts}
             onDone={async (res) => {
               const end = await finishRun(run.runId, res.won, province.id, spot.kind, res.potionsUsed, res.shoutsUsed, res.kills);
+              if (end?.xp) showXp(end.xp);
               if (end && end.xp) setXpLine('+' + end.xp.toFixed(1) + ' XP FOR THE FIGHT');
               if (res.won) { onCleared(spot.id); buzz('success'); } else buzz('warn');
               if (res.won && end?.loot) setPaidLine(`${end.paid ? 'LOOT: ' : 'HELD UNTIL YOU VISIT IN PERSON: '}${Object.entries(end.loot).map(([id, n]) => `${n} ${lootName(id).toUpperCase()}`).join(', ')}`);

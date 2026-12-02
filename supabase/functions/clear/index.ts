@@ -58,10 +58,11 @@ Deno.serve(async (req) => {
     const { data: run, error } = await db.from('raid_runs').insert({ user_id: user, place_id: placeId }).select('id').single();
     if (error || !run) return reply(req, { error: 'server' }, 500);
     const { data: pack } = await db.from('pack').select('potions,shouts,dual,pair').eq('user_id', user).maybeSingle();
-    const { data: owned2 } = await db.from('arsenal').select('cls,tier').eq('user_id', user);
+    const { data: owned2 } = await db.from('arsenal').select('cls,tier,enchant').eq('user_id', user);
     const arsenal: Record<string, number> = { onehand: 1, twohand: 0, bow: 0, shock: 0, frost: 0, fire: 0, drain: 0 };
-    for (const r of owned2 ?? []) arsenal[r.cls as string] = Math.max(arsenal[r.cls as string] ?? 0, r.tier as number);
-    return reply(req, { runId: run.id, worth: await worthOf(placeId, kind), pack: { potions: pack?.potions ?? 0, shouts: pack?.shouts ?? 0, dual: pack?.dual ?? false, pair: pack?.pair ?? false }, arsenal });
+    const enchants: Record<string, string | null> = {};
+    for (const r of owned2 ?? []) { arsenal[r.cls as string] = Math.max(arsenal[r.cls as string] ?? 0, r.tier as number); if (r.enchant) enchants[r.cls as string] = r.enchant as string; }
+    return reply(req, { runId: run.id, worth: await worthOf(placeId, kind), pack: { potions: pack?.potions ?? 0, shouts: pack?.shouts ?? 0, dual: pack?.dual ?? false, pair: pack?.pair ?? false }, arsenal, enchants });
   }
 
   if (b.action === 'finish') {
@@ -78,9 +79,8 @@ Deno.serve(async (req) => {
     const kills = (b.kills && typeof b.kills === 'object' ? b.kills : {}) as Record<string, unknown>;
     if (!won) {
       await db.from('raid_runs').update({ won: false, finished_at: new Date().toISOString() }).eq('id', runId);
-      const lost = xpTenths(kills, false, 0);
-      if (lost > 0) await db.rpc('add_combat_xp', { p_user: user, p_tenths: lost });
-      return reply(req, { won: false, xp: lost / 10 });
+      // a lost or abandoned fight pays nothing: experience comes only from clearing the place
+      return reply(req, { won: false, xp: 0 });
     }
     const province = typeof b.province === 'string' && PROVINCES.has(b.province) ? b.province : 'cyrodiil';
     const kind = typeof b.kind === 'string' && KINDS.test(b.kind) ? b.kind : 'landmark';

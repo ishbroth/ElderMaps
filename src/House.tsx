@@ -8,6 +8,7 @@ import {
 } from './lib/house';
 import { LOOT } from './lib/loot';
 import { shortOf } from './Shop';
+import { showXp } from './lib/xp';
 import { buzz } from './lib/haptics';
 import { Quill } from './Sigil';
 import { WardArrival, WardBar, WardLayer } from './Wards';
@@ -54,7 +55,7 @@ type Style = 'dwarven' | 'nordic' | 'imperial' | 'hlaalu' | 'redoran' | 'telvann
 const STYLE_LIST: [Style, string][] = [['nordic', 'NORDIC'], ['imperial', 'IMPERIAL'], ['breton', 'BRETON'], ['hlaalu', 'HLAALU'], ['redoran', 'REDORAN'], ['telvanni', 'TELVANNI'], ['velothi', 'VELOTHI'], ['argonian', 'ARGONIAN'], ['redguard', 'REDGUARD'], ['altmer', 'ALTMER'], ['khajiit', 'KHAJIIT'], ['bosmer', 'BOSMER'], ['oblivion', 'OBLIVION'], ['orcish', 'ORCISH']];
 /** A picture that is not painted yet in a style shows the northern one in its place. */
 const fallback = (e: React.SyntheticEvent<HTMLImageElement>): void => { const im = e.currentTarget; if (!im.dataset.fb) { im.dataset.fb = '1'; im.src = im.src.replace(/house\/[a-z]+\//, 'house/nordic/'); } };
-interface Answer { ok?: boolean; reason?: string; vault?: VaultHome; version?: number; refund?: LootBag; error?: string; /** Wards who have left, and loot that went missing, while the house was left alone. */ left?: { kind: string; name?: string }[]; stolen?: string[] }
+interface Answer { ok?: boolean; /** Experience this paid (a room or a piece made for the first time). */ xp?: number; reason?: string; vault?: VaultHome; version?: number; refund?: LootBag; error?: string; /** Wards who have left, and loot that went missing, while the house was left alone. */ left?: { kind: string; name?: string }[]; stolen?: string[] }
 
 /** The house: each level seen whole (the rooms side by side, the way WastelandMaps lays out its vault), the rooms (painted, with their furniture placed by dragging), and building more of both out of loot. */
 export default function House({ account, onClose, local, vaultKey, title }: { account: Account; onClose: () => void; local?: boolean; /** A vacation hearth's house: the id of its place (the home house when it is not given). */ vaultKey?: string; title?: string }) {
@@ -97,7 +98,9 @@ export default function House({ account, onClose, local, vaultKey, title }: { ac
     }
     const { data, error } = await db().functions.invoke('house', { body: vaultKey ? { ...body, vault: vaultKey } : body });
     if (error || !data) return { ok: false, reason: 'The house could not be reached: try again in a moment.' };
-    return data as Answer;
+    const a = data as Answer;
+    if (a.ok && a.xp) showXp(a.xp);
+    return a;
   }, [local, vaultKey]);
   const loadStyles = useCallback(async () => {
     if (local) { setStyles({ owned: STYLE_LIST.map(([id]) => id), home: 'nordic', needsChoice: false, cost: 4 }); return; }

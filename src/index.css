@@ -902,3 +902,24 @@ button { font: inherit; }
 .em-progress-total span, .em-progress-total b { font-weight: 700; }
 .em-quest-sec h4 .em-quest-sort { display: inline-flex; margin: 0 0 0 10px; vertical-align: middle; float: right; }
 .em-quest-sec h4 .em-quest-sort button { padding: 2px 9px; font-size: 9px; letter-spacing: 0.14em; }
+
+/* the experience popups: small gold-white capitals in the map's lettering, rising and fading; stacked from the bottom so they never overlap */
+.em-xp-pops { position: fixed; left: 50%; top: 24%; transform: translateX(-50%); z-index: 10050; pointer-events: none; display: flex; flex-direction: column-reverse; align-items: center; gap: 4px; }
+.em-xp-pop { font: 400 16px/1 'Jost', var(--font-ui), sans-serif; letter-spacing: 0.24em; text-transform: uppercase; color: #f6e7b4; text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9), 0 0 8px rgba(0, 0, 0, 0.7); animation: em-xp-rise 1.25s ease-out forwards; }
+.em-oblivion .em-xp-pop { color: #fbf0c8; text-shadow: 0 1px 2px rgba(40, 24, 8, 0.95), 0 0 6px rgba(40, 24, 8, 0.8); }
+@keyframes em-xp-rise { 0% { opacity: 0; transform: translateY(8px); } 15% { opacity: 1; } 100% { opacity: 0; transform: translateY(-30px); } }
+
+/* the Enchanted weapons: a faint blue-to-orange glimmer runs down the weapon's own shape every couple of seconds */
+.em-gun-pic i.em-enchanted { position: relative; }
+.em-gun-pic i.em-enchanted::after { content: ''; position: absolute; inset: 0; -webkit-mask: var(--art) center / contain no-repeat; mask: var(--art) center / contain no-repeat;
+  background: linear-gradient(180deg, rgba(110, 185, 255, 0) 0%, rgba(110, 185, 255, 0.55) 40%, rgba(255, 165, 70, 0.6) 60%, rgba(255, 165, 70, 0) 100%); background-size: 100% 60%; background-repeat: no-repeat; animation: em-glimmer 2.8s ease-in-out infinite; }
+@keyframes em-glimmer { 0% { background-position: 0 -80%; } 70%, 100% { background-position: 0 180%; } }
+.em-enchant-pick { position: sticky; top: 0; z-index: 9; margin: 8px 0; padding: 12px; background: #151a20; border: 1px solid #c9a45c; text-align: center; font-size: 12px; letter-spacing: 0.06em; }
+.em-enchant-pick p { margin: 0 0 4px; }
+.em-enchant-pick small { color: var(--sky-dim, #9aa3a8); }
+.em-enchant-pick > div { display: flex; gap: 6px; margin-top: 10px; }
+.em-enchant-pick .em-btn { flex: 1 1 0; display: flex; flex-direction: column; gap: 4px; padding: 8px 4px; }
+.em-enchant-pick .em-btn small { font-size: 9px; letter-spacing: 0.02em; line-height: 1.25; white-space: normal; }
+.em-gun-stats { flex-wrap: wrap; gap: 2px 10px; }
+.em-gun-main { min-width: 0; }
+.em-gun-name { flex-wrap: wrap; }

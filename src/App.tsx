@@ -10,6 +10,8 @@ import { glyph, glyphForCategory } from './lib/glyphs';
 import { settlementPic, wildPic } from './lib/glyphsMore';
 import { crestSvg, loadCrests } from './lib/crests';
 import { KIND_TITLE, PROVINCES, isOutpost, SEAS, kindTitle, loreName, saintWords, placeLine, readableInk, type ProvinceId } from './lib/lore';
+import XpPopups from './XpPop';
+import { showXp } from './lib/xp';
 import { estimateSeconds, flightsUrl, formatDistance, formatMinutes, isOverseas, progressAlong, requestRoute, snapToRoute, turnArrow, type NavRoute } from './lib/navigation';
 import { LOCAL_STYLE, PALETTE, WORLD_STYLES, localStyleFor, roadKitFor, roadKitName, type LookId } from './lib/styles';
 import { createStreetLayer, type StreetLayer } from './lib/streets';
@@ -70,7 +72,7 @@ export interface Spot {
 }
 
 /** (dev only) a made-up forge for ?forgetest, to look at the screen without an account */
-const FORGE_PREVIEW: ShopState = { items: [...(['onehand', 'twohand', 'bow', 'shock', 'frost', 'fire', 'drain'] as const).flatMap((cls) => [1, 2, 3, 4].map((tier) => ({ id: cls + tier, name: cls, kind: 'weapon' as const, cls, tier, cost: { iron: 3 + tier, wood: 2, herb_a: 0 }, herbs: 0, owned: false, locked: false, canBuy: tier === 3 }))), { id: 'potion', name: 'Health Potion', kind: 'potion' as const, cost: { herb_a: 2, herb_c: 1 }, herbs: 0, owned: false, locked: false, canBuy: true }, { id: 'shout', name: 'Shout', kind: 'shout' as const, cost: { herb_b: 3 }, herbs: 0, owned: false, locked: false, canBuy: true }, { id: 'dual', name: 'Dual Agony', kind: 'dual' as const, cost: { gold: 1, iron: 1, stone: 1, herb_a: 1, herb_b: 1, herb_c: 1 }, herbs: 0, owned: false, locked: false, canBuy: true }], loot: { iron: 9, wood: 9, gold: 3, stone: 3, herb_a: 5, herb_b: 4, herb_c: 2 }, pack: { potions: 3, shouts: 2, dual: false }, arsenal: { onehand: 2, twohand: 1, fire: 1 }, windowEnds: Date.now() + 5400000 };
+const FORGE_PREVIEW: ShopState = { items: [...(['onehand', 'twohand', 'bow', 'shock', 'frost', 'fire', 'drain'] as const).flatMap((cls) => (cls === 'onehand' || cls === 'twohand' || cls === 'bow' ? [1, 2, 3, 4, 5] : [1, 2, 3, 4]).map((tier) => ({ id: cls + tier, name: cls, kind: 'weapon' as const, cls, tier, cost: { iron: 3 + tier, wood: 2, herb_a: 0 }, herbs: 0, owned: false, locked: false, canBuy: tier === 3 }))), { id: 'potion', name: 'Health Potion', kind: 'potion' as const, cost: { herb_a: 2, herb_c: 1 }, herbs: 0, owned: false, locked: false, canBuy: true }, { id: 'shout', name: 'Shout', kind: 'shout' as const, cost: { herb_b: 3 }, herbs: 0, owned: false, locked: false, canBuy: true }, { id: 'dual', name: 'Dual Agony', kind: 'dual' as const, cost: { gold: 1, iron: 1, stone: 1, herb_a: 1, herb_b: 1, herb_c: 1 }, herbs: 0, owned: false, locked: false, canBuy: true }], loot: { iron: 9, wood: 9, gold: 3, stone: 3, herb_a: 5, herb_b: 4, herb_c: 2 }, pack: { potions: 3, shouts: 2, dual: false }, arsenal: { onehand: 5, twohand: 1, fire: 1 }, enchants: { onehand: 'frost' }, windowEnds: Date.now() + 5400000 };
 const MAX_ZOOM = 11; // the map stops at about city level: the crest over downtown and the key places round it
 const SEEN_KEY = 'eldermaps:seen';
 
@@ -375,7 +377,7 @@ export default function App() {
     say(`DISCOVERED: ${spot.name.toUpperCase()}`); buzz('success');
     // signed in and on the spot: the server checks the position, keeps the place on the account and gives the points
     const who = accountRef.current?.session;
-    if (who && here) void reportDiscovery(who.user.id, spot, here, metroId).then((r) => { if (r && r.added > 0) { say(`DISCOVERED: ${spot.name.toUpperCase()} · +${r.added} XP`); void accountRef.current?.refresh(); } });
+    if (who && here) void reportDiscovery(who.user.id, spot, here, metroId).then((r) => { if (r && r.added > 0) { say(`DISCOVERED: ${spot.name.toUpperCase()}`); showXp(r.added); void accountRef.current?.refresh(); } });
   }, [say]);
 
   // ---- start: Google and the world's data ----
@@ -1467,11 +1469,12 @@ export default function App() {
         {import.meta.env.DEV && StairArtTest && new URLSearchParams(window.location.search).has('stairtest') && <Suspense fallback={null}><StairArtTest /></Suspense>}
         {import.meta.env.DEV && BannerArt && new URLSearchParams(window.location.search).has('bannerart') && <Suspense fallback={null}><BannerArt /></Suspense>}
         {import.meta.env.DEV && new URLSearchParams(window.location.search).has('combattest') && (
-          <CombatScreen title="Chicago" imageUrl={new URLSearchParams(window.location.search).get("img") || "/_test.png"} plan={planFor('x', new URLSearchParams(window.location.search).get('combattest') || 'ruin', 50, 'cyrodiil')} spawns={{ horizon: 0.6, points: [], buildingM: 20 }} arsenal={{ onehand: 2, twohand: 2, bow: 2, shock: 2, frost: 2, fire: 2, drain: 2 }} spell="fire" dual={new URLSearchParams(window.location.search).has("dual")} level={0} potions={1} shouts={2} onDone={() => undefined} onExit={() => undefined} />
+          <CombatScreen title="Chicago" imageUrl={new URLSearchParams(window.location.search).get("img") || "/_test.png"} plan={planFor('x', new URLSearchParams(window.location.search).get('combattest') || 'ruin', 50, 'cyrodiil')} spawns={{ horizon: 0.6, points: [], buildingM: 20 }} arsenal={{ onehand: 5, twohand: 5, bow: 5, shock: 2, frost: 2, fire: 2, drain: 2 }} enchants={{ onehand: (new URLSearchParams(window.location.search).get('ench') || 'fire') as never, twohand: (new URLSearchParams(window.location.search).get('ench') || 'fire') as never, bow: (new URLSearchParams(window.location.search).get('ench') || 'fire') as never }} spell="fire" dual={new URLSearchParams(window.location.search).has("dual")} level={0} potions={1} shouts={2} onDone={() => undefined} onExit={() => undefined} />
         )}
 
         {accountOpen && !trip && <AccountModal account={account} auto={accountAuto} onClose={() => { setAccountOpen(false); setAccountAuto(false); }} />}
         <FaceIdOffer />
+        <XpPopups />
         {typeof window !== 'undefined' && window.location.search.includes('housetest') && <HouseTest onClose={() => { window.location.href = window.location.pathname; }} />}
         {houseOpen && !trip && account.session && <House key={houseKey ?? 'home'} account={account} vaultKey={houseKey ?? undefined} title={houseKey ? vacations.find((v) => v.placeId === houseKey)?.name : undefined} onClose={() => setHouseOpen(false)} />}
         {(buyOpen || (import.meta.env.DEV && new URLSearchParams(window.location.search).has('buytest'))) && !trip && <BuySeptims onBought={() => void account.refresh()} onClose={() => setBuyOpen(false)} />}

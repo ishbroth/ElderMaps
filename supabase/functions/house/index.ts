@@ -81,6 +81,9 @@ Deno.serve(async (req) => {
   let next: VaultHome;
   let spend: LootBag = {};
   let refund: LootBag | null = null;
+  /** The experience this action pays: every time a room or a piece is built (it spends loot each time, and a demolition gives back only half), so the key carries the save's version and is never the same twice. */
+  let award: { key: string; points: number } | null = null;
+  const piecesOf = (bag: LootBag) => Object.values(bag).reduce((n, v) => n + (Number(v) || 0), 0);
   switch (b.action) {
     case 'visit': next = checkIn(base, now); break;
     case 'build': {
@@ -92,12 +95,15 @@ Deno.serve(async (req) => {
       if (!st.owned.includes(want)) return reply(req, { ok: false, reason: 'style_locked' });
       next = r.vault; spend = r.recipe;
       for (const nr of next.rooms.slice(base.rooms.length)) (nr as { style?: string }).style = want;
+      { const made = next.rooms[next.rooms.length - 1] as { type: string } | undefined; if (made) award = { key: `room:${made.type}`, points: Math.max(2, Math.ceil(0.5 * piecesOf(r.recipe))) }; }
       break;
     }
     case 'furnish': {
       const r = applyFurnish(checkIn(base, now), Number(b.room), String(b.item), now, b.at);
       if (!r.ok) return reply(req, { ok: false, reason: r.reason });
-      next = r.vault; spend = r.recipe; break;
+      next = r.vault; spend = r.recipe;
+      { const roomType = (next.rooms[Number(b.room)] as { type: string } | undefined)?.type; if (roomType) award = { key: `furn:${roomType}:${String(b.item)}`, points: Math.max(1, Math.round(0.25 * piecesOf(r.recipe))) }; }
+      break;
     }
     case 'place': {
       const r = applyPlace(base, Number(b.room), String(b.item), b.at);
@@ -143,5 +149,7 @@ Deno.serve(async (req) => {
   if (error) return reply(req, { error: 'server' }, 500);
   const res = data as { ok: boolean; version?: number; reason?: string };
   if (!res.ok) return reply(req, { ok: false, reason: res.reason });
-  return reply(req, { ok: true, vault: next, version: res.version, ...(refund ? { refund } : {}), ...(stolen.length ? { stolen } : {}), ...(neglect.left.length ? { left: neglect.left.map((x) => ({ kind: x.kind, ...(x.name ? { name: x.name } : {}) })) } : {}) });
+  let xp = 0;
+  if (award) { const { data: gained } = await db.rpc('award_xp', { p_user: user, p_key: `${award.key}:${key}:${res.version ?? Date.now()}`, p_tenths: award.points * 10 }); xp = Number(gained ?? 0) / 10; }
+  return reply(req, { ok: true, ...(xp ? { xp } : {}), vault: next, version: res.version, ...(refund ? { refund } : {}), ...(stolen.length ? { stolen } : {}), ...(neglect.left.length ? { left: neglect.left.map((x) => ({ kind: x.kind, ...(x.name ? { name: x.name } : {}) })) } : {}) });
 });
