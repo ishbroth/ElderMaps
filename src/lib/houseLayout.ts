@@ -9,7 +9,7 @@ import { roomDef, type Face, type RoomType, type VaultRoom } from './house';
 export const CELL = 168;
 /** How tall the walls stand in the picture. */
 export const WALL_H = 54;
-export const SMALL = 115;
+export const SMALL = 124;
 export const KX = 0.866;
 export const KY = 0.5;
 export const HALL_W = 60;
@@ -25,8 +25,8 @@ const VARIANTS: Partial<Record<RoomType, Variant[]>> = {
   dining: [{ w: 1, d: 0.7 }, { w: 0.72, d: 1 }, { w: 0.92, d: 0.68 }],
   kitchen: [{ w: 0.92, d: 0.88 }, { w: 1, d: 0.8 }, { w: 0.86, d: 0.96 }],
   bedroom: [{ w: 0.86, d: 0.86 }, { w: 1, d: 0.8 }, { w: 0.8, d: 1 }],
-  bathroom: [{ w: 0.58, d: 0.7 }, { w: 0.7, d: 0.58 }, { w: 0.62, d: 0.62 }],
-  laundry: [{ w: 0.6, d: 0.66 }, { w: 0.68, d: 0.58 }, { w: 0.6, d: 0.6 }],
+  bathroom: [{ w: 0.66, d: 0.78 }, { w: 0.78, d: 0.66 }, { w: 0.7, d: 0.7 }],
+  laundry: [{ w: 0.68, d: 0.74 }, { w: 0.76, d: 0.66 }, { w: 0.68, d: 0.68 }],
   entertainment: [{ w: 0.98, d: 0.9 }, { w: 0.92, d: 1 }, { w: 0.9, d: 0.8 }],
   game: [{ w: 0.96, d: 0.84 }, { w: 0.9, d: 0.95 }, { w: 1, d: 0.78 }],
   workshop: [{ w: 0.94, d: 1 }, { w: 0.98, d: 0.86 }, { w: 0.9, d: 0.9 }],

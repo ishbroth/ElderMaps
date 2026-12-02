@@ -52,7 +52,7 @@ export const ROOM_DEFS: RoomDef[] = [
   { id: 'dining', name: 'Feast Hall', slots: 1, max: 3, furniture: [{ id: 'table', name: 'Long Table' }, { id: 'chinacabinet', name: 'Display Cabinet' }, { id: 'punchbowl', name: 'Mead Cask' }] },
   { id: 'kitchen', name: 'Kitchen', slots: 1, max: 3, furniture: [{ id: 'sinkcabinets', name: 'Cupboards & Basin' }, { id: 'fridge', name: 'Ice Chest' }, { id: 'stove', name: 'Cooking Hearth' }] },
   { id: 'bedroom', name: 'Bedchamber', slots: 1, max: 7, furniture: [{ id: 'bed', name: 'Bed' }, { id: 'nightstand', name: 'Nightstands' }, { id: 'dresser', name: 'Wardrobe' }, { id: 'lamp', name: 'Lantern' }] },
-  { id: 'laundry', name: 'Washhouse', slots: 1, max: 2, small: true, furniture: [{ id: 'washer', name: 'Wash Tub' }, { id: 'dryer', name: 'Drying Rack' }, { id: 'ironingboard', name: 'Pressing Board' }] },
+  { id: 'laundry', name: 'Washbasin', slots: 1, max: 2, small: true, furniture: [{ id: 'washer', name: 'Wash Tub' }, { id: 'dryer', name: 'Drying Rack' }, { id: 'ironingboard', name: 'Pressing Board' }] },
   { id: 'bathroom', name: 'Bathhouse', slots: 1, max: 4, small: true, furniture: [{ id: 'toilet', name: 'Privy' }, { id: 'bathsink', name: 'Wash Basin' }, { id: 'shower', name: 'Bathing Tub' }] },
   { id: 'entertainment', name: 'Bard\'s Hall', slots: 2, max: 1, furniture: [{ id: 'seating', name: 'Bard\'s Benches' }, { id: 'screen', name: 'Storyteller\'s Tapestry' }, { id: 'speakers', name: 'War Drums' }, { id: 'snackbar', name: 'Feast Board' }] },
   { id: 'game', name: 'Tavern Room', slots: 2, max: 1, furniture: [{ id: 'pooltable', name: 'Gaming Table' }, { id: 'bar', name: 'Tavern Bar' }, { id: 'pinball', name: 'Dice Table' }, { id: 'dartboard', name: 'Archery Target' }] },

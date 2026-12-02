@@ -41,6 +41,8 @@ const WIDTH: Record<string, number> = {
   lamp: 62, toilet: 88, bathsink: 100, shower: 165, washer: 112, dryer: 108, ironingboard: 130, seating: 220, screen: 260, snackbar: 175, speakers: 92, pooltable: 195, bar: 250, dartboard: 100, pinball: 130, toolchest: 125,
   armorstand: 95, craftingtable: 190, fishtank: 70, weaponrack: 105, statue: 90, plant: 90, corn: 165, tatoes: 165, mutfruit: 165, bookshelf: 130, desk: 185, guitar: 92, instrument: 92, piano: 150, harp: 105, drums: 125, easel: 100,
 };
+/** Pieces that are taller than wide and stand taller than their picture shows them (the picture is stretched upward from the foot): a cloak rack is a pole, a bookshelf a wall. */
+const TALL: Record<string, number> = { coatrack: 1.4, bookshelf: 1.28, chinacabinet: 1.25, dresser: 1.2, fridge: 1.2, armorstand: 1.32, statue: 1.3, lamp: 1.22, weaponrack: 1.15, fishtank: 1.2, easel: 1.18, speakers: 1.12, plant: 1.12, shoebench: 0.95, coffeetable: 0.95 };
 const SMALL = new Set(['entry', 'stairs', 'hallway', 'laundry', 'bathroom']);
 
 const lootName = (id: string): string => LOOT.find((l) => l.id === id)?.name ?? id;
@@ -600,10 +602,10 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
       }).sort((q, z) => q.py - z.py);
       const live = idx === focus && mode !== 'layout' && canMove && !placing;
       for (const { item, p, px, py, held } of placed) {
-        const wd = (WIDTH[item] ?? 120) * (sm ? 0.86 : 1) * k * 0.9;
+        const wd = (WIDTH[item] ?? 120) * (sm ? 0.88 : 1) * k * 1.06;
         parts.push(
           <img key={`f${idx}-${item}-${settled}`} className={'em-bldg-piece' + (held ? ' held' : '') + (live ? ' live' : '')} src={`${BASE}house/${rs}/f/${item}.webp`} onError={fallback} alt="" draggable={false}
-            style={{ left: px, top: py, width: wd, transform: `translate(-50%, -70%)${p.swap ? ' scaleX(-1)' : ''}` }}
+            style={{ left: px, top: py, width: wd, transformOrigin: '50% 70%', transform: `translate(-50%, -70%) scaleY(${TALL[item] ?? 1})${p.swap ? ' scaleX(-1)' : ''}` }}
             onPointerDown={live ? (e) => { const pid = e.pointerId; hold.current = { x: e.clientX, y: e.clientY, id: pid, timer: window.setTimeout(() => { hold.current = null; pickUp(item, pid); }, 550) }; } : undefined} />,
         );
       }
@@ -620,14 +622,14 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
     const s = sideOf(placing.item, small) / 2;
     const corner = (u: number, v: number) => S(rc0.x + u * rc0.w, rc0.y + v * rc0.d);
     const ok = fits(placing);
-    footprint = <polygon points={pts([corner(placing.u - s, placing.v - s), corner(placing.u + s, placing.v - s), corner(placing.u + s, placing.v + s), corner(placing.u - s, placing.v + s)])} fill={ok ? 'rgba(90,200,120,0.28)' : 'rgba(220,80,70,0.34)'} stroke={ok ? '#7fe0a0' : '#f08070'} strokeWidth="2.5" strokeDasharray="8 5" />;
+    footprint = <polygon points={pts([corner(placing.u - s, placing.v - s), corner(placing.u + s, placing.v - s), corner(placing.u + s, placing.v + s), corner(placing.u - s, placing.v + s)])} fill={ok ? 'rgba(90,200,120,0.05)' : 'rgba(220,80,70,0.10)'} stroke={ok ? 'rgba(127,224,160,0.55)' : 'rgba(240,128,112,0.65)'} strokeWidth="1.2" strokeDasharray="3 6" />;
     const [bx, by] = corner(placing.u, placing.v);
     const c = cam.current;
     if (c) bar = { x: size.w / 2 + (bx - c.cx) * c.k, y: size.h / 2 + c.oy + (by - c.cy) * c.k };
   }
   const okNow = placing ? fits(placing) : false;
   // the places to build are shown at the middle view only (a room tapped, its menu open): not on the whole floor, and not close up
-  const showCells = mode === 'mid';
+  const showCells = mode === 'mid' && !placing;
   const pad = 80;
   const hb = { x: world.x0 - pad, y: world.y0 - pad, w: world.w + 2 * pad, h: world.h + 2 * pad };
 
