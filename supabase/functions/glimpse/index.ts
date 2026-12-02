@@ -23,7 +23,7 @@ const STALE_MS = 8 * 60 * 1000;
 
 const toBase64 = (bytes: Uint8Array): string => { let t = ''; for (let i = 0; i < bytes.length; i += 0x8000) t += String.fromCharCode(...bytes.subarray(i, i + 0x8000)); return btoa(t); };
 
-/** The metro whose area a point lies in (so a Town Legend can plot every place glimpsed in its city), or null in open country. */
+/** The metro whose area a point lies in (so a Town Atlas can plot every place glimpsed in its city), or null in open country. */
 let metros: { id: string; lat: number; lng: number; radiusKm: number }[] | null = null;
 async function metroOf(lat: number, lng: number): Promise<string | null> {
   if (!metros) {

@@ -1,4 +1,4 @@
-// The voice pack of the road's guide: one purchase gives the voices of every race, at the price of a Town Legend (44 credits = 4,400 septims).
+// The voice pack of the road's guide: one purchase gives the voices of every race, at the price of a Town Atlas (44 credits = 4,400 septims).
 //
 // POST { action: 'status' }                 ->  { owned: boolean, cost }
 // POST { action: 'unlock' }                 ->  { ok, charged } | { error: 'no_credits' }

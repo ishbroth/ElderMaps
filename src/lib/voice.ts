@@ -15,7 +15,7 @@ export function setVoiceEnabled(on: boolean): void {
   if (!on) stopSpeaking();
 }
 
-/** The voices of the road: the Imperial guide comes free; one voice pack (the price of a Town Legend) gives all the other races. A browser has no Elder Scrolls voices, so each race is the
+/** The voices of the road: the Imperial guide comes free; one voice pack (the price of a Town Atlas) gives all the other races. A browser has no Elder Scrolls voices, so each race is the
  * nearest the device offers: an accent (lang), a man's or a woman's voice, and its own pitch and pace. */
 export interface RoadVoice { id: string; name: string; pitch: number; rate: number; free: boolean; lang: RegExp; gender: 'm' | 'f'; blurb: string }
 export const ROAD_VOICES: RoadVoice[] = [
@@ -30,7 +30,7 @@ export const ROAD_VOICES: RoadVoice[] = [
   { id: 'khajiit', name: 'KHAJIIT', pitch: 0.45, rate: 0.86, free: false, lang: /en-US|en-ZA/i, gender: 'm', blurb: 'the marsh voice, a little quicker' },
   { id: 'argonian', name: 'ARGONIAN', pitch: 0.45, rate: 0.7, free: false, lang: /en-US|en-ZA/i, gender: 'm', blurb: 'a slow, hissing marsh voice' },
 ];
-/** The price of a voice pack, the same as a Town Legend: 44 credits, 4,400 septims. */
+/** The price of a voice pack, the same as a Town Atlas: 44 credits, 4,400 septims. */
 export const VOICE_COST_SEPTIMS = 4400;
 const VOICE_KEY = 'eldermaps:voice-id';
 /** The voice packs this device owns (the free Imperial guide always). */

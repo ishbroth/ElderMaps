@@ -1,4 +1,4 @@
-// The houses and buildings of a city on the textured Town Legend map: Google's own outlines are seen from straight above, so each outline is drawn again as a roof in the style of the district it
+// The houses and buildings of a city on the textured Town Atlas map: Google's own outlines are seen from straight above, so each outline is drawn again as a roof in the style of the district it
 // stands in, lifted a little toward the top of the map with a thin strip of wall left showing along its lower sides (so every building seems to stand up, all lit and tilted the same way, and when
 // the map turns they all turn together). The outlines come from small map tiles read once from OpenStreetMap by the `building-tile` function and kept in a public bucket (a CDN and the phone
 // keep them too), loaded nearest-first as the map comes to rest, never more than a few at a time, and dropped from the queue the moment the view moves.

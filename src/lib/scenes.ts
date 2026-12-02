@@ -86,5 +86,5 @@ export function sceneFor(name: string, kind: string, province: ProvinceId): stri
 /** What a glimpse of a place costs, in septims: an address (a street-view picture) 400, every plotted place (a city's skyline, a landmark, any icon) 100. */
 export const glimpseCost = (kind: string, id = ''): number => (isStarter(id) ? 0 : kind === 'house' ? 400 : 100);
 
-/** Whether a place has a Town Legend to buy (a city mark). */
+/** Whether a place has a Town Atlas to buy (a city mark). */
 export const hasTownLegend = (kind: string): boolean => kind === 'crest' || kind === 'town';

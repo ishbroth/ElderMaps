@@ -1,4 +1,4 @@
-// The Town Legend: asking the server whether this person has bought a city's map, buying it, and the places glimpsed in that city.
+// The Town Atlas: asking the server whether this person has bought a city's map, buying it, and the places glimpsed in that city.
 
 import { db } from './account';
 import type { Metro, World } from './world';

@@ -49,7 +49,7 @@ interface Props {
   /** Takes the large map to a city. */
   onTryCity: (c: { name: string; lat: number; lng: number }) => void;
   onHouse: () => void;
-  /** What the map shows now; and, while a Town Legend is open, what it shows (null when none is open). */
+  /** What the map shows now; and, while a Town Atlas is open, what it shows (null when none is open). */
   nearby: Spot[];
   legendSpots: Spot[] | null;
   legendName: string | null;
@@ -167,7 +167,7 @@ export default function Ledger({ account, found, cleared, onOpenSpot, onAccount,
     return [...found].reverse().filter((s) => (!q || s.name.toLowerCase().includes(q) || s.real.toLowerCase().includes(q)));
   }, [found, cleared, query]);
   const type = CHARACTER_TYPES.find((c) => c.id === account.profile?.characterType);
-  // what is about: inside an open Town Legend, that city's places; otherwise what the large map shows
+  // what is about: inside an open Town Atlas, that city's places; otherwise what the large map shows
   const shownNear = useMemo(() => {
     const q = query.trim().toLowerCase();
     return (legendSpots ?? nearby).filter((s) => !q || s.name.toLowerCase().includes(q)).slice(0, 80);

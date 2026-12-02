@@ -17,7 +17,7 @@ interface Props {
   onClose: () => void;
 }
 
-/** The Town Legend of a city: asking the server whether this person has bought it, and buying it. Once it is theirs the city's own map (where they stand) is dressed in it, in place: this is only the shop window. */
+/** The Town Atlas of a city: asking the server whether this person has bought it, and buying it. Once it is theirs the city's own map (where they stand) is dressed in it, in place: this is only the shop window. */
 export default function TownLegend({ metro, province, signedIn, septims, onNeedsAccount, onSpent, onOwned, onClose }: Props) {
   const [status, setStatus] = useState<LegendStatus | null>(null);
   const [problem, setProblem] = useState('');
@@ -46,23 +46,23 @@ export default function TownLegend({ metro, province, signedIn, septims, onNeeds
   };
 
   return (
-    <div className="em-legend" role="dialog" aria-modal="true" aria-label={`The Town Legend of ${metro.name}`}>
+    <div className="em-legend" role="dialog" aria-modal="true" aria-label={`The Town Atlas of ${metro.name}`}>
       <header className="em-legend-head">
         <b>{metro.name.toUpperCase()}</b><small>{PROVINCES[province].name}</small>
         <button type="button" className="em-btn em-btn-ghost" onClick={onClose}>CLOSE</button>
       </header>
       {!signedIn && (
-        <div className="em-legend-gate"><h2>THE TOWN LEGEND</h2><p>The whole city dressed in the buildings and roads of its land, every address travellers have rendered there, and the road itself drawn the same way. Sign in to see it.</p><button type="button" className="em-btn" onClick={onNeedsAccount}>ENTER THE REALM</button></div>
+        <div className="em-legend-gate"><h2>THE TOWN ATLAS</h2><p>The whole city dressed in the buildings and roads of its land, every address travellers have rendered there, and the road itself drawn the same way. Sign in to see it.</p><button type="button" className="em-btn" onClick={onNeedsAccount}>ENTER THE REALM</button></div>
       )}
       {signedIn && !status && !problem && <div className="em-legend-gate"><p>READING THE LEGEND…</p></div>}
       {signedIn && status && !status.unlocked && (
         <div className="em-legend-gate">
-          <h2>THE TOWN LEGEND OF {metro.name.toUpperCase()}</h2>
+          <h2>THE TOWN ATLAS OF {metro.name.toUpperCase()}</h2>
           <p>The city's own map, dressed in the roofs and walls of its districts, with every address travellers have rendered there{status.count > 0 ? ` (${status.count} so far)` : ''}, and the road drawn the same way on a journey through it.</p>
           <p><b>IT CLEARS THE FOG OF THE CITY:</b> the whole of {metro.name} is lit at once, with no gate to clear and no addresses to buy first.</p>
           <p className="em-septims"><Coin size={20} /> {(cost * 100).toLocaleString('en-US')}</p>
           <p className="em-fine">You hold {septims.toLocaleString('en-US')}.</p>
-          <button type="button" className="em-btn" disabled={busy} onClick={() => void buy()}>{busy ? 'BUYING…' : 'BUY THE TOWN LEGEND'}</button>
+          <button type="button" className="em-btn" disabled={busy} onClick={() => void buy()}>{busy ? 'BUYING…' : 'BUY THE TOWN ATLAS'}</button>
         </div>
       )}
       {problem && <p className="em-note em-legend-note">{problem}</p>}

@@ -1,4 +1,4 @@
-// Voice packs: which the server says this person owns, and buying one (the price of a Town Legend).
+// Voice packs: which the server says this person owns, and buying one (the price of a Town Atlas).
 
 import { db } from './account';
 import { rememberOwnedVoices } from './voice';

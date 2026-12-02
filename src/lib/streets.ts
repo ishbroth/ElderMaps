@@ -1,4 +1,4 @@
-// The street map as an old game would draw it. Google's own roads can only be recoloured, so while travelling (and on the Town Legend map) the real streets are drawn on
+// The street map as an old game would draw it. Google's own roads can only be recoloured, so while travelling (and on the Town Atlas map) the real streets are drawn on
 // top by us, in the style kit of the region: packed dirt with ruts, pale cobbles, ash roads, sand tracks, churned mud.
 //
 // Built to be light: ONE canvas (not thousands of map objects), drawn only when the map has come to rest (not on every frame of a pan), only the roads in view, and only the

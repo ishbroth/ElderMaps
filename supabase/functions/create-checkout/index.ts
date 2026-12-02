@@ -24,7 +24,7 @@ Deno.serve(async (req) => {
   const session = await stripe.checkout.sessions.create({
     mode: 'payment',
     client_reference_id: user,
-    line_items: [{ quantity: 1, price_data: { currency: 'usd', unit_amount: chosen.cents, product_data: { name: `ElderMaps: ${chosen.label}`, description: 'Septims to spend on glimpses of places (100 each, 400 for a great city), the Town Legend of a city, and what the forge and alchemist make.' } } }],
+    line_items: [{ quantity: 1, price_data: { currency: 'usd', unit_amount: chosen.cents, product_data: { name: `ElderMaps: ${chosen.label}`, description: 'Septims to spend on glimpses of places (100 each, 400 for a great city), the Town Atlas of a city, and what the forge and alchemist make.' } } }],
     metadata: { user_id: user, credits: String(chosen.credits) },
     success_url: `${origin}/?purchase=success`,
     cancel_url: `${origin}/?purchase=cancelled`,

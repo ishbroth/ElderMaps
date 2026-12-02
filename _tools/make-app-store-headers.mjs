@@ -1,5 +1,5 @@
 // The App Store header images (wide banners): the Realm's map of the San Francisco area behind (its shields and icons), the New York render on the right with a dragon of the game breathing fire on it
-// from far off, a stack of two phone scenes in the lower left (the Town Legend of San Francisco, and a journey along its roads with the pulse of blue light), and the ELDERMAPS wordmark with the
+// from far off, a stack of two phone scenes in the lower left (the Town Atlas of San Francisco, and a journey along its roads with the pulse of blue light), and the ELDERMAPS wordmark with the
 // tagline in the upper left. Made at the two sizes the store asks for (5244 x 2950 and 3840 x 1646) by drawing a web page in headless Chrome.
 //   node _tools/store-art.mjs <art folder>          (once: takes the pictures from the running app)
 //   node _tools/make-app-store-headers.mjs <art folder> <output folder>

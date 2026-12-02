@@ -1,4 +1,4 @@
-// The building outlines of one map tile, for the textured Town Legend: read once from OpenStreetMap, made small, and kept in a public bucket so every player after the first gets it from the cache
+// The building outlines of one map tile, for the textured Town Atlas: read once from OpenStreetMap, made small, and kept in a public bucket so every player after the first gets it from the cache
 // (with a year of caching headers, so the CDN and the phone keep it too).
 //
 // POST { x, y }   (the tile at zoom 16)  ->  { o: [lat0, lng0], b: [[levels, dx1, dy1, dx2, dy2, ...], ...] }

@@ -1,4 +1,4 @@
-// What the Town Legend shows of a city besides its own streets and buildings: the villages and towns round it, the wild places in range, its key places, and every place travellers have glimpsed there.
+// What the Town Atlas shows of a city besides its own streets and buildings: the villages and towns round it, the wild places in range, its key places, and every place travellers have glimpsed there.
 // (The same marks the large map has, plus the glimpsed addresses.)
 
 import type { Spot } from '../App';

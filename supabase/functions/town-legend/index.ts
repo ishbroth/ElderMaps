@@ -1,4 +1,4 @@
-// The Town Legend: the map of one whole city (its streets in the style of its land, the villages and mills round it, and every place travellers have glimpsed there). Bought once per
+// The Town Atlas: the map of one whole city (its streets in the style of its land, the villages and mills round it, and every place travellers have glimpsed there). Bought once per
 // metro for 44 credits (4,400 septims).
 //
 // POST { action: 'status', metroId }  ->  { unlocked, count, cost }      (count: how many glimpsed places there are in that metro)

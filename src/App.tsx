@@ -187,7 +187,7 @@ export default function App() {
   vacationsRef.current = vacations;
   useEffect(() => { refresh(); }, [vacations]); // eslint-disable-line react-hooks/exhaustive-deps
   const openHouse = (key: string | null) => { setHouseKey(key); setHouseOpen(true); };
-  /** What the large map shows now (for the Quests list), and what the open Town Legend shows. */
+  /** What the large map shows now (for the Quests list), and what the open Town Atlas shows. */
   const [nearby, setNearby] = useState<Spot[]>([]);
   const [legendSpots, setLegendSpots] = useState<Spot[]>([]);
   const [trip, setTrip] = useState<{ to: Spot; route: NavRoute; step: number; toTurn: number; remaining: number; gps: boolean } | null>(null);
@@ -227,9 +227,9 @@ export default function App() {
   const legendsRef = useRef<Set<string>>(new Set());
   legendsRef.current = legendsOwned;
   const clearedRef = useRef(cleared);
-  // the Town Legend (the map of a whole city) that is open, if any
+  // the Town Atlas (the map of a whole city) that is open, if any
   const [legend, setLegend] = useState<Metro | null>(null);
-  /** The city's own map dressed in its Town Legend (the textured buildings, every place and address rendered there): on in place, when the legend is owned. */
+  /** The city's own map dressed in its Town Atlas (the textured buildings, every place and address rendered there): on in place, when the legend is owned. */
   const [legendSkin, setLegendSkin] = useState(false);
   const skinLayer = useRef<BuildingLayer | null>(null);
   const skinPins = useRef<HtmlMarkerHandle[]>([]);
@@ -640,7 +640,7 @@ export default function App() {
     addrMark.current?.setMap(null); addrMark.current = null;
     const map = mapRef.current;
     if (!selected || !selected.id.startsWith('a:') || !map) return;
-    // the same picture as on the card, on the spot, above everything (the top-down streets of a Town Legend too)
+    // the same picture as on the card, on the spot, above everything (the top-down streets of a Town Atlas too)
     const el = pinElement(selected, readableInk(PROVINCES[selected.province]), true, false, false, () => undefined);
     el.classList.add('em-addr-pin');
     addrMark.current = createHtmlMarker({ position: { lat: selected.lat, lng: selected.lng }, element: el, zIndex: 30 });
@@ -718,7 +718,7 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [following, world, discover, !!trip, resting]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // ---- the local view: ME zooms into the city, drawn like the Town Legend's streets, with everything beyond your neighbourhood (and what you have paid to have pictured) in fog ----
+  // ---- the local view: ME zooms into the city, drawn like the Town Atlas's streets, with everything beyond your neighbourhood (and what you have paid to have pictured) in fog ----
   const localRef = useRef(false);
   const [local, setLocal] = useState(false);
   const fogCv = useRef<HTMLCanvasElement>(null);
@@ -841,7 +841,7 @@ export default function App() {
     showMap();
   };
 
-  /** The rules of the fogged city for this person: the Town Legend bought; the city's own glimpse paid and its guard (the dragon or foes it gave) cleared; and the bubbles of what they have paid to have pictured. */
+  /** The rules of the fogged city for this person: the Town Atlas bought; the city's own glimpse paid and its guard (the dragon or foes it gave) cleared; and the bubbles of what they have paid to have pictured. */
   const gateOf = async (metro: Metro) => {
     let cityId: string | null = null, gap = 30;
     for (const c of [...world!.cities.crest, ...world!.cities.town]) { const d = distanceMeters({ lat: c[1], lng: c[2] }, { lat: metro.lat, lng: metro.lng }) / 1000; if (d < gap) { gap = d; cityId = `c:${c[0]}:${c[1]}`; } }
@@ -862,11 +862,11 @@ export default function App() {
   /** How the open fogged view behaves: whether it may be panned, where it is held, and how it came about. */
   const fogCtx = useRef<{ canPan: boolean; lock: { lat: number; lng: number } | null; mode: 'me' | 'lookup' | 'card'; lastNote: number }>({ canPan: false, lock: null, mode: 'me', lastNote: 0 });
   const fogBar = !!local && !!fogMetro.current && !legendsOwned.has(fogMetro.current.id);
-  const GATE_NOTE = 'THE HAZE OF WAR CLOUDS THE CITY. PURCHASE THE TOWN LEGEND OR BEGIN A QUEST TO MOVE WITHIN THIS MAP.';
-  const NAV_NOTE = 'THE HAZE OF WAR CLOUDS THE CITY. PURCHASE THE TOWN LEGEND OR BEGIN A QUEST TO MOVE WITHIN THIS MAP.';
+  const GATE_NOTE = 'THE HAZE OF WAR CLOUDS THE CITY. PURCHASE THE TOWN ATLAS OR BEGIN A QUEST TO MOVE WITHIN THIS MAP.';
+  const NAV_NOTE = 'THE HAZE OF WAR CLOUDS THE CITY. PURCHASE THE TOWN ATLAS OR BEGIN A QUEST TO MOVE WITHIN THIS MAP.';
   const flashNote = (text: string) => { const now = Date.now(); if (now - fogCtx.current.lastNote > 3500) { fogCtx.current.lastNote = now; say(text); } };
 
-  /** Opens the fogged city: ME (your neighbourhood), a looked-up address, or the city's card. The Town Legend, if bought, opens the whole city instead. */
+  /** Opens the fogged city: ME (your neighbourhood), a looked-up address, or the city's card. The Town Atlas, if bought, opens the whole city instead. */
   const openFogged = async (metro: Metro, center: { lat: number; lng: number }, mode: 'me' | 'lookup' | 'card', here?: { lat: number; lng: number }, address?: Spot) => {
     const map = mapRef.current;
     if (!map || !world) return;
@@ -891,13 +891,12 @@ export default function App() {
     fogMetro.current = metro;
     fogCtx.current = { canPan, lock: canPan ? null : center, mode, lastNote: 0 };
     localRef.current = true; setLocal(true); setLegendSkin(owned);
-    map.setCenter(center); map.setZoom(mode === 'lookup' ? 17 : 15);
+    map.setCenter(center); map.setZoom(mode === 'lookup' ? 17 : owned && mode === 'card' ? 12 : 15);
     if (address) setSelected(address);
-    if (mode === 'me' && !canPan) { const who = accountRef.current?.session?.user.id; if (!who || !localStorage.getItem('eldermaps:bearings:' + who)) setBearings(true); }
-    if (false) say('YOUR CURRENT BEARINGS. THE ENEMY AT THE GATES STILL CLOUDS THE CITY WITH ASH AND SMOKE. YOU MAY EMBARK ON A QUEST AND LET THE VOICE GUIDE YOUR PATH, OR PURCHASE THE TOWN LEGEND TO CLEAR THE HAZE OF WAR.');
+    if (!canPan) { const who = accountRef.current?.session?.user.id; if (!who || !localStorage.getItem('eldermaps:bearings:' + who)) setBearings(true); }
+    if (false) say('YOUR CURRENT BEARINGS. THE ENEMY AT THE GATES STILL CLOUDS THE CITY WITH ASH AND SMOKE. YOU MAY EMBARK ON A QUEST AND LET THE VOICE GUIDE YOUR PATH, OR PURCHASE THE TOWN ATLAS TO CLEAR THE HAZE OF WAR.');
   };
 
-  useEffect(() => { if (local && fogCtx.current.mode === 'lookup' && !fogCtx.current.canPan && !selected && !viewing && !legend) leaveLocal(); }, [local, selected, viewing, legend, leaveLocal]);
 
   // the traveller's hearth stays on the city's own map too (when their home is within the city's view)
   const homeLocal = useRef<HtmlMarkerHandle | null>(null);
@@ -958,7 +957,7 @@ export default function App() {
     }
     return () => { questMarks.current.forEach((h) => h.setMap(null)); questMarks.current = []; };
   }, [local, cityQuests, cleared]); // eslint-disable-line react-hooks/exhaustive-deps
-  // the Town Legend skin on the city's own map, in place (it keeps up with panning because it is drawn by the map's own overlay): the textured buildings, the marks of the whole city and every address rendered there
+  // the Town Atlas skin on the city's own map, in place (it keeps up with panning because it is drawn by the map's own overlay): the textured buildings, the marks of the whole city and every address rendered there
   useEffect(() => {
     skinLayer.current?.detach(); skinLayer.current = null;
     skinPins.current.forEach((h) => h.setMap(null)); skinPins.current = [];
@@ -1027,7 +1026,7 @@ export default function App() {
     }
     map.data.setStyle(() => ({ visible: false, clickable: false }));
   };
-  /** What follows the map's level: the fog beyond the road (inside a city whose Town Legend is not owned), and the turned, heading-up layer (city map, once the overview is over). */
+  /** What follows the map's level: the fog beyond the road (inside a city whose Town Atlas is not owned), and the turned, heading-up layer (city map, once the overview is over). */
   const navSettle = () => {
     const map = mapRef.current, box = rotBox.current;
     if (!map || !box || !tripRef.current) return;
@@ -1222,8 +1221,8 @@ export default function App() {
   };
 
   if (import.meta.env.DEV) (window as unknown as { __travel?: typeof startTravel }).__travel = startTravel; // for taking screenshots
-  if (import.meta.env.DEV) (window as unknown as { __fog?: (id: string, lat: number, lng: number) => void }).__fog = (id, lat, lng) => { const m = world?.metros.find((x) => x.id === id); if (m) void openFogged(m, { lat, lng }, 'card'); }; // (the city map in its town legend, for screenshots)
-  if (import.meta.env.DEV) (window as unknown as { __legend?: (id: string) => void }).__legend = (id: string) => { const m = world?.metros.find((x) => x.id === id); if (m) setLegend(m); }; // (and the town legend)
+  if (import.meta.env.DEV) (window as unknown as { __fog?: (id: string, lat: number, lng: number) => void }).__fog = (id, lat, lng) => { const m = world?.metros.find((x) => x.id === id); if (m) void openFogged(m, { lat, lng }, 'card'); }; // (the city map in its town atlas, for screenshots)
+  if (import.meta.env.DEV) (window as unknown as { __legend?: (id: string) => void }).__legend = (id: string) => { const m = world?.metros.find((x) => x.id === id); if (m) setLegend(m); }; // (and the town atlas)
 
   // the road calls each turn by how fast you are going: far ahead (about half a minute before it), nearer (about ten seconds), and as you come to it; and, if the turn went by unsaid, at once
   useEffect(() => {
@@ -1372,7 +1371,7 @@ export default function App() {
           {(local || navFog) && <canvas ref={fogCv} className="em-fog" aria-hidden="true" />}
         </div>
         {local && fogBar && fogMetro.current && (
-          <div className="em-fog-note"><span>THE TOWN LEGEND CLEARS THE HAZE OF WAR AND PLOTS THE LOCATIONS FELLOW ADVENTURERS HAVE GLIMPSED WITHIN THE CITY WALLS</span><button type="button" className="em-btn em-legend-buy" onClick={() => { const m = fogMetro.current; if (m) setLegend(m); }}><span>TOWN LEGEND</span><span className="em-legend-price"><Coin size={13} /> 4,400</span></button></div>
+          <div className="em-fog-note"><span>THE TOWN ATLAS CLEARS THE HAZE OF WAR AND PLOTS THE LOCATIONS FELLOW ADVENTURERS HAVE GLIMPSED WITHIN THE CITY WALLS</span><button type="button" className="em-btn em-legend-buy" onClick={() => { const m = fogMetro.current; if (m) setLegend(m); }}><span>TOWN ATLAS</span><span className="em-legend-price"><Coin size={13} /> 4,400</span></button></div>
         )}
         {ready && world && !trip && <TintLayer map={mapRef.current} world={world} look={look} styleMap={styleMap} />}
         <div className="em-vignette" aria-hidden="true" />
@@ -1388,7 +1387,7 @@ export default function App() {
                   ? <button type="button" className={look === 'oblivion' || legendSkin ? '' : 'on'} aria-pressed={look !== 'oblivion' && !legendSkin} onClick={() => { setLegendSkin(false); setLook('skyrim'); }}>LEGACY</button>
                   : <button type="button" className={look === 'vivid' ? 'on' : ''} aria-pressed={look === 'vivid'} onClick={() => setLook('vivid')}>DRAGONVIEW</button>}
                 <button type="button" className={look === 'oblivion' && !legendSkin ? 'on' : ''} aria-pressed={look === 'oblivion' && !legendSkin} onClick={() => { setLegendSkin(false); setLook('oblivion'); }}>PARCHMENT</button>
-                {local && fogMetro.current && legendsOwned.has(fogMetro.current.id) && <button type="button" className={legendSkin ? 'on' : ''} aria-pressed={legendSkin} onClick={() => { setLegendSkin(true); if (look === 'oblivion') setLook('skyrim'); }}>TOWN LEGEND</button>}
+                {local && fogMetro.current && legendsOwned.has(fogMetro.current.id) && <button type="button" className={legendSkin ? 'on' : ''} aria-pressed={legendSkin} onClick={() => { setLegendSkin(true); if (look === 'oblivion') setLook('skyrim'); }}>TOWN ATLAS</button>}
               </div>
             </div>
           </header>
@@ -1403,7 +1402,7 @@ export default function App() {
         {!trip && <div className="em-compass" aria-hidden="true"><svg viewBox="0 0 48 48"><path d="M24 3 29 24 24 45 19 24Z" fill="currentColor" /><path d="M3 24 24 19 45 24 24 29Z" fill="currentColor" opacity="0.5" /><text x="24" y="14" textAnchor="middle" fontSize="9" fill="#000">N</text></svg></div>}
         {bearings && (
           <div className="em-bearings" role="dialog" aria-label="Your bearings">
-            <p>YOUR CURRENT BEARINGS. THE ENEMY AT THE GATES STILL CLOUDS THE CITY WITH ASH AND SMOKE. YOU MAY EMBARK ON A QUEST AND LET THE VOICE GUIDE YOUR PATH, OR PURCHASE THE TOWN LEGEND TO CLEAR THE HAZE OF WAR.</p>
+            <p>YOUR CURRENT BEARINGS. THE ENEMY AT THE GATES STILL CLOUDS THE CITY WITH ASH AND SMOKE. YOU MAY EMBARK ON A QUEST AND LET THE VOICE GUIDE YOUR PATH, OR PURCHASE THE TOWN ATLAS TO CLEAR THE HAZE OF WAR.</p>
             <button type="button" className="em-btn" onClick={() => { const who = account.session?.user.id; if (who) { try { localStorage.setItem('eldermaps:bearings:' + who, '1'); } catch { /* fine */ } } setBearings(false); }}>YES, M'LORD</button>
           </div>
         )}
@@ -1413,7 +1412,7 @@ export default function App() {
         {toast && <div className="em-toast" role="status">{toast}</div>}
 
         {selected && province && !trip && (
-          <aside className="em-card" style={{ ['--prov' as string]: readableInk(province) }}>
+          <aside className={'em-card' + (local && fogBar ? ' em-card-fog' : '')} style={{ ['--prov' as string]: readableInk(province) }}>
             <button type="button" className="em-card-x" onClick={() => setSelected(null)} aria-label="Close">×</button>
             <div className="em-card-head">
               <div className="em-card-icon" dangerouslySetInnerHTML={{ __html: selected.kind === 'crest' ? crestSvg(selected.real, selected.iso2) : glyph(selected.pic ?? (selected.kind === 'landmark' ? glyphForCategory(selected.note) : selected.kind)) }} />
@@ -1435,7 +1434,7 @@ export default function App() {
         )}
 
         {viewing && !trip && (
-          <SceneView placeLineText={placeLine(PROVINCES[viewing.province].id, viewing.id === selected?.id ? regionName : null, world ? world.homeProvinceAt(viewing.lat, viewing.lng) : undefined)} onEnter={() => { const vk = vacations.some((v) => v.placeId === viewing.id) ? viewing.id : null; setViewing(null); setSelected(null); openHouse(vk); }} vacationOffer={vacationOfferFor(viewing)} onEstablish={() => void establishVacation(viewing)} already={glimpsed.has(viewing.id)} style={styleOfSpot(styleMap, viewing)} key={viewing.id + (purgeNow ? ':p' : '')} gateCleared={cleared.has(viewing.id) || (!!world && !!metroForSpot(world, viewing) && legendsOwned.has(metroForSpot(world, viewing)!.id))} purged={cleared.has(viewing.id)} onPurge={() => setPurgeNow(true)} heldSpoils={seen.has(viewing.id) ? '' : questOf(viewing).spoils} easyHearth={!(viewing.id === account.home?.placeId && (account.home?.changes ?? 0) > 3)} autoPurge={purgeNow} onGlimpsed={(id) => setGlimpsed((prev) => new Set(prev).add(id))} onHearth={undefined} level={levelInfo(account.points).level} homeCity={!!viewing && !!world && !!account.home?.metro && (account.home.changes ?? 0) <= 3 && (viewing.kind === 'crest' || viewing.kind === 'town') && metroForSpot(world, viewing)?.id === account.home.metro} spot={viewing} province={PROVINCES[viewing.province]} icon={viewing.kind === 'crest' ? crestSvg(viewing.real, viewing.iso2) : glyph(viewing.pic ?? (viewing.kind === 'landmark' ? glyphForCategory(viewing.note) : viewing.kind))}
+          <SceneView placeLineText={placeLine(PROVINCES[viewing.province].id, viewing.id === selected?.id ? regionName : null, world ? world.homeProvinceAt(viewing.lat, viewing.lng) : undefined)} onEnter={() => { const vk = vacations.some((v) => v.placeId === viewing.id) ? viewing.id : null; setViewing(null); setSelected(null); openHouse(vk); }} vacationOffer={vacationOfferFor(viewing)} onEstablish={() => void establishVacation(viewing)} already={glimpsed.has(viewing.id)} style={styleOfSpot(styleMap, viewing)} key={viewing.id + (purgeNow ? ':p' : '')} gateCleared={cleared.has(viewing.id) || (!!world && !!metroForSpot(world, viewing) && legendsOwned.has(metroForSpot(world, viewing)!.id))} purged={cleared.has(viewing.id)} atlasOwned={!!world && !!metroForSpot(world, viewing) && legendsOwned.has(metroForSpot(world, viewing)!.id)} onPurge={() => setPurgeNow(true)} heldSpoils={seen.has(viewing.id) ? '' : questOf(viewing).spoils} easyHearth={!(viewing.id === account.home?.placeId && (account.home?.changes ?? 0) > 3)} autoPurge={purgeNow} onGlimpsed={(id) => setGlimpsed((prev) => new Set(prev).add(id))} onHearth={undefined} level={levelInfo(account.points).level} homeCity={!!viewing && !!world && !!account.home?.metro && (account.home.changes ?? 0) <= 3 && (viewing.kind === 'crest' || viewing.kind === 'town') && metroForSpot(world, viewing)?.id === account.home.metro} spot={viewing} province={PROVINCES[viewing.province]} icon={viewing.kind === 'crest' ? crestSvg(viewing.real, viewing.iso2) : glyph(viewing.pic ?? (viewing.kind === 'landmark' ? glyphForCategory(viewing.note) : viewing.kind))}
             signedIn={!!account.session} onSpent={() => void account.refresh()} onCleared={(id) => setCleared((prev) => new Set(prev).add(id))}
             onTownLegend={() => { const m = world ? metroForSpot(world, viewing) : null; if (!m) { say('THIS PLACE HAS NO CITY MAP'); return; } setViewing(null); setSelected(null); setLegend(m); }}
             onFoggedCity={() => { const m = world ? metroForSpot(world, viewing) : null; if (!m) return; setViewing(null); setSelected(null); void openFogged(m, { lat: m.lat, lng: m.lng }, 'card'); }}
