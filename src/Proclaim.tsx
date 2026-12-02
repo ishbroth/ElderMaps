@@ -9,6 +9,8 @@ import { PROVINCES, loreName, placeLine, type ProvinceId } from './lib/lore';
 import { distanceMeters } from './lib/geo';
 import { levelInfo } from './lib/points';
 import { downloadImage, saveBlob, shareImage } from './lib/save';
+import { isNative } from './lib/native';
+import { Share as NativeShare } from '@capacitor/share';
 
 interface Item { id: string; name: string; lat: number | null; lng: number | null; at: string }
 interface Row { rank: number; name: string; points: number; places: number; mine: boolean }
@@ -68,7 +70,7 @@ async function posterOf(title: string, where: string, link: string): Promise<Blo
   return await new Promise<Blob>((res) => c.toBlob((b) => res(b ?? new Blob()), 'image/png'));
 }
 
-export default function Proclaim({ account, mapCenter, mapLink, mapWhere, mapTitle }: { account: Account; /** Where the middle of the map is now. */ mapCenter?: () => { lat: number; lng: number } | null; /** The link to what the map shows now, and a line telling where that is. */ mapLink: () => string; mapWhere: () => string; mapTitle: () => string }) {
+export default function Proclaim({ onOpenPlace, account, mapCenter, mapLink, mapWhere, mapTitle }: { account: Account; /** Opens a place on the map with its card (by its id). */ onOpenPlace?: (id: string) => void; /** Where the middle of the map is now. */ mapCenter?: () => { lat: number; lng: number } | null; /** The link to what the map shows now, and a line telling where that is. */ mapLink: () => string; mapWhere: () => string; mapTitle: () => string }) {
   const [copied, setCopied] = useState(false);
   const [note, setNote] = useState('');
   const [working, setWorking] = useState(false);
@@ -158,7 +160,13 @@ export default function Proclaim({ account, mapCenter, mapLink, mapWhere, mapTit
     return posterOf(current ? current.name : mapTitle(), current ? 'A picture of the realm' : mapWhere(), link);
   };
   const fileName = `${(current?.name ?? mapTitle()).replace(/[^A-Za-z0-9]+/g, '-')}-eldermaps.png`;
-  const copy = async () => { try { await navigator.clipboard.writeText(link); setCopied(true); window.setTimeout(() => setCopied(false), 1800); } catch { window.prompt('Copy this link:', link); } };
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(link); setCopied(true); window.setTimeout(() => setCopied(false), 1800); } catch { /* the share menu may still do it */ }
+    try {
+      if (isNative()) await NativeShare.share({ title: current?.name ?? mapTitle(), text: current ? current.name : mapTitle(), url: link, dialogTitle: 'Share the link' });
+      else if (navigator.share) await navigator.share({ title: current?.name ?? mapTitle(), url: link });
+    } catch { /* cancelled */ }
+  };
   const save = async () => { setWorking(true); try { await saveBlob(await picture(), fileName, current?.name ?? 'ElderMaps'); } catch { say('That could not be saved'); } finally { setWorking(false); } };
   const print = async () => {
     setWorking(true);
@@ -261,9 +269,9 @@ export default function Proclaim({ account, mapCenter, mapLink, mapWhere, mapTit
     <div className="em-proclaim">
       <p className="em-fine">Proclaim the realm: a link to what you see, to copy, print or keep.</p>
       <div className="em-proclaim-row">
-        <button type="button" className="em-btn" onClick={() => void copy()}>{copied ? 'COPIED' : 'COPY LINK'}</button>
+        <button type="button" className="em-btn" onClick={() => void copy()}>{copied ? 'LINK COPIED' : 'SHARE LINK'}</button>
         <button type="button" className="em-btn" disabled={working} onClick={() => void print()}>PRINT</button>
-        <button type="button" className="em-btn" disabled={working} onClick={() => void save()}>{working ? 'WORKING…' : 'SAVE'}</button>
+        <button type="button" className="em-btn" disabled={working} onClick={() => void save()}>{working ? 'WORKING…' : 'SAVE MAP'}</button>
       </div>
       {note && <p className="em-fine" role="status">{note}</p>}
       {bigUrl && <div className="em-lightbox" role="dialog" aria-label={bigUrl.name} onClick={() => setBigUrl(null)}><img src={bigUrl.url} alt={bigUrl.name} /><button type="button" className="em-lightbox-x" aria-label="Close" onClick={() => setBigUrl(null)}>×</button></div>}
@@ -284,6 +292,10 @@ export default function Proclaim({ account, mapCenter, mapLink, mapWhere, mapTit
             )}
             {items !== null && items.length > 0 && (
               <>
+                <div className="em-reveal-actions"><div className="em-reveal-row" role="group" aria-label="Picture options">
+                  <button type="button" className="em-btn em-btn-ghost" disabled={!list[index] || !urls[list[index]?.id]} onClick={() => list[index] && void saveOne(list[index])}>SAVE</button>
+                  <button type="button" className="em-btn em-btn-ghost" disabled={!list[index] || !urls[list[index]?.id]} onClick={() => list[index] && void shareOne(list[index])}>SHARE</button>
+                </div></div>
                 <div className="em-anthology-track" ref={track} onScroll={onScroll}>
                   {list.map((it) => {
                     const u = urls[it.id];
@@ -291,9 +303,9 @@ export default function Proclaim({ account, mapCenter, mapLink, mapWhere, mapTit
                       <figure className="em-anthology-slide" key={it.id}>
                         <div className="em-anthology-frame">
                           {u && u !== 'none' ? <img src={u} alt={it.name} draggable={false} className="em-anthology-img" onClick={() => setBigUrl({ url: u, name: it.name })} /> : <div className="em-anthology-wait">{u === 'none' ? 'THIS PICTURE IS NOT AVAILABLE RIGHT NOW' : 'LOADING…'}</div>}
-                          {u && u !== 'none' && <><button type="button" className="em-anthology-share em-anthology-save" aria-label={`Save the picture of ${it.name}`} onClick={() => void saveOne(it)}><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M5 20h14" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg></button><button type="button" className="em-anthology-share" aria-label={`Share the picture of ${it.name}`} onClick={() => void shareOne(it)}><svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" /></svg></button></>}
+
                         </div>
-                        <figcaption>{(() => { const t = captionOf(it); return <><b translate="no">{t.title}</b>{t.under ? <i translate="no">{t.under}</i> : null}</>; })()}</figcaption>
+                        <figcaption>{(() => { const t = captionOf(it); return <button type="button" className="em-anthology-name" onClick={() => onOpenPlace?.(it.id)}><b translate="no">{t.title}</b>{t.under ? <i translate="no">{t.under}</i> : null}</button>; })()}</figcaption>
                       </figure>
                     );
                   })}

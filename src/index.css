@@ -929,3 +929,6 @@ button { font: inherit; }
 .em-lightbox { position: fixed; inset: 0; z-index: 400; display: grid; place-items: center; background: rgba(0, 0, 0, 0.92); padding: env(safe-area-inset-top) 10px env(safe-area-inset-bottom); }
 .em-lightbox img { max-width: 100%; max-height: 100%; object-fit: contain; }
 .em-lightbox-x { position: absolute; top: calc(env(safe-area-inset-top) + 10px); right: 12px; width: 40px; height: 40px; background: rgba(0, 0, 0, 0.7); color: #f2f2ee; border: 1px solid rgba(201, 194, 176, 0.6); font-size: 26px; cursor: pointer; }
+.em-anthology-name { display: block; width: 100%; background: none; border: none; padding: 0; margin: 0; color: inherit; font: inherit; text-align: inherit; cursor: pointer; }
+.em-anthology-name b, .em-anthology-name i { display: block; }
+.em-anthology .em-reveal-actions { margin: 6px 0 8px; padding-right: 0; }

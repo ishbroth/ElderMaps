@@ -68,6 +68,8 @@ interface Props {
   /** What the Proclaim tab shares: the link to what the map shows, where that is, and what it is called. */
   mapLink?: () => string;
   mapWhere?: () => string;
+  /** Opens a place by its id on the map, with its card. */
+  onOpenPlaceId?: (id: string) => void;
   /** Where the middle of the map is now (for the progress of the city being looked at). */
   mapCenter?: () => { lat: number; lng: number } | null;
   mapTitle?: () => string;
@@ -143,7 +145,7 @@ function DeleteLine({ onDeleted }: { onDeleted: () => void }) {
 }
 
 /** The Wayfarer's Ledger: the places found, the traveller's record and what can be shared (the twin of WastelandMaps' Locations, Data and Share tabs). */
-export default function Ledger({ mapCenter, account, found, cleared, onOpenSpot, onAccount, onBuy, query: placeQuery, onQuery, onSearch, onPick, following, onToggleFollow, voiceOn, onToggleVoice, hapticsOn, onToggleHaptics, onConscript, homeAddress, region, onTryCity, originName, nearby, legendSpots, legendName, invent, glimpsed, zoom, mapLink, mapWhere, mapTitle }: Props) {
+export default function Ledger({ onOpenPlaceId, mapCenter, account, found, cleared, onOpenSpot, onAccount, onBuy, query: placeQuery, onQuery, onSearch, onPick, following, onToggleFollow, voiceOn, onToggleVoice, hapticsOn, onToggleHaptics, onConscript, homeAddress, region, onTryCity, originName, nearby, legendSpots, legendName, invent, glimpsed, zoom, mapLink, mapWhere, mapTitle }: Props) {
   const [tab, setTab] = useState<Tab>('quests');
   const tryRow = useRef<HTMLDivElement>(null);
   // the addresses and places Google suggests as you type, a short wait after the last key
@@ -364,7 +366,7 @@ export default function Ledger({ mapCenter, account, found, cleared, onOpenSpot,
 
         {tab === 'proclaim' && (
           <>
-            <Proclaim account={account} mapCenter={mapCenter} mapLink={mapLink ?? (() => window.location.href)} mapWhere={mapWhere ?? (() => '')} mapTitle={mapTitle ?? (() => 'The Realm')} />
+            <Proclaim account={account} onOpenPlace={onOpenPlaceId} mapCenter={mapCenter} mapLink={mapLink ?? (() => window.location.href)} mapWhere={mapWhere ?? (() => '')} mapTitle={mapTitle ?? (() => 'The Realm')} />
             <Legal />
           </>
         )}
