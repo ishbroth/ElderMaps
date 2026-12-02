@@ -876,3 +876,7 @@ button { font: inherit; }
 .em-sort-toggle button.on { background: var(--sky-ink, #f2f2ee); color: var(--sky-on, #0c1014); }
 
 .em-combat-held { margin: 10px 0 0; font-size: 12px; line-height: 1.5; letter-spacing: 0.04em; max-width: 280px; }
+
+.em-stylelabel { align-self: center; font-size: 12px; letter-spacing: 0.2em; color: var(--sky-ink, #f2f2ee); }
+.em-sheet .em-stylebar { margin: 4px 0 8px; justify-content: flex-start; }
+.em-previewbar .em-stylebar { margin: 4px 0; justify-content: center; }

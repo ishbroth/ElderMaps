@@ -9,7 +9,7 @@ const ROOT = path.resolve(import.meta.dirname, '..');
 const [style, out] = process.argv.slice(2).filter((a) => !a.startsWith('--'));
 const WRITE = process.argv.includes('--write');
 const DIR = path.join(ROOT, 'public', 'house', style);
-const ROOMS = ['living', 'dining', 'kitchen', 'bedroom', 'bathroom', 'laundry', 'entertainment', 'game', 'workshop', 'garden', 'study', 'entry'];
+const ROOMS = ['living', 'dining', 'kitchen', 'bedroom', 'bathroom', 'laundry', 'entertainment', 'game', 'workshop', 'garden', 'study', 'entry', 'hallway'];
 const W = 1024, H = 820, KEEP = 154;
 const polys = {
   floor: [[112, 560], [512, 360], [912, 560], [512, 760]],
@@ -32,12 +32,14 @@ for (const r of ROOMS) { const file = path.join(DIR, `${r}.webp`); if (fs.exists
 // the stats of every region of every room
 const stat = (img, reg) => { const d = img.data; let n = 0, sL = 0, sa = 0, sb = 0, sLL = 0; for (let i = 0; i < W * H; i++) { if (region[i] !== reg || d[i * 4 + 3] < 200) continue; const [L, a, b] = toLab(d[i * 4], d[i * 4 + 1], d[i * 4 + 2]); n++; sL += L; sa += a; sb += b; sLL += L * L; } const mL = sL / n; return { n, L: mL, a: sa / n, b: sb / n, sd: Math.sqrt(Math.max(1, sLL / n - mL * mL)) }; };
 const stats = {}; for (const [r, img] of Object.entries(load)) stats[r] = [null, stat(img, 1), stat(img, 2), stat(img, 3)];
-const fromFloor = Object.keys(stats).filter((r) => r !== 'garden');
+const fromFloor = Object.keys(stats).filter((r) => r !== 'garden' && r !== 'hallway');
+const statRooms = Object.keys(stats).filter((r) => r !== 'hallway');
 // the standard of the style: the median of the rooms (so one odd room does not drag it)
 const med = (arr) => { const s = [...arr].sort((x, y) => x - y); return s[Math.floor(s.length / 2)]; };
-const target = [null, 1, 2, 3].map((reg) => (reg ? { L: med((reg === 1 ? fromFloor : Object.keys(stats)).map((r) => stats[r][reg].L)), a: med((reg === 1 ? fromFloor : Object.keys(stats)).map((r) => stats[r][reg].a)), b: med((reg === 1 ? fromFloor : Object.keys(stats)).map((r) => stats[r][reg].b)), sd: med((reg === 1 ? fromFloor : Object.keys(stats)).map((r) => stats[r][reg].sd)) } : null));
+const target = [null, 1, 2, 3].map((reg) => (reg ? { L: med((reg === 1 ? fromFloor : statRooms).map((r) => stats[r][reg].L)), a: med((reg === 1 ? fromFloor : statRooms).map((r) => stats[r][reg].a)), b: med((reg === 1 ? fromFloor : statRooms).map((r) => stats[r][reg].b)), sd: med((reg === 1 ? fromFloor : statRooms).map((r) => stats[r][reg].sd)) } : null));
 fs.mkdirSync(out ?? '.', { recursive: true });
 for (const [r, img] of Object.entries(load)) {
+  if (process.env.ONLY && process.env.ONLY !== r) continue;
   const d = Buffer.from(img.data);
   for (let i = 0; i < W * H; i++) {
     const reg = region[i]; if (!reg || d[i * 4 + 3] === 0 || (reg === 1 && r === 'garden')) continue;

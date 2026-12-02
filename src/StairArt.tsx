@@ -272,7 +272,7 @@ export function UStairShell({ col, row, level, face, way, entry, pal }: { col: n
 const BASE = import.meta.env.BASE_URL;
 /** The textures a hallway or stairwell of a style wears: the painted floor and the two painted walls of the style's own room (the pictures of the rooms have solid walls, so there are no doorways in them to show). */
 export function StairDefs({ style }: { style: string }): ReactElement {
-  const src = `${BASE}house/${style}/study.webp`;
+  const src = `${BASE}house/${style}/hallway.webp`;
   const tile = (id: string, rx: number, ry: number, rw: number, rh: number, k: number, shade: number) => (
     <pattern key={id} id={id} patternUnits="userSpaceOnUse" x="0" y="0" width={rw * k} height={rh * k}>
       <image href={src} x={-rx * k} y={-ry * k} width={1024 * k} height={820 * k} preserveAspectRatio="none" />

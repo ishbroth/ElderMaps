@@ -169,13 +169,6 @@ export default function House({ account, onClose, local, vaultKey, title }: { ac
         </div>
         <button type="button" className="em-depart" onClick={onClose} title="Leave your hearth">DEPART</button>
       </header>
-      <div className="em-stylebar" role="group" aria-label="Style for the next room">
-        <button type="button" className={'em-stylebox' + (owns(style) ? '' : ' locked')} onClick={() => tapStyle(style)} title="The style of the next room">{STYLE_LIST.find(([id]) => id === style)?.[1] ?? ''}{owns(style) ? '' : <small>🔒 400</small>}</button>
-        <div className="em-stylemenu-arrows">
-          <button type="button" aria-label="Previous style" onClick={() => stepStyle(-1)}>▲</button>
-          <button type="button" aria-label="Next style" onClick={() => stepStyle(1)}>▼</button>
-        </div>
-      </div>
       {vault && <WardBar vault={vault} mood={moodNow} onRename={(w) => setRenameWard({ id: w.id, name: w.name ?? '' })} />}
       {vault && settlersWaiting(vault) > 0 && <WardArrival busy={busy} onWelcome={(race, sex, nm) => void act({ action: 'settler', kind: sex, race, name: nm })} />}
       {renameWard && (
@@ -212,7 +205,7 @@ export default function House({ account, onClose, local, vaultKey, title }: { ac
         </div>
       )}
 
-      <Scene style={style} homeStyle={styles.home as Style} ownsStyle={owns(style)} septims={account.septims} onBuyStyle={async (id) => { await buyStyle(id as Style, false); return owns(id) || true; }} vault={vault} level={level} setLevel={setLevel} loot={account.loot} busy={busy} act={act} />
+      <Scene styleNode={<div className="em-stylebar" role="group" aria-label="Style for the next room"><span className="em-stylelabel">STYLE:</span><button type="button" className={'em-stylebox' + (owns(style) ? '' : ' locked')} onClick={() => tapStyle(style)} title="The style of the next room">{STYLE_LIST.find(([id]) => id === style)?.[1] ?? ''}{owns(style) ? '' : <small>🔒 400</small>}</button><div className="em-stylemenu-arrows"><button type="button" aria-label="Previous style" onClick={() => stepStyle(-1)}>▲</button><button type="button" aria-label="Next style" onClick={() => stepStyle(1)}>▼</button></div></div>} style={style} homeStyle={styles.home as Style} ownsStyle={owns(style)} septims={account.septims} onBuyStyle={async (id) => { await buyStyle(id as Style, false); return owns(id) || true; }} vault={vault} level={level} setLevel={setLevel} loot={account.loot} busy={busy} act={act} />
     </div>
   );
 }
@@ -244,8 +237,8 @@ type Cam = { cx: number; cy: number; k: number; oy: number };
  *   - close the menu (or tap empty space): the camera comes in on the room, close up, and the whole picture can be dragged about;
  *   - tap another room: the camera recentres on it, pulls back to the middle view and its menu opens; tap empty space: back out to the whole floor.
  */
-function Scene({ style, homeStyle, ownsStyle, septims, onBuyStyle, vault, level, setLevel, loot, busy, act }: {
-  style: Style; homeStyle: Style; ownsStyle: boolean; septims: number; onBuyStyle: (id: string) => Promise<boolean>; vault: VaultHome; level: number; setLevel: (l: number) => void; loot: Record<string, number>; busy: boolean; act: (b: Record<string, unknown>) => Promise<boolean>;
+function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, vault, level, setLevel, loot, busy, act }: {
+  styleNode: React.ReactNode; style: Style; homeStyle: Style; ownsStyle: boolean; septims: number; onBuyStyle: (id: string) => Promise<boolean>; vault: VaultHome; level: number; setLevel: (l: number) => void; loot: Record<string, number>; busy: boolean; act: (b: Record<string, unknown>) => Promise<boolean>;
 }) {
   const decon = hasDecon(vault);
   const canUp = hasWayDown(vault, level);
@@ -551,7 +544,7 @@ function Scene({ style, homeStyle, ownsStyle, septims, onBuyStyle, vault, level,
         lit: doorOutline(look.kind, DW - 5, DH * 0.55).map(([u, z]) => to(u, z + 0.5)),
       };
     };
-    const doors = [...doorsL.map((y) => doorAt('L', y)), ...doorsR.map((x) => doorAt('R', x))];
+    const doors = [...doorsL.map((y) => ({ ...doorAt('L', y), wall: 'L' as const, pos: y })), ...doorsR.map((x) => ({ ...doorAt('R', x), wall: 'R' as const, pos: x }))];
     const caps = type === 'hallway' ? [] : arms.map(capOf);
     // the short passages: where a smaller room leaves black space between its wall and the next room's, a short corridor in this room's style runs from the doorway across the gap to the wall of the next room
     if (type !== 'hallway') {
@@ -586,13 +579,12 @@ function Scene({ style, homeStyle, ownsStyle, septims, onBuyStyle, vault, level,
     parts.push(
       <svg key={`d${idx}`} className="em-bldg-deco" style={{ left: bx, top: by }} width={bw} height={bh} viewBox={`${bx} ${by} ${bw} ${bh}`} aria-hidden="true">
         {caps.map((cp, i) => <polyline key={`c${i}`} points={pts(cp)} fill="none" stroke="#3a3128" strokeWidth="4" strokeLinejoin="round" strokeLinecap="round" />)}
-        {doors.map((d, i) => (
-          <g key={`o${i}`}>
-            <polygon points={pts(d.outer)} fill={look.frame} stroke="#150e08" strokeWidth="1.6" strokeLinejoin="round" />
-            <polygon points={pts(d.inner)} fill={look.inner} stroke={look.glow} strokeOpacity="0.5" strokeWidth="1.3" strokeLinejoin="round" />
-            <polygon points={pts(d.lit)} fill={look.glow} opacity="0.22" />
-          </g>
-        ))}
+        {doors.map((d, i) => {
+          // the style's own painted doorway, set flat in the wall where the rooms join (its foot on the floor line, its middle on the doorway's place)
+          const [ox, oy] = d.wall === 'L' ? S(rc.x, d.pos) : S(d.pos, rc.y);
+          const ux = d.wall === 'L' ? -KX : KX;
+          return <image key={`o${i}`} href={`${BASE}house/${rs}/door.webp`} x={-DOOR_W / 2} y={-DOOR_H} width={DOOR_W} height={DOOR_H} preserveAspectRatio="xMidYMax meet" transform={`matrix(${ux} ${KY} 0 1 ${ox} ${oy})`} />;
+        })}
       </svg>,
     );
     // the furniture: each piece where it stands in the room (a piece in hand is drawn where the finger has it)
@@ -688,7 +680,7 @@ function Scene({ style, homeStyle, ownsStyle, septims, onBuyStyle, vault, level,
         {preview && !plans && (
           <div className="em-previewbar" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
             <b>{roomDef(preview.type).name.toUpperCase()} · {style.toUpperCase()}</b>
-            <small>Flip the styles in the menu above to see it in each. Setting it builds it.</small>
+            {styleNode}
             <div>
               <button type="button" className="em-placebar-x" onClick={() => setPreview(null)} aria-label="Cancel: nothing is spent">×</button>
               <button type="button" className={'em-placebar-ok' + (ownsStyle ? '' : ' em-buy')} disabled={busy} onClick={async () => { if (!ownsStyle) { setPlans(true); return; } await ask(buildRecipe(vault, preview.type), async (pay) => { justBuilt.current = { level, col: preview.col, row: preview.row }; const ok = await act({ action: 'build', type: preview.type, level, col: preview.col, row: preview.row, style, ...(pay ? { payShort: true } : {}), ...preview.extra }); if (ok) setPreview(null); else justBuilt.current = null; return ok; }); }} aria-label={ownsStyle ? 'Set it: build the room' : 'Buy the plans of this style for 400 septims'}>{ownsStyle ? '✓' : <><Coin size={20} />400</>}</button>
@@ -773,7 +765,7 @@ function Scene({ style, homeStyle, ownsStyle, septims, onBuyStyle, vault, level,
         )}
         {cell && (
           <div className="em-bldg-modal" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
-            <BuildSheet onPreview={(type, extra) => { setPreview({ type, col: cell!.col, row: cell!.row, extra }); setCell(null); setMode('close'); }} style={style} ownsStyle={ownsStyle} vault={vault} level={level} cell={cell} loot={loot} busy={busy} act={act} done={() => setCell(null)} toHearth={entryIdx >= 0 ? () => { setCell(null); setFocus(entryIdx); setMode('mid'); } : undefined} />
+            <BuildSheet styleNode={styleNode} onPreview={(type, extra) => { setPreview({ type, col: cell!.col, row: cell!.row, extra }); setCell(null); setMode('close'); }} style={style} ownsStyle={ownsStyle} vault={vault} level={level} cell={cell} loot={loot} busy={busy} act={act} done={() => setCell(null)} toHearth={entryIdx >= 0 ? () => { setCell(null); setFocus(entryIdx); setMode('mid'); } : undefined} />
           </div>
         )}
       </div>
@@ -781,7 +773,11 @@ function Scene({ style, homeStyle, ownsStyle, septims, onBuyStyle, vault, level,
   );
 }
 
-function BuildSheet({ onPreview, style, ownsStyle, vault, level, cell, loot, busy, done, toHearth }: { onPreview: (type: RoomType, extra: Record<string, unknown>) => void; style: string; ownsStyle: boolean; toHearth?: () => void; vault: VaultHome; level: number; cell: { col: number; row: number }; loot: Record<string, number>; busy: boolean; act: (b: Record<string, unknown>) => Promise<boolean>; done: () => void }) {
+/** The order the rooms are offered in: the ways through first, then the rooms of a home, the two-slot halls last. */
+/** The painted doorway in the wall, in world units: the most it may fill (its own shape is kept). */
+const DOOR_W = 56, DOOR_H = 58;
+const BUILD_ORDER = ['stairs', 'hallway', 'bedroom', 'living', 'dining', 'kitchen', 'bathroom', 'laundry', 'study', 'garden', 'game', 'entertainment', 'workshop'];
+function BuildSheet({ styleNode, onPreview, vault, level, cell, loot, busy, done, toHearth }: { styleNode: React.ReactNode; onPreview: (type: RoomType, extra: Record<string, unknown>) => void; style: string; ownsStyle: boolean; toHearth?: () => void; vault: VaultHome; level: number; cell: { col: number; row: number }; loot: Record<string, number>; busy: boolean; act: (b: Record<string, unknown>) => Promise<boolean>; done: () => void }) {
   const [dir, setDir] = useState<StairDir>(level + 1 < LEVELS ? 'down' : 'up');
   const [shape, setShape] = useState<StairShape>('straight');
   const [, setSide] = useState<Face | null>(null);
@@ -835,7 +831,7 @@ function BuildSheet({ onPreview, style, ownsStyle, vault, level, cell, loot, bus
     <div className="em-sheet" role="dialog" aria-label="Build a room">
       <button type="button" className="em-card-x" onClick={done} aria-label="Close">×</button>
       <h3>BUILD HERE</h3>
-      <p className="em-fine">STYLE OF THE NEW ROOM: <b>{style.toUpperCase()}</b>{ownsStyle ? '' : ' (YOU WILL BE ASKED FOR ITS PLANS WHEN YOU SET THE ROOM)'}</p>
+      {styleNode}
       {!hasDecon(vault) && (
         <div className="em-house-banner">
           <b>THE HEARTHSTONE IS NOT LIT.</b> The house will not let you build until it is: make the Hearthstone in the entrance hall first.
@@ -843,7 +839,7 @@ function BuildSheet({ onPreview, style, ownsStyle, vault, level, cell, loot, bus
         </div>
       )}
       <ul className="em-build-list">
-        {ROOM_DEFS.filter((d) => d.buildable !== false).map((d) => {
+        {[...ROOM_DEFS.filter((d) => d.buildable !== false)].sort((p, q) => BUILD_ORDER.indexOf(p.id) - BUILD_ORDER.indexOf(q.id)).map((d) => {
           const stairs = d.id === 'stairs';
           const why = stairs ? (['straight', 'u'] as StairShape[]).some((sh) => (['down', 'up'] as StairDir[]).some((dr) => stairWhy(dr, sh) === null)) ? null : stairWhy('down', 'straight') : whyNotBuild(vault, d.id, level, cell.col, cell.row);
           const recipe = buildRecipe(vault, d.id);
