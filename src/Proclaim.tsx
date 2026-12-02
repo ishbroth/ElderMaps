@@ -13,6 +13,21 @@ import { saveBlob, shareImage } from './lib/save';
 interface Item { id: string; name: string; lat: number | null; lng: number | null; at: string }
 interface Row { rank: number; name: string; points: number; places: number; mine: boolean }
 
+/** The lands that have states, provinces or regions worth a line of their own (others show the city and the country only). */
+const STATE_LANDS = new Set(['US', 'CA', 'MX', 'AU', 'RU', 'DE', 'AT', 'CH', 'BE', 'NL', 'ES', 'IT', 'FR', 'GB', 'PL']);
+const stateNames = new Map<string, string | null>();
+/** The name of the state a city is in: the code in the id for the US, otherwise asked of Google once. */
+async function stateNameOf(id: string, lat: number, lng: number, cc: string): Promise<string | null> {
+  if (cc === 'us') { const n = US_STATES[id.split('-')[1]?.toUpperCase() ?? '']; if (n) return n; }
+  if (stateNames.has(id)) return stateNames.get(id) ?? null;
+  let name: string | null = null;
+  try {
+    const { results } = await new google.maps.Geocoder().geocode({ location: { lat, lng } });
+    for (const r of results) { const c = r.address_components.find((x) => x.types.includes('administrative_area_level_1')); if (c) { name = c.long_name; break; } }
+  } catch { /* no name: no line */ }
+  stateNames.set(id, name);
+  return name;
+}
 const US_STATES: Record<string, string> = { AL: 'Alabama', AK: 'Alaska', AZ: 'Arizona', AR: 'Arkansas', CA: 'California', CO: 'Colorado', CT: 'Connecticut', DE: 'Delaware', FL: 'Florida', GA: 'Georgia', HI: 'Hawaii', ID: 'Idaho', IL: 'Illinois', IN: 'Indiana', IA: 'Iowa', KS: 'Kansas', KY: 'Kentucky', LA: 'Louisiana', ME: 'Maine', MD: 'Maryland', MA: 'Massachusetts', MI: 'Michigan', MN: 'Minnesota', MS: 'Mississippi', MO: 'Missouri', MT: 'Montana', NE: 'Nebraska', NV: 'Nevada', NH: 'New Hampshire', NJ: 'New Jersey', NM: 'New Mexico', NY: 'New York', NC: 'North Carolina', ND: 'North Dakota', OH: 'Ohio', OK: 'Oklahoma', OR: 'Oregon', PA: 'Pennsylvania', RI: 'Rhode Island', SC: 'South Carolina', SD: 'South Dakota', TN: 'Tennessee', TX: 'Texas', UT: 'Utah', VT: 'Vermont', VA: 'Virginia', WA: 'Washington', WV: 'West Virginia', WI: 'Wisconsin', WY: 'Wyoming', DC: 'District of Columbia' };
 const share = (p: number): string => (p <= 0 ? '0%' : p >= 1 ? `${p.toFixed(1)}%` : `${p.toFixed(Math.min(6, 1 - Math.floor(Math.log10(p)))).replace(/0+$/, '')}%`);
 
@@ -53,7 +68,7 @@ async function posterOf(title: string, where: string, link: string): Promise<Blo
   return await new Promise<Blob>((res) => c.toBlob((b) => res(b ?? new Blob()), 'image/png'));
 }
 
-export default function Proclaim({ account, mapLink, mapWhere, mapTitle }: { account: Account; /** The link to what the map shows now, and a line telling where that is. */ mapLink: () => string; mapWhere: () => string; mapTitle: () => string }) {
+export default function Proclaim({ account, mapCenter, mapLink, mapWhere, mapTitle }: { account: Account; /** Where the middle of the map is now. */ mapCenter?: () => { lat: number; lng: number } | null; /** The link to what the map shows now, and a line telling where that is. */ mapLink: () => string; mapWhere: () => string; mapTitle: () => string }) {
   const [copied, setCopied] = useState(false);
   const [note, setNote] = useState('');
   const [working, setWorking] = useState(false);
@@ -163,9 +178,9 @@ export default function Proclaim({ account, mapLink, mapWhere, mapTitle }: { acc
       }
       for (const o of out) o.pct = o.total ? (o.done / o.total) * 100 : 0;
       setProgress(out);
-      // the traveller's own city and state (or province, or whatever the land calls it): how much of each has been rendered
-      const home = accountRef.current.home;
-      if (home && home.lat !== undefined && home.lng !== undefined) {
+      // the city the map is on (or being looked at), its state when the land has states, and its country: how much of each has been rendered
+      const at = mapCenter?.() ?? (accountRef.current.home?.lat !== undefined && accountRef.current.home?.lng !== undefined ? { lat: accountRef.current.home.lat as number, lng: accountRef.current.home.lng as number } : null);
+      if (at) {
         const rendered = new Map<string, number>();
         const spots = (rs.data ?? []) as { lat: number; lng: number }[];
         for (const sp of spots) {
@@ -177,22 +192,29 @@ export default function Proclaim({ account, mapLink, mapWhere, mapTitle }: { acc
           }
           if (best) rendered.set(best.id, (rendered.get(best.id) ?? 0) + 1);
         }
-        const metro = w.metros.find((m) => m.id === home.metro) ?? w.metros.map((m) => ({ m, d: distanceMeters({ lat: home.lat as number, lng: home.lng as number }, { lat: m.lat, lng: m.lng }) / 1000 })).filter((x) => x.d <= x.m.radiusKm).sort((a, b) => a.d - b.d)[0]?.m;
+        const near = w.metros.map((m) => ({ m, d: distanceMeters(at, { lat: m.lat, lng: m.lng }) / 1000 })).filter((x) => x.d <= x.m.radiusKm * 1.3).sort((p, q) => p.d - q.d)[0]?.m;
         const mine: { label: string; pct: number }[] = [];
+        const metro = near;
         if (metro) {
           const idx = (w.metros as unknown as { id: string; places?: number }[]);
           const placesOf = (id: string): number => idx.find((m) => m.id === id)?.places ?? 0;
           const prov = w.provinceOfSpot('', metro.lat, metro.lng, metro.country);
           const cityTotal = placesOf(metro.id);
           if (cityTotal > 0) mine.push({ label: loreName(metro.name, prov), pct: (Math.min(rendered.get(metro.id) ?? 0, cityTotal) / cityTotal) * 100 });
-          // the state: every city of the same state, by the code in the city's name (us-ga-savannah is Georgia)
-          const prefix = metro.id.split('-').slice(0, 2).join('-');
-          const same = idx.filter((m) => m.id.split('-').slice(0, 2).join('-') === prefix);
-          const stTotal = same.reduce((n, m) => n + (m.places ?? 0), 0), stDone = same.reduce((n, m) => n + Math.min(rendered.get(m.id) ?? 0, m.places ?? 0), 0);
-          const parts = (home.address ?? '').split(',').map((x) => x.trim()).filter(Boolean);
-          const token = (parts.length >= 3 ? parts[parts.length - 2] : '').replace(/[\d-]+/g, '').trim();
-          const name = US_STATES[token.toUpperCase()] ?? token;
-          if (stTotal > 0 && name) mine.push({ label: loreName(name, prov), pct: (stDone / stTotal) * 100 });
+          const cc = metro.id.split('-')[0];
+          // the state (or province, or region) only in the lands that have them: every city of the same state, by the code in the city's name
+          if (STATE_LANDS.has(cc.toUpperCase())) {
+            const prefix = metro.id.split('-').slice(0, 2).join('-');
+            const same = idx.filter((m) => m.id.split('-').slice(0, 2).join('-') === prefix);
+            const stTotal = same.reduce((n, m) => n + (m.places ?? 0), 0), stDone = same.reduce((n, m) => n + Math.min(rendered.get(m.id) ?? 0, m.places ?? 0), 0);
+            const name = await stateNameOf(metro.id, metro.lat, metro.lng, cc);
+            if (stTotal > 0 && name) mine.push({ label: loreName(name, prov), pct: (stDone / stTotal) * 100 });
+          }
+          // the country: every city of it
+          const land = idx.filter((m) => m.id.split('-')[0] === cc);
+          const lTotal = land.reduce((n, m) => n + (m.places ?? 0), 0), lDone = land.reduce((n, m) => n + Math.min(rendered.get(m.id) ?? 0, m.places ?? 0), 0);
+          const country = w.countries.find((c) => c.iso2.toLowerCase() === cc)?.name;
+          if (lTotal > 0 && country) mine.push({ label: loreName(country, prov), pct: (lDone / lTotal) * 100 });
         }
         if (!off) setMyLand(mine);
       }
@@ -267,7 +289,7 @@ export default function Proclaim({ account, mapLink, mapWhere, mapTitle }: { acc
         <h3>REALM EXPLORED</h3>
         {myLand.length > 0 && <ul className="em-progress-rows em-myland">{myLand.map((r) => <li key={r.label}><span translate="no">{r.label}:</span> <b>{share(r.pct)}</b></li>)}</ul>}
         {progress === null ? <p className="em-fine">Counting…</p> : (
-          <ul className="em-progress-rows">{progress.map((r) => <li key={r.label}><span>{r.label}:</span> <b>{share(r.pct)}</b></li>)}</ul>
+          <ul className="em-progress-rows em-progress-all">{progress.map((r, i) => <li key={r.label} className={i === 0 ? 'em-progress-total' : ''}><span>{r.label}:</span> <b>{share(r.pct)}</b></li>)}</ul>
         )}
         <h4>TOP CONTRIBUTORS</h4>
         {top === null ? <p className="em-fine">Loading…</p> : top.length === 0 ? <p className="em-fine">Nobody yet.</p> : (

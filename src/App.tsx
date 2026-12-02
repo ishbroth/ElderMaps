@@ -385,7 +385,7 @@ export default function App() {
       if (cancelled || !mapBox.current) return;
       setWorld(w);
       const map = new google.maps.Map(mapBox.current, {
-        center: { lat: 40, lng: -98 }, zoom: 4, minZoom: 3, maxZoom: MAX_ZOOM, mapTypeId: 'terrain', disableDefaultUI: true, zoomControl: true,
+        center: { lat: 40, lng: -98 }, zoom: 4, minZoom: 3, maxZoom: MAX_ZOOM, mapTypeId: 'terrain', disableDefaultUI: true, zoomControl: false,
         zoomControlOptions: { position: google.maps.ControlPosition.RIGHT_BOTTOM }, gestureHandling: 'greedy', clickableIcons: false,
         backgroundColor: PALETTE[lookRef.current].backdrop, styles: WORLD_STYLES[lookRef.current], keyboardShortcuts: false,
       });
@@ -1383,6 +1383,10 @@ export default function App() {
           <div ref={mapBox} className="em-map" />
           {(local || navFog) && <canvas ref={fogCv} className="em-fog" aria-hidden="true" />}
         </div>
+        <div className="em-zoom">
+          <button type="button" aria-label="Zoom in" onClick={() => { const m = mapRef.current; if (m) m.setZoom(Math.min(19, (m.getZoom() ?? 5) + 1)); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16" /></svg></button>
+          <button type="button" aria-label="Zoom out" onClick={() => { const m = mapRef.current; if (m) m.setZoom(Math.max(3, (m.getZoom() ?? 5) - 1)); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16" /></svg></button>
+        </div>
         {local && fogBar && fogMetro.current && (
           <div className="em-fog-note"><span>THE TOWN ATLAS CLEARS THE HAZE OF WAR AND PLOTS THE LOCATIONS FELLOW ADVENTURERS HAVE GLIMPSED WITHIN THE CITY WALLS</span><button type="button" className="em-btn em-legend-buy" onClick={() => { const m = fogMetro.current; if (m) setLegend(m); }}><span>TOWN ATLAS</span><span className="em-legend-price"><Coin size={13} /> 4,400</span></button></div>
         )}
@@ -1495,7 +1499,7 @@ export default function App() {
       </div>
       {!trip && <div className="em-count"><DragonCount text={`${(() => { const have = new Set(foundSpots.map((x) => x.id)); return (local ? [...legendSpots, ...cityQuests] : nearby).filter((x) => !(have.has(x.id) && glimpsed.has(x.id) && cleared.has(x.id))).length; })()} QUESTS AVAILABLE${hint ? ` · ${hint}` : ''}`} /></div>}
       {!trip && (
-        <Ledger mapLink={() => { const m = mapRef.current; const c = m?.getCenter(); return c ? `${window.location.origin}/?at=${c.lat().toFixed(4)},${c.lng().toFixed(4)},${m?.getZoom() ?? 5}` : window.location.origin; }} mapWhere={() => { const c = mapRef.current?.getCenter(); return c ? `${Math.abs(c.lat()).toFixed(2)}°${c.lat() >= 0 ? 'N' : 'S'}  ${Math.abs(c.lng()).toFixed(2)}°${c.lng() >= 0 ? 'E' : 'W'}` : ''; }} mapTitle={() => (region ?? 'The Realm')} glimpsed={glimpsed} zoom={zoomShown} account={account} found={foundSpots} cleared={cleared} selected={selected} onOpenSpot={(sp) => { setSelected(sp); showMap(); mapRef.current?.panTo({ lat: sp.lat, lng: sp.lng }); }}
+        <Ledger mapCenter={() => { const c = mapRef.current?.getCenter(); return c ? { lat: c.lat(), lng: c.lng() } : null; }} mapLink={() => { const m = mapRef.current; const c = m?.getCenter(); return c ? `${window.location.origin}/?at=${c.lat().toFixed(4)},${c.lng().toFixed(4)},${m?.getZoom() ?? 5}` : window.location.origin; }} mapWhere={() => { const c = mapRef.current?.getCenter(); return c ? `${Math.abs(c.lat()).toFixed(2)}°${c.lat() >= 0 ? 'N' : 'S'}  ${Math.abs(c.lng()).toFixed(2)}°${c.lng() >= 0 ? 'E' : 'W'}` : ''; }} mapTitle={() => (region ?? 'The Realm')} glimpsed={glimpsed} zoom={zoomShown} account={account} found={foundSpots} cleared={cleared} selected={selected} onOpenSpot={(sp) => { setSelected(sp); showMap(); mapRef.current?.panTo({ lat: sp.lat, lng: sp.lng }); }}
           onAccount={() => setAccountOpen(true)} onShop={() => setShopOpen(true)} onBuy={() => setBuyOpen(true)} onShareMap={() => void shareMap()} query={query} onQuery={setQuery} onSearch={(e) => void search(e)} onPick={(t) => { setQuery(t); void searchFor(t); }}
           following={following} onToggleFollow={() => { if (following) { setFollowing(false); rememberFollow(false); } else void locate(); }} voiceOn={voiceOn} onToggleVoice={() => { setVoiceEnabled(!voiceOn); setVoiceOn(!voiceOn); }}
           onConscript={accountsEnabled && !account.session ? () => { buzz('tap'); setAccountOpen(true); } : undefined} onHouse={() => setHouseOpen(true)} nearby={local && cityQuests.length ? cityQuests : nearby} legendSpots={local && fogMetro.current ? [...legendSpots, ...cityQuests] : null} legendName={local && fogMetro.current && world ? loreName(fogMetro.current.name, world.provinceOfSpot('', fogMetro.current.lat, fogMetro.current.lng, fogMetro.current.country)) : null} invent={(name, iso) => (world ? loreName(name, world.provinceOfCountry(iso)) : name)} originName={originName} homeAddress={homeAddress} region={region} hapticsOn={hapticsOn} onToggleHaptics={() => { setHapticsEnabled(!hapticsOn); setHapticsOn(!hapticsOn); }} onTryCity={(c) => { const m = mapRef.current; if (!m) return; m.panTo({ lat: c.lat, lng: c.lng }); m.setZoom(Math.min(MAX_ZOOM, 9)); }} />

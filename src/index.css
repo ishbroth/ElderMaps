@@ -891,3 +891,14 @@ button { font: inherit; }
 .em-previewbar .em-stylebar { margin: 4px 0; justify-content: center; }
 
 .em-card.em-card-fog { bottom: 104px; }
+
+/* the zoom buttons are drawn by the page, above the haze (the map's own are hidden under it) */
+.em-zoom { position: absolute; right: max(32px, calc(env(safe-area-inset-right) + 22px)); bottom: calc(52px + var(--zoom-lift, 0px)); z-index: 9; display: flex; flex-direction: column; gap: 1px; }
+.em-zoom button { width: 46px; height: 46px; display: grid; place-items: center; background: rgba(12, 16, 20, 0.96); border: 1px solid rgba(201, 194, 176, 0.75); border-radius: 0; color: #f2f2ee; cursor: pointer; padding: 0; }
+.em-zoom svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 2.4; stroke-linecap: round; }
+.em-oblivion .em-zoom button { background: #14110d; border-color: rgba(242, 242, 238, 0.85); }
+
+.em-myland { margin-bottom: 22px; }
+.em-progress-total span, .em-progress-total b { font-weight: 700; }
+.em-quest-sec h4 .em-quest-sort { display: inline-flex; margin: 0 0 0 10px; vertical-align: middle; float: right; }
+.em-quest-sec h4 .em-quest-sort button { padding: 2px 9px; font-size: 9px; letter-spacing: 0.14em; }

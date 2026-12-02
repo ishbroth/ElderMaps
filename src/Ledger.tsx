@@ -1,3 +1,4 @@
+import { distanceMeters } from './lib/geo';
 import { purgedTag } from './lib/purge';
 import Proclaim from './Proclaim';
 import { STARTER } from './lib/starter';
@@ -67,6 +68,8 @@ interface Props {
   /** What the Proclaim tab shares: the link to what the map shows, where that is, and what it is called. */
   mapLink?: () => string;
   mapWhere?: () => string;
+  /** Where the middle of the map is now (for the progress of the city being looked at). */
+  mapCenter?: () => { lat: number; lng: number } | null;
   mapTitle?: () => string;
 }
 
@@ -87,9 +90,10 @@ function Window({ children, count }: { children: React.ReactNode; count: number 
   useLayoutEffect(() => {
     const ul = ref.current; if (!ul) return;
     const measure = () => {
-      const items = Array.from(ul.children).slice(0, 8) as HTMLElement[];
-      if (items.length < 8 || count <= 8) { setH(null); return; }
-      const v = Math.ceil(items[7].getBoundingClientRect().bottom - items[0].getBoundingClientRect().top);
+      const items = Array.from(ul.children).slice(0, 5) as HTMLElement[];
+      if (items.length < 5 || count <= 5) { setH(null); return; }
+      const r4 = items[4].getBoundingClientRect();
+      const v = Math.ceil(items[3].getBoundingClientRect().bottom - items[0].getBoundingClientRect().top + 0.7 * r4.height);
       setH((p) => (p !== null && Math.abs(p - v) < 2 ? p : v));
     };
     measure();
@@ -139,7 +143,7 @@ function DeleteLine({ onDeleted }: { onDeleted: () => void }) {
 }
 
 /** The Wayfarer's Ledger: the places found, the traveller's record and what can be shared (the twin of WastelandMaps' Locations, Data and Share tabs). */
-export default function Ledger({ account, found, cleared, onOpenSpot, onAccount, onBuy, query: placeQuery, onQuery, onSearch, onPick, following, onToggleFollow, voiceOn, onToggleVoice, hapticsOn, onToggleHaptics, onConscript, homeAddress, region, onTryCity, originName, nearby, legendSpots, legendName, invent, glimpsed, zoom, mapLink, mapWhere, mapTitle }: Props) {
+export default function Ledger({ mapCenter, account, found, cleared, onOpenSpot, onAccount, onBuy, query: placeQuery, onQuery, onSearch, onPick, following, onToggleFollow, voiceOn, onToggleVoice, hapticsOn, onToggleHaptics, onConscript, homeAddress, region, onTryCity, originName, nearby, legendSpots, legendName, invent, glimpsed, zoom, mapLink, mapWhere, mapTitle }: Props) {
   const [tab, setTab] = useState<Tab>('quests');
   const tryRow = useRef<HTMLDivElement>(null);
   // the addresses and places Google suggests as you type, a short wait after the last key
@@ -161,6 +165,8 @@ export default function Ledger({ account, found, cleared, onOpenSpot, onAccount,
     return () => { cancelled = true; window.clearTimeout(t); };
   }, [placeQuery]);
   const [view, setView] = useState<'near' | 'found'>('near');
+  /** The completed list: the newest first, or the nearest first. */
+  const [doneSort, setDoneSort] = useState<'time' | 'dist'>('time');
   const [query, setQuery] = useState('');
   const list = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -180,16 +186,23 @@ export default function Ledger({ account, found, cleared, onOpenSpot, onAccount,
     const sorted = [...shownNear].sort((a, b) => rank(a) - rank(b));
     const gl = (s: Spot) => !!glimpsed?.has(s.id), pu = (s: Spot) => cleared.has(s.id), di = (s: Spot) => foundIds.has(s.id);
     const available = sorted.filter((s) => !di(s) && !pu(s) && !gl(s));
-    const doneRows = sorted.filter((s) => di(s) && gl(s) && pu(s));
-    const g1 = sorted.filter((s) => di(s) && !(gl(s) && pu(s)));
-    const g2 = sorted.filter((s) => !di(s) && pu(s));
-    const g3 = sorted.filter((s) => !di(s) && !pu(s) && gl(s));
+    const at = mapCenter?.() ?? (account.home?.lat !== undefined && account.home?.lng !== undefined ? { lat: account.home.lat as number, lng: account.home.lng as number } : null);
+    const order = new Map(found.map((s, i) => [s.id, i]));
+    const doneRows = sorted.filter((s) => di(s) && gl(s) && pu(s)).sort(doneSort === 'dist' && at
+      ? (a, b) => distanceMeters(at, { lat: a.lat, lng: a.lng }) - distanceMeters(at, { lat: b.lat, lng: b.lng })
+      : (a, b) => (order.get(b.id) ?? 0) - (order.get(a.id) ?? 0));
+    // active: first what is purged but not yet discovered (its loot held), then discovered and glimpsed but not purged, then glimpsed but undiscovered, then discovered with neither
+    const g1 = sorted.filter((s) => !di(s) && pu(s));
+    const g2 = sorted.filter((s) => di(s) && gl(s) && !pu(s));
+    const g3 = sorted.filter((s) => !di(s) && gl(s) && !pu(s));
+    const g4 = sorted.filter((s) => di(s) && !gl(s) && !pu(s));
+    const g5 = sorted.filter((s) => di(s) && !gl(s) && pu(s));
     return [
       { id: 'available', title: 'AVAILABLE', rows: available },
-      { id: 'active', title: 'ACTIVE', rows: [...g1, ...g2, ...g3] },
+      { id: 'active', title: 'ACTIVE', rows: [...g1, ...g2, ...g3, ...g4, ...g5] },
       { id: 'done', title: 'COMPLETED', rows: doneRows },
     ];
-  }, [shownNear, glimpsed, cleared, foundIds, zoom]);
+  }, [shownNear, glimpsed, cleared, foundIds, zoom, doneSort, found]); // eslint-disable-line react-hooks/exhaustive-deps
   const level = levelInfo(account.points);
   // the hearthstile is always the first address offered: on the empty field when it is touched, and above what Google suggests as you type
   const homeTip = account.home?.address ?? null;
@@ -245,7 +258,7 @@ export default function Ledger({ account, found, cleared, onOpenSpot, onAccount,
                 {sections.map((sec) => (
                   sec.rows.length > 0 && (
                     <div key={sec.id} className="em-quest-sec">
-                      <h4>{sec.title} <span>{sec.rows.length}</span></h4>
+                      <h4>{sec.title} <span>{sec.rows.length}</span>{sec.id === 'done' && sec.rows.length > 1 && <span className="em-sort-toggle em-quest-sort" role="group" aria-label="Order of the completed places"><button type="button" className={doneSort === 'dist' ? 'on' : ''} aria-pressed={doneSort === 'dist'} onClick={() => setDoneSort('dist')}>DIST</button><button type="button" className={doneSort === 'time' ? 'on' : ''} aria-pressed={doneSort === 'time'} onClick={() => setDoneSort('time')}>TIME</button></span>}</h4>
                       <Window count={sec.rows.length}>
                         {sec.rows.map((s) => {
                           const q = questOf(s), pur = cleared.has(s.id), disc = foundIds.has(s.id), gl = !!glimpsed?.has(s.id);
@@ -261,7 +274,7 @@ export default function Ledger({ account, found, cleared, onOpenSpot, onAccount,
                                     <>
                                       <small>{kindTitle(s.kind, s.province, s.real)}{disc ? ' · [Discovered]' : ''}{gl ? ' · [Glimpsed]' : ''}{pur ? ' · ' + purgedTag(s.kind) : ''}</small>
                                       {!pur && <small>FOES WAITING: {q.foes}</small>}
-                                      {!disc && <small>LOOT WAITING: {q.spoils}</small>}
+                                      {!disc && <small>{pur ? 'HELD' : 'SPOILS'}: {q.spoils}</small>}
                                     </>
                                   )}
                                 </span>
@@ -351,7 +364,7 @@ export default function Ledger({ account, found, cleared, onOpenSpot, onAccount,
 
         {tab === 'proclaim' && (
           <>
-            <Proclaim account={account} mapLink={mapLink ?? (() => window.location.href)} mapWhere={mapWhere ?? (() => '')} mapTitle={mapTitle ?? (() => 'The Realm')} />
+            <Proclaim account={account} mapCenter={mapCenter} mapLink={mapLink ?? (() => window.location.href)} mapWhere={mapWhere ?? (() => '')} mapTitle={mapTitle ?? (() => 'The Realm')} />
             <Legal />
           </>
         )}
