@@ -26,8 +26,8 @@ export const ROAD_VOICES: RoadVoice[] = [
   { id: 'dunmer', name: 'DUNMER', pitch: 0.62, rate: 0.8, free: false, lang: /en-(ZA|IE)/i, gender: 'm', blurb: 'a dry, grim ash-land rasp' },
   { id: 'altmer', name: 'ALTMER', pitch: 1.15, rate: 0.9, free: false, lang: /en-GB/i, gender: 'f', blurb: 'a high, haughty golden voice' },
   { id: 'bosmer', name: 'BOSMER', pitch: 1.1, rate: 1.1, free: false, lang: /en-(AU|NZ)/i, gender: 'f', blurb: 'a quick, playful forest voice' },
-  { id: 'orsimer', name: 'ORSIMER', pitch: 0.3, rate: 0.8, free: false, lang: /en-US/i, gender: 'm', blurb: 'a low, growling stronghold voice' },
-  { id: 'khajiit', name: 'KHAJIIT', pitch: 1.25, rate: 0.85, free: false, lang: /en-IN|en-US/i, gender: 'f', blurb: 'a soft, purring caravan voice' },
+  { id: 'orsimer', name: 'ORSIMER', pitch: 0.45, rate: 0.42, free: false, lang: /en-US|en-ZA/i, gender: 'm', blurb: 'the marsh voice, drawn out low and slow' },
+  { id: 'khajiit', name: 'KHAJIIT', pitch: 0.45, rate: 0.86, free: false, lang: /en-US|en-ZA/i, gender: 'm', blurb: 'the marsh voice, a little quicker' },
   { id: 'argonian', name: 'ARGONIAN', pitch: 0.45, rate: 0.7, free: false, lang: /en-US|en-ZA/i, gender: 'm', blurb: 'a slow, hissing marsh voice' },
 ];
 /** The price of a voice pack, the same as a Town Legend: 44 credits, 4,400 septims. */

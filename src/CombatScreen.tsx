@@ -555,6 +555,10 @@ const heard = new WeakSet<object>();
 let lastHum = 0;
 /** When each spell hand last finished a cast (for the ball to grow back after it). */
 const swingEnd = new WeakMap<object, number>();
+/** How far a two-handed weapon had been drawn back when the finger lifted (so the blow starts from the same pose), and how far a spell hand has turned over and pointed. */
+const drawnBack = new WeakMap<object, number>();
+const pointing = new WeakMap<object, { v: number; t: number }>();
+const easeIO = (x: number) => x * x * (3 - 2 * x);
 function drawHands(ctx: CanvasRenderingContext2D, g: Game, art: CombatAssets, W: number, H: number) {
   const pair = g.slots.length > 1;
   g.slots.forEach((s) => {
@@ -573,10 +577,25 @@ function drawHands(ctx: CanvasRenderingContext2D, g: Game, art: CombatAssets, W:
     // ready; as the finger goes down the arm lifts and straightens toward the foe, and in a strike it drives out and bends as worked out below
     const tt = performance.now() / 1000, calm = 1 - s.charge, ph = s.hand === 'left' ? 2.1 : s.hand === 'both' ? 0.6 : 0;
     const bob = Math.sin(tt * 1.7 + ph) * 0.016 * h * calm, sway = Math.sin(tt * 1.1 + ph * 1.3) * 0.012 * w * calm;
-    const outward = (bothInPicture ? 0.05 : spell ? 0.12 : 0.26) * calm + Math.sin(tt * 1.3 + ph) * 0.025 * calm;
+    const outward = (bothInPicture ? 0.05 : spell ? 0.06 : 0.26) * calm + Math.sin(tt * 1.3 + ph) * 0.025 * calm;
     let rot = outward - 0.08 * s.charge, dy = bob, dx = sway;
-    const rest = (spell ? 0.12 : bothInPicture ? 0.24 : 0.3) * h * calm;
+    const rest = (spell ? 0.22 : bothInPicture ? 0.24 : 0.3) * h * calm;
     let sy = 1, sx = 1;
+    // a two-handed weapon held down to strike: the arms draw back, the elbows bend and the weapon rises up and back toward the shoulders, turning edge-on to the foe
+    if (s.weapon.cls === 'twohand' && s.swing <= 0) {
+      const c = easeIO(Math.min(1, s.charge)); drawnBack.set(s, c);
+      if (c > 0.02) { dy += -0.5 * h * c; sy = 1 + 0.14 * c; sx = 1 - 0.5 * c; rot = outward * (1 - c) - 0.04 * c; dx += w * 0.02 * c; }
+    }
+    // a spell hand is drawn in close and low, holding the magic in its palm; to cast it comes up, turns over and points (and a life drain keeps pointing while the finger is down)
+    const castPose = (pt: number) => { dy += -0.5 * h * pt; rot += 0.4 * pt; dx += w * 0.1 * calm * pt; sx = 1 - 0.5 * pt; sy = 1 - 0.12 * pt; };
+    if (spell) {
+      dx += -w * 0.1 * calm;
+      if (s.swing <= 0) {
+        const want = s.weapon.cls === 'drain' && s.holding && s.cd <= 0 ? 1 : 0, now0 = performance.now() / 1000, st = pointing.get(s) ?? { v: 0, t: now0 };
+        st.v += (want - st.v) * Math.min(1, (now0 - st.t) * 7); st.t = now0; pointing.set(s, st);
+        if (st.v > 0.01) castPose(easeIO(st.v));
+      }
+    }
     if (s.swing > 0) {
       const k = s.swing, a = Math.sin(k * Math.PI), ease = (x: number) => x * x * (3 - 2 * x), seg = (x: number, lo: number, hi: number) => ease(Math.min(1, Math.max(0, (x - lo) / (hi - lo))));
       // the arm bends and straightens as well as turning: it draws back, then drives through
@@ -590,15 +609,17 @@ function drawHands(ctx: CanvasRenderingContext2D, g: Game, art: CombatAssets, W:
         const draw = seg(k, 0, 0.25), cut = seg(k, 0.25, 0.7), rec = seg(k, 0.7, 1);
         dx = w * (0.55 * draw - 1.45 * cut + 0.9 * rec); dy = h * (-0.2 * draw - 0.1 * cut + 0.3 * rec); rot = 1.05 * draw - 2.3 * cut + 1.25 * rec;
       } else if (s.style === 'hammer') {
-        const up = seg(k, 0, 0.35), slam = seg(k, 0.35, 0.55), rec = seg(k, 0.6, 1);
-        // it is raised high and back, then the arm drives it down and away: it shortens as it comes down onto the foe, and rises again
-        dy = h * (-0.6 * up + 0.62 * slam); rot = -0.18 * up + 0.18 * slam - 0.0 * rec; sy = 1 + 0.12 * up - 0.52 * slam + 0.4 * rec; sx = 1 + 0.06 * up - 0.12 * slam + 0.06 * rec;
+        // it starts from the drawn-back pose and comes straight down the screen, edge-on (the back of the head, the thin side of the blade), shortening as it goes away onto the foe, then returns
+        const c0 = drawnBack.get(s) ?? 1, slam = seg(k, 0.12, 0.4), rec = seg(k, 0.55, 1);
+        const dy0 = -0.5 * h * c0, sy0 = 1 + 0.14 * c0, sx0 = 1 - 0.5 * c0;
+        dy = dy0 + (0.4 * h - dy0) * slam - 0.4 * h * rec; sy = sy0 + (0.55 - sy0) * slam + 0.45 * rec; sx = sx0 + (0.38 - sx0) * slam + 0.62 * rec; rot = 0; dx = w * 0.02 * c0 * (1 - slam);
       } else if (s.style === 'cross') {
         const draw = seg(k, 0, 0.25), cut = seg(k, 0.25, 0.7), rec = seg(k, 0.7, 1);
         dx = w * (0.32 * draw - 0.75 * cut + 0.43 * rec); dy = h * (-0.2 * draw - 0.15 * cut + 0.35 * rec); rot = 0.75 * draw - 1.7 * cut + 0.95 * rec;
       } else if (!s.weapon.melee && isSpell(s.weapon.cls)) {
-        const draw = seg(k, 0, 0.25), point = seg(k, 0.25, 0.55), rec = seg(k, 0.6, 1);
-        dy = h * (0.08 * draw - 0.42 * point + 0.42 * rec); rot = -0.1 * draw + 0.42 * point - 0.42 * rec; sx = sy = 1 + 0.05 * draw - 0.16 * point + 0.16 * rec;
+        // the hand comes up from the palm, turns over and points; held a moment, then drawn back in
+        const pt = seg(k, 0, 0.3) - seg(k, 0.72, 1);
+        castPose(pt);
       } else { rot = (s.weapon.melee ? -0.7 : -0.12) * a * (1 - k * 0.2); dy = -0.4 * h * a; dx = s.weapon.melee ? -0.1 * w * a : 0; }
     }
     ctx.save();
