@@ -1,6 +1,7 @@
 import { levelInfo } from './lib/points';
 import House, { HouseTest } from './House';
 import { isNative, onAppUrl } from './lib/native';
+import { keepScreenOn } from './lib/awake';
 import { Share as NativeShare } from '@capacitor/share';
 import { completeSignInFromUrl } from './lib/account';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -1135,6 +1136,8 @@ export default function App() {
     window.setTimeout(endTrip, 2600);
   }
 
+  // the screen stays awake while a road is being followed (and is let go again at the end)
+  useEffect(() => { void keepScreenOn(!!trip); return () => { if (trip) void keepScreenOn(false); }; }, [!!trip]); // eslint-disable-line react-hooks/exhaustive-deps
   const arrived = useRef(false);
   const offCount = useRef(0);
   const lastReroute = useRef(0);

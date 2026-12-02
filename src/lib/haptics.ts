@@ -15,11 +15,13 @@ export function setHapticsEnabled(on: boolean): void {
 }
 
 /** A short buzz: light when you strike, heavier when you are struck; a tap for a button, a double pulse for good news (signing in, a find, an arrival) and a long one for a warning. */
-export function buzz(kind: 'hit' | 'hurt' | 'tap' | 'success' | 'warn'): void {
+export function buzz(kind: 'hit' | 'hurt' | 'tap' | 'success' | 'warn' | 'heavy' | 'rumble'): void {
   if (!hapticsEnabled()) return;
   if (isNative()) {
     if (kind === 'success') void Haptics.notification({ type: NotificationType.Success }).catch(() => undefined);
     else if (kind === 'warn') void Haptics.notification({ type: NotificationType.Warning }).catch(() => undefined);
+    else if (kind === 'heavy') { void Haptics.impact({ style: ImpactStyle.Heavy }).catch(() => undefined); window.setTimeout(() => void Haptics.impact({ style: ImpactStyle.Heavy }).catch(() => undefined), 90); window.setTimeout(() => void Haptics.impact({ style: ImpactStyle.Medium }).catch(() => undefined), 190); }
+    else if (kind === 'rumble') { for (let i = 0; i < 4; i++) window.setTimeout(() => void Haptics.impact({ style: ImpactStyle.Light }).catch(() => undefined), i * 70); }
     else void Haptics.impact({ style: kind === 'hurt' ? ImpactStyle.Heavy : kind === 'tap' ? ImpactStyle.Medium : ImpactStyle.Light }).catch(() => undefined);
-  } else navigator.vibrate?.(kind === 'hurt' ? 60 : kind === 'success' ? [18, 40, 28] : kind === 'warn' ? [50, 40, 50] : kind === 'tap' ? 12 : 20);
+  } else navigator.vibrate?.(kind === 'heavy' ? [90, 30, 90, 30, 60] : kind === 'rumble' ? [25, 25, 25, 25, 25, 25] : kind === 'hurt' ? 60 : kind === 'success' ? [18, 40, 28] : kind === 'warn' ? [50, 40, 50] : kind === 'tap' ? 12 : 20);
 }

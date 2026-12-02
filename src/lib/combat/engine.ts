@@ -20,6 +20,9 @@ const PERSON_HEIGHT = 0.3;
 const STRIKE_V = 1.2;
 /** How far along (of the way from the far end of the street to the player) a foe stands while it waits for its turn, and strikes from at 1. */
 const HOLD = 0.62;
+/** What a foe's blow sounds like, by what it is. */
+const meleeSound = (id: string): string => (['skeleton', 'wight', 'gjenganger'].includes(id) ? 'melee-undead' : ['brassspider', 'brasssphere', 'colossus'].includes(id) ? 'melee-metal' : ['bandit', 'banditmaned', 'banditscale', 'vampire', 'vampirelord', 'sorcerer'].includes(id) ? 'melee-humanoid' : 'melee-beast');
+
 /** The attack timings of the dragon close up (seconds): when the blow lands, when a breath starts to blast, and how long the whole attack is. */
 export const ATTACK = { bite: { hit: 1.12, total: 2.0 }, tail: { hit: 1.2, total: 2.1 }, breath: { hit: 0, blast: 0.95, total: 3.0 } }; // the feet are below the bottom of the screen when it is on you: you see the chest, not the whole body
 const lerpN = (a: number, b: number, t: number): number => a + (b - a) * t;
@@ -157,7 +160,13 @@ export class Game {
   /** Struck down with a potion in the pack: the fight waits for the answer. */
   downed = false;
   /** Told when a blow lands (hit) or is taken (hurt), so the phone can buzz. */
-  onBuzz?: (kind: 'hit' | 'hurt') => void;
+  onBuzz?: (kind: 'hit' | 'hurt' | 'heavy' | 'rumble') => void;
+  /** A sound the screen should make (a dragon's bite, a blow taken, a breath, a strike): named here, made there. */
+  onSfx?: (name: string) => void;
+  /** Burning or chilled (after a breath or a spell): health drains for a few seconds, with a crackle or a crack and a low shake of the phone. */
+  afflict: { kind: 'fire' | 'ice'; left: number; tick: number } | null = null;
+  /** What the last blow struck with, for its sound. */
+  strikeKind: 'blade' | 'blunt' | 'arrow' | 'magic' = 'blade';
   enemies: Enemy[] = [];
   effects: Effect[] = [];
   outcome: Outcome = 'fighting';
@@ -306,17 +315,17 @@ export class Game {
   // ---- blows ----
 
   /** The traveller takes a blow worth a share of their health (the share is the range for the foe's kind, scaled). */
-  private hurt(share: [number, number], scale = 1) {
+  private hurt(share: [number, number], scale = 1, sound = 'hurt') {
     if (this.outcome !== 'fighting' || this.downed) return;
     const [lo, hi] = share;
     this.health -= this.maxHealth * (lo + this.random() * (hi - lo)) * this.strength * scale;
-    this.shake = 0.5; this.hitFlash = 1; this.onBuzz?.('hurt');
+    this.shake = 0.5; this.hitFlash = 1; this.onBuzz?.(sound.startsWith('breathhit') ? 'heavy' : 'hurt'); this.onSfx?.(sound);
     if (this.health <= 0) { if (this.potions > 0) { this.health = 0; this.downed = true; } else { this.health = 0; this.outcome = 'lost'; } }
   }
 
   private damage(e: Enemy, amount: number, crit = false, ench?: Enchant | null) {
     if (e.state === 'dying') return;
-    e.hp -= amount; e.hurt = 0.18; this.onBuzz?.('hit');
+    e.hp -= amount; e.hurt = 0.18; this.onBuzz?.('hit'); this.onSfx?.('strike-' + this.strikeKind);
     // an Enchanted weapon leaves a little fire, frost or shock on the foe it strikes (only on that foe)
     if (ench) this.effects.push({ kind: 'enchant', style: ench, u0: e.u, v0: e.v - this.heightOf(e) * 0.55, u: e.u, v: e.v - this.heightOf(e) * 0.55, t: 0, life: 0.75, size: Math.max(0.6, Math.min(2.2, this.heightOf(e) * 4)) });
     this.effects.push({ kind: 'number', u0: e.u, v0: e.v - this.heightOf(e) * 0.8, u: e.u, v: e.v - this.heightOf(e) * 0.8, t: 0, life: 0.8, size: crit ? 1.4 : 1, value: Math.round(amount), crit });
@@ -334,6 +343,8 @@ export class Game {
     else if (w.cls === 'twohand') slot.style = slot.held < TAP_SECONDS ? 'sweep' : 'hammer';
     else if (w.cls === 'onehand') { slot.style = slot.alt ? 'back' : 'stab'; slot.alt = !slot.alt; }
     else slot.style = undefined;
+    this.strikeKind = w.cls === 'bow' ? 'arrow' : (w.cls === 'shock' || w.cls === 'frost' || w.cls === 'fire' || w.cls === 'drain') ? 'magic' : slot.style === 'hammer' ? 'blunt' : 'blade';
+    if (slot.style === 'hammer' || slot.style === 'cross') this.onSfx?.('cry'); // (the shout of a power blow)
     const fromU = slot.hand === 'both' ? 0.5 : slot.hand === 'right' ? (this.slots.length > 1 ? 0.65 : 0.6) : (this.slots.length > 1 ? 0.35 : 0.4);
     if (w.cls === 'bow' || w.cls === 'twohand' || mode === 'dual') { this.special(slot, strength, mode, fromU); return; }
     if (!target) { this.effects.push({ kind: w.melee ? 'miss' : w.cls === 'shock' ? 'bolt' : w.cls === 'frost' ? 'spike' : 'fireball', u0: fromU, v0: 1, u: slot.aim.u, v: slot.aim.v, t: 0, life: w.melee ? 0.3 : 0.4, size: strength }); return; }
@@ -536,16 +547,16 @@ export class Game {
         s.cool = (s.cool ?? 0.7) - dt;
         if (s.cool <= 0) {
           const options = (['bite', 'tail', 'breath'] as const).filter((k) => k !== s.last);
-          s.atk = options[Math.floor(this.random() * options.length)]; s.atkT = 0; s.dealt = false; s.last = s.atk; s.kind = this.random() < 0.5 ? 'fire' : 'ice';
+          s.atk = options[Math.floor(this.random() * options.length)]; s.atkT = 0; s.dealt = false; s.last = s.atk; s.kind = this.random() < 0.5 ? 'fire' : 'ice'; if (s.atk !== 'breath') this.onSfx?.('dragon-' + s.atk);
         }
       } else {
         s.atkT = (s.atkT ?? 0) + dt;
         const hitAt = s.atk === 'bite' ? ATTACK.bite.hit : s.atk === 'tail' ? ATTACK.tail.hit : ATTACK.breath.hit;
-        if (s.atk === 'breath' && !this.breath && !s.dealt && s.atkT >= ATTACK.breath.blast) this.breath = { t: 0, kind: s.kind ?? 'fire' }; // (it lands its own blow when the blast ends)
+        if (s.atk === 'breath' && !this.breath && !s.dealt && s.atkT >= ATTACK.breath.blast) { this.breath = { t: 0, kind: s.kind ?? 'fire' }; this.onSfx?.('breath-' + (s.kind ?? 'fire')); } // (it lands its own blow when the blast ends)
         if (s.atk !== 'breath' && !s.dealt && s.atkT >= hitAt) {
           s.dealt = true;
           const [lo, hi] = STRIKE_SHARE.medium;
-          this.health -= this.maxHealth * (lo + this.random() * (hi - lo)) * this.strength; this.shake = 0.7; this.hitFlash = 1; this.onBuzz?.('hurt');
+          this.health -= this.maxHealth * (lo + this.random() * (hi - lo)) * this.strength; this.shake = 0.7; this.hitFlash = 1; this.onBuzz?.('heavy'); this.onSfx?.('dragon-' + s.atk + '-hit');
           if (this.health <= 0) { if (this.potions > 0) { this.health = 0; this.downed = true; } else { this.health = 0; this.outcome = 'lost'; } }
         }
         if (s.atk === 'breath' && this.breath) s.dealt = true;
@@ -577,7 +588,17 @@ export class Game {
     this.hitFlash = Math.max(0, this.hitFlash - dt * 2.4);
     this.shoutT = Math.max(0, this.shoutT - dt);
     this.slowLeft = Math.max(0, this.slowLeft - dt);
-    if (this.breath) { this.breath.t += dt; if (this.breath.t >= 1.4) { this.breath = null; this.hurt(STRIKE_SHARE.strong, 1); } }
+    if (this.breath) { this.breath.t += dt; if (this.breath.t >= 1.4) { const bk = this.breath.kind; this.breath = null; this.hurt(STRIKE_SHARE.strong, 1, 'breathhit-' + bk); this.afflict = { kind: bk, left: 3.2, tick: 0.4 }; } }
+    if (this.afflict && this.outcome === 'fighting' && !this.downed) {
+      this.afflict.left -= dt; this.afflict.tick -= dt;
+      if (this.afflict.tick <= 0) {
+        this.afflict.tick = 0.55;
+        this.health -= this.maxHealth * 0.012 * this.strength; this.hitFlash = Math.max(this.hitFlash, 0.25);
+        this.onSfx?.(this.afflict.kind === 'fire' ? 'burn' : 'chill'); this.onBuzz?.('rumble');
+        if (this.health <= 0) { if (this.potions > 0) { this.health = 0; this.downed = true; } else { this.health = 0; this.outcome = 'lost'; } }
+      }
+      if (this.afflict.left <= 0) this.afflict = null;
+    }
     const edt = dt * (this.slowLeft > 0 ? SLOW_FACTOR : 1);
 
     // pending blows and the effects
@@ -659,7 +680,7 @@ export class Game {
           const fromV = e.v - this.heightOf(e) * 0.55;
           const toU = 0.5 + (this.random() - 0.5) * 0.2;
           this.effects.push({ kind: 'incoming', style, u0: e.u, v0: fromV, u: toU, v: 1.05, t: 0, life: 0.85, size: 1 });
-          this.pending.push({ t: 0.85, run: () => { this.hurt(STRIKE_SHARE.weak, 0.3); } });
+          this.pending.push({ t: 0.85, run: () => { this.hurt(STRIKE_SHARE.weak, 0.3, 'hit-' + style); if (style === 'fire' || style === 'ice') this.afflict = { kind: style, left: 1.6, tick: 0.5 }; } });
         } else if ((e.cd ?? 0) <= 0 && this.turn === null) {
           // its turn: it steps forward to strike (one at a time; the one that has waited longest goes first)
           const waiting = this.enemies.filter((o) => o.state === 'ready' && (o.cd ?? 0) <= 0 && !o.sky && !((o.type.ranged || o.archer) && (o.shots ?? 0) > 0));
@@ -677,7 +698,7 @@ export class Game {
         // the wind-up, then the blow, then it steps back
         if (e.t >= 0.7) {
           const [lo, hi] = STRIKE_SHARE[threatOf(e.type)];
-          this.health -= this.maxHealth * (lo + this.random() * (hi - lo)) * this.strength; this.onBuzz?.('hurt');
+          this.health -= this.maxHealth * (lo + this.random() * (hi - lo)) * this.strength; this.onBuzz?.(threatOf(e.type) === 'strong' ? 'heavy' : 'hurt'); this.onSfx?.(meleeSound(e.type.id));
           this.shake = 0.6; this.hitFlash = 1;
           e.state = 'retreat'; e.t = 0;
           if (this.health <= 0) { if (this.potions > 0) { this.health = 0; this.downed = true; } else { this.health = 0; this.outcome = 'lost'; } }

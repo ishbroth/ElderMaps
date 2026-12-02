@@ -90,14 +90,58 @@ function chant(c: AudioContext, dur: number, base: number, vol: number): void {
   roar(c, dur, [700, 520, 400], 3, vol * 0.12, 'bandpass', 0.3, 5);
 }
 
-export type Sfx = 'swing' | 'hit' | 'hurt' | 'arrow' | 'fire' | 'frost' | 'shock' | 'drain' | 'death' | 'shout' | 'potion' | 'win' | 'lose' | 'tap';
+/** A gruff shout from the chest, "arrgh": a falling pitch through the throat's resonances with a rasp of breath; one of four, picked at random. */
+function cry(c: AudioContext, variant = Math.floor(Math.random() * 4)) {
+  const t = c.currentTime;
+  const V = [
+    { f: 150, to: 88, dur: 0.55, fm: [650, 1050], vol: 0.34 }, { f: 128, to: 74, dur: 0.7, fm: [560, 880], vol: 0.36 },
+    { f: 175, to: 105, dur: 0.45, fm: [720, 1200], vol: 0.32 }, { f: 112, to: 66, dur: 0.8, fm: [500, 780], vol: 0.38 },
+  ][variant % 4];
+  const master = c.createGain(); master.gain.setValueAtTime(0.0001, t); master.gain.exponentialRampToValueAtTime(V.vol, t + 0.05); master.gain.setValueAtTime(V.vol, t + V.dur * 0.35); master.gain.exponentialRampToValueAtTime(0.0001, t + V.dur);
+  const bus = c.createGain();
+  for (const fq of V.fm) { const b = c.createBiquadFilter(); b.type = 'bandpass'; b.frequency.value = fq; b.Q.value = 5; bus.connect(b); b.connect(master); }
+  for (const mult of [1, 1.01, 0.5]) {
+    const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(V.f * mult, t); o.frequency.exponentialRampToValueAtTime(V.to * mult, t + V.dur);
+    const vib = c.createOscillator(); vib.frequency.value = 22 + Math.random() * 8; const vg = c.createGain(); vg.gain.value = V.f * 0.04; vib.connect(vg); vg.connect(o.frequency);
+    o.connect(bus); o.start(t); vib.start(t); o.stop(t + V.dur + 0.05); vib.stop(t + V.dur + 0.05);
+  }
+  master.connect(c.destination);
+  roar(c, V.dur, [900, 600, 400], 1.4, 0.16, 'bandpass', 0.5, 31);
+}
+/** A crunch of something breaking: a low thump, a burst of dull noise and a few bone-sharp clicks. */
+function crunch(c: AudioContext, vol = 0.5) {
+  tone(c, 0.22, 110, 38, vol, 'sine');
+  roar(c, 0.3, [1500, 500, 220], 0.8, vol * 0.7, 'lowpass');
+  for (let i = 0; i < 5; i++) click(c, 0.01 + Math.random() * 0.14, 0.01 + Math.random() * 0.02, 1400 + Math.random() * 2200, vol * (0.25 + Math.random() * 0.3));
+}
+/** A beast's or a dragon's growl: a low rough voice (a saw chopped by a fast tremble) with a throat's breath, rising and falling. */
+function growl(c: AudioContext, dur: number, base: number, vol: number) {
+  const t = c.currentTime;
+  const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + dur * 0.25); g.gain.setValueAtTime(vol, t + dur * 0.6); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.setValueAtTime(500, t); lp.frequency.linearRampToValueAtTime(1100, t + dur * 0.4); lp.frequency.linearRampToValueAtTime(380, t + dur);
+  for (const mult of [1, 1.5, 0.5]) {
+    const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(base * mult, t); o.frequency.linearRampToValueAtTime(base * mult * 1.25, t + dur * 0.45); o.frequency.linearRampToValueAtTime(base * mult * 0.8, t + dur);
+    const og = c.createGain(); og.gain.value = mult === 1 ? 0.6 : 0.28; o.connect(og); og.connect(lp); o.start(t); o.stop(t + dur + 0.05);
+  }
+  const chop = c.createGain(); chop.gain.value = 0.55;
+  const trem = c.createOscillator(); trem.type = 'square'; trem.frequency.value = 26; const tg = c.createGain(); tg.gain.value = 0.45; trem.connect(tg); tg.connect(chop.gain); trem.start(t); trem.stop(t + dur + 0.05);
+  lp.connect(chop); chop.connect(g); g.connect(c.destination);
+  roar(c, dur, [500, 800, 350], 1.2, vol * 0.45, 'bandpass', 0.4, 13);
+}
+/** The wet gulp of a potion: three glugs and a breath out. */
+function gulp(c: AudioContext) {
+  [0, 0.17, 0.34].forEach((at, i) => { tone(c, 0.12, 260 - i * 20, 120, 0.2, 'sine', at); roar(c, 0.12, [700, 350, 200], 2, 0.07, 'bandpass'); });
+  roar(c, 0.35, [2200, 1400, 900], 0.8, 0.07, 'bandpass');
+}
+
+export type Sfx = 'swing' | 'hit' | 'hurt' | 'arrow' | 'fire' | 'frost' | 'shock' | 'drain' | 'death' | 'shout' | 'potion' | 'win' | 'lose' | 'tap' | 'cry' | 'dragon-bite' | 'dragon-tail' | 'dragon-bite-hit' | 'dragon-tail-hit' | 'breath-fire' | 'breath-ice' | 'breathhit-fire' | 'breathhit-ice' | 'burn' | 'chill' | 'melee-beast' | 'melee-humanoid' | 'melee-undead' | 'melee-metal' | 'hit-fire' | 'hit-ice' | 'hit-dark' | 'hit-spell' | 'hit-arrow' | 'strike-blade' | 'strike-blunt' | 'strike-arrow' | 'strike-magic';
 export function sfx(kind: Sfx): void {
   const c = audio(); if (!c) return;
   switch (kind) {
     case 'swing': hiss(c, 0.22, 700, 2600, 0.22, 1.2); break;
-    case 'hit': tone(c, 0.16, 190, 55, 0.35, 'triangle'); hiss(c, 0.1, 1800, 400, 0.18, 0.8); break;
-    case 'hurt': tone(c, 0.3, 140, 45, 0.4, 'sawtooth'); hiss(c, 0.18, 900, 200, 0.2); break;
-    case 'arrow': tone(c, 0.12, 520, 180, 0.22, 'triangle'); hiss(c, 0.3, 2200, 5000, 0.12, 2); break;
+    case 'hit': tone(c, 0.12, 120, 50, 0.3, 'sine'); roar(c, 0.12, [1800, 700, 300], 0.8, 0.14, 'lowpass'); break;
+    case 'hurt': crunch(c, 0.4); break;
+    case 'arrow': roar(c, 0.42, [1400, 3200, 1500], 1.4, 0.07, 'bandpass'); roar(c, 0.3, [3000, 5200, 2600], 0.9, 0.025, 'highpass'); break; // (a whisper of wind, no twang)
     case 'fire': {
       // flames: a deep roar that swells and gutters, a rush of air at the start, and the crackle and pop of burning
       roar(c, 1.15, [900, 420, 260], 0.7, 0.42, 'lowpass', 0.4, 10);
@@ -121,8 +165,38 @@ export function sfx(kind: Sfx): void {
     }
     case 'drain': chant(c, 1.1, 82 + Math.random() * 8, 0.3); break;
     case 'death': tone(c, 0.4, 260, 60, 0.28, 'sawtooth'); hiss(c, 0.35, 1200, 150, 0.15); break;
-    case 'shout': tone(c, 0.9, 90, 55, 0.5, 'sawtooth'); tone(c, 0.9, 135, 80, 0.25, 'square'); hiss(c, 0.8, 500, 120, 0.25, 0.5, 'lowpass'); break;
-    case 'potion': tone(c, 0.1, 500, 700, 0.15, 'sine'); tone(c, 0.1, 600, 800, 0.15, 'sine', 0.12); tone(c, 0.12, 700, 900, 0.15, 'sine', 0.24); break;
+    case 'shout': {
+      // the Thu'um: a deep sub swell, a great voice sweeping from "oh" to "ah", a rush of wind and a slow, sinking wobble as time stretches
+      tone(c, 1.5, 48, 40, 0.42, 'sine'); tone(c, 1.5, 96, 62, 0.22, 'sawtooth');
+      chant(c, 1.4, 70, 0.34);
+      roar(c, 1.5, [300, 1400, 200], 0.7, 0.3, 'lowpass', 0.25, 3);
+      break;
+    }
+    case 'cry': cry(c); break;
+    case 'dragon-bite': growl(c, 1.0, 55, 0.4); for (let i = 0; i < 3; i++) click(c, 0.55 + i * 0.1, 0.03, 900 + i * 300, 0.3, 'bandpass'); break;
+    case 'dragon-tail': roar(c, 0.55, [700, 2600, 500], 1.1, 0.34, 'bandpass'); roar(c, 0.5, [300, 900, 250], 0.7, 0.2, 'lowpass'); break;
+    case 'dragon-bite-hit': crunch(c, 0.62); growl(c, 0.5, 48, 0.3); break;
+    case 'dragon-tail-hit': crunch(c, 0.7); tone(c, 0.4, 70, 28, 0.5, 'sine'); break;
+    case 'breath-fire': roar(c, 1.6, [700, 300, 160], 0.7, 0.5, 'lowpass', 0.4, 9); roar(c, 0.5, [500, 1800, 900], 1.1, 0.28, 'bandpass'); for (let i = 0; i < 22; i++) click(c, 0.05 + Math.random() * 1.4, 0.012 + Math.random() * 0.03, 1500 + Math.random() * 3500, 0.07 + Math.random() * 0.2); break;
+    case 'breath-ice': roar(c, 1.6, [500, 1500, 800], 5, 0.4, 'bandpass', 0.2, 3.5); roar(c, 1.6, [2400, 4500, 2600], 0.8, 0.1, 'highpass'); for (let i = 0; i < 9; i++) tone(c, 0.18, 2600 + Math.random() * 3000, 1900 + Math.random() * 1200, 0.05, 'sine', 0.1 + Math.random() * 1.2); break;
+    case 'breathhit-fire': crunch(c, 0.3); roar(c, 0.5, [900, 350, 180], 0.7, 0.4, 'lowpass', 0.4, 12); for (let i = 0; i < 10; i++) click(c, Math.random() * 0.5, 0.012, 1600 + Math.random() * 3000, 0.2); break;
+    case 'breathhit-ice': click(c, 0, 0.05, 2400, 0.5); tone(c, 0.5, 2600, 1500, 0.1, 'sine'); roar(c, 0.5, [2800, 1600, 1000], 2, 0.16, 'bandpass'); break;
+    case 'burn': for (let i = 0; i < 9; i++) click(c, Math.random() * 0.5, 0.01 + Math.random() * 0.025, 1400 + Math.random() * 3000, 0.06 + Math.random() * 0.14); roar(c, 0.6, [500, 300, 200], 0.8, 0.07, 'lowpass', 0.5, 11); break;
+    case 'chill': click(c, 0, 0.04, 2800, 0.3); tone(c, 0.3, 2200, 1700, 0.05, 'sine'); break;
+    case 'melee-beast': growl(c, 0.45, 95, 0.32); crunch(c, 0.34); break;
+    case 'melee-humanoid': tone(c, 0.18, 130, 55, 0.3, 'sine'); roar(c, 0.16, [1400, 600, 300], 0.8, 0.18, 'lowpass'); roar(c, 0.22, [900, 500, 400], 1, 0.08, 'bandpass'); break;
+    case 'melee-undead': for (let i = 0; i < 6; i++) click(c, Math.random() * 0.18, 0.015, 1800 + Math.random() * 1600, 0.25); tone(c, 0.2, 100, 45, 0.28, 'sine'); break;
+    case 'melee-metal': tone(c, 0.35, 880, 840, 0.1, 'triangle'); tone(c, 0.3, 1330, 1290, 0.07, 'triangle'); tone(c, 0.18, 110, 45, 0.3, 'sine'); click(c, 0, 0.03, 3500, 0.3); break;
+    case 'hit-fire': roar(c, 0.5, [900, 300, 160], 0.7, 0.34, 'lowpass', 0.4, 12); crunch(c, 0.2); break;
+    case 'hit-ice': click(c, 0, 0.05, 2600, 0.4); tone(c, 0.35, 2400, 1500, 0.07, 'sine'); crunch(c, 0.18); break;
+    case 'hit-dark': tone(c, 0.4, 110, 40, 0.34, 'sine'); roar(c, 0.45, [500, 250, 150], 0.9, 0.22, 'lowpass'); break;
+    case 'hit-spell': tone(c, 0.25, 160, 60, 0.3, 'sine'); roar(c, 0.25, [2200, 900, 400], 1.3, 0.16, 'bandpass'); break;
+    case 'hit-arrow': tone(c, 0.14, 190, 80, 0.3, 'sine'); click(c, 0, 0.03, 900, 0.3, 'bandpass'); break;
+    case 'strike-blade': roar(c, 0.1, [4500, 2500, 1200], 0.9, 0.2, 'highpass'); tone(c, 0.12, 140, 55, 0.22, 'sine'); break;
+    case 'strike-blunt': tone(c, 0.2, 95, 38, 0.5, 'sine'); roar(c, 0.25, [1300, 500, 200], 0.8, 0.3, 'lowpass'); click(c, 0.01, 0.03, 1100, 0.2); break;
+    case 'strike-arrow': tone(c, 0.12, 170, 70, 0.28, 'sine'); click(c, 0, 0.03, 800, 0.25, 'bandpass'); break;
+    case 'strike-magic': tone(c, 0.2, 120, 55, 0.25, 'sine'); roar(c, 0.2, [1500, 600, 300], 0.9, 0.12, 'lowpass'); break;
+    case 'potion': gulp(c); break;
     case 'win': [0, 0.14, 0.28].forEach((d, i) => tone(c, 0.35, [392, 494, 587][i], [392, 494, 587][i], 0.2, 'triangle', d)); break;
     case 'lose': tone(c, 0.6, 220, 110, 0.3, 'sawtooth'); tone(c, 0.6, 165, 82, 0.25, 'sawtooth', 0.2); break;
     case 'tap': tone(c, 0.05, 900, 700, 0.08, 'sine'); break;

@@ -86,7 +86,8 @@ export default function CombatScreen({ enchants, held = '', title, imageUrl, pla
       const skyPlan = plan.dragonSky && looked?.sky && looked.sky.fraction >= 0.12;
       const usedPlan: RaidPlan = skyPlan ? { worth: plan.worth, enemies: [], boss: 'dragon', waves: [], total: 1, dragonSky: true } : plan;
       const g = new Game({ plan: usedPlan, dragonSky: skyPlan && looked?.sky ? { v: looked.sky.v } : undefined, spawns: looked ?? { ...DEFAULT_SPAWNS, ...spawns }, arsenal, enchants, hands: ['onehand'], level, homeDragon: homeCity, potions, shouts, ratio: (e: Enemy) => { const f = assets.current.enemies[e.type.id]?.frames[0]; return f ? f.naturalWidth / f.naturalHeight : 0.45; } });
-      g.onBuzz = (kind) => { buzz(kind); if (kind === 'hit') sfx('hit'); else if (kind === 'hurt') sfx('hurt'); };
+      g.onBuzz = (kind) => buzz(kind); // (the sounds come by name, from onSfx, so a blow sounds like what struck)
+      g.onSfx = (name) => sfx(name as Parameters<typeof sfx>[0]);
       { const d = startHands(arsenal, dual, pair); g.arm({ left: d.left, right: d.right }); }
       game.current = g; if (import.meta.env.DEV) (window as unknown as { __game?: Game }).__game = g; setHands(g.slots.map((s) => s.weapon.cls));
       setPhase('fighting');
