@@ -16,9 +16,9 @@ const W = (cls: string, tier: number, name: string, cost: Record<string, number>
 const RECIPES: Recipe[] = [
   // the one-handed weapon is where everyone begins (tier 1 is free)
   W('onehand', 2, 'Steel Sword', { iron: 6, leather: 2 }), W('onehand', 3, 'Dwarven Blade', { gold: 5, iron: 4 }), W('onehand', 4, 'Ebony Blade', { ebony: 5, gold: 3 }),
-  W('twohand', 1, 'Iron Greatsword', { iron: 8, wood: 4, leather: 2 }), W('twohand', 2, 'Steel Battleaxe', { iron: 10, dwarven: 2, leather: 3 }), W('twohand', 3, 'Dwarven Warhammer', { gold: 8, iron: 6 }), W('twohand', 4, 'Ebony Greatblade', { ebony: 7, gold: 4 }),
+  W('twohand', 1, 'Iron Halberd', { iron: 8, wood: 4, leather: 2 }), W('twohand', 2, 'Steel Greatsword', { iron: 10, dwarven: 2, leather: 3 }), W('twohand', 3, 'Dwarven Battleaxe', { gold: 8, iron: 6 }), W('twohand', 4, 'Ebony Warhammer', { ebony: 7, gold: 4 }),
   // the Enchanted fifth tier (the same weapon as the top one, with an enchantment to pick): more pieces than the top weapon asks
-  W('onehand', 5, 'Enchanted Ebony Blade', { ebony: 8, gold: 4, dwarven: 2 }), W('twohand', 5, 'Enchanted Ebony Greatblade', { ebony: 10, gold: 5, dwarven: 3 }), W('bow', 5, 'Enchanted Ebony Bow', { ebony: 9, wood: 4, gold: 3 }),
+  W('onehand', 5, 'Enchanted Ebony Blade', { ebony: 8, gold: 4, dwarven: 2 }), W('twohand', 5, 'Enchanted Ebony Warhammer', { ebony: 10, gold: 5, dwarven: 3 }), W('bow', 5, 'Enchanted Ebony Bow', { ebony: 9, wood: 4, gold: 3 }),
   W('bow', 1, 'Hunting Bow', { wood: 6, leather: 3 }), W('bow', 2, 'Longbow', { wood: 8, iron: 3, leather: 2 }), W('bow', 3, 'Dwarven Bow', { gold: 4, wood: 6 }), W('bow', 4, 'Ebony Bow', { ebony: 4, wood: 6 }),
   W('shock', 1, 'Sparks', { stone: 4, gold: 1 }), W('shock', 2, 'Lightning', { stone: 6, gold: 2 }), W('shock', 3, 'Chain Lightning', { stone: 8, gold: 4, dwarven: 1 }), W('shock', 4, 'Thunderstorm', { stone: 10, gold: 6, ebony: 2 }),
   W('frost', 1, 'Ice Spike', { stone: 4, gold: 1 }), W('frost', 2, 'Ice Lance', { stone: 6, gold: 2 }), W('frost', 3, 'Glacier Spear', { stone: 8, gold: 4, dwarven: 1 }), W('frost', 4, "Winter's Fang", { stone: 10, gold: 6, ebony: 2 }),

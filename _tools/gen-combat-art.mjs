@@ -60,10 +60,10 @@ const WEAPONS = {
   steel1h: HAND1('a fine steel one-handed sword with a curved guard'),
   gilded1h: HAND1('a gilded golden elven one-handed sword with a curved, leaf-shaped blade'),
   night1h: HAND1('(ONE hand only, the left side of the picture empty) a black glass-like volcanic one-handed sword with a jagged green-black blade'),
-  iron2h: HANDS('a heavy iron two-handed greatsword with a long plain blade'),
-  steel2h: HANDS('a steel two-handed battleaxe with a broad double blade'),
-  gilded2h: HANDS('a gilded golden two-handed warhammer with ornate engraving'),
-  night2h: HANDS('an ebony two-handed greatsword: a long, slender, black blade with a gentle curve along its single edge that ends in a sharply pointed, curving tip, fine engraved detail along the spine and the flat of the blade, a dark ornate hilt wrapped in black cord with a small guard, a black glass finish with a faint green sheen; elegant and sharp, NOT chunky or jagged. The FIRST reference picture is the two hands of the player holding the old sword: keep the same hands, gloves, arms, camera angle, framing and magenta background exactly, and change only the sword to the one shown in the SECOND reference picture.'),
+  iron2h: HANDS('an iron halberd: a long wooden pole with an iron axe blade on one side, a back spike on the other and a spear point at the top, iron fittings and a leather-wrapped grip, held in both hands with the pole rising up and away'),
+  steel2h: HANDS('a steel two-handed greatsword with a long broad polished blade, a straight cross guard and a leather-wrapped grip'),
+  gilded2h: HANDS('a Dwarven (Dwemer) two-handed battleaxe of aged bronze and brass: a broad axe head with angular geometric Dwemer motifs and gear-like engravings, a heavy bronze haft with riveted bands, tarnished metal with green verdigris in the recesses'),
+  night2h: HANDS('an ebony two-handed warhammer: a heavy black glass-like volcanic head with angular faceted striking faces and a spiked back, gold-trimmed edges, a dark ornate haft wrapped in black cord, a faint green-black sheen'),
   hunterbow: HANDS('a simple wooden hunting bow with an arrow nocked, drawn back slightly'),
   longbow: HANDS('a long steel-reinforced longbow with an arrow nocked and drawn back'),
   gildedbow: HANDS('a gilded golden elven recurve bow with an arrow nocked and drawn back'),
@@ -101,7 +101,8 @@ Object.assign(REFS, { dragont0: ['dragonc0', 'dragon'], dragont1: ['dragong', 'd
 
 // the weapons by themselves (no hands), for the weapon wheel and the forge: each made from the picture with hands, keeping the very same weapon
 const SOLO = (what) => `${STYLE} A single video game item picture: ONLY the weapon from the reference picture, ${what}, with NO hands, NO gloves and NO arms, drawn alone, upright and slightly angled, filling the picture with a small margin, centred, exactly the same weapon design as in the reference picture, on a perfectly flat solid magenta (#FF00FF) background with no floor, no shadow and no text.`;
-const SOLOS = { iron1h: 'a plain iron one-handed sword', steel1h: 'a fine steel one-handed sword', gilded1h: 'a gilded golden elven one-handed sword', night1h: 'a black glass-like one-handed sword', iron2h: 'a heavy iron two-handed greatsword', steel2h: 'a steel two-handed battleaxe', gilded2h: 'a gilded golden two-handed warhammer', night2h: 'an ebony two-handed greatsword', hunterbow: 'a wooden hunting bow with an arrow nocked', longbow: 'a steel-reinforced longbow with an arrow nocked (remove the wrist guard, the forearm and the glove completely; show the bow alone)', gildedbow: 'a gilded golden elven recurve bow with an arrow nocked', nightbow: 'a black glass-like recurve bow with an arrow nocked' };
+const SOLOS = { iron1h: 'a plain iron one-handed sword', steel1h: 'a fine steel one-handed sword', gilded1h: 'a gilded golden elven one-handed sword', night1h: 'a black glass-like one-handed sword', iron2h: 'an iron halberd', steel2h: 'a steel two-handed greatsword', gilded2h: 'a Dwarven bronze battleaxe', night2h: 'an ebony warhammer', hunterbow: 'a wooden hunting bow with an arrow nocked', longbow: 'a steel-reinforced longbow with an arrow nocked (remove the wrist guard, the forearm and the glove completely; show the bow alone)', gildedbow: 'a gilded golden elven recurve bow with an arrow nocked', nightbow: 'a black glass-like recurve bow with an arrow nocked' };
+delete REFS.night2h; // (the ebony weapon is a warhammer now: no old reference)
 for (const [k, v] of Object.entries(SOLOS)) { WEAPONS[k + '-solo'] = SOLO(v); REFS[k + '-solo'] = k; }
 
 // the blades remade to sit in the hand the way the iron and steel ones do, the Dual Agony picture, and the realistic spellbooks (one per school)

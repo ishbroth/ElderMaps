@@ -98,7 +98,7 @@ export interface Weapon {
 const W = (cls: ItemCls, tier: Tier, name: string, damage: number, charge: number, swing: number, melee: boolean, art: string): Weapon => ({ cls, tier, name, damage, charge, swing, melee, art });
 const TABLE: Record<ItemCls, Weapon[]> = {
   onehand: [W('onehand', 1, 'Iron Sword', 16, 0.7, 0.45, true, 'iron1h'), W('onehand', 2, 'Steel Sword', 24, 0.7, 0.45, true, 'steel1h'), W('onehand', 3, 'Dwarven Blade', 36, 0.7, 0.45, true, 'gilded1h'), W('onehand', 4, 'Ebony Blade', 52, 0.7, 0.45, true, 'night1h')],
-  twohand: [W('twohand', 1, 'Iron Greatsword', 32, 1.3, 0.8, true, 'iron2h'), W('twohand', 2, 'Steel Battleaxe', 48, 1.3, 0.8, true, 'steel2h'), W('twohand', 3, 'Dwarven Warhammer', 72, 1.3, 0.8, true, 'gilded2h'), W('twohand', 4, 'Ebony Greatblade', 104, 1.3, 0.8, true, 'night2h')],
+  twohand: [W('twohand', 1, 'Iron Halberd', 32, 1.3, 0.8, true, 'iron2h'), W('twohand', 2, 'Steel Greatsword', 48, 1.3, 0.8, true, 'steel2h'), W('twohand', 3, 'Dwarven Battleaxe', 72, 1.3, 0.8, true, 'gilded2h'), W('twohand', 4, 'Ebony Warhammer', 104, 1.3, 0.8, true, 'night2h')],
   bow: [W('bow', 1, 'Hunting Bow', 22, 1, 0.5, false, 'hunterbow'), W('bow', 2, 'Longbow', 32, 1, 0.5, false, 'longbow'), W('bow', 3, 'Dwarven Bow', 48, 1, 0.5, false, 'gildedbow'), W('bow', 4, 'Ebony Bow', 70, 1, 0.5, false, 'nightbow')],
   shock: [W('shock', 1, 'Sparks', 18, 0.8, 0.4, false, 'shock'), W('shock', 2, 'Lightning', 28, 0.8, 0.4, false, 'shock'), W('shock', 3, 'Chain Lightning', 42, 0.8, 0.4, false, 'shock'), W('shock', 4, 'Thunderstorm', 60, 0.8, 0.4, false, 'shock')],
   frost: [W('frost', 1, 'Ice Spike', 20, 0.9, 0.45, false, 'frost'), W('frost', 2, 'Ice Lance', 30, 0.9, 0.45, false, 'frost'), W('frost', 3, 'Glacier Spear', 46, 0.9, 0.45, false, 'frost'), W('frost', 4, 'Winter\'s Fang', 66, 0.9, 0.45, false, 'frost')],
@@ -106,7 +106,7 @@ const TABLE: Record<ItemCls, Weapon[]> = {
   drain: [W('drain', 1, 'Life Drain', 12, 0, 0.1, false, 'drain'), W('drain', 2, 'Soul Siphon', 18, 0, 0.1, false, 'drain'), W('drain', 3, 'Vampiric Grasp', 26, 0, 0.1, false, 'drain'), W('drain', 4, 'Heart Tide', 38, 0, 0.1, false, 'drain')],
 };
 // the Enchanted fifth tier: the same weapon as the top one (no stronger), named for its enchantment once one is chosen
-for (const [cls, name] of [['onehand', 'Enchanted Ebony Blade'], ['twohand', 'Enchanted Ebony Greatblade'], ['bow', 'Enchanted Ebony Bow']] as [ItemCls, string][]) TABLE[cls].push({ ...TABLE[cls][3], tier: 5, name, enchanted: true });
+for (const [cls, name] of [['onehand', 'Enchanted Ebony Blade'], ['twohand', 'Enchanted Ebony Warhammer'], ['bow', 'Enchanted Ebony Bow']] as [ItemCls, string][]) TABLE[cls].push({ ...TABLE[cls][3], tier: 5, name, enchanted: true });
 export const weaponAt = (cls: ItemCls, tier: number): Weapon => TABLE[cls][Math.max(1, Math.min(TABLE[cls].length, Math.round(tier))) - 1];
 /** What each class is called on the wheel. */
 export const CLASS_NAME: Record<ItemCls, string> = { onehand: 'ONE-HANDED', twohand: 'TWO-HANDED', bow: 'BOW', shock: 'SHOCK', frost: 'FROST', fire: 'FIRE', drain: 'LIFE DRAIN' };
