@@ -63,9 +63,14 @@ export function stopSpeaking(): void {
   if (voiceAvailable()) window.speechSynthesis.cancel();
 }
 
+let lastSaid = { text: '', at: 0 };
 export function speak(text: string): void {
   if (!voiceEnabled() || !text) return;
   const synth = window.speechSynthesis;
+  // the same words are not started over while they are being said (or just were): a line that is asked for again and again would otherwise be cut off at its first words each time
+  const now = Date.now();
+  if (text === lastSaid.text && (synth.speaking || synth.pending || now - lastSaid.at < 6000)) return;
+  lastSaid = { text, at: now };
   synth.cancel();
   const u = new SpeechSynthesisUtterance(text);
   const rv = roadVoice();
@@ -86,30 +91,83 @@ export function speak(text: string): void {
   }, 1400);
 }
 
-/** The road's instruction, said the way a Nord guide would say it. */
-export function nordify(text: string): string {
-  if (roadVoice().id === 'imperial') return imperialise(text);
-  return text
-    .replace(/^Head out/i, 'Take to the road')
-    .replace(/^Arrive at your destination/i, 'You have arrived. Your journey ends here, traveller')
-    .replace(/\bTurn left\b/i, 'Turn left, wanderer')
-    .replace(/\bTurn right\b/i, 'Turn right, traveller')
-    .replace(/Make a U-turn/i, 'Turn about, you have lost the path')
-    .replace(/\bMerge\b/i, 'Join the high road')
-    .replace(/roundabout/i, 'great stone circle');
+const ONES = ['oh', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
+const TENS = ['', '', 'twenty', 'thirty', 'forty', 'fifty', 'sixty', 'seventy', 'eighty', 'ninety'];
+const pairSaid = (n: number, lead = false): string => (n < 20 ? (n < 10 && !lead ? 'oh ' + ONES[n] : ONES[n === 0 && lead ? 0 : n]) : TENS[Math.floor(n / 10)] + (n % 10 ? ' ' + ONES[n % 10] : ''));
+/** A number the way a road is numbered aloud: in pairs, never as hundreds (125 is "one twenty five", 101 "one oh one", 66 "sixty six", 5 "five"). */
+export function digitsSpoken(d: string): string {
+  const n = Number(d);
+  if (d.length === 1) return n === 0 ? 'zero' : ONES[n];
+  if (d.length === 2) return d[0] === '0' ? 'oh ' + ONES[n] : pairSaid(n, true);
+  if (d.length === 3) return (d[0] === '0' ? 'oh' : ONES[Number(d[0])]) + ' ' + (d.slice(1) === '00' ? 'hundred' : d[1] === '0' ? 'oh ' + ONES[Number(d[2])] : pairSaid(Number(d.slice(1)), true));
+  if (d.length === 4) return pairSaid(Number(d.slice(0, 2)), true) + ' ' + (d.slice(2) === '00' ? 'hundred' : d[2] === '0' ? 'oh ' + ONES[Number(d[3])] : pairSaid(Number(d.slice(2)), true));
+  return d.split('').map((c) => (c === '0' ? 'zero' : ONES[Number(c)])).join(' ');
+}
+const ROAD_WORDS: Record<string, string> = { Dr: 'Drive', St: 'Street', Rd: 'Road', Ln: 'Lane', Blvd: 'Boulevard', Ave: 'Avenue', Av: 'Avenue', Ct: 'Court', Pl: 'Place', Hwy: 'Highway', Pkwy: 'Parkway', Cir: 'Circle', Ter: 'Terrace', Fwy: 'Freeway', Trl: 'Trail', Sq: 'Square', Expy: 'Expressway', Aly: 'Alley' };
+const COMPASS: Record<string, string> = { N: 'north', S: 'south', E: 'east', W: 'west', NE: 'northeast', NW: 'northwest', SE: 'southeast', SW: 'southwest' };
+/** What a land calls its numbered highways. */
+const HIGHWAY: Record<string, string> = { imperial: 'the Imperial Highway', nord: 'the High Road', breton: "the King's Road", redguard: "the Sultan's Way", dunmer: 'the Ash Road', altmer: 'the Golden Way', bosmer: 'the Green Road', orsimer: 'the War Road', khajiit: 'the Caravan Road', argonian: 'the Marsh Causeway' };
+
+/** A road's name made ready to be said: abbreviations of road kinds spelt out (and others dropped, not spelt letter by letter), numbered routes as the land's highway, numbers in pairs. */
+export function roadSpoken(name: string, race = roadVoice().id): string {
+  let t = name.replace(/&amp;/g, 'and').replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  // a name given two ways ("Pacific Coast Hwy/CA-1"): the first is enough, unless it is only a code
+  const parts = t.split('/').map((p) => p.trim()).filter(Boolean);
+  if (parts.length > 1) t = parts.find((p) => !/^(?:[A-Z]{1,3}[ -]?\d+)/.test(p)) ?? parts[0];
+  // numbered routes: I-5, US-101, CA-1, SR 99, State Route 9, Highway 125, Route 66
+  t = t.replace(/\b(?:(?:I|US|SR|CA|NY|TX|FL|[A-Z]{2})[ -]|(?:State Route|State Highway|Highway|Hwy|Route|Rte|Interstate|County Road|CR)\.?\s?)(\d{1,4})([A-Z]?)\b(?:\s+([NSEW]{1,2})\b)?/g, (_m, d: string, _l: string, dir?: string) => (HIGHWAY[race] ?? HIGHWAY.imperial) + ' ' + digitsSpoken(d) + (dir && COMPASS[dir] ? ' ' + COMPASS[dir] : ''));
+  t = t.replace(/\bft\.?(?=\s|$)/gi, 'feet').replace(/\bmi\.?(?=\s|$)/gi, 'miles');
+  // St and Dr before a name are Saint and Doctor; after it they are the kind of road
+  t = t.replace(/\b(St|Dr)\.?(?=\s+[A-Z][a-z])/g, (_m, w: string, off: number) => (off === 0 || /(?:onto|on|to|toward|towards|at)\s$/i.test(t.slice(Math.max(0, off - 8), off)) ? (w === 'St' ? 'Saint' : 'Doctor') : ROAD_WORDS[w]));
+  t = t.replace(/\b(Dr|St|Rd|Ln|Blvd|Ave|Av|Ct|Pl|Hwy|Pkwy|Cir|Ter|Fwy|Trl|Sq|Expy|Aly)\.?(?=\s|$|,)/g, (_m, w: string) => ROAD_WORDS[w]);
+  t = t.replace(/\b(NE|NW|SE|SW|N|S|E|W)\b\.?/g, (m, w: string) => COMPASS[w] ?? m);
+  // any other run of capitals (a state code, MLK) is dropped rather than spelt out
+  t = t.replace(/\b[A-Z]{2,4}\b/g, (m) => (/^(?:USA|NASA)$/.test(m) ? m : ''));
+  const ORD = ['', 'first', 'second', 'third', 'fourth', 'fifth', 'sixth', 'seventh', 'eighth', 'ninth', 'tenth', 'eleventh', 'twelfth'];
+  t = t.replace(/\b(\d{1,4})(?:st|nd|rd|th)\b/gi, (_m, d: string) => (Number(d) >= 1 && Number(d) <= 12 ? ORD[Number(d)] : digitsSpoken(d)));
+  t = t.replace(/\b\d{1,6}\b/g, (d) => digitsSpoken(d));
+  return t.replace(/\s+/g, ' ').replace(/\s+([,.])/g, '$1').trim();
 }
 
-/** The same instruction as the Imperial guide says it: brisk, bright and very British. */
-function imperialise(text: string): string {
-  return text
-    .replace(/^Head out/i, 'Off we go')
-    .replace(/^Arrive at your destination/i, 'Splendid, you have arrived')
-    .replace(/\bTurn left\b/i, 'Turn left, if you please')
-    .replace(/\bTurn right\b/i, 'Turn right, if you please')
-    .replace(/Make a U-turn/i, 'Do turn around, traveller')
-    .replace(/\bMerge\b/i, 'Join the Imperial road')
-    .replace(/roundabout/i, 'roundabout, mind the traffic');
+/** Short lines each land's guide says on the road: {road} is the road's name. One is picked by the step, so it varies but stays the same for a step. */
+const LINES: Record<string, { left: string[]; right: string[]; straight: string[]; arrive: string[]; recalc: string[]; start: string[] }> = {
+  imperial: { left: ['Turn left onto {road}, if you please', 'Left onto {road}, and mind the traffic'], right: ['Turn right onto {road}, if you please', 'Right onto {road}, there is a good traveller'], straight: ['Continue along {road}', 'Keep on {road}'], arrive: ['Splendid, you have arrived'], recalc: ['Recalculating the road'], start: ['Off we go'] },
+  nord: { left: ['Turn left onto {road}, wanderer', 'Left, onto {road}, and keep your axe near'], right: ['Turn right onto {road}, traveller', 'Right, onto {road}, by Ysmir'], straight: ['Keep to {road}', 'Stay on {road}, the cold will pass'], arrive: ['You have arrived. Your journey ends here, traveller'], recalc: ['The road has changed. Finding another'], start: ['Take to the road'] },
+  breton: { left: ['If it pleases you, left onto {road}', 'Bear left upon {road}'], right: ['If it pleases you, right onto {road}', 'Bear right upon {road}'], straight: ['Continue upon {road}', 'Hold to {road}'], arrive: ['You have arrived, with grace'], recalc: ['A new road is sought'], start: ['Set forth, then'] },
+  redguard: { left: ['Left onto {road}, friend', 'Turn left onto {road}, swift and sure'], right: ['Right onto {road}, friend', 'Turn right onto {road}, swift and sure'], straight: ['Ride on along {road}', 'Straight on {road}'], arrive: ['You have arrived, friend. Well ridden'], recalc: ['A different road, then'], start: ['Ride out'] },
+  dunmer: { left: ['Turn left onto {road}, if you must', 'Left, onto {road}. Mind the ash'], right: ['Turn right onto {road}, if you must', 'Right, onto {road}. Mind the ash'], straight: ['Go on along {road}', 'Still {road}. Do not wander'], arrive: ['You have arrived. Try not to stay long'], recalc: ['You have strayed. Finding the way again'], start: ['Out you go'] },
+  altmer: { left: ['Turn left onto {road}, as is proper', 'Left onto {road}, gracefully now'], right: ['Turn right onto {road}, as is proper', 'Right onto {road}, gracefully now'], straight: ['Continue along {road}', 'Remain upon {road}'], arrive: ['You have arrived, and not a moment late'], recalc: ['Recalculating, though the first road was clearly better'], start: ['Begin, then'] },
+  bosmer: { left: ['Left onto {road}, quick now', 'Turn left on {road}, follow the leaves'], right: ['Right onto {road}, quick now', 'Turn right on {road}, follow the leaves'], straight: ['Keep going on {road}', 'Straight along {road}'], arrive: ['You are here. Good hunting'], recalc: ['New path, new plan'], start: ['Into the green we go'] },
+  orsimer: { left: ['Turn left onto {road}', 'Left. {road}. Go'], right: ['Turn right onto {road}', 'Right. {road}. Go'], straight: ['Keep on {road}', 'Straight. {road}'], arrive: ['You have arrived. Good'], recalc: ['Wrong road. Finding the right one'], start: ['March'] },
+  khajiit: { left: ['This one says turn left onto {road}', 'Left onto {road}, friend'], right: ['This one says turn right onto {road}', 'Right onto {road}, friend'], straight: ['Walk on along {road}, friend', 'Stay on {road}'], arrive: ['You have arrived, friend. May your road lead you to warm sands'], recalc: ['The road shifts. This one finds another'], start: ['The caravan moves'] },
+  argonian: { left: ['Turn left onto {road}', 'Left, onto {road}, quietly'], right: ['Turn right onto {road}', 'Right, onto {road}, quietly'], straight: ['Stay upon {road}', 'Follow {road}'], arrive: ['You have arrived. The hist is pleased'], recalc: ['The water has moved. Finding the way again'], start: ['Follow the road'] },
+};
+const pick = <T,>(list: T[], key: string): T => { let h = 0; for (let i = 0; i < key.length; i++) h = (h * 31 + key.charCodeAt(i)) >>> 0; return list[h % list.length]; };
+
+/** The road's instruction, said the way the chosen land's guide would say it: the road's name made sayable, a short line for the turn. */
+export function nordify(text: string): string {
+  const race = roadVoice().id;
+  const L = LINES[race] ?? LINES.imperial;
+  const t = text.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
+  if (/^arrive at your destination/i.test(t)) return pick(L.arrive, t);
+  if (/^head\b/i.test(t)) {
+    const toward = /\btoward\s+(.+)$/i.exec(t);
+    return pick(L.start, t) + (toward ? ', toward ' + roadSpoken(toward[1], race) : '');
+  }
+  if (/u-turn/i.test(t)) return race === 'imperial' ? 'Do turn around, traveller' : race === 'nord' ? 'Turn about, you have lost the path' : 'Turn around when you can';
+  const turn = /\bturn\s+(?:slight\s+|sharp\s+)?(left|right)(?:\s+(?:onto|on|toward)\s+(.+))?$/i.exec(t) ?? /\b(?:keep|bear|slight|sharp)\s+(left|right)(?:\s+(?:onto|on|toward)\s+(.+))?$/i.exec(t);
+  if (turn) {
+    const side = turn[1].toLowerCase() === 'left' ? L.left : L.right;
+    const line = pick(side, t);
+    return turn[2] ? line.split('{road}').join(roadSpoken(turn[2], race)) : line.split(' onto {road}').join('').split(' on {road}').join('').split(' upon {road}').join('').replace(/\s*,?\s*\{road\}\.?/g, '');
+  }
+  const cont = /\b(?:continue|stay|merge|take)\b.*?\b(?:onto|on)\s+(.+)$/i.exec(t);
+  if (cont && !/exit/i.test(t)) return pick(L.straight, t).split('{road}').join(roadSpoken(cont[1], race));
+  return roadSpoken(t.replace(/roundabout/i, race === 'nord' ? 'great stone circle' : 'roundabout'), race);
 }
+/** What is said when the road is found again after the rider left it. */
+export const recalcLine = (): string => { const race = roadVoice().id; return (LINES[race] ?? LINES.imperial).recalc[0]; };
+
 
 export function spokenDistance(meters: number): string {
   if (meters < 250) return `${Math.max(50, Math.round((meters * 3.281) / 50) * 50)} feet`;

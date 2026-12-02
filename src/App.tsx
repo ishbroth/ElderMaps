@@ -43,7 +43,7 @@ import Coin from './Coin';
 import { savedFaceIds } from './lib/faceid';
 import { buzz, hapticsEnabled, setHapticsEnabled } from './lib/haptics';
 import VoiceButton from './VoiceButton';
-import { nordify, setVoiceEnabled, speak, spokenDistance, stopSpeaking, voiceAvailable, voiceEnabled } from './lib/voice';
+import { nordify, recalcLine, setVoiceEnabled, speak, spokenDistance, stopSpeaking, voiceAvailable, voiceEnabled } from './lib/voice';
 import { loadWorld, type Metro, type World } from './lib/world';
 import TornFrame from './TornFrame';
 import TintLayer from './TintLayer';
@@ -700,6 +700,9 @@ export default function App() {
       // on the road
       const t = tripRef.current;
       if (t) {
+        // off the plotted road for a few fixes running (a different turn was taken): the road is found again from where the rider is
+        if (!snapToRoute(t.route, here, 70)) offCount.current += 1; else offCount.current = 0;
+        if (offCount.current >= 3 && !rerouting.current && Date.now() - lastReroute.current > 8000) { void rerouteFrom(here); }
         const p = progressAlong(t.route, here);
         { const now = Date.now(), lf = lastFixAt.current; if (lf && now - lf.t > 400) { const v = distanceMeters(lf.pos, here) / ((now - lf.t) / 1000); speedRef.current = speedRef.current ? speedRef.current * 0.6 + v * 0.4 : v; lastFixAt.current = { pos: here, t: now }; } else if (!lf) lastFixAt.current = { pos: here, t: now }; }
         setTrip({ ...t, step: p.step, toTurn: p.toTurn, remaining: p.remaining, gps: true });
@@ -1120,6 +1123,8 @@ export default function App() {
   }, [clearRoad]);
 
   function arrive(to: Spot) {
+    if (arrived.current) return; // (every position fix near the end came here, and the line was started over each time)
+    arrived.current = true;
     buzz('success');
     speak(nordify('Arrive at your destination'));
     discover(to);
@@ -1127,6 +1132,32 @@ export default function App() {
     window.setTimeout(endTrip, 2600);
   }
 
+  const arrived = useRef(false);
+  const offCount = useRef(0);
+  const lastReroute = useRef(0);
+  const rerouting = useRef(false);
+  /** The rider has left the way: a new road to the same place from here; the line, the steps and the voice start over on it. */
+  const rerouteFrom = async (here: LatLng) => {
+    const t = tripRef.current, map = mapRef.current;
+    if (!t || !map || rerouting.current) return;
+    rerouting.current = true; lastReroute.current = Date.now();
+    try {
+      say('FINDING THE ROAD AGAIN…');
+      const answer = await requestRoute(here, { lat: t.to.lat, lng: t.to.lng });
+      const cur = tripRef.current;
+      if (answer.kind !== 'route' || !cur) return;
+      const route = answer.route;
+      roadLayers.current.casing?.setPath(route.path); roadLayers.current.halo?.setPath(route.path);
+      { const cum = [0]; for (let i = 1; i < route.path.length; i++) cum.push(cum[i - 1] + distanceMeters(route.path[i - 1], route.path[i])); routeCum.current = cum; }
+      fogRoute.current = thin(route.path, 1500);
+      offCount.current = 0;
+      const nt = { ...cur, route, step: 0, toTurn: route.steps[0]?.meters ?? 0, remaining: route.meters };
+      tripRef.current = nt; setTrip(nt);
+      stage.current = { step: -1, n: 0 };
+      spokenStep.current = -1; spokenNear.current = -1;
+      speak(recalcLine());
+    } finally { rerouting.current = false; }
+  };
   // how far a place on the open card is from the person, and about how long it takes
   const [cardFix, setCardFix] = useState<LatLng | null>(null);
   useEffect(() => {
@@ -1149,6 +1180,7 @@ export default function App() {
       window.open(flightsUrl(to.real), '_blank', 'noopener');
       return;
     }
+    arrived.current = false; offCount.current = 0; lastReroute.current = 0;
     const answer = await requestRoute(from, dest);
     if (answer.kind !== 'route') { say(answer.kind === 'no_route' ? 'NO ROAD LEADS THERE' : 'THE ROAD CANNOT BE DRAWN RIGHT NOW'); return; }
     const route = answer.route;
@@ -1385,6 +1417,8 @@ export default function App() {
 
   const pal = PALETTE[look];
   const step = trip?.route.steps[trip.step];
+  // what the panel shows: at the very start the way to set out; after that the turn still to come, with the distance to it
+  const upcoming = trip && step ? (trip.step === 0 && trip.toTurn > step.meters - 60 ? step.text : trip.route.steps[trip.step + 1]?.text ?? `Arrive at ${trip.to.name}`) : '';
   const province = selected ? PROVINCES[selected.province] : null;
   const hint = useMemo(() => (zoomShown >= MAX_ZOOM ? 'THE MAP ENDS AT THE CITY GATES' : ''), [zoomShown]);
 
@@ -1492,8 +1526,8 @@ export default function App() {
         {trip && step && (
           <div className="em-nav">
             <div className="em-nav-turn">
-              <span className="em-nav-arrow" aria-hidden="true">{turnArrow(step.text)}</span>
-              <div className="em-nav-text"><b>{step.text}</b><i>{formatDistance(trip.toTurn)}</i></div>
+              <span className="em-nav-arrow" aria-hidden="true">{turnArrow(upcoming)}</span>
+              <div className="em-nav-text"><b>{upcoming}</b><i>{formatDistance(trip.toTurn)}</i></div>
             </div>
           </div>
         )}
