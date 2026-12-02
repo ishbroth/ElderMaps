@@ -365,7 +365,8 @@ const PEOPLE: Partial<Record<ProvinceId, string>> = { skyrim: 'Nord', highrock: 
 export function placeLine(province: ProvinceId, region?: string | null, home?: ProvinceId): string {
   const p = PROVINCES[province];
   const forms = REGION_TITLES[province];
-  const first = region ? forms[titleHash(region) % forms.length].split('{x}').join(region) : '';
+  // the state or province is named the way its cities are (Auckland, a city of Aucklandia, is in the Princedom of Aucklandia); the moniker is picked from its real name
+  const first = region ? forms[titleHash(region) % forms.length].split('{x}').join(loreName(region, province)) : '';
   // a place whose people are not those of the land it lies in is an outpost: its line names the land it is in
   if (home && isOutpost(province, home)) return [first, `${PROVINCES[home].name} [${PEOPLE[province] ?? p.name} Outpost]`].filter(Boolean).join(', ');
   return [first, EPITHET[province], p.name].filter(Boolean).join(', ');
