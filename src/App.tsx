@@ -10,7 +10,7 @@ import { glyph, glyphForCategory } from './lib/glyphs';
 import { settlementPic, wildPic } from './lib/glyphsMore';
 import { crestSvg, loadCrests } from './lib/crests';
 import { KIND_TITLE, PROVINCES, isOutpost, SEAS, kindTitle, loreName, saintWords, placeLine, readableInk, type ProvinceId } from './lib/lore';
-import { flightsUrl, formatDistance, formatMinutes, isOverseas, progressAlong, requestRoute, snapToRoute, turnArrow, type NavRoute } from './lib/navigation';
+import { estimateSeconds, flightsUrl, formatDistance, formatMinutes, isOverseas, progressAlong, requestRoute, snapToRoute, turnArrow, type NavRoute } from './lib/navigation';
 import { LOCAL_STYLE, PALETTE, WORLD_STYLES, localStyleFor, roadKitFor, roadKitName, type LookId } from './lib/styles';
 import { createStreetLayer, type StreetLayer } from './lib/streets';
 import { lazy, Suspense } from 'react';
@@ -1126,6 +1126,14 @@ export default function App() {
     window.setTimeout(endTrip, 2600);
   }
 
+  // how far a place on the open card is from the person, and about how long it takes
+  const [cardFix, setCardFix] = useState<LatLng | null>(null);
+  useEffect(() => {
+    if (!selected) return;
+    let off = false;
+    void getFix({ timeout: 5000, maximumAge: 300_000 }).then((f) => { if (!off) setCardFix({ lat: f.lat, lng: f.lng }); }).catch(() => undefined);
+    return () => { off = true; };
+  }, [selected?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const startTravel = async (to: Spot) => {
     buzz('tap');
     const map = mapRef.current;
@@ -1407,11 +1415,16 @@ export default function App() {
         {selected && province && !trip && (
           <aside className="em-card" style={{ ['--prov' as string]: readableInk(province) }}>
             <button type="button" className="em-card-x" onClick={() => setSelected(null)} aria-label="Close">×</button>
-            <div className="em-card-icon" dangerouslySetInnerHTML={{ __html: selected.kind === 'crest' ? crestSvg(selected.real, selected.iso2) : glyph(selected.pic ?? (selected.kind === 'landmark' ? glyphForCategory(selected.note) : selected.kind)) }} />
-            <h2><span translate="no">{selected.name}</span> {cleared.has(selected.id) ? <span className="em-status">[Purged]</span> : glimpsed.has(selected.id) ? <span className="em-status">[Glimpsed]</span> : seen.has(selected.id) ? <span className="em-status">[Found]</span> : <span className="em-status em-uncharted">Uncharted</span>}</h2>
-            {selected.id.startsWith('q:') && <p className="em-card-blurb em-quest-lore">{selected.note}</p>}
-            <p className="em-card-kind">{kindTitle(selected.kind, province.id, selected.real)} · {province.name}{world && isOutpost(province.id, world.homeProvinceAt(selected.lat, selected.lng)) ? ' [Outpost]' : ''}</p>
+            <div className="em-card-head">
+              <div className="em-card-icon" dangerouslySetInnerHTML={{ __html: selected.kind === 'crest' ? crestSvg(selected.real, selected.iso2) : glyph(selected.pic ?? (selected.kind === 'landmark' ? glyphForCategory(selected.note) : selected.kind)) }} />
+              <div className="em-card-titles">
+                <h2><span translate="no">{selected.name}</span> {cleared.has(selected.id) ? <span className="em-status">[Purged]</span> : glimpsed.has(selected.id) ? <span className="em-status">[Glimpsed]</span> : seen.has(selected.id) ? <span className="em-status">[Found]</span> : <span className="em-status em-uncharted">Uncharted</span>}</h2>
+                <p className="em-card-kind">{selected.pic === 'hearth' && selected.id === account.home?.placeId ? (account.home?.hearthName || 'Hearthstile') : <>{kindTitle(selected.kind, province.id, selected.real)} · {province.name}{world && isOutpost(province.id, world.homeProvinceAt(selected.lat, selected.lng)) ? ' [Outpost]' : ''}</>}</p>
+              </div>
+            </div>
             {selected.real !== selected.name && <p className="em-card-real">in the old tongue: {selected.real}</p>}
+            {selected.id.startsWith('q:') && <p className="em-card-blurb em-quest-lore">{selected.note}</p>}
+            {cardFix && (() => { const m = distanceMeters(cardFix, { lat: selected.lat, lng: selected.lng }); return <p className="em-card-trip">{formatDistance(m)} from you · {formatMinutes(estimateSeconds(m))}</p>; })()}
             {(!cleared.has(selected.id) || !seen.has(selected.id)) && (() => { const q = questOf(selected); const done = cleared.has(selected.id); return <>{!done && <p className="em-card-blurb em-card-foes">FOES: {q.foes}</p>}<p className="em-card-blurb em-card-foes">{done ? 'HELD' : 'SPOILS'}: {q.spoils}</p></>; })()}
             {account.session && !ledgerReady ? <GlimpseProgress long={false} fast /> : <div className="em-card-buttons em-card-buttons-one">
               <button type="button" className="em-btn" onClick={() => void startTravel(selected)}>EMBARK</button>

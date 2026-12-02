@@ -374,19 +374,21 @@ export class Game {
     const w = slot.weapon, tap = slot.held < TAP_SECONDS, crit = strength >= 0.98, au = slot.aim.u, av = slot.aim.v;
     const later = (t: number, run: () => void) => this.pending.push({ t, run });
     if (w.cls === 'bow') {
+      // the better the bow the faster the arrow flies (every one faster than the first arrows were)
+      const speedUp = Math.max(0, Math.min(3, w.tier - 1)), tapLife = [0.2, 0.18, 0.16, 0.14][speedUp], flightOf = [0.5, 0.44, 0.4, 0.36][speedUp];
       if (tap) {
         const t = this.pick(au, av), dmg = w.damage * 0.12;
         if (t && t.p >= WEAK_P) {
           const id = t.id, tu = t.u, tv = t.v - this.heightOf(t) * 0.55;
-          this.effects.push({ kind: 'arrow', u0: 0.5, v0: 1, u: tu, v: tv, t: 0, life: 0.22, size: 0.3, arc: 0 });
-          later(0.22, () => { const e = this.enemies.find((x) => x.id === id && x.state !== 'dying'); if (e) this.damage(e, dmg); });
+          this.effects.push({ kind: 'arrow', u0: 0.5, v0: 1, u: tu, v: tv, t: 0, life: tapLife, size: 0.3, arc: 0 });
+          later(tapLife, () => { const e = this.enemies.find((x) => x.id === id && x.state !== 'dying'); if (e) this.damage(e, dmg); });
         } else {
           // too far off: it flies a little way and drops
-          this.effects.push({ kind: 'arrow', u0: 0.5, v0: 1, u: 0.5 + (au - 0.5) * 0.35, v: 1 + (av - 1) * 0.35, t: 0, life: 0.25, size: 0.3, arc: 0 });
+          this.effects.push({ kind: 'arrow', u0: 0.5, v0: 1, u: 0.5 + (au - 0.5) * 0.35, v: 1 + (av - 1) * 0.35, t: 0, life: tapLife, size: 0.3, arc: 0 });
         }
         return;
       }
-      const dmg = w.damage * (0.3 + 0.7 * strength) * (crit ? 1.25 : 1), flight = 0.8;
+      const dmg = w.damage * (0.3 + 0.7 * strength) * (crit ? 1.25 : 1), flight = flightOf;
       this.effects.push({ kind: 'arrow', u0: 0.5, v0: 1, u: au, v: av, t: 0, life: flight, size: 0.6 + 0.4 * strength, arc: 0.1 });
       // the farther it was drawn the farther it carries: a fully drawn bow reaches the smallest, farthest foe the moment it appears
       const reach = WEAK_P * Math.pow(1 - Math.min(1, strength), 1.5);
