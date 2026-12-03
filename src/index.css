@@ -1075,3 +1075,11 @@ button { font: inherit; }
 .em-buildbar { position: relative; width: 100%; height: 3px; background: rgba(255, 255, 255, 0.12); overflow: hidden; margin: 2px 0; }
 .em-buildbar i { position: absolute; top: 0; bottom: 0; width: 35%; background: var(--sky-ink, #f2f2ee); box-shadow: 0 0 8px rgba(255, 244, 200, 0.7); animation: em-buildbar 1.1s ease-in-out infinite; }
 @keyframes em-buildbar { 0% { left: -35%; } 100% { left: 100%; } }
+
+/* the ME shield is the shield of the app's icon (wood and riveted steel, the nav arrow), by itself */
+.em-locate img { display: block; height: 46px; width: auto; pointer-events: none; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.65)); }
+.em-locate span, .em-locate svg { display: none; }
+/* the right edges of the zoom buttons line up with the share button, the compass and the shield */
+.em-mapshare, .em-compass, .em-locate, .em-zoom { right: max(14px, env(safe-area-inset-right)) !important; }
+/* CONSCRIPT wears the colours of the other switches beside it */
+.em-ledger-switches .em-conscript { background: transparent; color: var(--sky-dim, #9aa3a8); border-color: var(--sky-line, rgba(201, 194, 176, 0.45)); }

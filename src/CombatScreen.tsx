@@ -89,6 +89,7 @@ export default function CombatScreen({ enchants, held = '', title, imageUrl, pla
   /** The health bar as it is seen: a potion mends the real health at once but the bar takes a couple of seconds to fill, and every blow taken is taken off the bar as it lands. */
   const shownHp = useRef(-1);
   const lastHp = useRef(-1);
+  const hpBar = useRef<HTMLElement | null>(null);
   // the size of the whole fighting area (the screen below the phone's status bar): the canvas takes its shape
   const [size, setSize] = useState({ w: Math.max(1, window.innerWidth), h: Math.max(1, window.innerHeight) });
   useEffect(() => {
@@ -142,6 +143,7 @@ export default function CombatScreen({ enchants, held = '', title, imageUrl, pla
         g.update(dt);
         if (shownHp.current < 0) { shownHp.current = g.health; lastHp.current = g.health; }
         { const d = g.health - lastHp.current; lastHp.current = g.health; if (d < 0) shownHp.current = Math.max(0, shownHp.current + d); shownHp.current = Math.min(g.health, shownHp.current + g.maxHealth * 0.5 * dt); }
+        if (hpBar.current) hpBar.current.style.width = `${Math.max(0, (shownHp.current / g.maxHealth) * 100)}%`;
         draw(c, img, g, assets.current, zoomAt.current);
         if (++frame % 4 === 0) tick((n) => n + 1);
         if (g.outcome !== 'fighting' && !doneSent.current) { doneSent.current = true; onDone({ won: g.outcome === 'won', kills: { ...g.killedBy }, killed: g.killed, escaped: g.escaped, potionsUsed: potions - g.potions, shoutsUsed: shouts - g.shouts }); }
@@ -250,7 +252,7 @@ export default function CombatScreen({ enchants, held = '', title, imageUrl, pla
         <>
           <div className="em-combat-bar">
             <span className="em-combat-name">{title.toUpperCase()}</span>
-            <div className="em-health" aria-label="Health"><i style={{ width: `${Math.max(0, ((shownHp.current < 0 ? g.health : shownHp.current) / g.maxHealth) * 100)}%` }} /></div>
+            <div className="em-health" aria-label="Health"><i ref={hpBar} style={{ width: `${Math.max(0, ((shownHp.current < 0 ? g.health : shownHp.current) / g.maxHealth) * 100)}%`, transition: 'none' }} /></div>
             <span className="em-combat-left">{g.remaining} LEFT</span>
           </div>
           <div ref={box} className="em-combat-stage">
@@ -686,11 +688,13 @@ function drawHands(ctx: CanvasRenderingContext2D, g: Game, art: CombatAssets, W:
     let rot = outward - 0.08 * s.charge, dy = bob, dx = sway;
     const rest = (spell ? 0.08 : bothInPicture ? 0.24 : 0.3) * h * calm;   // (a magic hand rests higher, raised and on its side, cupping its flame)
     let sy = 1, sx = 1;
+    /** Which picture of a two-handed weapon is shown: held, heaved up over the head (tipped back), or coming straight down (seen from behind, edge-on); and how near a change of picture it is (the weapon narrows for a moment as it turns). */
+    let pose: 'hold' | 'up' | 'down' = 'hold', bump = 0;
     // a two-handed weapon held down to strike: the arms draw back, the elbows bend and the weapon rises up and back toward the shoulders, turning edge-on to the foe
     if (s.weapon.cls === 'twohand' && s.swing <= 0) {
       const c = easeIO(Math.min(1, s.charge)); drawnBack.set(s, c);
       // like a woodcutter raising an axe: the upper arms lift, the elbows bend and the forearms carry the grip up and back toward you, over the shoulders; the arms keep their width (nothing is squeezed)
-      if (c > 0.02) { dy += -0.42 * h * c + Math.sin(tt * 31) * 0.004 * h * c * c; sx = sy = 1 + 0.2 * c; rot = outward * (1 - c) - 0.1 * c; dx += w * 0.03 * c; }
+      if (c > 0.02) { dy += -0.42 * h * c + Math.sin(tt * 31) * 0.004 * h * c * c; sx = sy = 1 + 0.12 * c; rot = outward * (1 - c) - 0.06 * c; dx += w * 0.03 * c; pose = c > 0.55 ? 'up' : 'hold'; bump = Math.max(0, 1 - Math.abs(c - 0.55) / 0.12); }
     }
     // a spell hand is drawn in close and low, holding the magic in its palm; to cast it comes up, turns over and points (and a life drain keeps pointing while the finger is down)
     let castAmt = 0;
@@ -720,8 +724,11 @@ function drawHands(ctx: CanvasRenderingContext2D, g: Game, art: CombatAssets, W:
         // it starts from the drawn-back pose and comes straight down the screen, edge-on (the back of the head, the thin side of the blade), shortening as it goes away onto the foe, then returns
         // (straight down over the head, as a woodcutter's axe falls: it comes down and away onto the foe, getting smaller as it goes, the elbows straightening, then is brought back)
         const c0 = drawnBack.get(s) ?? 1, slam = seg(k, 0.1, 0.36), rec = seg(k, 0.55, 1);
-        const dy0 = -0.42 * h * c0, s0 = 1 + 0.2 * c0;
-        dy = dy0 + (0.36 * h - dy0) * slam - 0.36 * h * rec; sx = sy = s0 + (0.62 - s0) * slam + 0.38 * rec; rot = -0.1 * c0 * (1 - slam) + 0.1 * slam * (1 - rec); dx = w * 0.03 * c0 * (1 - slam);
+        const dy0 = -0.42 * h * c0, s0 = 1 + 0.12 * c0;
+        dy = dy0 + (0.3 * h - dy0) * slam - 0.3 * h * rec; sx = sy = s0 + (0.8 - s0) * slam + 0.2 * rec; rot = -0.06 * c0 * (1 - slam) + 0.06 * slam * (1 - rec); dx = w * 0.03 * c0 * (1 - slam);
+        // heaved up, then the weapon turns and comes down straight away from the player (the other picture: its back and edge), then it is brought back
+        pose = k < 0.12 ? (c0 > 0.55 ? 'up' : 'hold') : k < 0.58 ? 'down' : 'hold';
+        bump = Math.max(0, 1 - Math.abs(k - 0.12) / 0.06, 1 - Math.abs(k - 0.58) / 0.06);
       } else if (s.style === 'cross') {
         const draw = seg(k, 0, 0.25), cut = seg(k, 0.25, 0.7), rec = seg(k, 0.7, 1);
         dx = w * (0.32 * draw - 0.75 * cut + 0.43 * rec); dy = h * (-0.2 * draw - 0.15 * cut + 0.35 * rec); rot = 0.75 * draw - 1.7 * cut + 0.95 * rec;
@@ -731,6 +738,7 @@ function drawHands(ctx: CanvasRenderingContext2D, g: Game, art: CombatAssets, W:
         castPose(pt);
       } else { rot = (s.weapon.melee ? -0.7 : -0.12) * a * (1 - k * 0.2); dy = -0.4 * h * a; dx = s.weapon.melee ? -0.1 * w * a : 0; }
     }
+    if (s.weapon.cls === 'twohand' && bump > 0) sx *= 1 - 0.2 * bump;
     if (spell) {
       const want = castAmt > 0.5 ? 1 : 0, nowS = performance.now() / 1000, st = castMix.get(s) ?? { v: want, t: nowS };
       st.v += (want - st.v) * Math.min(1, (nowS - st.t) * 9); st.t = nowS; castMix.set(s, st);
@@ -751,7 +759,12 @@ function drawHands(ctx: CanvasRenderingContext2D, g: Game, art: CombatAssets, W:
       const grow = s.swing > 0 ? Math.max(0, 0.25 - s.swing * 1.2) / 0.25 : Math.min(1, (now - back) / 0.5);
       if (s.weapon.cls !== 'drain' || s.holding || grow > 0) drawOrb(ctx, s.weapon.cls as 'fire' | 'frost' | 'shock' | 'drain', -w / 2 + w * 0.2, -ih * 0.92 + ih * 0.1, w * 0.13, s.weapon.cls === 'drain' ? Math.max(s.charge, s.holding ? 0.6 : 0) : s.charge, grow, now);
     }
-    else if (img) { const bent = bentArm(img, s.weapon.art, s.weapon.cls) ?? (s.weapon.cls === 'twohand' ? longArms(img, s.weapon.art) : null); const pic = bent ? bent.cv : img; ctx.drawImage(s.weapon.enchanted ? glimmerOf(pic, s.weapon.art + (bent ? ':b' : '')) : pic, -w / 2, -h * 0.92, w, bent ? h * bent.hk : h); }
+    else if (img) {
+      const alt = s.weapon.cls === 'twohand' && pose !== 'hold' ? art.weapons[`${s.weapon.art}-${pose}`] : undefined, use = alt ?? img, key = alt ? `${s.weapon.art}-${pose}` : s.weapon.art;
+      const hh = w * (use.naturalHeight / use.naturalWidth);
+      const bent = bentArm(use, key, s.weapon.cls) ?? (s.weapon.cls === 'twohand' ? longArms(use, key) : null); const pic = bent ? bent.cv : use;
+      ctx.drawImage(s.weapon.enchanted ? glimmerOf(pic, key + (bent ? ':b' : '')) : pic, -w / 2, -hh * 0.92, w, bent ? hh * bent.hk : hh);
+    }
     else { ctx.fillStyle = isSpell(s.weapon.cls) ? SPELL_COLOR[s.weapon.cls] : '#aaa'; ctx.fillRect(-w * 0.1, -h * 0.9, w * 0.2, h * 0.9); }
     ctx.restore();
   });
