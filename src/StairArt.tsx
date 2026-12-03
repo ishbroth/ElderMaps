@@ -7,7 +7,11 @@ import type { Face } from './lib/house';
 
 type V3 = [number, number, number];
 const pts = (list: V3[]): string => list.map(([x, y, z]) => P(x, y, z).map((n) => Math.round(n * 10) / 10).join(',')).join(' ');
-const Poly = ({ p, fill, sw = 1.2, stroke = '#000' }: { p: V3[]; fill: string; sw?: number; stroke?: string }): ReactElement => <polygon points={pts(p)} fill={fill} stroke={stroke} strokeWidth={sw} strokeLinejoin="round" />;
+/** How much to darken a painted surface for a brightness (1 is as painted). */
+const dk = (b: number): number => Math.min(0.85, Math.max(0, (1 - b) * 0.8));
+const Poly = ({ p, fill, sw = 1.2, stroke = '#000', dark }: { p: V3[]; fill: string; sw?: number; stroke?: string; dark?: number }): ReactElement => (dark === undefined
+  ? <polygon points={pts(p)} fill={fill} stroke={stroke} strokeWidth={sw} strokeLinejoin="round" />
+  : <g><polygon points={pts(p)} fill={fill} stroke={stroke} strokeWidth={sw} strokeLinejoin="round" /><polygon points={pts(p)} fill={`rgba(0,0,0,${dark.toFixed(2)})`} stroke="none" /></g>);
 const Seg = ({ a, b, c = '#000', sw = 0.8, o = 0.6 }: { a: V3; b: V3; c?: string; sw?: number; o?: number }): ReactElement => { const [x1, y1] = P(...a); const [x2, y2] = P(...b); return <line x1={x1} y1={y1} x2={x2} y2={y2} stroke={c} strokeWidth={sw} strokeOpacity={o} strokeLinecap="round" />; };
 type Rect = { x: number; y: number; w: number; d: number; xc?: number; yc?: number };
 type Shape = { rect: Rect };
@@ -26,7 +30,7 @@ function uStairShape(r: { col: number; row: number; face?: Face; entry?: 0 | 1 }
 }
 
 /** The colours of a stairwell in a style. */
-export interface StairPal { floor: string; slab: string; faceL: string; faceR: string; cap: string; ink: string; dim: string; pit: string; pitWall: string; pitWall2: string; down: (i: number) => string; up: (i: number, k: number) => string }
+export interface StairPal { kDown: (i: number) => number; kUp: (i: number, k: number) => number; floor: string; slab: string; faceL: string; faceR: string; cap: string; ink: string; dim: string; pit: string; pitWall: string; pitWall2: string; down: (i: number) => string; up: (i: number, k: number) => string }
 const RAW = {"altmer":{"floor":[210,188,152],"wallL":[196,159,101],"wallR":[123,84,42]},"argonian":{"floor":[27,31,22],"wallL":[55,43,26],"wallR":[56,47,29]},"bosmer":{"floor":[113,72,40],"wallL":[142,114,70],"wallR":[59,40,22]},"breton":{"floor":[83,88,90],"wallL":[56,54,50],"wallR":[76,83,84]},"dwarven":{"floor":[81,88,71],"wallL":[54,49,24],"wallR":[54,49,24]},"hlaalu":{"floor":[109,83,63],"wallL":[118,77,44],"wallR":[121,80,45]},"imperial":{"floor":[152,112,79],"wallL":[89,58,39],"wallR":[91,60,41]},"khajiit":{"floor":[159,105,64],"wallL":[112,65,35],"wallR":[210,156,86]},"nordic":{"floor":[52,36,28],"wallL":[56,33,21],"wallR":[55,33,21]},"oblivion":{"floor":[94,69,42],"wallL":[123,77,22],"wallR":[63,22,28]},"orcish":{"floor":[66,55,48],"wallL":[68,43,32],"wallR":[52,40,32]},"redguard":{"floor":[164,108,65],"wallL":[185,136,86],"wallR":[102,64,39]},"redoran":{"floor":[66,27,14],"wallL":[47,20,14],"wallR":[69,25,14]},"telvanni":{"floor":[161,134,115],"wallL":[116,106,115],"wallR":[154,127,116]},"velothi":{"floor":[97,84,66],"wallL":[65,55,41],"wallR":[68,49,27]}} as Record<string, { floor: number[]; wallL: number[]; wallR: number[] }>;
 const mul = (c: number[], k: number): string => `rgb(${Math.round(Math.min(255, c[0] * k))},${Math.round(Math.min(255, c[1] * k))},${Math.round(Math.min(255, c[2] * k))})`;
 const lum = (c: number[]): number => 0.3 * c[0] + 0.59 * c[1] + 0.11 * c[2];
@@ -40,6 +44,7 @@ export function stairPal(style: string): StairPal {
   const p: StairPal = {
     // the floor and the two walls wear the painted texture of the style's own rooms (StairDefs), the colours only where that cannot load
     floor: `url(#st-${style}-f)`, slab: mul(step, 0.42), faceL: `url(#st-${style}-l)`, faceR: `url(#st-${style}-r)`, cap: mul(step, 1.05), ink: mul(step, 0.3), dim: mul(step, 0.4),
+    kDown: (i) => Math.max(0.12, 1 - i * 0.082), kUp: (i, k) => k * Math.max(0.35, 1 - i * 0.03),
     pit: 'rgb(6,5,4)', pitWall: mul(step, 0.16), pitWall2: mul(step, 0.1),
     down: (i) => mul(step, Math.max(0.12, 1 - i * 0.082)),
     up: (i, k) => mul(step, k * Math.max(0.35, 1 - i * 0.03)),
@@ -80,12 +85,11 @@ export function StairShell({ col, row, level, face, way, pal }: { col: number; r
     const corners = [at(u0, -W), at(u1, -W), at(u1, W), at(u0, W)];
     const xs = corners.map((p) => p[0]), ys = corners.map((p) => p[1]);
     const px0 = Math.min(...xs), px1 = Math.max(...xs), py0 = Math.min(...ys), py1 = Math.max(...ys);
-    const shade = (i: number): string => pal.down(i);
     const steps = Array.from({ length: n }, (_, i) => {
       const a = u0 + i * run, b = a + run, z = -(i + 1) * rise;
       return (
         <g key={`s${i}`}>
-          <Poly p={[at(a, -W, z), at(b, -W, z), at(b, W, z), at(a, W, z)]} fill={shade(i)} sw={0.9} stroke={i < 6 ? pal.ink : pal.dim} />
+          <Poly p={[at(a, -W, z), at(b, -W, z), at(b, W, z), at(a, W, z)]} fill={pal.floor} dark={dk(pal.kDown(i))} sw={0.9} stroke={i < 6 ? pal.ink : pal.dim} />
           {toward && <Poly p={[at(b, -W, z), at(b, W, z), at(b, W, z - rise), at(b, -W, z - rise)]} fill={pal.pitWall} sw={0.6} stroke={pal.dim} />}
         </g>
       );
@@ -105,7 +109,6 @@ export function StairShell({ col, row, level, face, way, pal }: { col: number; r
   } else {
     // the same flight from the other end: steps climbing from the open end toward the far end, up into the dark
     const u0 = CELL * 0.16, u1 = CELL - 3, run = (u1 - u0) / n, rise = 6.2;
-    const shade = (i: number, k: number): string => pal.up(i, k);
     const boxes = Array.from({ length: n }, (_, i) => {
       const a = u0 + i * run, b = a + run, z = (i + 1) * rise;
       const c0 = at(a, -W), c1 = at(b, W);
@@ -114,9 +117,9 @@ export function StairShell({ col, row, level, face, way, pal }: { col: number; r
         depth: bx0 + by0,
         el: (
           <g key={`b${i}`}>
-            <Poly p={[[bx0, by1, 0], [bx1, by1, 0], [bx1, by1, z], [bx0, by1, z]]} fill={shade(i, 0.55)} sw={0.9} stroke={pal.dim} />
-            <Poly p={[[bx1, by0, 0], [bx1, by1, 0], [bx1, by1, z], [bx1, by0, z]]} fill={shade(i, 0.38)} sw={0.9} stroke={pal.dim} />
-            <Poly p={[[bx0, by0, z], [bx1, by0, z], [bx1, by1, z], [bx0, by1, z]]} fill={shade(i, 1)} sw={0.9} stroke={i < 6 ? pal.ink : pal.dim} />
+            <Poly p={[[bx0, by1, 0], [bx1, by1, 0], [bx1, by1, z], [bx0, by1, z]]} fill={pal.faceL} dark={dk(pal.kUp(i, 0.8))} sw={0.9} stroke={pal.dim} />
+            <Poly p={[[bx1, by0, 0], [bx1, by1, 0], [bx1, by1, z], [bx1, by0, z]]} fill={pal.faceR} dark={dk(pal.kUp(i, 0.7))} sw={0.9} stroke={pal.dim} />
+            <Poly p={[[bx0, by0, z], [bx1, by0, z], [bx1, by1, z], [bx0, by1, z]]} fill={pal.floor} dark={dk(pal.kUp(i, 1))} sw={0.9} stroke={i < 6 ? pal.ink : pal.dim} />
           </g>
         ),
       };
@@ -173,7 +176,6 @@ export function UStairShell({ col, row, level, face, way, entry, pal }: { col: n
   if (way === 'down') {
     // the first flight is shallower when it goes away from the viewer (or the near rim would hide it), and the second the other way round
     const rE = sgn > 0 ? 4.2 : 2.4, rO = sgn > 0 ? 2.4 : 4.2, D = n * (rE + rO) + 8;
-    const shade = (d: number): string => pal.down(d * 0.8);
     const pt = (u: number, w: number): [number, number] => (sideways ? [along(u), w] : [w, along(u)]);
     // one open well across both flights (they are open to each other, as in a plan of a U stair), with a low handrail down the middle between them
     const outline = [pt(uA, aW[0]), pt(uA, bW[1]), pt(uEnd, bW[1]), pt(uEnd, aW[0])];
@@ -191,15 +193,15 @@ export function UStairShell({ col, row, level, face, way, entry, pal }: { col: n
     // the first flight goes down away from the open end; the landing; the second comes back down
     for (let i = 0; i < n; i++) {
       const bx = box(uA + i * run, uA + (i + 1) * run, eW[0], eW[1]), z = -(i + 1) * rE;
-      parts.push({ k: keyOf(bx, z), el: <Poly key={`e${i}`} p={flat(bx, z)} fill={shade(i)} sw={0.9} stroke={i < 6 ? pal.ink : pal.dim} /> });
+      parts.push({ k: keyOf(bx, z), el: <Poly key={`e${i}`} p={flat(bx, z)} fill={pal.floor} dark={dk(pal.kDown(i))} sw={0.9} stroke={i < 6 ? pal.ink : pal.dim} /> });
     }
     if (sgn > 0) for (let k = 0; k < n; k++) parts.push({ k: riserKey(uA + k * run, eW), el: <Poly key={`er${k}`} p={riser(uA + k * run, eW, -k * rE, -(k + 1) * rE)} fill={pal.pitWall} sw={0.6} stroke={pal.dim} /> });
     const lz = -n * rE;
     const land = box(uB, uEnd, aW[0], bW[1]);
-    parts.push({ k: keyOf(land, lz), el: <Poly key="land" p={flat(land, lz)} fill={shade(n)} sw={0.9} stroke={pal.dim} /> });
+    parts.push({ k: keyOf(land, lz), el: <Poly key="land" p={flat(land, lz)} fill={pal.floor} dark={dk(pal.kDown(n))} sw={0.9} stroke={pal.dim} /> });
     for (let j = 0; j < n; j++) {
       const bx = box(uB - (j + 1) * run, uB - j * run, oW[0], oW[1]), z = lz - (j + 1) * rO;
-      parts.push({ k: keyOf(bx, z), el: <Poly key={`o${j}`} p={flat(bx, z)} fill={shade(n + 1 + j)} sw={0.9} stroke={pal.dim} /> });
+      parts.push({ k: keyOf(bx, z), el: <Poly key={`o${j}`} p={flat(bx, z)} fill={pal.floor} dark={dk(pal.kDown(n + 1 + j))} sw={0.9} stroke={pal.dim} /> });
     }
     if (sgn < 0) for (let k = 0; k < n; k++) parts.push({ k: riserKey(uB - k * run, oW), el: <Poly key={`or${k}`} p={riser(uB - k * run, oW, lz - k * rO, lz - (k + 1) * rO)} fill={pal.pitWall} sw={0.6} stroke={pal.dim} /> });
     const mid = (aW[1] + bW[0]) / 2;
@@ -239,14 +241,13 @@ export function UStairShell({ col, row, level, face, way, entry, pal }: { col: n
   let flight: ReactElement[] = [];
   if (way === 'up') {
     const rise = 6.6;
-    const shade = (d: number, k: number): string => pal.up(d, k);
     const solid = (bx: B, top: number, d: number, id: string) => ({
       k: keyOf(bx),
       el: (
         <g key={id}>
-          <Poly p={[[bx.xa, bx.yb, 0], [bx.xb, bx.yb, 0], [bx.xb, bx.yb, top], [bx.xa, bx.yb, top]]} fill={shade(d, 0.55)} sw={0.9} stroke={pal.dim} />
-          <Poly p={[[bx.xb, bx.ya, 0], [bx.xb, bx.yb, 0], [bx.xb, bx.yb, top], [bx.xb, bx.ya, top]]} fill={shade(d, 0.38)} sw={0.9} stroke={pal.dim} />
-          <Poly p={flat(bx, top)} fill={shade(d, 1)} sw={0.9} stroke={d < 8 ? pal.ink : pal.dim} />
+          <Poly p={[[bx.xa, bx.yb, 0], [bx.xb, bx.yb, 0], [bx.xb, bx.yb, top], [bx.xa, bx.yb, top]]} fill={pal.faceL} dark={dk(pal.kUp(d, 0.8))} sw={0.9} stroke={pal.dim} />
+          <Poly p={[[bx.xb, bx.ya, 0], [bx.xb, bx.yb, 0], [bx.xb, bx.yb, top], [bx.xb, bx.ya, top]]} fill={pal.faceR} dark={dk(pal.kUp(d, 0.7))} sw={0.9} stroke={pal.dim} />
+          <Poly p={flat(bx, top)} fill={pal.floor} dark={dk(pal.kUp(d, 1))} sw={0.9} stroke={d < 8 ? pal.ink : pal.dim} />
         </g>
       ),
     });
@@ -273,13 +274,20 @@ const BASE = import.meta.env.BASE_URL;
 /** The textures a hallway or stairwell of a style wears: the painted floor and the two painted walls of the style's own room (the pictures of the rooms have solid walls, so there are no doorways in them to show). */
 export function StairDefs({ style }: { style: string }): ReactElement {
   const src = `${BASE}house/${style}/hallway.webp`;
-  const tile = (id: string, rx: number, ry: number, rw: number, rh: number, k: number, shade: number) => (
-    <pattern key={id} id={id} patternUnits="userSpaceOnUse" x="0" y="0" width={rw * k} height={rh * k}>
-      <image href={src} x={-rx * k} y={-ry * k} width={1024 * k} height={820 * k} preserveAspectRatio="none" />
-      <rect width={rw * k} height={rh * k} fill="#000" opacity={shade} />
+  // a wall tile is the painted piece twice, the second mirrored, so where one tile meets the next the picture carries on (no seam, no block); the floor is the piece as it is
+  const tile = (id: string, rx: number, ry: number, rw: number, rh: number, k: number, shade: number, mirror: 'xy' | 'none') => (
+    <pattern key={id} id={id} patternUnits="userSpaceOnUse" x="0" y="0" width={rw * k * (mirror === 'xy' ? 2 : 1)} height={rh * k * (mirror === 'xy' ? 2 : 1)}>
+      {[0, 1].slice(0, mirror === 'xy' ? 2 : 1).flatMap((i) => [0, 1].slice(0, mirror === 'xy' ? 2 : 1).map((j) => (
+        <svg key={`${i}${j}`} x={i * rw * k} y={j * rh * k} width={rw * k} height={rh * k}>
+          <g transform={`translate(${i ? rw * k : 0} ${j ? rh * k : 0}) scale(${i ? -1 : 1} ${j ? -1 : 1})`}>
+            <image href={src} x={-rx * k} y={-ry * k} width={1024 * k} height={820 * k} preserveAspectRatio="none" />
+          </g>
+        </svg>
+      )))}
+      <rect width={rw * k * (mirror === 'xy' ? 2 : 1)} height={rh * k * (mirror === 'xy' ? 2 : 1)} fill="#000" opacity={shade} />
     </pattern>
   );
-  return <defs>{tile(`st-${style}-f`, 380, 500, 280, 110, 0.42, 0)}{tile(`st-${style}-l`, 250, 340, 150, 110, 0.55, 0.08)}{tile(`st-${style}-r`, 650, 340, 150, 110, 0.55, 0.02)}</defs>;
+  return <defs>{tile(`st-${style}-f`, 380, 500, 280, 110, 0.42, 0, 'none')}{tile(`st-${style}-l`, 250, 340, 150, 110, 0.55, 0.08, 'xy')}{tile(`st-${style}-r`, 650, 340, 150, 110, 0.55, 0.02, 'xy')}</defs>;
 }
 
 type Pt = [number, number];

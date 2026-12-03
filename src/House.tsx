@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { Account } from './lib/account';
 import { db } from './lib/account';
 import {
-  COLS, ENTRY_AT, LEVELS, ROOM_DEFS, ROWS, stairDir, applyBuild, applyDemolish, applyFurnish, applyPlace, buildRecipe, checkIn, hasWayDown, hasWayUp, newVault, slotOf, INSTRUMENTS, INSTRUMENT_NAMES, furnishRecipe, furnitureOf, hasDecon, isDoorCell, normalize, roomAt, roomDef, stairOptions, whyNotBuild, whyNotDemolish,
+  COLS, ENTRY_AT, LEVELS, ROOM_DEFS, ROWS, openCell, stairDir, applyBuild, applyDemolish, applyFurnish, applyPlace, buildRecipe, checkIn, hasWayDown, hasWayUp, newVault, slotOf, INSTRUMENTS, INSTRUMENT_NAMES, furnishRecipe, furnitureOf, hasDecon, isDoorCell, normalize, roomAt, roomDef, stairOptions, whyNotBuild, whyNotDemolish,
   applySettler, applyRename, moodAt, settlersWaiting,
   type Face, type LootBag, type RoomType, type StairDir, type StairShape, type VaultHome, type VaultRoom,
 } from './lib/house';
@@ -249,7 +249,13 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
   const canUp = hasWayDown(vault, level);
   const canDown = level > 0 && hasWayUp(vault, level);
   const entryIdx = vault.rooms.findIndex((r) => r.type === 'entry');
-  const has = useCallback((lv: number, col: number, row: number) => !!roomAt(vault, lv, col, row), [vault]);
+  const has = useCallback((lv: number, col: number, row: number, fc?: number, fr?: number) => {
+    const rm = roomAt(vault, lv, col, row);
+    if (!rm) return false;
+    // (asked from a cell: the side of a stairwell is a wall, only its open end joins)
+    if (rm.type === 'stairs' && fc !== undefined) { const oc = openCell(rm); return !!oc && oc[0] === fc && oc[1] === fr; }
+    return true;
+  }, [vault]);
   const at = useCallback((col: number, row: number) => roomAt(vault, level, col, row), [vault, level]);
 
   const [mode, setMode] = useState<'layout' | 'mid' | 'close'>('layout');
@@ -315,7 +321,8 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
   const targetFor = (): Cam => {
     const room = focus !== null ? vault.rooms[focus] : undefined;
     if (preview) {
-      const gh = armsOf({ type: preview.type, level, col: preview.col, row: preview.row, furniture: [] } as VaultRoom, (lv, c, r2) => has(lv, c, r2) || (lv === level && c === preview.col && r2 === preview.row));
+      const pe = preview.extra as { shape?: StairShape; side?: Face | null } | undefined;
+      const gh = armsOf({ type: preview.type, level, col: preview.col, row: preview.row, furniture: [], ...(preview.type === 'stairs' ? { face: pe?.side ?? 'l', ...(pe?.shape === 'u' ? { shape: 'u' as const, entry: 0 as const } : {}) } : {}) } as VaultRoom, (lv, c, r2) => has(lv, c, r2) || (lv === level && c === preview.col && r2 === preview.row));
       const gb = boxOf(gh); const usable = Math.max(140, size.h - 90);
       return { cx: gb.cx, cy: gb.cy, k: Math.min(size.w / (gb.w + 40), usable / (gb.h + 40), 3.4), oy: -45 };
     }
@@ -505,7 +512,10 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
     return [S(rc.x, rc.y + rc.d, z), S(rc.x, rc.y, z), S(rc.x + rc.w, rc.y, z)];
   };
 
-  const ghost = preview ? ({ type: preview.type, level, col: preview.col, row: preview.row, furniture: [], style } as VaultRoom) : null;
+  /** The side a stairwell being tried opens onto: the one turned to, else the first that works, else the left. */
+  const pextra = preview?.extra as { dir?: StairDir; shape?: StairShape; side?: Face | null } | undefined;
+  const ghostFace: Face | undefined = preview?.type === 'stairs' ? (pextra?.side ?? stairOptions(vault, level, preview.col, preview.row, pextra?.dir ?? 'down', pextra?.shape ?? 'straight')[0] ?? 'l') : undefined;
+  const ghost = preview ? ({ type: preview.type, level, col: preview.col, row: preview.row, furniture: [], style, ...(preview.type === 'stairs' ? { face: ghostFace, ...(pextra?.shape === 'u' ? { shape: 'u' as const, entry: 0 as const } : {}) } : {}) } as VaultRoom) : null;
   const has2 = (lv: number, c: number, r2: number) => has(lv, c, r2) || (!!preview && lv === level && c === preview.col && r2 === preview.row);
   const ghostArms = ghost ? armsOf(ghost, has2) : [];
   const scene: React.ReactElement[] = [];
@@ -531,7 +541,7 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
     }
     if (type === 'hallway') {
       // a hallway is a plain corridor in the style's own material: it has no doorway of its own, only the ones cut where a room joins it
-      const pal = stairPal(rs), lv = r.level, nb = { l: has(lv, r.col - 1, r.row), r: has(lv, r.col + 1, r.row), b: has(lv, r.col, r.row - 1), f: has(lv, r.col, r.row + 1) };
+      const pal = stairPal(rs), lv = r.level, nb = { l: has(lv, r.col - 1, r.row, r.col, r.row), r: has(lv, r.col + 1, r.row, r.col, r.row), b: has(lv, r.col, r.row - 1, r.col, r.row), f: has(lv, r.col, r.row + 1, r.col, r.row) };
       const cell = [[r.col * CELL, r.row * CELL], [(r.col + 1) * CELL, r.row * CELL], [(r.col + 1) * CELL, (r.row + 1) * CELL], [r.col * CELL, (r.row + 1) * CELL]];
       const all = cell.flatMap(([x, y]) => [S(x, y, -12), S(x, y, keep + 12)]);
       const bx = Math.min(...all.map((q) => q[0])) - 8, by = Math.min(...all.map((q) => q[1])) - 8, bw = Math.max(...all.map((q) => q[0])) - bx + 16, bh = Math.max(...all.map((q) => q[1])) - by + 16;
@@ -555,10 +565,11 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
     if (type !== 'hallway') {
       const pal = stairPal(rs), CW = 23, CH = Math.max(52, Math.min(keep * 0.55, 62));
       const links: { along: 'x' | 'y'; lo: number; hi: number; pos: number }[] = [];
+      const joined = (o: VaultRoom | undefined, c: number): o is VaultRoom => { if (!o) return false; if (o.type !== 'stairs') return true; const oc = openCell(o); return !!oc && oc[0] === c && oc[1] === r.row; };
       const lft = at(r.col - 1, r.row);
-      if (lft) { const l = armsOf(lft, has)[0]; if (rc.x - (l.x + l.w) > 2) links.push({ along: 'x', lo: l.x + l.w, hi: rc.x, pos: l.yc ?? (Math.max(rc.y, l.y) + Math.min(rc.y + rc.d, l.y + l.d)) / 2 }); }
+      if (joined(lft, r.col)) { const l = armsOf(lft, has)[0]; if (rc.x - (l.x + l.w) > 2) links.push({ along: 'x', lo: l.x + l.w, hi: rc.x, pos: l.yc ?? (Math.max(rc.y, l.y) + Math.min(rc.y + rc.d, l.y + l.d)) / 2 }); }
       for (let c = r.col; c < r.col + roomDef(type).slots; c++) {
-        const bk = at(c, r.row - 1); if (!bk) continue;
+        const bk = at(c, r.row - 1); if (!joined(bk, c)) continue;
         const b = armsOf(bk, has)[0];
         if (rc.y - (b.y + b.d) > 2) links.push({ along: 'y', lo: b.y + b.d, hi: rc.y, pos: b.xc ?? (Math.max(rc.x, b.x, c * CELL) + Math.min(rc.x + rc.w, b.x + b.w, (c + 1) * CELL)) / 2 });
       }
@@ -585,10 +596,14 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
       <svg key={`d${idx}`} className="em-bldg-deco" style={{ left: bx, top: by }} width={bw} height={bh} viewBox={`${bx} ${by} ${bw} ${bh}`} aria-hidden="true">
         {caps.map((cp, i) => <polyline key={`c${i}`} points={pts(cp)} fill="none" stroke="#3a3128" strokeWidth="4" strokeLinejoin="round" strokeLinecap="round" />)}
         {doors.map((d, i) => {
-          // the style's own painted doorway, set flat in the wall where the rooms join (its foot on the floor line, its middle on the doorway's place)
-          const [ox, oy] = d.wall === 'L' ? S(rc.x, d.pos) : S(d.pos, rc.y);
-          const ux = d.wall === 'L' ? -KX : KX;
-          return <image key={`o${i}`} href={`${BASE}house/${rs}/door.webp`} x={-DOOR_W / 2} y={-DOOR_H} width={DOOR_W} height={DOOR_H} preserveAspectRatio="xMidYMax meet" transform={`matrix(${ux} ${KY} 0 1 ${ox} ${oy})`} />;
+          // the doorway cut in the wall: a frame in the style's own colour and shape, the dark opening, and the light beyond it
+          return (
+            <g key={`o${i}`}>
+              <polygon points={pts(d.outer)} fill={look.frame} stroke="#1a120a" strokeWidth="1.2" strokeLinejoin="round" />
+              <polygon points={pts(d.inner)} fill={look.inner} />
+              <polygon points={pts(d.lit)} fill={look.glow} fillOpacity="0.5" />
+            </g>
+          );
         })}
       </svg>,
     );
@@ -616,7 +631,23 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
     scene.push(<div key={`r${idx}`} className="em-bldg-room-g">{parts}</div>);
   }
 
-  if (ghost) scene.push(<div key="ghost" className="em-bldg-room-g em-bldg-ghost">{ghostArms.flatMap((arm, i) => art(ghost.type, arm, `gh-${i}`, style))}</div>);
+  if (ghost) {
+    const gx = preview?.extra as { dir?: StairDir; shape?: StairShape; side?: Face | null } | undefined;
+    const gl = ghost.level;
+    const gnb = { l: has2(gl, ghost.col - 1, ghost.row), r: has2(gl, ghost.col + 1, ghost.row), b: has2(gl, ghost.col, ghost.row - 1), f: has2(gl, ghost.col, ghost.row + 1) };
+    if (ghost.type === 'hallway') {
+      const pal = stairPal(style);
+      const all = [[ghost.col, ghost.row], [ghost.col + 1, ghost.row], [ghost.col + 1, ghost.row + 1], [ghost.col, ghost.row + 1]].flatMap(([c, r2]) => [S(c * CELL, r2 * CELL, -12), S(c * CELL, r2 * CELL, keep + 12)]);
+      const bx = Math.min(...all.map((q) => q[0])) - 8, by = Math.min(...all.map((q) => q[1])) - 8, bw = Math.max(...all.map((q) => q[0])) - bx + 16, bh = Math.max(...all.map((q) => q[1])) - by + 16;
+      scene.push(<div key="ghost" className="em-bldg-room-g em-bldg-ghost"><svg className="em-bldg-deco" style={{ left: bx, top: by }} width={bw} height={bh} viewBox={`${bx} ${by} ${bw} ${bh}`} aria-hidden="true"><StairDefs style={style} /><HallShell col={ghost.col} row={ghost.row} nb={gnb} pal={pal} H={Math.min(keep * 0.55, 62)} /></svg></div>);
+    } else if (ghost.type === 'stairs') {
+      const pal = stairPal(style), face = ghostFace ?? 'l', rc = ghostArms[0], up = gx?.dir !== 'up';   // (a flight that goes up a floor is seen climbing)
+      const xs = [rc.x, rc.x + rc.w], ys = [rc.y, rc.y + rc.d];
+      const all = xs.flatMap((x) => ys.flatMap((y) => [S(x, y, -120), S(x, y, 125)]));
+      const bx = Math.min(...all.map((q) => q[0])) - 12, by = Math.min(...all.map((q) => q[1])) - 12, bw = Math.max(...all.map((q) => q[0])) - bx + 24, bh = Math.max(...all.map((q) => q[1])) - by + 24;
+      scene.push(<div key="ghost" className="em-bldg-room-g em-bldg-ghost"><svg className="em-bldg-deco" style={{ left: bx, top: by }} width={bw} height={bh} viewBox={`${bx} ${by} ${bw} ${bh}`} aria-hidden="true"><StairDefs style={style} />{gx?.shape === 'u' ? <UStairShell col={ghost.col} row={ghost.row} level={gl} face={face} way={up ? 'up' : 'down'} entry={0} pal={pal} /> : <StairShell col={ghost.col} row={ghost.row} level={gl} face={face} way={up ? 'up' : 'down'} pal={pal} />}</svg></div>);
+    } else scene.push(<div key="ghost" className="em-bldg-room-g em-bldg-ghost">{ghostArms.flatMap((arm, i) => art(ghost.type, arm, `gh-${i}`, style))}</div>);
+  }
 
   // the place a piece in hand would fill, and the ticks beside it
   let footprint: React.ReactElement | null = null;
@@ -636,6 +667,14 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
   const pad = 80;
   const hb = { x: world.x0 - pad, y: world.y0 - pad, w: world.w + 2 * pad, h: world.h + 2 * pad };
 
+  /** Why the stairwell being tried cannot be set down the way it faces (null when it can, and for anything that is not a stairwell). */
+  const stairNo = preview?.type === 'stairs' ? whyNotBuild(decon ? vault : { ...vault, legacy: true }, 'stairs', level, preview.col, preview.row, pextra?.dir, pextra?.shape, ghostFace) : null;
+  /** Turns the stairwell a quarter, to the next side whether or not it works there (the check stays subdued until it is turned to a side where it does). */
+  const turnStairs = () => {
+    if (!preview) return;
+    const order: Face[] = ['l', 'b', 'r', 'f'], at0 = order.indexOf(ghostFace ?? 'l');
+    setPreview({ ...preview, extra: { ...preview.extra, side: order[(at0 + 1) % 4] } });
+  };
   const whyNo = focus !== null ? whyNotDemolish(vault, focus) : null;
   const sheetOpen = mode === 'mid' && !!room && !placing && !cell;
 
@@ -686,9 +725,11 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
           <div className="em-previewbar" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
             <b>{roomDef(preview.type).name.toUpperCase()} · {style.toUpperCase()}</b>
             {styleNode}
+            {stairNo && <small className="em-fine">{stairNo.toUpperCase()}</small>}
             <div>
               <button type="button" className="em-placebar-x" onClick={() => setPreview(null)} aria-label="Cancel: nothing is spent">×</button>
-              <button type="button" className={'em-placebar-ok' + (ownsStyle ? '' : ' em-buy')} disabled={busy} onClick={async () => { if (!ownsStyle) { setPlans(true); return; } await ask(buildRecipe(vault, preview.type), async (pay) => { justBuilt.current = { level, col: preview.col, row: preview.row }; const ok = await act({ action: 'build', type: preview.type, level, col: preview.col, row: preview.row, style, ...(pay ? { payShort: true } : {}), ...preview.extra }); if (ok) setPreview(null); else justBuilt.current = null; return ok; }); }} aria-label={ownsStyle ? 'Set it: build the room' : 'Buy the plans of this style for 400 septims'}>{ownsStyle ? '✓' : <><Coin size={20} />400</>}</button>
+              {preview.type === 'stairs' && <button type="button" className="em-placebar-turn" onClick={turnStairs} disabled={busy} aria-label="Turn the stairwell" title="Turn it to the next side">⟳</button>}
+              <button type="button" className={'em-placebar-ok' + (ownsStyle ? '' : ' em-buy') + (stairNo ? ' blocked' : '')} disabled={busy || !!stairNo} onClick={async () => { if (!ownsStyle) { setPlans(true); return; } await ask(buildRecipe(vault, preview.type), async (pay) => { justBuilt.current = { level, col: preview.col, row: preview.row }; const ok = await act({ action: 'build', type: preview.type, level, col: preview.col, row: preview.row, style, ...(pay ? { payShort: true } : {}), ...preview.extra }); if (ok) setPreview(null); else justBuilt.current = null; return ok; }); }} aria-label={ownsStyle ? 'Set it: build the room' : 'Buy the plans of this style for 400 septims'}>{ownsStyle ? '✓' : <><Coin size={20} />400</>}</button>
             </div>
           </div>
         )}
@@ -780,7 +821,6 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
 
 /** The order the rooms are offered in: the ways through first, then the rooms of a home, the two-slot halls last. */
 /** The painted doorway in the wall, in world units: the most it may fill (its own shape is kept). */
-const DOOR_W = 56, DOOR_H = 58;
 const BUILD_ORDER = ['stairs', 'hallway', 'bedroom', 'living', 'dining', 'kitchen', 'bathroom', 'laundry', 'study', 'garden', 'game', 'entertainment', 'workshop'];
 function BuildSheet({ styleNode, onPreview, vault, level, cell, loot, busy, done, toHearth }: { styleNode: React.ReactNode; onPreview: (type: RoomType, extra: Record<string, unknown>) => void; style: string; ownsStyle: boolean; toHearth?: () => void; vault: VaultHome; level: number; cell: { col: number; row: number }; loot: Record<string, number>; busy: boolean; act: (b: Record<string, unknown>) => Promise<boolean>; done: () => void }) {
   const [dir, setDir] = useState<StairDir>(level + 1 < LEVELS ? 'down' : 'up');
