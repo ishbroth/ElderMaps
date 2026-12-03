@@ -42,7 +42,7 @@ const hashOf = (s: string): number => {
 
 /** Is there a room (or hallway) in that cell of that level? With the cell asking (fromCol, fromRow), a stairwell counts only if its open end is that cell: the rest of its sides are wall. */
 export type Has = (level: number, col: number, row: number, fromCol?: number, fromRow?: number) => boolean;
-type Shaped = { type: RoomType; col: number; row: number; level?: number; face?: Face; shape?: 'u'; entry?: 0 | 1 };
+type Shaped = { type: RoomType; col: number; row: number; level?: number; face?: Face; shape?: 'u'; entry?: 0 | 1; style?: string };
 
 /** The arms of a hallway: it runs the way its neighbours are (a line, an elbow, a tee or a crossing); a dead end runs the whole cell. */
 function hallArms(r: Shaped, has: Has): Rect[] {
@@ -73,7 +73,8 @@ export function armsOf(r: Shaped, has: Has): Rect[] {
   }
   const list = VARIANTS[r.type];
   if (!list) return [{ x: cx + (CELL - SMALL) / 2, y: cy + (CELL - SMALL) / 2, w: SMALL, d: SMALL }];
-  const v = list[hashOf(`${r.type}:${r.col}:${r.row}`) % list.length];
+  // the shape and size of a kind of room is the same wherever it is built in a style (a style's bedchambers are all alike); styles differ from one another
+  const v = list[hashOf(`${r.type}:${r.style ?? ''}`) % list.length];
   const w = def.slots * CELL * v.w, d = CELL * v.d;
   return [{ x: cx + (def.slots * CELL - w) / 2, y: cy + (CELL - d) / 2, w, d }];
 }

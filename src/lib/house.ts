@@ -107,7 +107,7 @@ export const SETTLER_KINDS: SettlerKind[] = ['male', 'female', 'dog', 'cat'];
 /** The peoples a ward can be (the same ten as the characters). */
 export const WARD_RACES = ['frostkin', 'highmarcher', 'sunblade', 'maned', 'scalekin', 'emberkin', 'gilded', 'greenkin', 'tuskborn', 'aurelian'];
 export interface Settler { id: number; kind: SettlerKind; /** Which people they are (a ward). */ race?: string; /** What the owner calls them (up to ten characters). Settlers from before names have none. */ name?: string }
-export const SETTLER_NAME_MAX = 10;
+export const SETTLER_NAME_MAX = 20;
 /** A settler's name as it is kept (one space at a time, ten characters at most, letters and numbers), or null if it is not a name. */
 export function cleanSettlerName(raw: unknown): string | null {
   if (typeof raw !== 'string') return null;
@@ -725,7 +725,8 @@ export function applySettler(v: VaultHome, kind: string, name?: unknown, race?: 
   if (!SETTLER_KINDS.includes(kind as SettlerKind)) return { ok: false, reason: 'Not a resident' };
   if (settlersWaiting(v) < 1) return { ok: false, reason: 'No resident is waiting' };
   const clean = name === undefined ? undefined : cleanSettlerName(name);
-  if (clean === null) return { ok: false, reason: 'A name is 1 to 10 letters or numbers' };
+  if (clean === null) return { ok: false, reason: 'A name is 1 to 20 letters or numbers' };
+  if (clean && v.settlers.some((w) => (w.name ?? '').toLowerCase() === clean.toLowerCase())) return { ok: false, reason: 'A ward already has that name' };
   const id = v.settlers.reduce((m, s) => Math.max(m, s.id), 0) + 1;
   return { ok: true, cost: 0, recipe: {}, vault: { ...v, settlers: [...v.settlers, { id, kind: kind as SettlerKind, ...(race !== undefined ? { race: String(race) } : {}), ...(clean ? { name: clean } : {}) }] } };
 }
@@ -733,7 +734,8 @@ export function applySettler(v: VaultHome, kind: string, name?: unknown, race?: 
 /** Gives a settler a new name. */
 export function applyRename(v: VaultHome, id: number, name: unknown): Action<unknown> {
   const clean = cleanSettlerName(name);
-  if (!clean) return { ok: false, reason: 'A name is 1 to 10 letters or numbers' };
+  if (!clean) return { ok: false, reason: 'A name is 1 to 20 letters or numbers' };
   if (!v.settlers.some((s) => s.id === id)) return { ok: false, reason: 'No such resident' };
+  if (v.settlers.some((w) => w.id !== id && (w.name ?? '').toLowerCase() === clean.toLowerCase())) return { ok: false, reason: 'A ward already has that name' };
   return { ok: true, cost: 0, recipe: {}, vault: { ...v, settlers: v.settlers.map((s) => (s.id === id ? { ...s, name: clean } : s)) } };
 }

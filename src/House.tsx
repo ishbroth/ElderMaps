@@ -16,7 +16,7 @@ import Coin from './Coin';
 import { concoctHouseName } from './lib/houseName';
 import { loadStyleMap, styleOfSpot } from './lib/styleMap';
 import { HallShell, StairDefs, StairShell, UStairShell, doorLook, doorOutline, stairPal } from './StairArt';
-import { CELL, KX, KY, P, armsOf, doorsOf, type Rect } from './lib/houseLayout';
+import { CELL, KX, KY, P, armsOf, doorsOf, type Has, type Rect } from './lib/houseLayout';
 
 const BASE = import.meta.env.BASE_URL;
 /** A pickaxe and a shovel, crossed: the sign of a place where a room can be dug out (the same one WastelandMaps uses). */
@@ -175,12 +175,12 @@ export default function House({ account, onClose, local, vaultKey, title }: { ac
         <button type="button" className="em-depart" onClick={onClose} title="Leave your hearth">DEPART</button>
       </header>
       {vault && <WardBar vault={vault} mood={moodNow} onRename={(w) => setRenameWard({ id: w.id, name: w.name ?? '' })} />}
-      {vault && settlersWaiting(vault) > 0 && <WardArrival busy={busy} onWelcome={(race, sex, nm) => void act({ action: 'settler', kind: sex, race, name: nm })} />}
+      {vault && settlersWaiting(vault) > 0 && <WardArrival busy={busy} taken={vault.settlers.map((w) => w.name)} onWelcome={(race, sex, nm) => void act({ action: 'settler', kind: sex, race, name: nm })} />}
       {renameWard && (
         <div className="em-namer" role="dialog" aria-label="Rename a ward" onClick={() => setRenameWard(null)}>
           <div className="em-namer-card" onClick={(e) => e.stopPropagation()}>
             <p>WHAT SHOULD THEY BE CALLED?</p>
-            <input value={renameWard.name} maxLength={10} autoFocus autoComplete="off" spellCheck={false} onChange={(e) => setRenameWard({ ...renameWard, name: e.target.value })} />
+            <input value={renameWard.name} maxLength={20} autoFocus autoComplete="off" spellCheck={false} onChange={(e) => setRenameWard({ ...renameWard, name: e.target.value })} />
             <div className="em-namer-row">
               <button type="button" className="em-btn em-btn-ghost" onClick={() => setRenameWard(null)}>CANCEL</button>
               <button type="button" className="em-btn" disabled={busy || !renameWard.name.trim()} onClick={async () => { const ok = await act({ action: 'rename', id: renameWard.id, name: renameWard.name.trim() }); if (ok) setRenameWard(null); }}>INSCRIBE</button>
@@ -270,6 +270,9 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
   /** A room being tried before it is built: its kind and the cell. Flipping the style menu shows it in each style; setting it asks for the plans if the style is not yet theirs. */
   const [preview, setPreview] = useState<{ type: RoomType; col: number; row: number; extra: Record<string, unknown> } | null>(null);
   const [plans, setPlans] = useState(false);
+  /** A word under the room being tried (why it cannot be built yet). */
+  const [pNote, setPNote] = useState('');
+  useEffect(() => { setPNote(''); }, [preview?.type, preview?.col, preview?.row]);
   /** The question when a thing is short of loot: pay 400 septims for each missing piece. */
   const [ex, setEx] = useState<{ cost: LootBag; run: (pay: boolean) => Promise<boolean> } | null>(null);
   const ask = (cost: LootBag, run: (pay: boolean) => Promise<boolean>): Promise<boolean> => {
@@ -322,7 +325,7 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
     const room = focus !== null ? vault.rooms[focus] : undefined;
     if (preview) {
       const pe = preview.extra as { shape?: StairShape; side?: Face | null } | undefined;
-      const gh = armsOf({ type: preview.type, level, col: preview.col, row: preview.row, furniture: [], ...(preview.type === 'stairs' ? { face: pe?.side ?? 'l', ...(pe?.shape === 'u' ? { shape: 'u' as const, entry: 0 as const } : {}) } : {}) } as VaultRoom, (lv, c, r2) => has(lv, c, r2) || (lv === level && c === preview.col && r2 === preview.row));
+      const gh = armsOf({ type: preview.type, level, col: preview.col, row: preview.row, furniture: [], style, ...(preview.type === 'stairs' ? { face: pe?.side ?? 'l', ...(pe?.shape === 'u' ? { shape: 'u' as const, entry: 0 as const } : {}) } : {}) } as VaultRoom, (lv, c, r2) => has(lv, c, r2) || (lv === level && c === preview.col && r2 === preview.row));
       const gb = boxOf(gh); const usable = Math.max(140, size.h - 90);
       return { cx: gb.cx, cy: gb.cy, k: Math.min(size.w / (gb.w + 40), usable / (gb.h + 40), 3.4), oy: -45 };
     }
@@ -401,10 +404,31 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
     const x = (sx / KX + sy / KY) / 2, y = (sy / KY - sx / KX) / 2;
     return { u: Math.max(0, Math.min(1, (x - rc0.x) / rc0.w)), v: Math.max(0, Math.min(1, (y - rc0.y) / rc0.d)) };
   };
+  /** A piece close to a wall settles right against it. */
+  const snapOf = (item: string, f: { u: number; v: number }): { u: number; v: number } => {
+    const s = sideOf(item, small) / 2, near = 0.045;
+    let u = f.u, v = f.v;
+    if (u - s < near) u = s; else if (u + s > 1 - near) u = 1 - s;
+    if (v - s < near) v = s; else if (v + s > 1 - near) v = 1 - s;
+    return { u, v };
+  };
+  /** The doorways of a room (every doorway cut in its own walls, as a strip of its floor along the wall, a little narrower than the opening so a piece may brush its edge). */
+  const doorStrips = (rm: VaultRoom, atFn: (c: number, r: number) => VaultRoom | undefined, hasFn: Has): Rect[] => {
+    const rc = armsOf(rm, hasFn)[0], { doorsL, doorsR } = doorsOf(rm, atFn, hasFn), HW = 15, CLR = 26;
+    return [...doorsL.map((y) => ({ x: rc.x - 2, y: y - HW, w: CLR + 2, d: 2 * HW })), ...doorsR.map((x) => ({ x: x - HW, y: rc.y - 2, w: 2 * HW, d: CLR + 2 }))];
+  };
+  /** Does any piece of a room stand in a doorway strip? (The pieces are the squares they take of the floor.) */
+  const pieceInDoor = (rm: VaultRoom, strips: Rect[], skip?: string, extra?: { item: string; u: number; v: number }): boolean => {
+    const rc = armsOf(rm, has)[0], sm = SMALL.has(rm.type);
+    const boxes = [...rm.furniture.filter((i) => i !== skip).map((i) => ({ i, p: spotOf(rm, i) })), ...(extra ? [{ i: extra.item, p: extra }] : [])];
+    return boxes.some(({ i, p }) => { const sd = sideOf(i, sm) / 2; const bx = { x: rc.x + (p.u - sd) * rc.w, y: rc.y + (p.v - sd) * rc.d, w: 2 * sd * rc.w, d: 2 * sd * rc.d }; return strips.some((z) => bx.x < z.x + z.w && bx.x + bx.w > z.x && bx.y < z.y + z.d && bx.y + bx.d > z.y); });
+  };
   const fits = (p: Placing): boolean => {
     if (!room) return false;
     const s = sideOf(p.item, small) / 2;
-    if (p.u - s < -0.02 || p.u + s > 1.02 || p.v - s < -0.02 || p.v + s > 1.02) return false;
+    if (p.u - s < -0.04 || p.u + s > 1.04 || p.v - s < -0.04 || p.v + s > 1.04) return false;
+    // not in a doorway that is already cut
+    if (pieceInDoor({ ...room, furniture: [] }, doorStrips(room, at, has), undefined, { item: p.item, u: p.u, v: p.v })) return false;
     return room.furniture.every((other) => {
       if (other === p.item) return true;
       const o = spotOf(room, other), os = sideOf(other, small) / 2;
@@ -443,7 +467,12 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
       pinch.current = { d: Math.max(20, Math.hypot(a.x - b2.x, a.y - b2.y)), k: cam.current.k }; pan.current = null; dragged.current = true;
       return;
     }
-    if (placingRef.current) { dragging.current = e.pointerId; try { wrap.current?.setPointerCapture?.(e.pointerId); } catch { /* the pointer ended */ } const f = toFloor(e); if (f) setPlacing({ ...placingRef.current, ...f }); return; }
+    if (placingRef.current) { dragging.current = e.pointerId; try { wrap.current?.setPointerCapture?.(e.pointerId); } catch { /* the pointer ended */ } const f = toFloor(e); if (f) setPlacing({ ...placingRef.current, ...snapOf(placingRef.current.item, f) }); return; }
+    // a finger held still on a piece of furniture picks it up (the outline of the floor lies over the pieces, so what is under the finger is looked for, not just what was touched)
+    if (mode !== 'layout' && room && canMove && !placingRef.current) {
+      const hit = document.elementsFromPoint(e.clientX, e.clientY).find((n) => n instanceof HTMLElement && !!n.dataset.piece && n.classList.contains('live')) as HTMLElement | undefined;
+      if (hit?.dataset.piece) { const item = hit.dataset.piece, pid = e.pointerId; if (hold.current) window.clearTimeout(hold.current.timer); hold.current = { x: e.clientX, y: e.clientY, id: pid, timer: window.setTimeout(() => { hold.current = null; pickUp(item, pid); }, 520) }; }
+    }
     const c = cam.current; if (!c) return;
     pan.current = { x: e.clientX, y: e.clientY, cx: c.cx, cy: c.cy, id: e.pointerId, moved: false };
   };
@@ -454,8 +483,8 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
       if (a && b2) { dragged.current = true; zoomTo(pinch.current.k * Math.hypot(a.x - b2.x, a.y - b2.y) / pinch.current.d); }
       return;
     }
-    if (hold.current && Math.hypot(e.clientX - hold.current.x, e.clientY - hold.current.y) > 8) { window.clearTimeout(hold.current.timer); hold.current = null; }
-    if (dragging.current === e.pointerId && placingRef.current) { const f = toFloor(e); if (f) setPlacing({ ...placingRef.current, ...f }); return; }
+    if (hold.current && Math.hypot(e.clientX - hold.current.x, e.clientY - hold.current.y) > 14) { window.clearTimeout(hold.current.timer); hold.current = null; }
+    if (dragging.current === e.pointerId && placingRef.current) { const f = toFloor(e); if (f) setPlacing({ ...placingRef.current, ...snapOf(placingRef.current.item, f) }); return; }
     const p = pan.current, c = cam.current;
     if (!p || !c || p.id !== e.pointerId) return;
     const dx = e.clientX - p.x, dy = e.clientY - p.y;
@@ -585,7 +614,7 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
         const q = (a: number, v: number, z: number) => S(X(a, v), Y(a, v), z);
         const all = [k.lo, k.hi].flatMap((a) => [-CW, CW].flatMap((v) => [q(a, v, -9), q(a, v, CH)]));
         const bx = Math.min(...all.map((p) => p[0])) - 6, by = Math.min(...all.map((p) => p[1])) - 6, bw = Math.max(...all.map((p) => p[0])) - bx + 12, bh = Math.max(...all.map((p) => p[1])) - by + 12;
-        parts.push(
+        parts.unshift(
           <svg key={`link${idx}-${i}`} className="em-bldg-deco" style={{ left: bx, top: by }} width={bw} height={bh} viewBox={`${bx} ${by} ${bw} ${bh}`} aria-hidden="true">
             <StairDefs style={rs} />
             <polygon points={pts([q(k.lo, CW, 0), q(k.hi, CW, 0), q(k.hi, CW, -9), q(k.lo, CW, -9)])} fill={pal.slab} stroke={pal.ink} strokeWidth="1" strokeLinejoin="round" />
@@ -635,9 +664,8 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
       for (const { item, p, px, py, held } of placed) {
         const wd = (WIDTH[item] ?? 120) * (sm ? 0.88 : 1) * k * 1.06;
         parts.push(
-          <img key={`f${idx}-${item}-${settled}`} className={'em-bldg-piece' + (held ? ' held' : '') + (live ? ' live' : '')} src={`${BASE}house/${rs}/f/${item}.webp`} onError={fallback} alt="" draggable={false}
-            style={{ left: 0, top: 0, width: wd, transformOrigin: '50% 70%', willChange: held ? 'transform' : undefined, transform: `translate(${px}px, ${py}px) translate(-50%, -70%) scaleY(${TALL[item] ?? 1})${p.swap ? ' scaleX(-1)' : ''}` }}
-            onPointerDown={live ? (e) => { const pid = e.pointerId; hold.current = { x: e.clientX, y: e.clientY, id: pid, timer: window.setTimeout(() => { hold.current = null; pickUp(item, pid); }, 550) }; } : undefined} />,
+          <img key={`f${idx}-${item}-${settled}`} data-piece={item} className={'em-bldg-piece' + (held ? ' held' : '') + (live ? ' live' : '')} src={`${BASE}house/${rs}/f/${item}.webp`} onError={fallback} alt="" draggable={false}
+            style={{ left: 0, top: 0, width: wd, transformOrigin: '50% 70%', willChange: held ? 'transform' : undefined, transform: `translate(${px}px, ${py - (held ? 15 : 0)}px) translate(-50%, -70%) scaleY(${TALL[item] ?? 1})${p.swap ? ' scaleX(-1)' : ''}` }} />,
         );
       }
     }
@@ -669,7 +697,9 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
     const s = sideOf(placing.item, small) / 2;
     const corner = (u: number, v: number) => S(rc0.x + u * rc0.w, rc0.y + v * rc0.d);
     const ok = fits(placing);
-    footprint = <polygon points={pts([corner(placing.u - s, placing.v - s), corner(placing.u + s, placing.v - s), corner(placing.u + s, placing.v + s), corner(placing.u - s, placing.v + s)])} fill={ok ? 'rgba(90,200,120,0.05)' : 'rgba(220,80,70,0.10)'} stroke={ok ? 'rgba(127,224,160,0.55)' : 'rgba(240,128,112,0.65)'} strokeWidth="1.2" strokeDasharray="3 6" />;
+    const quad = pts([corner(placing.u - s, placing.v - s), corner(placing.u + s, placing.v - s), corner(placing.u + s, placing.v + s), corner(placing.u - s, placing.v + s)]);
+    // the shadow on the floor is the place the piece will take; the piece itself hovers a little above it
+    footprint = <g><defs><filter id="em-fpblur" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="2.4" /></filter></defs><polygon points={quad} fill={ok ? 'rgba(0,0,0,0.5)' : 'rgba(120,20,16,0.55)'} filter="url(#em-fpblur)" /><polygon points={quad} fill="none" stroke={ok ? 'rgba(127,224,160,0.5)' : 'rgba(240,128,112,0.75)'} strokeWidth="1" strokeDasharray="3 5" /></g>;
     const [bx, by] = corner(placing.u, placing.v);
     const c = cam.current;
     if (c) bar = { x: size.w / 2 + (bx - c.cx) * c.k, y: size.h / 2 + c.oy + (by - c.cy) * c.k };
@@ -680,6 +710,15 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
   const pad = 80;
   const hb = { x: world.x0 - pad, y: world.y0 - pad, w: world.w + 2 * pad, h: world.h + 2 * pad };
 
+  /** Would a doorway cut by the room being tried (in the wall of a room that has furniture, beside it) run into a piece? */
+  const doorwayObstructed = (): boolean => {
+    if (!preview || preview.type === 'stairs') return false;
+    return shaped.some(({ r }) => {
+      if (r.furniture.length === 0 || r.type === 'hallway' || r.type === 'stairs') return false;
+      const atG = (c: number, r2: number): VaultRoom | undefined => (preview && c === preview.col && r2 === preview.row ? (ghost as VaultRoom) : at(c, r2));
+      return pieceInDoor(r, doorStrips(r, atG, has2), undefined);
+    });
+  };
   /** Why the stairwell being tried cannot be set down the way it faces (null when it can, and for anything that is not a stairwell). */
   const stairNo = preview?.type === 'stairs' ? whyNotBuild(decon ? vault : { ...vault, legacy: true }, 'stairs', level, preview.col, preview.row, pextra?.dir, pextra?.shape, ghostFace) : null;
   /** Turns the stairwell a quarter, to the next side whether or not it works there (the check stays subdued until it is turned to a side where it does). */
@@ -738,11 +777,11 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
           <div className="em-previewbar" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
             <b>{roomDef(preview.type).name.toUpperCase()} · {style.toUpperCase()}</b>
             {styleNode}
-            {stairNo && <small className="em-fine">{stairNo.toUpperCase()}</small>}
+            {(stairNo || pNote) && <small className="em-fine">{(stairNo || pNote).toUpperCase()}</small>}
             <div>
               <button type="button" className="em-placebar-x" onClick={() => setPreview(null)} aria-label="Cancel: nothing is spent">×</button>
               {preview.type === 'stairs' && <button type="button" className="em-placebar-turn" onClick={turnStairs} disabled={busy} aria-label="Turn the stairwell" title="Turn it to the next side">⟳</button>}
-              <button type="button" className={'em-placebar-ok' + (ownsStyle ? '' : ' em-buy') + (stairNo ? ' blocked' : '')} disabled={busy || !!stairNo} onClick={async () => { if (!ownsStyle) { setPlans(true); return; } await ask(buildRecipe(vault, preview.type), async (pay) => { justBuilt.current = { level, col: preview.col, row: preview.row }; const ok = await act({ action: 'build', type: preview.type, level, col: preview.col, row: preview.row, style, ...(pay ? { payShort: true } : {}), ...preview.extra }); if (ok) setPreview(null); else justBuilt.current = null; return ok; }); }} aria-label={ownsStyle ? 'Set it: build the room' : 'Buy the plans of this style for 400 septims'}>{ownsStyle ? '✓' : <><Coin size={20} />400</>}</button>
+              <button type="button" className={'em-placebar-ok' + (ownsStyle ? '' : ' em-buy') + (stairNo ? ' blocked' : '')} disabled={busy || !!stairNo} onClick={async () => { if (!ownsStyle) { setPlans(true); return; } if (doorwayObstructed()) { setPNote('The new doorway is obstructed, clear furnishings so that construction may resume'); return; } await ask(buildRecipe(vault, preview.type), async (pay) => { justBuilt.current = { level, col: preview.col, row: preview.row }; const ok = await act({ action: 'build', type: preview.type, level, col: preview.col, row: preview.row, style, ...(pay ? { payShort: true } : {}), ...preview.extra }); if (ok) setPreview(null); else justBuilt.current = null; return ok; }); }} aria-label={ownsStyle ? 'Set it: build the room' : 'Buy the plans of this style for 400 septims'}>{ownsStyle ? '✓' : <><Coin size={20} />400</>}</button>
             </div>
           </div>
         )}

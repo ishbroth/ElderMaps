@@ -6,7 +6,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { CHARACTER_TYPES } from './lib/account';
 import { SETTLER_NAME_MAX, WARD_RACES, cleanSettlerName, openCell, roomAt, type Settler, type VaultHome, type VaultRoom } from './lib/house';
 import { CELL, roomRect, type Rect } from './lib/houseLayout';
-import { randomWardName } from './lib/names';
+import { wardNameFor } from './lib/names';
 
 const BASE = import.meta.env.BASE_URL;
 const DIRS: [number, number][] = [[-1, 0], [1, 0], [0, -1], [0, 1]];
@@ -273,11 +273,15 @@ export function WardLayer({ vault, level, has, boxesOf, toPx }: { vault: VaultHo
 }
 
 /** A ward comes: the traveller chooses their people (swiping through them as for a character), their sex and their name (or has one concocted). */
-export function WardArrival({ busy, onWelcome }: { busy: boolean; onWelcome: (race: string, sex: 'male' | 'female', name: string) => void }) {
+export function WardArrival({ busy, taken = [], onWelcome }: { busy: boolean; /** The names of the wards already there (a new ward never takes one of them). */ taken?: (string | undefined)[]; onWelcome: (race: string, sex: 'male' | 'female', name: string) => void }) {
   const [i, setI] = useState(() => Math.floor(Math.random() * WARD_RACES.length));
   const [sex, setSex] = useState<'male' | 'female'>('female');
-  const [name, setName] = useState(() => randomWardName());
   const race = WARD_RACES[i];
+  const [name, setName] = useState(() => wardNameFor(WARD_RACES[i], 'female', taken));
+  const [typed, setTyped] = useState(false);
+  // the name follows the people and the sex that are chosen, until the traveller has written one of their own
+  useEffect(() => { if (!typed) setName(wardNameFor(race, sex, taken)); }, [race, sex]); // eslint-disable-line react-hooks/exhaustive-deps
+  const taken2 = taken.some((t) => (t ?? '').toLowerCase() === name.trim().toLowerCase());
   const info = CHARACTER_TYPES.find((c) => c.id === race);
   const go = (d: number) => setI((n) => (n + d + WARD_RACES.length) % WARD_RACES.length);
   return (
@@ -296,11 +300,11 @@ export function WardArrival({ busy, onWelcome }: { busy: boolean; onWelcome: (ra
         </div>
         <label className="em-ward-name">WHAT ARE THEY CALLED? ({SETTLER_NAME_MAX} CHARACTERS AT MOST)
           <span>
-            <input value={name} maxLength={SETTLER_NAME_MAX} autoComplete="off" spellCheck={false} onChange={(e) => setName(e.target.value)} />
-            <button type="button" className="em-btn em-btn-ghost" onClick={() => setName(randomWardName())}>CONCOCT</button>
+            <input value={name} maxLength={SETTLER_NAME_MAX} autoComplete="off" spellCheck={false} onChange={(e) => { setTyped(true); setName(e.target.value); }} />
+            <button type="button" className="em-btn em-btn-ghost" onClick={() => { setTyped(false); setName(wardNameFor(race, sex, taken)); }}>CONCOCT</button>
           </span>
         </label>
-        <button type="button" className="em-btn" disabled={busy || !cleanSettlerName(name)} onClick={() => onWelcome(race, sex, cleanSettlerName(name) as string)}>WELCOME THEM</button>
+        <button type="button" className="em-btn" disabled={busy || !cleanSettlerName(name) || taken2} onClick={() => onWelcome(race, sex, cleanSettlerName(name) as string)}>{taken2 ? 'THAT NAME IS TAKEN' : 'WELCOME THEM'}</button>
       </div>
     </div>
   );
