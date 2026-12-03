@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { Account } from './lib/account';
 import { db } from './lib/account';
 import {
-  COLS, ENTRY_AT, LEVELS, ROOM_DEFS, ROWS, openCell, stairDir, applyBuild, applyDemolish, applyFurnish, applyPlace, buildRecipe, checkIn, hasWayDown, hasWayUp, newVault, slotOf, INSTRUMENTS, INSTRUMENT_NAMES, furnishRecipe, furnitureOf, hasDecon, isDoorCell, normalize, roomAt, roomDef, stairOptions, whyNotBuild, whyNotDemolish,
+  COLS, ENTRY_AT, LEVELS, ROOM_DEFS, ROWS, cellsOfRoom, openCell, stairDir, applyBuild, applyDemolish, applyFurnish, applyPlace, buildRecipe, checkIn, hasWayDown, hasWayUp, newVault, slotOf, INSTRUMENTS, INSTRUMENT_NAMES, furnishRecipe, furnitureOf, hasDecon, isDoorCell, normalize, roomAt, roomDef, stairOptions, whyNotBuild, whyNotDemolish,
   applySettler, applyRename, moodAt, settlersWaiting,
   type Face, type LootBag, type RoomType, type StairDir, type StairShape, type VaultHome, type VaultRoom,
 } from './lib/house';
@@ -424,38 +424,36 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
     return { u, v };
   };
   /**
-   * Is a doorway of a room shut off by its furniture? A piece standing in the way of a doorway does not shut it: a ward only needs room to get round it. The floor is looked at in small squares; a square
-   * is free if a ward (about seven units wide each side) could stand in it clear of every piece; the doorway is open if the free squares just inside it join up with free floor farther into the room.
+   * Do the pieces of a room shut a doorway off? The rule is WastelandMaps': a piece may stand anywhere, even between two doorways, as long as a ward can still walk from every doorway to every other. The floor is laid
+   * out on a grid; every piece, with half a body of room round it, is blocked; each doorway's own spot (a little way inside it) must be free, and all of them must join.
    */
   const doorsBlocked = (rm: VaultRoom, atFn: (c: number, r: number) => VaultRoom | undefined, hasFn: Has, skip?: string, extra?: { item: string; u: number; v: number }): boolean => {
     const rc = armsOf(rm, hasFn)[0], { doorsL, doorsR } = doorsOf(rm, atFn, hasFn), sm = SMALL.has(rm.type);
-    const doors = [...doorsL.map((y) => ({ wall: 'L' as const, pos: y })), ...doorsR.map((x) => ({ wall: 'R' as const, pos: x }))];
+    const doors = [...doorsL.map((y) => ({ x: rc.x + 9, y })), ...doorsR.map((x) => ({ x, y: rc.y + 9 }))];
     if (doors.length === 0) return false;
     const list = [...rm.furniture.filter((i) => i !== skip).map((i) => ({ i, p: spotOf(rm, i) })), ...(extra ? [{ i: extra.item, p: extra }] : [])];
     const boxes = list.map(({ i, p }) => { const sd = sideOf(i, sm) / 2; return { x: rc.x + (p.u - sd) * rc.w, y: rc.y + (p.v - sd) * rc.d, w: 2 * sd * rc.w, d: 2 * sd * rc.d }; });
-    if (boxes.length === 0) return false;
-    const R = 7;
-    const near = (x: number, y: number): boolean => boxes.some((bx) => Math.hypot(Math.max(bx.x - x, 0, x - (bx.x + bx.w)), Math.max(bx.y - y, 0, y - (bx.y + bx.d))) < R);
-    const nx = Math.max(2, Math.floor(rc.w / 6)), ny = Math.max(2, Math.floor(rc.d / 6));
-    const cx = (i: number) => rc.x + ((i + 0.5) * rc.w) / nx, cy = (j: number) => rc.y + ((j + 0.5) * rc.d) / ny;
-    const free = Array.from({ length: nx * ny }, (_, k) => !near(cx(k % nx), cy(Math.floor(k / nx))));
-    return doors.some((d) => {
-      const px = d.wall === 'L' ? rc.x : d.pos, py = d.wall === 'L' ? d.pos : rc.y;
-      const si = d.wall === 'L' ? 0 : Math.max(0, Math.min(nx - 1, Math.floor(((d.pos - rc.x) / rc.w) * nx))), sj = d.wall === 'L' ? Math.max(0, Math.min(ny - 1, Math.floor(((d.pos - rc.y) / rc.d) * ny))) : 0;
-      if (!free[sj * nx + si]) return true;
-      const seen = new Uint8Array(nx * ny), queue: number[] = [sj * nx + si];
-      seen[sj * nx + si] = 1;
-      while (queue.length) {
-        const k = queue.shift() as number, i = k % nx, j = Math.floor(k / nx);
-        if (Math.hypot(cx(i) - px, cy(j) - py) >= 50) return false;   // out into the room: the door is open
-        for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-          const ii = i + di, jj = j + dj;
-          if (ii < 0 || jj < 0 || ii >= nx || jj >= ny || seen[jj * nx + ii] || !free[jj * nx + ii]) continue;
-          seen[jj * nx + ii] = 1; queue.push(jj * nx + ii);
-        }
+    const BODY = 7, step = 4, x0 = rc.x + 8, y0 = rc.y + 8;
+    const nx = Math.max(2, Math.floor((rc.w - 16) / step) + 1), ny = Math.max(2, Math.floor((rc.d - 16) / step) + 1);
+    const free = (i: number, j: number): boolean => {
+      if (i < 0 || j < 0 || i >= nx || j >= ny) return false;
+      const x = x0 + i * step, y = y0 + j * step;
+      return !boxes.some((bx) => x > bx.x - BODY && x < bx.x + bx.w + BODY && y > bx.y - BODY && y < bx.y + bx.d + BODY);
+    };
+    const cell = (p: { x: number; y: number }): [number, number] => [Math.max(0, Math.min(nx - 1, Math.round((p.x - x0) / step))), Math.max(0, Math.min(ny - 1, Math.round((p.y - y0) / step)))];
+    const starts = doors.map(cell);
+    if (!starts.every(([i, j]) => free(i, j))) return true;   // a piece is in the doorway itself
+    const seen = new Set<number>(), q: [number, number][] = [starts[0]];
+    seen.add(starts[0][1] * nx + starts[0][0]);
+    while (q.length) {
+      const [i, j] = q.pop() as [number, number];
+      for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+        const ii = i + di, jj = j + dj;
+        if (!free(ii, jj) || seen.has(jj * nx + ii)) continue;
+        seen.add(jj * nx + ii); q.push([ii, jj]);
       }
-      return true;   // every way in from the door is shut by furniture
-    });
+    }
+    return !starts.every(([i, j]) => seen.has(j * nx + i));
   };
   const fits = (p: Placing): boolean => {
     if (!room) return false;
@@ -481,6 +479,7 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
     setPlacing({ item, isNew: false, u: d.u, v: d.v, swap: d.swap });
     dragging.current = pointer;
     try { wrap.current?.setPointerCapture?.(pointer); } catch { /* the pointer ended */ }
+    buzz('success');   // (a piece taken up again is felt)
     setSay('Drag it to its new place, then tick it down.');
   };
   const confirm = async () => {
@@ -529,6 +528,7 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
   };
   const onUp = (e: React.PointerEvent) => {
     fingers.current.delete(e.pointerId);
+    if (fingers.current.size === 0) window.setTimeout(() => { dragged.current = false; }, 150);   // (a pinch must not leave its mark: the next tap would be ignored)
     if (pinch.current) { if (fingers.current.size < 2) pinch.current = null; pan.current = null; return; }
     if (hold.current) { window.clearTimeout(hold.current.timer); hold.current = null; }
     if (dragging.current === e.pointerId) dragging.current = null;
@@ -753,8 +753,9 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
     if (!preview || preview.type === 'stairs') return false;
     return shaped.some(({ r }) => {
       if (r.furniture.length === 0 || r.type === 'hallway' || r.type === 'stairs') return false;
-      const atG = (c: number, r2: number): VaultRoom | undefined => (preview && c === preview.col && r2 === preview.row ? (ghost as VaultRoom) : at(c, r2));
-      return doorsBlocked(r, atG, has2);
+      const atG = (c: number, r2: number): VaultRoom | undefined => (preview && ghost && cellsOfRoom(ghost).some(([gc, gr]) => gc === c && gr === r2) ? (ghost as VaultRoom) : at(c, r2));
+      // only a doorway the new room makes counts: a room whose doorways were already shut (or that the new room does not touch) is not the new room's fault
+      return doorsBlocked(r, atG, has2) && !doorsBlocked(r, at, has);
     });
   };
   /** Why the stairwell being tried cannot be set down the way it faces (null when it can, and for anything that is not a stairwell). */
