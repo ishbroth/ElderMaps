@@ -87,7 +87,7 @@ Deno.serve(async (req) => {
   switch (b.action) {
     case 'visit': next = checkIn(base, now); break;
     case 'build': {
-      const r = applyBuild(checkIn(base, now), String(b.type) as never, Number(b.level ?? 0), Number(b.col), Number(b.row), now, b.dir === 'up' ? 'up' : 'down', b.shape === 'u' ? 'u' : 'straight', b.side === 'l' || b.side === 'r' || b.side === 'b' || b.side === 'f' ? b.side : undefined);
+      const r = applyBuild(checkIn(base, now), String(b.type) as never, Number(b.level ?? 0), Number(b.col), Number(b.row), now, b.dir === 'up' ? 'up' : 'down', b.shape === 'u' ? 'u' : 'straight', b.side === 'l' || b.side === 'r' || b.side === 'b' || b.side === 'f' ? b.side : undefined, b.vertical === true);
       if (!r.ok) return reply(req, { ok: false, reason: r.reason });
       // the style of the new room: one this traveller may use (it is the style of the district for the entryway, imperial, or one bought)
       const st = await styleStatus(db, user);

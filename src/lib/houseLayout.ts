@@ -42,7 +42,7 @@ const hashOf = (s: string): number => {
 
 /** Is there a room (or hallway) in that cell of that level? With the cell asking (fromCol, fromRow), a stairwell counts only if its open end is that cell: the rest of its sides are wall. */
 export type Has = (level: number, col: number, row: number, fromCol?: number, fromRow?: number) => boolean;
-type Shaped = { type: RoomType; col: number; row: number; level?: number; face?: Face; shape?: 'u'; entry?: 0 | 1; style?: string };
+type Shaped = { type: RoomType; col: number; row: number; level?: number; face?: Face; shape?: 'u'; entry?: 0 | 1; style?: string; vertical?: boolean };
 
 /** The arms of a hallway: it runs the way its neighbours are (a line, an elbow, a tee or a crossing); a dead end runs the whole cell. */
 function hallArms(r: Shaped, has: Has): Rect[] {
@@ -75,6 +75,8 @@ export function armsOf(r: Shaped, has: Has): Rect[] {
   if (!list) return [{ x: cx + (CELL - SMALL) / 2, y: cy + (CELL - SMALL) / 2, w: SMALL, d: SMALL }];
   // the shape and size of a kind of room is the same wherever it is built in a style (a style's bedchambers are all alike); styles differ from one another
   const v = list[hashOf(`${r.type}:${r.style ?? ''}`) % list.length];
+  // a turned room of two slots lies down its column: the same shape with its two sides swapped, in the middle of its two cells
+  if (r.vertical) { const w2 = CELL * v.d, d2 = def.slots * CELL * v.w; return [{ x: cx + (CELL - w2) / 2, y: cy + (def.slots * CELL - d2) / 2, w: w2, d: d2 }]; }
   const w = def.slots * CELL * v.w, d = CELL * v.d;
   return [{ x: cx + (def.slots * CELL - w) / 2, y: cy + (CELL - d) / 2, w, d }];
 }
@@ -88,15 +90,20 @@ export function doorsOf(room: VaultRoom, at: (col: number, row: number) => Vault
   const me = roomRect(room, has);
   const slots = roomDef(room.type).slots;
   const doorsL: number[] = [], doorsR: number[] = [];
-  const joins = (o: VaultRoom | undefined, c: number): o is VaultRoom => { if (!o) return false; if (o.type !== 'stairs') return true; const oc = openCell(o); return !!oc && oc[0] === c && oc[1] === room.row; };
-  const left = at(room.col - 1, room.row);
-  if (joins(left, room.col)) { const l = roomRect(left, has); doorsL.push(l.yc ?? (Math.max(me.y, l.y) + Math.min(me.y + me.d, l.y + l.d)) / 2); }
-  for (let c = room.col; c < room.col + slots; c++) {
+  const rows = room.vertical ? Array.from({ length: slots }, (_, k) => room.row + k) : [room.row];
+  for (const r2 of rows) {
+    const left = at(room.col - 1, r2);
+    if (!(left && (left.type !== 'stairs' || ((): boolean => { const oc = openCell(left); return !!oc && oc[0] === room.col && oc[1] === r2; })()))) continue;
+    const l = roomRect(left, has);
+    doorsL.push(l.yc ?? (Math.max(me.y, l.y) + Math.min(me.y + me.d, l.y + l.d)) / 2);
+  }
+  const cols = room.vertical ? [room.col] : Array.from({ length: slots }, (_, k) => room.col + k);
+  for (const c of cols) {
     const back = at(c, room.row - 1);
-    if (!joins(back, c)) continue;
-    const b = roomRect(back, has);
-    const lo = Math.max(me.x, b.x, c * CELL), hi = Math.min(me.x + me.w, b.x + b.w, (c + 1) * CELL);
-    doorsR.push(b.xc ?? (lo + hi) / 2);
+    if (!back || (back.type === 'stairs' && !((): boolean => { const oc = openCell(back); return !!oc && oc[0] === c && oc[1] === room.row; })())) continue;
+    const b2 = roomRect(back, has);
+    const lo = Math.max(me.x, b2.x, c * CELL), hi = Math.min(me.x + me.w, b2.x + b2.w, (c + 1) * CELL);
+    doorsR.push(b2.xc ?? (lo + hi) / 2);
   }
   return { doorsL, doorsR };
 }

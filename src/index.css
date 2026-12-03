@@ -1070,3 +1070,8 @@ button { font: inherit; }
 /* the quill sits on the name's own line, beside DEPART (the floors move up into the room it leaves) */
 .em-house-head { align-items: center; }
 .em-house-head .em-quill { flex: none; padding: 6px 10px; }
+
+/* a thin bar that runs while a room is being built */
+.em-buildbar { position: relative; width: 100%; height: 3px; background: rgba(255, 255, 255, 0.12); overflow: hidden; margin: 2px 0; }
+.em-buildbar i { position: absolute; top: 0; bottom: 0; width: 35%; background: var(--sky-ink, #f2f2ee); box-shadow: 0 0 8px rgba(255, 244, 200, 0.7); animation: em-buildbar 1.1s ease-in-out infinite; }
+@keyframes em-buildbar { 0% { left: -35%; } 100% { left: 100%; } }

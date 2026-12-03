@@ -81,6 +81,8 @@ export interface VaultRoom {
   shape?: 'u';
   /** A U stairwell: which of its two lanes the walk-in is on (0 the lower one across, 1 the other). On the other level the twin arrives on the other lane. */
   entry?: 0 | 1;
+  /** A room of two slots, turned: it lies down its column (two rows) instead of along its row. */
+  vertical?: boolean;
 }
 
 /** A side of a cell: left (the column before), right, back (the row before) and front (the row after). */
@@ -146,6 +148,9 @@ export const newVault = (now: number, seed = 0): VaultHome => ({ seed, layout: 3
 // ---- the grid ----
 
 export const slotsOf = (r: VaultRoom): number => roomDef(r.type).slots;
+/** The cells a room covers: a wide room lies along its row, or, turned, down its column. */
+export const cellsOfRoom = (r: { type: RoomType; col: number; row: number; vertical?: boolean }): [number, number][] => Array.from({ length: roomDef(r.type).slots }, (_, k) => (r.vertical ? [r.col, r.row + k] : [r.col + k, r.row]) as [number, number]);
+const covers = (r: VaultRoom, col: number, row: number): boolean => (r.vertical ? col === r.col && row >= r.row && row < r.row + slotsOf(r) : r.row === row && col >= r.col && col < r.col + slotsOf(r));
 /** Stairwells and hallways are passages: they take no slot, add no happiness and make no settlers. */
 export const isPassage = (r: { type: RoomType }): boolean => r.type === 'stairs' || r.type === 'hallway';
 export const slotsUsed = (v: VaultHome): number => v.rooms.reduce((n, r) => n + (isPassage(r) ? 0 : slotsOf(r)), 0);
@@ -158,7 +163,7 @@ export const roomsOn = (v: VaultHome, level: number): VaultRoom[] => v.rooms.fil
 export const deepestLevel = (v: VaultHome): number => v.rooms.reduce((m, r) => Math.max(m, r.level), 0);
 
 /** The room covering a cell of a level, or undefined. */
-export const roomAt = (v: VaultHome, level: number, col: number, row: number): VaultRoom | undefined => v.rooms.find((r) => r.level === level && r.row === row && col >= r.col && col < r.col + slotsOf(r));
+export const roomAt = (v: VaultHome, level: number, col: number, row: number): VaultRoom | undefined => v.rooms.find((r) => r.level === level && covers(r, col, row));
 
 /** What the vault says if you try to build before the entryway's decontamination shower is in. It is never written on the furniture itself. */
 export const DECON_REASON = 'The house will not let you build until the Hearthstone in the entrance hall is lit';
@@ -307,7 +312,7 @@ export function whyNotStairShape(v: VaultHome, level: number, col: number, row: 
 
 // ---- keeping everything joined ----
 
-const coversCell = (r: VaultRoom, col: number, row: number): boolean => r.row === row && col >= r.col && col < r.col + slotsOf(r);
+const coversCell = (r: VaultRoom, col: number, row: number): boolean => covers(r, col, row);
 /** A stairwell joins another room only at its open end: is this room (not a stairwell, or one that opens here) allowed to join it? */
 const opensTo = (stairs: VaultRoom, other: VaultRoom): boolean => {
   const oc = openCell(stairs);
@@ -315,8 +320,7 @@ const opensTo = (stairs: VaultRoom, other: VaultRoom): boolean => {
 };
 /** Do two rooms of the same level share a wall? (Not at a corner.) */
 const nextTo = (a: VaultRoom, b: VaultRoom): boolean =>
-  a.level === b.level && opensTo(a, b) && opensTo(b, a) && (Array.from({ length: slotsOf(a) }, (_, k) => a.col + k).some((c) => coversCell(b, c - 1, a.row) || coversCell(b, c + 1, a.row) || coversCell(b, c, a.row - 1) || coversCell(b, c, a.row + 1))
-    || Array.from({ length: slotsOf(b) }, (_, k) => b.col + k).some((c) => coversCell(a, c - 1, b.row) || coversCell(a, c + 1, b.row) || coversCell(a, c, b.row - 1) || coversCell(a, c, b.row + 1)));
+  a.level === b.level && opensTo(a, b) && opensTo(b, a) && cellsOfRoom(a).some(([c, r]) => [[c - 1, r], [c + 1, r], [c, r - 1], [c, r + 1]].some(([cc, rr]) => coversCell(b, cc, rr)));
 /** Does a stairwell join these two rooms (one is a stairwell and the other is in the same place on the level above or below it)? */
 const joinedByStairs = (a: VaultRoom, b: VaultRoom): boolean =>
   Math.abs(a.level - b.level) === 1 && ((a.type === 'stairs' && coversCell(b, a.col, a.row)) || (b.type === 'stairs' && coversCell(a, b.col, b.row)));
@@ -336,11 +340,13 @@ export function reachable(v: VaultHome, skip: VaultRoom[] = []): Set<VaultRoom> 
 }
 
 /** Can a room of this type be built with its left cell here? Returns null if yes, or the reason. */
-export function whyNotBuild(v: VaultHome, type: RoomType, level: number, col: number, row: number, dir?: StairDir, shape?: StairShape, face?: Face): string | null {
+export function whyNotBuild(v: VaultHome, type: RoomType, level: number, col: number, row: number, dir?: StairDir, shape?: StairShape, face?: Face, vertical = false): string | null {
   const def = roomDef(type);
+  if (vertical && def.slots < 2) return 'Only a room of two slots can be turned';
+  const cells = cellsOfRoom({ type, col, row, vertical });
   if (def.buildable === false) return 'There is only one entrance hall';
   if (!hasDecon(v)) return DECON_REASON;
-  if (level < 0 || level >= LEVELS || row < 0 || row >= ROWS || col < 0 || col + def.slots > COLS) return 'There is no room for it there';
+  if (level < 0 || level >= LEVELS || row < 0 || row >= ROWS || col < 0 || col >= COLS || (vertical ? row + def.slots > ROWS : col + def.slots > COLS)) return 'There is no room for it there';
   if (type === 'stairs') {
     // no way chosen yet (the list of rooms): it can be built if it can go either way
     const down = dir === 'up' ? null : whyNotStairShape(v, level, col, row, 'down', shape, face);
@@ -352,17 +358,17 @@ export function whyNotBuild(v: VaultHome, type: RoomType, level: number, col: nu
   if (type !== 'hallway' && type !== 'stairs' && settlerSlots(v) + def.slots > MAX_SLOTS) return 'Room limit reached';
   if (type === 'hallway' && hallwaysOn(v, level) >= MAX_HALLWAYS_PER_LEVEL) return `A level holds at most ${MAX_HALLWAYS_PER_LEVEL} hallways`;
   if (type !== 'hallway' && type !== 'stairs' && v.rooms.filter((r) => r.type === type).length >= def.max) return `A house holds at most ${def.max} ${def.name}${def.max > 1 ? 's' : ''}`;
-  for (let c = col; c < col + def.slots; c++) if (roomAt(v, level, c, row)) return 'That space is taken';
-  for (let c = col; c < col + def.slots; c++) if (isDoorCell(v, level, c, row)) return 'That wall is the front door: it stays clear';
+  for (const [c, r] of cells) if (roomAt(v, level, c, r)) return 'That space is taken';
+  for (const [c, r] of cells) if (isDoorCell(v, level, c, r)) return 'That wall is the front door: it stays clear';
   if (roomsOn(v, level).length === 0 && type !== 'stairs') return 'There is nothing here to build on';
   // after that, it must touch a room of the same level, not at a corner
   let touches = false;
-  for (let c = col; c < col + def.slots; c++) {
+  for (const [c, r] of cells) {
     for (const [dc, dr] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) {
-      const o = roomAt(v, level, c + dc, row + dr);
+      const o = roomAt(v, level, c + dc, r + dr);
       // (the side of a stairwell is a wall with no door: it is only joined at its open end, so a room beside it is not joined to it)
-      if (o && o.type === 'stairs') { const oc = openCell(o); if (!oc || !(oc[0] === c && oc[1] === row)) continue; }
-      if (o && !(o.row === row && c + dc >= col && c + dc < col + def.slots)) touches = true;
+      if (o && o.type === 'stairs') { const oc = openCell(o); if (!oc || !(oc[0] === c && oc[1] === r)) continue; }
+      if (o && !cells.some(([cc, rr]) => cc === c + dc && rr === r + dr)) touches = true;
     }
   }
   return touches ? null : 'It has to connect to a room you already have';
@@ -603,12 +609,13 @@ function settle(v: VaultHome, now: number): VaultHome {
 
 export type Action<T> = { ok: true; vault: VaultHome; cost: number; /** The exact mix of loot it costs. */ recipe: LootBag } & T | { ok: false; reason: string };
 
-export function applyBuild(v: VaultHome, type: RoomType, level: number, col: number, row: number, now: number, dir: StairDir = 'down', shape: StairShape = 'straight', side?: Face): Action<unknown> {
+export function applyBuild(v: VaultHome, type: RoomType, level: number, col: number, row: number, now: number, dir: StairDir = 'down', shape: StairShape = 'straight', side?: Face, vertical = false): Action<unknown> {
   if (!ROOM_DEFS.some((d) => d.id === type)) return { ok: false, reason: 'No such room' };
   if (dir !== 'up' && dir !== 'down') return { ok: false, reason: 'Up or down?' };
   if (shape !== 'straight' && shape !== 'u') return { ok: false, reason: 'Straight or U?' };
   if (side !== undefined && !(side in FACE_STEP)) return { ok: false, reason: 'Which side?' };
-  const why = whyNotBuild(v, type, level, col, row, type === 'stairs' ? dir : undefined, type === 'stairs' ? shape : undefined, type === 'stairs' ? side : undefined);
+  const turned = vertical === true && roomDef(type).slots > 1;
+  const why = whyNotBuild(v, type, level, col, row, type === 'stairs' ? dir : undefined, type === 'stairs' ? shape : undefined, type === 'stairs' ? side : undefined, turned);
   if (why) return { ok: false, reason: why };
   const cost = buildCost(v, type);
   const recipe = buildRecipe(v, type);
@@ -621,7 +628,7 @@ export function applyBuild(v: VaultHome, type: RoomType, level: number, col: num
     return { ok: true, cost, recipe, vault: { ...s, rooms: [...s.rooms, { type, level, col: u.col, row: u.row, furniture: [], face: u.face, shape: 'u', entry: u.entry }, twin], boost: Math.min(MAX_BOOST, s.boost + boostFor(cost)), gainAt: now } };
   }
   const face = type === 'stairs' ? (side && straightFaces(v, level, col, row, dir).includes(side) ? side : straightFaces(v, level, col, row, dir)[0] ?? null) : null;
-  const made: VaultRoom[] = type === 'stairs' && face ? [{ type, level, col, row, furniture: [], face }, { type, level: dir === 'down' ? level + 1 : level - 1, col, row, furniture: [], twin: true, face: OPPOSITE[face] }] : [{ type, level, col, row, furniture: [] }];
+  const made: VaultRoom[] = type === 'stairs' && face ? [{ type, level, col, row, furniture: [], face }, { type, level: dir === 'down' ? level + 1 : level - 1, col, row, furniture: [], twin: true, face: OPPOSITE[face] }] : [{ type, level, col, row, furniture: [], ...(turned ? { vertical: true } : {}) }];
   return { ok: true, cost, recipe, vault: { ...s, rooms: [...s.rooms, ...made], boost: Math.min(MAX_BOOST, s.boost + boostFor(cost)), gainAt: now } };
 }
 

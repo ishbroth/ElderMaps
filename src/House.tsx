@@ -218,6 +218,13 @@ export default function House({ account, onClose, local, vaultKey, title }: { ac
 // ---- the house, whole ----
 
 /** Where a piece stands in a room until its owner moves it, as a part of the floor (the same spots as inside the room). */
+/** The places a room of two slots can take when a cell was tapped (the tapped cell is one of its two): along the row either way, or down the column either way. */
+const placementsOf = (col: number, row: number): { col: number; row: number; vertical: boolean }[] => [{ col, row, vertical: false }, { col: col - 1, row, vertical: false }, { col, row, vertical: true }, { col, row: row - 1, vertical: true }];
+/** The first place a room can be built with this cell as one of its cells (a room of one slot only has the cell itself). */
+function bestPlacement(probe: VaultHome, type: RoomType, level: number, col: number, row: number): { col: number; row: number; vertical: boolean } | undefined {
+  const list = roomDef(type).slots > 1 ? placementsOf(col, row) : [{ col, row, vertical: false }];
+  return list.find((p) => whyNotBuild(probe, type, level, p.col, p.row, undefined, undefined, undefined, p.vertical) === null);
+}
 function spotFor(room: VaultRoom, item: string): { u: number; v: number; swap: boolean } {
   const p = room.put?.[item];
   if (p) return { u: p.u, v: p.v, swap: !!p.swap };
@@ -225,6 +232,8 @@ function spotFor(room: VaultRoom, item: string): { u: number; v: number; swap: b
   let u = stretch(d.u), v = stretch(d.v);
   if (d.wall === 'x') u = Math.max(u, 0.1);
   if (d.wall === 'y') v = Math.max(v, 0.1);
+  // a turned room lies down its column: what was along its length is now along y
+  if (room.vertical) return { u: v, v: u, swap: false };
   return { u, v, swap: false };
 }
 /** The painted walls are taller than the walls of the vault diorama, so they are cut down to this share of their height, with a stone cap along the cut. */
@@ -287,7 +296,9 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
     const probe = decon ? vault : { ...vault, legacy: true };
     for (let row = 0; row < ROWS; row++) for (let col = 0; col < COLS; col++) {
       if (roomAt(vault, level, col, row) || isDoorCell(vault, level, col, row)) continue;
-      if (ROOM_DEFS.some((d) => d.buildable !== false && whyNotBuild(probe, d.id, level, col, row) === null)) list.push({ col, row });
+      // a place to build is a cell beside a room that is already there (a room of two slots can reach on from it, either way)
+      if (![[-1, 0], [1, 0], [0, -1], [0, 1]].some(([dc, dr]) => roomAt(vault, level, col + dc, row + dr))) continue;
+      if (ROOM_DEFS.some((d) => d.buildable !== false && (d.slots > 1 ? !!bestPlacement(probe, d.id, level, col, row) : whyNotBuild(probe, d.id, level, col, row) === null))) list.push({ col, row });
     }
     return list;
   }, [vault, level, decon]);
@@ -324,8 +335,8 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
   const targetFor = (): Cam => {
     const room = focus !== null ? vault.rooms[focus] : undefined;
     if (preview) {
-      const pe = preview.extra as { shape?: StairShape; side?: Face | null } | undefined;
-      const gh = armsOf({ type: preview.type, level, col: preview.col, row: preview.row, furniture: [], style, ...(preview.type === 'stairs' ? { face: pe?.side ?? 'l', ...(pe?.shape === 'u' ? { shape: 'u' as const, entry: 0 as const } : {}) } : {}) } as VaultRoom, (lv, c, r2) => has(lv, c, r2) || (lv === level && c === preview.col && r2 === preview.row));
+      const pe = preview.extra as { shape?: StairShape; side?: Face | null; vertical?: boolean } | undefined;
+      const gh = armsOf({ type: preview.type, level, col: preview.col, row: preview.row, furniture: [], style, ...(pe?.vertical && roomDef(preview.type).slots > 1 ? { vertical: true } : {}), ...(preview.type === 'stairs' ? { face: pe?.side ?? 'l', ...(pe?.shape === 'u' ? { shape: 'u' as const, entry: 0 as const } : {}) } : {}) } as VaultRoom, (lv, c, r2) => has(lv, c, r2) || (lv === level && c === preview.col && r2 === preview.row));
       const gb = boxOf(gh); const usable = Math.max(140, size.h - 90);
       return { cx: gb.cx, cy: gb.cy, k: Math.min(size.w / (gb.w + 40), usable / (gb.h + 40), 3.4), oy: -45 };
     }
@@ -523,8 +534,9 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
   const floorClip = 'polygon(112px 560px, 512px 360px, 912px 560px, 912px 600px, 512px 800px, 112px 600px)';
   const leftClip = `polygon(112px 560px, 512px 360px, 512px ${360 - keep}px, 112px ${560 - keep}px)`;
   const rightClip = `polygon(512px 360px, 912px 560px, 912px ${560 - keep}px, 512px ${360 - keep}px)`;
-  const art = (type: string, rc: Rect, key: string, rs: string) => {
-    const w = rc.w, d = rc.d;
+  const art = (type: string, rc: Rect, key: string, rs: string, vertical = false) => {
+    // a room turned to lie down its column is the same painted room mirrored: its long side swaps with its short side, and the picture is flipped about the corner it hangs from
+    const w = vertical ? rc.d : rc.w, d = vertical ? rc.w : rc.d;
     const [ox, oy] = S(rc.x, rc.y);
     const src = `${BASE}house/${rs}/${type}.webp`;
     const pos = { left: ox - 512, top: oy - 360, transformOrigin: '512px 360px' };
@@ -533,7 +545,7 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
     // the left wall (along the y edge) and the right wall (along the x edge): the base follows the edge, the height goes straight up
     const lm = [d * KX / 400, (200 * WS - d * KY) / 400, 0, WS];
     const rm = [w * KX / 400, (w * KY - 200 * WS) / 400, 0, WS];
-    const im = (m: number[], clip: string, k: string) => <img key={key + k} className="em-bldg-img" src={src} onError={fallback} alt="" draggable={false} style={{ ...pos, transform: `matrix(${m.join(',')},0,0)`, clipPath: clip }} />;
+    const im = (m: number[], clip: string, k: string) => <img key={key + k} className="em-bldg-img" src={src} onError={fallback} alt="" draggable={false} style={{ ...pos, transform: `${vertical ? 'scaleX(-1) ' : ''}matrix(${m.join(',')},0,0)`, clipPath: clip }} />;
     return [im(fm, floorClip, 'f'), im(lm, leftClip, 'l'), im(rm, rightClip, 'r')];
   };
   const capOf = (rc: Rect): [number, number][] => {
@@ -542,9 +554,9 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
   };
 
   /** The side a stairwell being tried opens onto: the one turned to, else the first that works, else the left. */
-  const pextra = preview?.extra as { dir?: StairDir; shape?: StairShape; side?: Face | null } | undefined;
+  const pextra = preview?.extra as { dir?: StairDir; shape?: StairShape; side?: Face | null; vertical?: boolean } | undefined;
   const ghostFace: Face | undefined = preview?.type === 'stairs' ? (pextra?.side ?? stairOptions(vault, level, preview.col, preview.row, pextra?.dir ?? 'down', pextra?.shape ?? 'straight')[0] ?? 'l') : undefined;
-  const ghost = preview ? ({ type: preview.type, level, col: preview.col, row: preview.row, furniture: [], style, ...(preview.type === 'stairs' ? { face: ghostFace, ...(pextra?.shape === 'u' ? { shape: 'u' as const, entry: 0 as const } : {}) } : {}) } as VaultRoom) : null;
+  const ghost = preview ? ({ type: preview.type, level, col: preview.col, row: preview.row, furniture: [], style, ...(pextra && (pextra as { vertical?: boolean }).vertical && roomDef(preview.type).slots > 1 ? { vertical: true } : {}), ...(preview.type === 'stairs' ? { face: ghostFace, ...(pextra?.shape === 'u' ? { shape: 'u' as const, entry: 0 as const } : {}) } : {}) } as VaultRoom) : null;
   /** Is there a room in that cell, counting the one being tried? (Asked from a cell, a stairwell counts only where it opens into that cell.) */
   const has2 = (lv: number, c: number, r2: number, fc?: number, fr?: number): boolean => {
     if (preview && lv === level && c === preview.col && r2 === preview.row) {
@@ -582,7 +594,7 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
       const all = cell.flatMap(([x, y]) => [S(x, y, -12), S(x, y, keep + 12)]);
       const bx = Math.min(...all.map((q) => q[0])) - 8, by = Math.min(...all.map((q) => q[1])) - 8, bw = Math.max(...all.map((q) => q[0])) - bx + 16, bh = Math.max(...all.map((q) => q[1])) - by + 16;
       parts.push(<svg key={`hall${idx}`} className="em-bldg-deco" style={{ left: bx, top: by }} width={bw} height={bh} viewBox={`${bx} ${by} ${bw} ${bh}`} aria-hidden="true"><StairDefs style={rs} /><HallShell col={r.col} row={r.row} nb={nb} pal={pal} H={Math.min(keep * 0.55, 62)} /></svg>);
-    } else arms.forEach((arm, i) => parts.push(...art(type, arm, `a${idx}-${i}`, rs)));
+    } else arms.forEach((arm, i) => parts.push(...art(type, arm, `a${idx}-${i}`, rs, !!r.vertical)));
     // the doorways: an opening in the wall where this room joins the one beside it, framed and lit in the style of the room whose wall it is cut in
     const { doorsL, doorsR } = doorsOf(r, at, has);
     const look = doorLook(rs);
@@ -601,11 +613,14 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
     if (type !== 'hallway') {
       const pal = stairPal(rs), CW = 23, CH = Math.max(52, Math.min(keep * 0.55, 62));
       const links: { along: 'x' | 'y'; lo: number; hi: number; pos: number }[] = [];
-      const joined = (o: VaultRoom | undefined, c: number): o is VaultRoom => { if (!o) return false; if (o.type !== 'stairs') return true; const oc = openCell(o); return !!oc && oc[0] === c && oc[1] === r.row; };
-      const lft = at(r.col - 1, r.row);
-      if (joined(lft, r.col)) { const l = armsOf(lft, has)[0]; if (rc.x - (l.x + l.w) > 2) links.push({ along: 'x', lo: l.x + l.w, hi: rc.x, pos: l.yc ?? (Math.max(rc.y, l.y) + Math.min(rc.y + rc.d, l.y + l.d)) / 2 }); }
-      for (let c = r.col; c < r.col + roomDef(type).slots; c++) {
-        const bk = at(c, r.row - 1); if (!joined(bk, c)) continue;
+      const joined = (o: VaultRoom | undefined, c: number, r2: number): o is VaultRoom => { if (!o) return false; if (o.type !== 'stairs') return true; const oc = openCell(o); return !!oc && oc[0] === c && oc[1] === r2; };
+      const slotsN = roomDef(type).slots;
+      for (let r2 = r.row; r2 < (r.vertical ? r.row + slotsN : r.row + 1); r2++) {
+        const lft = at(r.col - 1, r2);
+        if (joined(lft, r.col, r2)) { const l = armsOf(lft, has)[0]; if (rc.x - (l.x + l.w) > 2) links.push({ along: 'x', lo: l.x + l.w, hi: rc.x, pos: l.yc ?? (Math.max(rc.y, l.y) + Math.min(rc.y + rc.d, l.y + l.d)) / 2 }); }
+      }
+      for (let c = r.col; c < (r.vertical ? r.col + 1 : r.col + slotsN); c++) {
+        const bk = at(c, r.row - 1); if (!joined(bk, c, r.row)) continue;
         const b = armsOf(bk, has)[0];
         if (rc.y - (b.y + b.d) > 2) links.push({ along: 'y', lo: b.y + b.d, hi: rc.y, pos: b.xc ?? (Math.max(rc.x, b.x, c * CELL) + Math.min(rc.x + rc.w, b.x + b.w, (c + 1) * CELL)) / 2 });
       }
@@ -687,7 +702,7 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
       const all = xs.flatMap((x) => ys.flatMap((y) => [S(x, y, -120), S(x, y, 125)]));
       const bx = Math.min(...all.map((q) => q[0])) - 12, by = Math.min(...all.map((q) => q[1])) - 12, bw = Math.max(...all.map((q) => q[0])) - bx + 24, bh = Math.max(...all.map((q) => q[1])) - by + 24;
       scene.push(<div key="ghost" className="em-bldg-room-g em-bldg-ghost"><svg className="em-bldg-deco" style={{ left: bx, top: by }} width={bw} height={bh} viewBox={`${bx} ${by} ${bw} ${bh}`} aria-hidden="true"><StairDefs style={style} />{gx?.shape === 'u' ? <UStairShell col={ghost.col} row={ghost.row} level={gl} face={face} way={up ? 'up' : 'down'} entry={0} pal={pal} /> : <StairShell col={ghost.col} row={ghost.row} level={gl} face={face} way={up ? 'up' : 'down'} pal={pal} />}</svg></div>);
-    } else scene.push(<div key="ghost" className="em-bldg-room-g em-bldg-ghost">{ghostArms.flatMap((arm, i) => art(ghost.type, arm, `gh-${i}`, style))}</div>);
+    } else scene.push(<div key="ghost" className="em-bldg-room-g em-bldg-ghost">{ghostArms.flatMap((arm, i) => art(ghost.type, arm, `gh-${i}`, style, !!ghost.vertical))}</div>);
   }
 
   // the place a piece in hand would fill, and the ticks beside it
@@ -722,6 +737,17 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
   /** Why the stairwell being tried cannot be set down the way it faces (null when it can, and for anything that is not a stairwell). */
   const stairNo = preview?.type === 'stairs' ? whyNotBuild(decon ? vault : { ...vault, legacy: true }, 'stairs', level, preview.col, preview.row, pextra?.dir, pextra?.shape, ghostFace) : null;
   /** Turns the stairwell a quarter, to the next side whether or not it works there (the check stays subdued until it is turned to a side where it does). */
+  /** Why the room being tried cannot be built the way it lies (a room of two slots may be turned). */
+  const roomNo = preview && preview.type !== 'stairs' ? whyNotBuild(decon ? vault : { ...vault, legacy: true }, preview.type, level, preview.col, preview.row, undefined, undefined, undefined, !!pextra?.vertical) : null;
+  const turnRoom = () => {
+    if (!preview) return;
+    const cellAt = (preview.extra as { cell?: [number, number] }).cell ?? [preview.col, preview.row];
+    const list = placementsOf(cellAt[0], cellAt[1]), probe = decon ? vault : { ...vault, legacy: true };
+    const at0 = Math.max(0, list.findIndex((p) => p.col === preview.col && p.row === preview.row && p.vertical === !!pextra?.vertical));
+    const rest = [1, 2, 3].map((k) => list[(at0 + k) % 4]);
+    const next = rest.find((p) => whyNotBuild(probe, preview.type, level, p.col, p.row, undefined, undefined, undefined, p.vertical) === null) ?? rest[0];
+    setPreview({ ...preview, col: next.col, row: next.row, extra: { ...preview.extra, vertical: next.vertical } });
+  };
   const turnStairs = () => {
     if (!preview) return;
     const order: Face[] = ['l', 'b', 'r', 'f'], at0 = order.indexOf(ghostFace ?? 'l');
@@ -777,11 +803,13 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
           <div className="em-previewbar" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
             <b>{roomDef(preview.type).name.toUpperCase()} · {style.toUpperCase()}</b>
             {styleNode}
-            {(stairNo || pNote) && <small className="em-fine">{(stairNo || pNote).toUpperCase()}</small>}
+            {busy && <div className="em-buildbar" role="progressbar" aria-label="Building"><i /></div>}
+            {(stairNo || roomNo || pNote) && <small className="em-fine">{(stairNo || roomNo || pNote || '').toUpperCase()}</small>}
             <div>
               <button type="button" className="em-placebar-x" onClick={() => setPreview(null)} aria-label="Cancel: nothing is spent">×</button>
+              {roomDef(preview.type).slots > 1 && <button type="button" className="em-placebar-turn" onClick={turnRoom} disabled={busy} aria-label="Turn the room" title="Turn it a quarter">⟳</button>}
               {preview.type === 'stairs' && <button type="button" className="em-placebar-turn" onClick={turnStairs} disabled={busy} aria-label="Turn the stairwell" title="Turn it to the next side">⟳</button>}
-              <button type="button" className={'em-placebar-ok' + (ownsStyle ? '' : ' em-buy') + (stairNo ? ' blocked' : '')} disabled={busy || !!stairNo} onClick={async () => { if (!ownsStyle) { setPlans(true); return; } if (doorwayObstructed()) { setPNote('The new doorway is obstructed, clear furnishings so that construction may resume'); return; } await ask(buildRecipe(vault, preview.type), async (pay) => { justBuilt.current = { level, col: preview.col, row: preview.row }; const ok = await act({ action: 'build', type: preview.type, level, col: preview.col, row: preview.row, style, ...(pay ? { payShort: true } : {}), ...preview.extra }); if (ok) setPreview(null); else justBuilt.current = null; return ok; }); }} aria-label={ownsStyle ? 'Set it: build the room' : 'Buy the plans of this style for 400 septims'}>{ownsStyle ? '✓' : <><Coin size={20} />400</>}</button>
+              <button type="button" className={'em-placebar-ok' + (ownsStyle ? '' : ' em-buy') + (stairNo || roomNo ? ' blocked' : '')} disabled={busy || !!stairNo || !!roomNo} onClick={async () => { if (!ownsStyle) { setPlans(true); return; } if (doorwayObstructed()) { setPNote('The new doorway is obstructed, clear furnishings so that construction may resume'); return; } await ask(buildRecipe(vault, preview.type), async (pay) => { justBuilt.current = { level, col: preview.col, row: preview.row }; const ok = await act({ action: 'build', type: preview.type, level, col: preview.col, row: preview.row, style, ...(pay ? { payShort: true } : {}), ...preview.extra }); if (ok) setPreview(null); else justBuilt.current = null; return ok; }); }} aria-label={ownsStyle ? 'Set it: build the room' : 'Buy the plans of this style for 400 septims'}>{ownsStyle ? '✓' : <><Coin size={20} />400</>}</button>
             </div>
           </div>
         )}
@@ -863,7 +891,7 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
         )}
         {cell && (
           <div className="em-bldg-modal" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
-            <BuildSheet styleNode={styleNode} onPreview={(type, extra) => { setPreview({ type, col: cell!.col, row: cell!.row, extra }); setCell(null); setMode('close'); }} style={style} ownsStyle={ownsStyle} vault={vault} level={level} cell={cell} loot={loot} busy={busy} act={act} done={() => setCell(null)} toHearth={entryIdx >= 0 ? () => { setCell(null); setFocus(entryIdx); setMode('mid'); } : undefined} />
+            <BuildSheet styleNode={styleNode} onPreview={(type, extra, at2) => { setPreview({ type, col: at2?.col ?? cell!.col, row: at2?.row ?? cell!.row, extra: { ...extra, cell: [cell!.col, cell!.row], ...(at2?.vertical ? { vertical: true } : {}) } }); setCell(null); setMode('close'); }} style={style} ownsStyle={ownsStyle} vault={vault} level={level} cell={cell} loot={loot} busy={busy} act={act} done={() => setCell(null)} toHearth={entryIdx >= 0 ? () => { setCell(null); setFocus(entryIdx); setMode('mid'); } : undefined} />
           </div>
         )}
       </div>
@@ -875,7 +903,7 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
 /** The painted doorway in the wall, in world units: the most it may fill (its own shape is kept). */
 const DOOR_W = 56, DOOR_H = 58;
 const BUILD_ORDER = ['stairs', 'hallway', 'bedroom', 'living', 'dining', 'kitchen', 'bathroom', 'laundry', 'study', 'garden', 'game', 'entertainment', 'workshop'];
-function BuildSheet({ styleNode, onPreview, vault, level, cell, loot, busy, done, toHearth }: { styleNode: React.ReactNode; onPreview: (type: RoomType, extra: Record<string, unknown>) => void; style: string; ownsStyle: boolean; toHearth?: () => void; vault: VaultHome; level: number; cell: { col: number; row: number }; loot: Record<string, number>; busy: boolean; act: (b: Record<string, unknown>) => Promise<boolean>; done: () => void }) {
+function BuildSheet({ styleNode, onPreview, vault, level, cell, loot, busy, done, toHearth }: { styleNode: React.ReactNode; onPreview: (type: RoomType, extra: Record<string, unknown>, at?: { col: number; row: number; vertical: boolean }) => void; style: string; ownsStyle: boolean; toHearth?: () => void; vault: VaultHome; level: number; cell: { col: number; row: number }; loot: Record<string, number>; busy: boolean; act: (b: Record<string, unknown>) => Promise<boolean>; done: () => void }) {
   const [dir, setDir] = useState<StairDir>(level + 1 < LEVELS ? 'down' : 'up');
   const [shape, setShape] = useState<StairShape>('straight');
   const [, setSide] = useState<Face | null>(null);
@@ -939,14 +967,14 @@ function BuildSheet({ styleNode, onPreview, vault, level, cell, loot, busy, done
       <ul className="em-build-list">
         {[...ROOM_DEFS.filter((d) => d.buildable !== false)].sort((p, q) => BUILD_ORDER.indexOf(p.id) - BUILD_ORDER.indexOf(q.id)).map((d) => {
           const stairs = d.id === 'stairs';
-          const why = stairs ? (['straight', 'u'] as StairShape[]).some((sh) => (['down', 'up'] as StairDir[]).some((dr) => stairWhy(dr, sh) === null)) ? null : stairWhy('down', 'straight') : whyNotBuild(vault, d.id, level, cell.col, cell.row);
+          const why = stairs ? (['straight', 'u'] as StairShape[]).some((sh) => (['down', 'up'] as StairDir[]).some((dr) => stairWhy(dr, sh) === null)) ? null : stairWhy('down', 'straight') : (() => { const h = whyNotBuild(vault, d.id, level, cell.col, cell.row); if (d.slots < 2) return h; return bestPlacement(vault, d.id, level, cell.col, cell.row) ? null : h; })();
           const recipe = buildRecipe(vault, d.id);
           const affordable = canPay(recipe, loot);
           return (
             <li key={d.id}>
               <div><b>{d.name.toUpperCase()}</b><small>{d.slots > 1 ? `${d.slots} SLOTS · ` : ''}{why ? why : describe(recipe)}</small></div>
               <button type="button" className="em-btn" disabled={!!why || !affordable || busy} title={why ?? (affordable ? '' : 'Not enough loot')}
-                onClick={() => (stairs ? (setShape('straight'), setStep('shape')) : onPreview(d.id, {}))}>
+                onClick={() => (stairs ? (setShape('straight'), setStep('shape')) : onPreview(d.id, {}, d.slots > 1 ? bestPlacement(vault, d.id, level, cell.col, cell.row) : undefined))}>
                 {why ? '—' : stairs ? 'CHOOSE' : 'PREVIEW'}
               </button>
             </li>
