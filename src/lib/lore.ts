@@ -166,6 +166,7 @@ const NAME_OVERRIDES: Record<string, string> = {
   'New Orleans|*': 'Newt Orleans',
   'Baltimore|*': 'Baltimora',
   'Buenos Aires|*': 'Good Air',
+  'Montevideo|*': 'Montvidale',
   'Los Angeles|velothi': 'Lus Angelvec',
   'San Antonio|hlaalu': 'Purta Antonio',
   'San Antonio|khajiit': 'Purta Antonio',
