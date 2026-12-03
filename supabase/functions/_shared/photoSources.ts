@@ -315,6 +315,8 @@ const PHOTO_PICKS: Record<string, [string, number, number]> = {
   'buenos aires': ['9 de julio (Buenos Aires).JPG', -34.6, -58.4],
   montevideo: ['The City (198895997) (cropped).jpg', -34.9, -56.19],
   lima: ['Ciudad De Lima.jpg', -12.05, -77.04],
+  johannesburg: ['Johannesburg Skyline.jpg', -26.2, 28.04],
+  'cape town': ['Cape Town City DSC 3621 (cropped).jpg', -33.93, 18.42],
   santiago: ['Santiago de Chile, Desde Cerro San Cristóbal (cropped panorama).jpg', -33.45, -70.67],
   nuuk: ['Nuuk Panorama image.jpg', 64.18, -51.73],
   miami: ['Miami Sunset (45863661094).jpg', 25.77, -80.19],
