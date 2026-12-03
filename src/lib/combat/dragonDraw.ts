@@ -296,7 +296,8 @@ const director = new WeakMap<object, { pose: string; next: string | null; phase:
 export function drawDragon(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, art: CombatAssets, W: number, H: number, time: number): boolean {
   const body0 = art.enemies.dragonb?.frames, big0 = art.enemies.dragonc?.frames, old = art.enemies.dragon?.frames, glide0 = art.enemies.dragong?.frames;
   const s = e.sky; if (!s || !body0 || body0.length < 4 || !big0 || big0.length < 4 || !old) return false;
-  const [body, big, glidePic] = evenOut([body0.slice(0, 4), big0.slice(0, Math.min(6, big0.length)), glide0 ? glide0.slice(0, 1) : []]);
+  const qraw = art.enemies.dragonq?.frames;
+  const [body, big, glidePic, qf] = evenOut([body0.slice(0, 4), big0.slice(0, Math.min(6, big0.length)), glide0 ? glide0.slice(0, 1) : [], qraw && qraw.length >= 8 ? qraw.slice(0, 8) : []]);
   const hgt = g.heightOf(e) * H;
   const k = (hgt / old[0].naturalHeight) * 1.1;                       // one scale for the whole dragon
   const gw = body[0].naturalWidth * k, gh = body[0].naturalHeight * k;
@@ -361,12 +362,23 @@ export function drawDragon(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, art
   // the way it is going across the screen: the ring's speed round times where it is on the ring (so a dragon that has turned about faces the new way, and one at the end of the ring is going toward or away from you)
   const heading = mode === 'circle' && s.ph !== undefined ? (s.vel ?? 0.4) * Math.cos(s.ph) : mode === 'swoop' ? (0.5 - e.u) : 0;
   const faceDir = heading > 0.06 ? -1 : heading < -0.06 ? 1 : gs.face;   // (the picture's head points left: flying right shows it turned about)
-  // turning about is a turn, not a flip: the profile narrows, the dragon shows its front for a moment, and the profile opens out facing the other way (a second, never a frame)
-  if (!gs.turn && !s.far && !ap && !atk && faceDir !== gs.face) gs.turn = { t: 0, from: gs.face, to: faceDir };
-  if (gs.turn) { gs.turn.t += dtG / 1.0; if (gs.turn.t >= 1 || s.far || ap || atk) { gs.face = gs.turn.to; gs.turn = undefined; } }
+  // the painted flight (circling and swooping): a glide, the beats of the wings, a banking turn, the dive, the swoop in and the braking
+  const haveQ = qf.length >= 8 && !ap && !atk && !s.far;
+  const qCircle = haveQ && mode === 'circle';
+  /** How far round the end of the ring it is, 0 across the front or the back to 1 at the very end (going toward or away from you): there it is banked hard, and there it changes the way it faces. */
+  const bankAmt = qCircle && s.ph !== undefined ? ease(1 - Math.abs(Math.cos(s.ph)) / 0.45) : 0;
+  if (qCircle) {
+    // circling: it turns about in the bank at the end of the ring (seen going away or coming on, its side is not shown), never in mid-flight
+    if (bankAmt > 0.85) gs.face = faceDir;
+    gs.turn = undefined;
+  } else {
+    // otherwise turning about is a turn, not a flip: the profile narrows, the dragon shows its front for a moment, and the profile opens out facing the other way (a second, never a frame)
+    if (!gs.turn && !s.far && !ap && !atk && faceDir !== gs.face) gs.turn = { t: 0, from: gs.face, to: faceDir };
+    if (gs.turn) { gs.turn.t += dtG / 1.0; if (gs.turn.t >= 1 || s.far || ap || atk) { gs.face = gs.turn.to; gs.turn = undefined; } }
+  }
   const tt = gs.turn ? gs.turn.t : 0;
-  const frontal = !!gs.turn && tt >= 0.36 && tt < 0.64;
-  gs.dir = gs.turn ? (tt < 0.36 ? gs.turn.from * (1 - 0.78 * ease(tt / 0.36)) : tt < 0.64 ? gs.turn.to * 0.22 : gs.turn.to * (0.22 + 0.78 * ease((tt - 0.64) / 0.36))) : gs.face;
+  const frontal = !qCircle && !!gs.turn && tt >= 0.36 && tt < 0.64;
+  gs.dir = qCircle ? gs.dir + (gs.face - gs.dir) * Math.min(1, dtG * 8) : gs.turn ? (tt < 0.36 ? gs.turn.from * (1 - 0.78 * ease(tt / 0.36)) : tt < 0.64 ? gs.turn.to * 0.22 : gs.turn.to * (0.22 + 0.78 * ease((tt - 0.64) / 0.36))) : gs.face;
   const wantGlide = glidePic.length > 0 && !ap && !atk && !s.far && !frontal && ((mode === 'circle' && burst < 0.5) || mode === 'swoop');
   gs.k += ((wantGlide ? 1 : 0) - gs.k) * Math.min(1, dtG * (frontal ? 12 : 5));
   glideState.set(e, gs);
@@ -374,14 +386,16 @@ export function drawDragon(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, art
   // They are all drawn facing left; flying to the right shows them turned about (through edge-on, like the glide).
   const tf = art.enemies.dragont?.frames ?? [];
   const atkNow = !!atk;
-  const diveW = tf[1] && mode === 'swoop' && e.p < 0.74 ? 1 : 0;
+  const qSwoop = haveQ && (mode === 'swoop' || (mode === 'hover' && (s.hit ?? 0) === 0));
+  const qOff = qCircle || qSwoop;   // (the painted flight takes the place of the old poses)
+  const diveW = !qOff && tf[1] && mode === 'swoop' && e.p < 0.74 ? 1 : 0;
   // (the wings stay flared the whole wait before its first attack, so the pose is cut once, into the attack, not flare then flap then rear back)
-  const flareW = tf[2] && !atkNow && !frontal && ((mode === 'swoop' && e.p >= 0.74) || (mode === 'hover' && (s.hit ?? 0) === 0)) ? 1 : 0;
+  const flareW = !qOff && tf[2] && !atkNow && !frontal && ((mode === 'swoop' && e.p >= 0.74) || (mode === 'hover' && (s.hit ?? 0) === 0)) ? 1 : 0;
   const launchW = tf[0] && mode === 'retreat' && s.t < 0.6 ? 1 : 0;
-  const gliding = !!tf[5] && mode === 'circle' && !ap && !atkNow && !s.far && !frontal && burst < 0.5;
+  const gliding = !qOff && !!tf[5] && mode === 'circle' && !ap && !atkNow && !s.far && !frontal && burst < 0.5;
   const profW = gliding && Math.abs(lateralNow) > 0.5 ? 1 : 0;
   const bankW = gliding && Math.abs(lateralNow) <= 0.5 && !!tf[3] ? 1 : 0;
-  const tw = Math.max(diveW, flareW, launchW, profW, bankW);
+  const tw = Math.max(diveW, flareW, launchW, profW, bankW, qOff ? 1 : 0);
   const nk = 1 - tw;
   const glideW = a0 * gs.k * nk;
   const parts: { key: string; w: number; draw: (a: number) => void }[] = [];
@@ -405,6 +419,29 @@ export function drawDragon(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, art
       ctx.save(); ctx.globalAlpha *= al; ctx.translate(cx, cy + gh2 * 0.06); ctx.rotate(tilt * 1.6); ctx.scale(gs.dir * (mode === 'swoop' ? 1.06 : 1), 1);
       ctx.drawImage(gimg, -gw2 / 2, -gh2, gw2, gh2); ctx.restore();
     } });
+  }
+  // ---- the painted flight
+  const placeQ = (img: HTMLImageElement, alpha: number, wide: number, mirror: boolean) => {
+    if (alpha <= 0.01) return;
+    const sc = (gw * wide) / img.naturalWidth, w2 = img.naturalWidth * sc, h2 = img.naturalHeight * sc;
+    ctx.save(); ctx.globalAlpha *= alpha; ctx.translate(cx, cy + h2 * 0.04); if (mirror) { ctx.rotate(tilt * 0.6); ctx.scale(gs.dir, 1); } ctx.drawImage(img, -w2 / 2, -h2, w2, h2); ctx.restore();
+  };
+  if (qCircle) {
+    parts.push({ key: 'qc', w: 1, draw: (al) => {
+      // the wings: a glide (level, and sinking a little now and then) or the beat (up, level, down: the pictures are laid over each other in a blend, since they are all the same dragon from the same side), and at the ends of the ring the bank
+      const fl = burst >= 0.5 ? Math.sin(phase) : 0, up = Math.max(0, fl), down = Math.max(0, -fl), sink = 0.5 + 0.5 * Math.sin(t * 0.45);
+      placeQ(qf[0], al, 0.98, true);
+      if (burst < 0.5) placeQ(qf[1], al * sink * 0.75, 0.98, true);
+      placeQ(qf[3], al * up * 0.85, 0.98, true); placeQ(qf[4], al * down * 0.85, 0.98, true);
+      placeQ(qf[2], al * bankAmt, 0.98, true);
+    } });
+  }
+  if (qSwoop) {
+    // the swoop in: it stoops out of the sky (the glide, nose down), dives straight at you, comes in close with its claws out, and brakes in the air in front of you
+    const p0 = s.p0 ?? 0.12, prog = mode === 'swoop' ? Math.min(1, Math.max(0, (e.p - p0) / (0.86 - p0))) : 2;
+    const key = mode === 'hover' ? 'qs7' : prog < 0.22 ? 'qs1' : prog < 0.58 ? 'qs5' : 'qs6';
+    const idx = key === 'qs1' ? 1 : key === 'qs5' ? 5 : key === 'qs6' ? 6 : 7;
+    parts.push({ key, w: 1, draw: (al) => placeQ(qf[idx], al, key === 'qs1' ? 0.98 : 0.92, key === 'qs1') });
   }
   const kc = gw / big[0].naturalWidth;                                       // one scale for every picture of the whole dragon
   const px = ap ? lerp(x, W * 0.5, ap.toward) : x, py = ap ? lerp(base - gh * 0.5, H * 0.52, ap.toward) : base;
@@ -430,7 +467,7 @@ export function drawDragon(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, art
     } else {
       const close = (a: string, b2: string) => a.startsWith('c') && b2.startsWith('c');
       const dur = (a: string, b2: string) => (close(a, b2) ? 0.075 : 0.16);
-      const may = time - (ds.since ?? 0) > 0.6 || ds.pose.startsWith('c') || want.startsWith('c') || want === 'dive' || want === 'flare' || want === 'launch';
+      const may = time - (ds.since ?? 0) > 0.6 || ds.pose.startsWith('c') || want.startsWith('c') || want.startsWith('q') || ds.pose.startsWith('q') || want === 'dive' || want === 'flare' || want === 'launch';
       if (ds.phase === 'idle' && want !== ds.pose && may) { ds.phase = 'close'; ds.next = want; ds.q = 0; }
       else if (ds.phase === 'open' && want !== ds.pose && may) { ds.phase = 'close'; ds.next = want; }
       if (ds.phase === 'close') {
