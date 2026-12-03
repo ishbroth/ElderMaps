@@ -423,23 +423,46 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
     if (v - s < near) v = s; else if (v + s > 1 - near) v = 1 - s;
     return { u, v };
   };
-  /** The doorways of a room (every doorway cut in its own walls, as a strip of its floor along the wall, a little narrower than the opening so a piece may brush its edge). */
-  const doorStrips = (rm: VaultRoom, atFn: (c: number, r: number) => VaultRoom | undefined, hasFn: Has): Rect[] => {
-    const rc = armsOf(rm, hasFn)[0], { doorsL, doorsR } = doorsOf(rm, atFn, hasFn), HW = 15, CLR = 26;
-    return [...doorsL.map((y) => ({ x: rc.x - 2, y: y - HW, w: CLR + 2, d: 2 * HW })), ...doorsR.map((x) => ({ x: x - HW, y: rc.y - 2, w: 2 * HW, d: CLR + 2 }))];
-  };
-  /** Does any piece of a room stand in a doorway strip? (The pieces are the squares they take of the floor.) */
-  const pieceInDoor = (rm: VaultRoom, strips: Rect[], skip?: string, extra?: { item: string; u: number; v: number }): boolean => {
-    const rc = armsOf(rm, has)[0], sm = SMALL.has(rm.type);
-    const boxes = [...rm.furniture.filter((i) => i !== skip).map((i) => ({ i, p: spotOf(rm, i) })), ...(extra ? [{ i: extra.item, p: extra }] : [])];
-    return boxes.some(({ i, p }) => { const sd = sideOf(i, sm) / 2; const bx = { x: rc.x + (p.u - sd) * rc.w, y: rc.y + (p.v - sd) * rc.d, w: 2 * sd * rc.w, d: 2 * sd * rc.d }; return strips.some((z) => bx.x < z.x + z.w && bx.x + bx.w > z.x && bx.y < z.y + z.d && bx.y + bx.d > z.y); });
+  /**
+   * Is a doorway of a room shut off by its furniture? A piece standing in the way of a doorway does not shut it: a ward only needs room to get round it. The floor is looked at in small squares; a square
+   * is free if a ward (about seven units wide each side) could stand in it clear of every piece; the doorway is open if the free squares just inside it join up with free floor farther into the room.
+   */
+  const doorsBlocked = (rm: VaultRoom, atFn: (c: number, r: number) => VaultRoom | undefined, hasFn: Has, skip?: string, extra?: { item: string; u: number; v: number }): boolean => {
+    const rc = armsOf(rm, hasFn)[0], { doorsL, doorsR } = doorsOf(rm, atFn, hasFn), sm = SMALL.has(rm.type);
+    const doors = [...doorsL.map((y) => ({ wall: 'L' as const, pos: y })), ...doorsR.map((x) => ({ wall: 'R' as const, pos: x }))];
+    if (doors.length === 0) return false;
+    const list = [...rm.furniture.filter((i) => i !== skip).map((i) => ({ i, p: spotOf(rm, i) })), ...(extra ? [{ i: extra.item, p: extra }] : [])];
+    const boxes = list.map(({ i, p }) => { const sd = sideOf(i, sm) / 2; return { x: rc.x + (p.u - sd) * rc.w, y: rc.y + (p.v - sd) * rc.d, w: 2 * sd * rc.w, d: 2 * sd * rc.d }; });
+    if (boxes.length === 0) return false;
+    const R = 7;
+    const near = (x: number, y: number): boolean => boxes.some((bx) => Math.hypot(Math.max(bx.x - x, 0, x - (bx.x + bx.w)), Math.max(bx.y - y, 0, y - (bx.y + bx.d))) < R);
+    const nx = Math.max(2, Math.floor(rc.w / 6)), ny = Math.max(2, Math.floor(rc.d / 6));
+    const cx = (i: number) => rc.x + ((i + 0.5) * rc.w) / nx, cy = (j: number) => rc.y + ((j + 0.5) * rc.d) / ny;
+    const free = Array.from({ length: nx * ny }, (_, k) => !near(cx(k % nx), cy(Math.floor(k / nx))));
+    return doors.some((d) => {
+      const px = d.wall === 'L' ? rc.x : d.pos, py = d.wall === 'L' ? d.pos : rc.y;
+      const si = d.wall === 'L' ? 0 : Math.max(0, Math.min(nx - 1, Math.floor(((d.pos - rc.x) / rc.w) * nx))), sj = d.wall === 'L' ? Math.max(0, Math.min(ny - 1, Math.floor(((d.pos - rc.y) / rc.d) * ny))) : 0;
+      if (!free[sj * nx + si]) return true;
+      const seen = new Uint8Array(nx * ny), queue: number[] = [sj * nx + si];
+      seen[sj * nx + si] = 1;
+      while (queue.length) {
+        const k = queue.shift() as number, i = k % nx, j = Math.floor(k / nx);
+        if (Math.hypot(cx(i) - px, cy(j) - py) >= 50) return false;   // out into the room: the door is open
+        for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const ii = i + di, jj = j + dj;
+          if (ii < 0 || jj < 0 || ii >= nx || jj >= ny || seen[jj * nx + ii] || !free[jj * nx + ii]) continue;
+          seen[jj * nx + ii] = 1; queue.push(jj * nx + ii);
+        }
+      }
+      return true;   // every way in from the door is shut by furniture
+    });
   };
   const fits = (p: Placing): boolean => {
     if (!room) return false;
     const s = sideOf(p.item, small) / 2;
     if (p.u - s < -0.04 || p.u + s > 1.04 || p.v - s < -0.04 || p.v + s > 1.04) return false;
-    // not in a doorway that is already cut
-    if (pieceInDoor({ ...room, furniture: [] }, doorStrips(room, at, has), undefined, { item: p.item, u: p.u, v: p.v })) return false;
+    // a doorway already cut stays open: a ward must still be able to get round the pieces (this one included)
+    if (doorsBlocked(room, at, has, p.item, { item: p.item, u: p.u, v: p.v })) return false;
     return room.furniture.every((other) => {
       if (other === p.item) return true;
       const o = spotOf(room, other), os = sideOf(other, small) / 2;
@@ -731,7 +754,7 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
     return shaped.some(({ r }) => {
       if (r.furniture.length === 0 || r.type === 'hallway' || r.type === 'stairs') return false;
       const atG = (c: number, r2: number): VaultRoom | undefined => (preview && c === preview.col && r2 === preview.row ? (ghost as VaultRoom) : at(c, r2));
-      return pieceInDoor(r, doorStrips(r, atG, has2), undefined);
+      return doorsBlocked(r, atG, has2);
     });
   };
   /** Why the stairwell being tried cannot be set down the way it faces (null when it can, and for anything that is not a stairwell). */
