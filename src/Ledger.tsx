@@ -195,7 +195,7 @@ export default function Ledger({ mapSaveBlocked, onOpenPlaceId, mapCenter, accou
     const doneRows = sorted.filter((s) => di(s) && gl(s) && pu(s)).sort(doneSort === 'dist' && at
       ? (a, b) => distanceMeters(at, { lat: a.lat, lng: a.lng }) - distanceMeters(at, { lat: b.lat, lng: b.lng })
       : (a, b) => (order.get(b.id) ?? 0) - (order.get(a.id) ?? 0));
-    // active: first what is purged but not yet discovered (its loot held), then discovered and glimpsed but not purged, then glimpsed but undiscovered, then discovered with neither
+    // active: first what is purged but not yet discovered (its loot held), then discovered and glimpsed but not purged, then discovered with neither, then glimpsed but undiscovered
     const g1 = sorted.filter((s) => !di(s) && pu(s));
     const g2 = sorted.filter((s) => di(s) && gl(s) && !pu(s));
     const g3 = sorted.filter((s) => !di(s) && gl(s) && !pu(s));
@@ -203,7 +203,7 @@ export default function Ledger({ mapSaveBlocked, onOpenPlaceId, mapCenter, accou
     const g5 = sorted.filter((s) => di(s) && !gl(s) && pu(s));
     return [
       { id: 'available', title: 'AVAILABLE', rows: available },
-      { id: 'active', title: 'ACTIVE', rows: [...g1, ...g2, ...g3, ...g4, ...g5] },
+      { id: 'active', title: 'ACTIVE', rows: [...g1, ...g2, ...g4, ...g3, ...g5] },
       { id: 'done', title: 'COMPLETED', rows: doneRows },
     ];
   }, [shownNear, glimpsed, cleared, foundIds, zoom, doneSort, found]); // eslint-disable-line react-hooks/exhaustive-deps
