@@ -373,6 +373,8 @@ const titleHash = (t: string): number => { let h = 2166136261; for (let i = 0; i
 const PEOPLE: Partial<Record<ProvinceId, string>> = { skyrim: 'Nord', highrock: 'Breton', hammerfell: 'Redguard', elsweyr: 'Khajiit', blackmarsh: 'Argonian', morrowind: 'Dunmer', redoran: 'Redoran', hlaalu: 'Hlaalu', telvanni: 'Telvanni', velothi: 'Velothi', valenwood: 'Bosmer', summerset: 'Altmer', cyrodiil: 'Imperial', orsinium: 'Orsimer', shivering: 'Oblivion', solstheim: 'Nord', atmora: 'Nord' };
 /** The English name of a country from its code, and the name the realm it physically lies in gives it. */
 const COUNTRY_SHORT: Record<string, string> = { 'United States': 'America', 'United Kingdom': 'Britain', 'United Arab Emirates': 'Emirates', 'Bosnia & Herzegovina': 'Bosnia', 'Congo - Kinshasa': 'Congo', 'Congo - Brazzaville': 'Congo', 'Myanmar (Burma)': 'Burma', 'Hong Kong SAR China': 'Hong Kong', 'Macao SAR China': 'Macao', 'Côte d’Ivoire': 'Ivory', 'Trinidad & Tobago': 'Trinidad', 'Antigua & Barbuda': 'Antigua', 'St. Kitts & Nevis': 'Kitts', 'St. Lucia': 'Lucia', 'South Korea': 'Korea', 'North Korea': 'Korea', 'South Africa': 'Africa', 'South Sudan': 'Sudan', 'Saudi Arabia': 'Arabia', 'Sri Lanka': 'Lanka', 'Costa Rica': 'Rica', 'Puerto Rico': 'Rico', 'El Salvador': 'Salvador', 'Sierra Leone': 'Leone', 'Czechia': 'Czechia' };
+/** Countries with a name of their own, whatever the realm's naming would make of them. */
+const COUNTRY_FIXED: Record<string, string> = { America: 'the Imperial Heartland', Canada: 'The Canadus Dependancy', Mexico: 'Mexingdom' };
 export function countryOf(code: string | undefined | null): string | null {
   if (!code) return null;
   try {
@@ -384,11 +386,12 @@ export function countryOf(code: string | undefined | null): string | null {
 export function placeLine(province: ProvinceId, region?: string | null, home?: ProvinceId, country?: string | null): string {
   const p = PROVINCES[province];
   // the country is named the way the land it lies in names things (Colombia, in Black Marsh, is not named as a Bosmer outpost there would name it)
-  const land = country ? loreName(country, home ?? province) : '';
+  const land = country ? (COUNTRY_FIXED[country] ?? loreName(country, home ?? province)) : '';
   const forms = REGION_TITLES[province];
   // the state or province is named the way its cities are (Auckland, a city of Aucklandia, is in the Princedom of Aucklandia); the moniker is picked from its real name
   const first = region ? forms[titleHash(region) % forms.length].split('{x}').join(loreName(region, province)) : '';
   // a place whose people are not those of the land it lies in is an outpost: its line names the land it is in
   if (home && isOutpost(province, home)) return [first, land, `${PROVINCES[home].name} [${PEOPLE[province] ?? p.name} Outpost]`].filter(Boolean).join(', ');
-  return [first, land, EPITHET[province], p.name].filter(Boolean).join(', ');
+  // (where the country's own name is the realm's epithet, it is said once)
+  return [first, land, land.toLowerCase() === EPITHET[province].toLowerCase() ? '' : EPITHET[province], p.name].filter(Boolean).join(', ');
 }
