@@ -79,6 +79,8 @@ export default function CombatScreen({ enchants, held = '', title, imageUrl, pla
   const bg = useRef<HTMLImageElement | null>(null);
   const [phase, setPhase] = useState<'loading' | 'fighting' | 'error'>('loading');
   const [wheel, setWheel] = useState(false);
+  /** The "flee, are you sure?" question is up (the fight is held still). */
+  const [fleeAsk, setFleeAsk] = useState(false);
   const [, tick] = useState(0);
   const [hands, setHands] = useState<ItemCls[]>(['onehand']);
   const [ratio, setRatio] = useState(16 / 9);
@@ -184,6 +186,14 @@ export default function CombatScreen({ enchants, held = '', title, imageUrl, pla
     document.addEventListener('visibilitychange', onVis);
     return () => document.removeEventListener('visibilitychange', onVis);
   }, []);
+  const askFlee = () => { if (g) g.paused = true; setFleeAsk(true); };
+  const stay = () => { setFleeAsk(false); if (g) g.paused = false; };
+  /** Fleeing ends the run as a loss, and whatever was drunk or shouted in it is spent. */
+  const flee = () => {
+    const gg = game.current;
+    if (gg && !doneSent.current) { doneSent.current = true; onDone({ won: false, kills: { ...gg.killedBy }, killed: gg.killed, escaped: gg.escaped, potionsUsed: potions - gg.potions, shoutsUsed: shouts - gg.shouts }); }
+    onExit();
+  };
   const closeWheel = () => { setWheel(false); setSide(null); if (g) g.paused = false; };
   // the two hands on the wheel show what is held now (and what was chosen last time, if a two-handed weapon or the bow is in both)
   const heldNow = (): { left: HandItem | null; right: HandItem | null } => {
@@ -249,7 +259,7 @@ export default function CombatScreen({ enchants, held = '', title, imageUrl, pla
           </div>
           <div className="em-combat-flee">
             <button type="button" className={'em-switch em-combat-mute' + (sound ? ' on' : '')} aria-pressed={sound} aria-label={sound ? 'Sound on: tap to mute' : 'Sound muted: tap to turn on'} title={sound ? 'Mute the sounds' : 'Turn the sounds on'} onClick={() => { const on = !sound; setSfxOn(on); setSound(on); if (on) sfx('tap'); }}>{sound ? '♪' : '♪̸'}</button>
-            <button type="button" className="em-btn em-btn-ghost" onClick={onExit}>FLEE</button>
+            <button type="button" className="em-btn em-btn-ghost" onClick={askFlee}>FLEE</button>
           </div>
           <div className="em-combat-low em-combat-left"><button type="button" className="em-btn em-btn-ghost em-combat-weapon" onClick={openWheel} aria-label="Choose your weapon">WEAPON</button></div>
           <div className="em-combat-low em-combat-right">
@@ -277,6 +287,11 @@ export default function CombatScreen({ enchants, held = '', title, imageUrl, pla
                 <div className="em-wheel-hub" aria-hidden="true"><svg viewBox="0 0 100 100" width="92" height="92"><circle cx="50" cy="50" r="46" fill="none" stroke="rgba(230,236,255,0.22)" strokeWidth="0.6" /><path d="M50 3 L52.2 47.8 L97 50 L52.2 52.2 L50 97 L47.8 52.2 L3 50 L47.8 47.8 Z" fill="rgba(238,242,255,0.92)" /><circle cx="50" cy="50" r="2.2" fill="#fff" /></svg></div>
               </div>
             </div>
+          )}
+          {fleeAsk && !g.downed && (
+            <div className="em-combat-over em-combat-ask" role="alertdialog" aria-label="Flee?"><h2>FLEE, ARE YOU SURE?</h2><p>Your Guildkin may mock your cowardice.</p>
+              <button type="button" className="em-btn" onClick={flee}>YES, FLEE</button>
+              <button type="button" className="em-btn em-btn-ghost" onClick={stay}>RETURN TO BATTLE</button></div>
           )}
           {g.downed && (
             <div className="em-combat-over"><h2>YOU ARE STRUCK DOWN</h2><p>You have {g.potions} health potion{g.potions === 1 ? '' : 's'}.</p>
@@ -646,12 +661,14 @@ const swingEnd = new WeakMap<object, number>();
 /** How far a two-handed weapon had been drawn back when the finger lifted (so the blow starts from the same pose), and how far a spell hand has turned over and pointed. */
 const drawnBack = new WeakMap<object, number>();
 const pointing = new WeakMap<object, { v: number; t: number }>();
+/** Which picture of the magic hand is showing (0 at rest on its side, cupping the flame; 1 turned over and pointing) and when it was last moved. */
+const castMix = new WeakMap<object, { v: number; t: number }>();
 const easeIO = (x: number) => x * x * (3 - 2 * x);
 function drawHands(ctx: CanvasRenderingContext2D, g: Game, art: CombatAssets, W: number, H: number) {
   const pair = g.slots.length > 1;
   g.slots.forEach((s) => {
     const spell = isSpell(s.weapon.cls);
-    const img = spell ? (art.weapons.palm ?? art.weapons[s.weapon.art]) : art.weapons[s.weapon.art];
+    let img = spell ? (art.weapons.palmrest ?? art.weapons.palm ?? art.weapons[s.weapon.art]) : art.weapons[s.weapon.art];
     // a one-handed weapon or a spell is a single right hand (the first), off to the right; the second hand (the left, turned round) appears only with both hands bought.
     // Two-handed weapons and the bow hold in the middle with both hands in the picture.
     const bothInPicture = s.hand === 'both';
@@ -667,7 +684,7 @@ function drawHands(ctx: CanvasRenderingContext2D, g: Game, art: CombatAssets, W:
     const bob = Math.sin(tt * 1.7 + ph) * 0.016 * h * calm, sway = Math.sin(tt * 1.1 + ph * 1.3) * 0.012 * w * calm;
     const outward = (bothInPicture ? 0.05 : spell ? 0.06 : 0.26) * calm + Math.sin(tt * 1.3 + ph) * 0.025 * calm;
     let rot = outward - 0.08 * s.charge, dy = bob, dx = sway;
-    const rest = (spell ? 0.22 : bothInPicture ? 0.24 : 0.3) * h * calm;
+    const rest = (spell ? 0.08 : bothInPicture ? 0.24 : 0.3) * h * calm;   // (a magic hand rests higher, raised and on its side, cupping its flame)
     let sy = 1, sx = 1;
     // a two-handed weapon held down to strike: the arms draw back, the elbows bend and the weapon rises up and back toward the shoulders, turning edge-on to the foe
     if (s.weapon.cls === 'twohand' && s.swing <= 0) {
@@ -676,7 +693,9 @@ function drawHands(ctx: CanvasRenderingContext2D, g: Game, art: CombatAssets, W:
       if (c > 0.02) { dy += -0.42 * h * c + Math.sin(tt * 31) * 0.004 * h * c * c; sx = sy = 1 + 0.2 * c; rot = outward * (1 - c) - 0.1 * c; dx += w * 0.03 * c; }
     }
     // a spell hand is drawn in close and low, holding the magic in its palm; to cast it comes up, turns over and points (and a life drain keeps pointing while the finger is down)
-    const castPose = (pt: number) => { dy += -0.5 * h * pt; rot += 0.4 * pt; dx += w * 0.1 * calm * pt; sx = 1 - 0.5 * pt; sy = 1 - 0.12 * pt; };
+    let castAmt = 0;
+    // to cast, the hand turns over (the other picture, the back of the hand showing) and reaches out pointing
+    const castPose = (pt: number) => { castAmt = Math.max(castAmt, pt); dy += -0.4 * h * pt; rot += 0.16 * pt; dx += w * 0.06 * calm * pt; };
     if (spell) {
       dx += -w * 0.1 * calm;
       if (s.swing <= 0) {
@@ -712,18 +731,25 @@ function drawHands(ctx: CanvasRenderingContext2D, g: Game, art: CombatAssets, W:
         castPose(pt);
       } else { rot = (s.weapon.melee ? -0.7 : -0.12) * a * (1 - k * 0.2); dy = -0.4 * h * a; dx = s.weapon.melee ? -0.1 * w * a : 0; }
     }
+    if (spell) {
+      const want = castAmt > 0.5 ? 1 : 0, nowS = performance.now() / 1000, st = castMix.get(s) ?? { v: want, t: nowS };
+      st.v += (want - st.v) * Math.min(1, (nowS - st.t) * 9); st.t = nowS; castMix.set(s, st);
+      if (st.v > 0.5 && art.weapons.palmcast) img = art.weapons.palmcast;
+      sx *= 1 - 0.22 * Math.max(0, 1 - Math.abs(st.v - 0.5) / 0.35);   // (the turn: the hand narrows as it changes over)
+    }
     ctx.save();
     // lower on the screen: the forearms rise from the bottom edge, with the hand and weapon in the lower part of the picture
     ctx.translate(baseX + (left ? -dx : dx), H + rest + dy); ctx.rotate(left ? -rot : rot); if (sx !== 1 || sy !== 1) ctx.scale(sx, sy);
     if (left && !bothInPicture) ctx.scale(-1, 1);
     if (img && spell) {
-      ctx.drawImage(img, -w / 2, -h * 0.92, w, h);
+      const ih = w * (img.naturalHeight / img.naturalWidth);
+      ctx.drawImage(img, -w / 2, -ih * 0.92, w, ih);
       // the living ball held flat in the palm: it grows and brightens as the spell is charged, goes out into the cast and comes back after it
       const now = performance.now() / 1000;
       const back = swingEnd.get(s) ?? 0;
       if (s.swing > 0) swingEnd.set(s, now);
       const grow = s.swing > 0 ? Math.max(0, 0.25 - s.swing * 1.2) / 0.25 : Math.min(1, (now - back) / 0.5);
-      if (s.weapon.cls !== 'drain' || s.holding || grow > 0) drawOrb(ctx, s.weapon.cls as 'fire' | 'frost' | 'shock' | 'drain', -w / 2 + w * 0.15, -h * 0.92 + h * 0.07, w * 0.15, s.weapon.cls === 'drain' ? Math.max(s.charge, s.holding ? 0.6 : 0) : s.charge, grow, now);
+      if (s.weapon.cls !== 'drain' || s.holding || grow > 0) drawOrb(ctx, s.weapon.cls as 'fire' | 'frost' | 'shock' | 'drain', -w / 2 + w * 0.2, -ih * 0.92 + ih * 0.1, w * 0.13, s.weapon.cls === 'drain' ? Math.max(s.charge, s.holding ? 0.6 : 0) : s.charge, grow, now);
     }
     else if (img) { const bent = bentArm(img, s.weapon.art, s.weapon.cls) ?? (s.weapon.cls === 'twohand' ? longArms(img, s.weapon.art) : null); const pic = bent ? bent.cv : img; ctx.drawImage(s.weapon.enchanted ? glimmerOf(pic, s.weapon.art + (bent ? ':b' : '')) : pic, -w / 2, -h * 0.92, w, bent ? h * bent.hk : h); }
     else { ctx.fillStyle = isSpell(s.weapon.cls) ? SPELL_COLOR[s.weapon.cls] : '#aaa'; ctx.fillRect(-w * 0.1, -h * 0.9, w * 0.2, h * 0.9); }

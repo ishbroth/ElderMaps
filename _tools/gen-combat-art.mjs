@@ -124,6 +124,13 @@ Object.assign(REFS, { night1h2: ['steel1h', 'night1h'], gilded1h2: ['steel1h', '
 // the empty open hand for magic (the flame, the frost and the lightning are drawn live over it): one right hand, palm up and flat, as if holding a dish
 Object.assign(WEAPONS, { palm: `${STYLE} The FIRST reference picture is the player's single right gloved hand and forearm seen from behind and slightly above: keep the same glove, sleeve, forearm, camera angle, framing and flat magenta background, but the hand is held out FLAT in front with the palm facing UP and the fingers a little curled and spread, as if holding a dish, with NOTHING in the hand and nothing above it, the fingertips pointing away from the camera and a little up. Only ONE hand and ONE arm, the arm coming up from the bottom right.` });
 Object.assign(REFS, { palm: ['steel1h'] });
+// the magic hand at rest (turned on its side, cupping where the flame sits) and casting (turned over, the back of the hand showing, the fingers out and pointing)
+const HANDREF = 'The FIRST reference picture is the player single right gloved hand and forearm: keep exactly the same glove, sleeve, forearm, lighting, camera angle, framing and flat magenta background. Only ONE hand and ONE arm, the arm coming up from the bottom right, cropped at the forearm. NOTHING in the hand and nothing above it.';
+Object.assign(WEAPONS, {
+  palmrest: `${STYLE} ${HANDREF} The hand is turned on its SIDE (the thumb edge up, the little finger edge down, seen from the side and slightly above), raised, with the fingers curled up and a little together into a loose CUP, as if cradling a ball the size of an apple just above the cupped palm.`,
+  palmcast: `${STYLE} ${HANDREF} The hand is turned OVER so the BACK of the hand faces the camera (seen from above, the knuckles and the back of the glove visible), the arm stretched out and the fingers spread and outstretched, pointing away from the camera and up, as if casting a spell.`,
+});
+Object.assign(REFS, { palmrest: ['palm'], palmcast: ['palm'] });
 const PROMPTS = { ...DRAGON_T, ...ENEMIES, ...WEAPONS, dragonb: DRAGON_BODY, dragonh: DRAGON_HEAD, ...DRAGON_C, ...DRAGON_MID, ...DRAGON_GLIDE };
 const wanted = process.argv.slice(2);
 const names = wanted.length ? wanted : Object.keys(PROMPTS);

@@ -1049,3 +1049,9 @@ button { font: inherit; }
 .em-combat-flee .em-combat-mute { padding: 6px 12px; font-size: 18px; line-height: 1; }
 .em-combat-flee .em-combat-mute { background: rgba(12, 16, 20, 0.78); color: var(--sky-dim, #c9c2b0); border: 1px solid var(--sky-line, rgba(201, 194, 176, 0.45)); font-family: inherit; width: 42px; cursor: pointer; }
 .em-combat-flee .em-combat-mute.on { background: var(--sky-ink, #f2f2ee); color: var(--sky-on, #0c1014); border-color: var(--sky-ink, #f2f2ee); }
+/* the picture's buttons use the room there is (up to the X of the card), each word whole; the share icon is a narrow button */
+.em-reveal-actions { padding-right: 38px; }
+.em-anthology .em-reveal-actions { padding-right: 0; }
+.em-reveal-actions .em-reveal-row { gap: 3px; flex-wrap: nowrap; }
+.em-reveal-actions .em-reveal-row .em-btn { flex: 1 1 auto; min-width: 0; padding: 7px 4px; font-size: clamp(7.5px, 2.4vw, 9.5px); letter-spacing: 0; overflow: visible; }
+.em-reveal-actions .em-reveal-row .em-share-ico { flex: 0 0 auto; padding: 5px 6px; }

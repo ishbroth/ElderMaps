@@ -154,6 +154,7 @@ export default function SceneView({ placeLineText = '', vacationOffer = false, o
           <CombatScreen enchants={run.enchants as never} held={heldSpoils} title={spot.name} imageUrl={glimpse.url} plan={spot.pic === 'hearth' && easyHearth ? { worth, enemies: ['rathide'], boss: null, waves: [3], total: 3, exact: true } : planFor(spot.id, spot.kind, worth, province.id)} spawns={{ horizon: 0.56, points: [], buildingM: 20 }} tags={glimpse.spawns ?? null} arsenal={applyLoadout({ ...STARTING_ARSENAL, ...(run.arsenal as Arsenal) }).arsenal} spell={applyLoadout({ ...STARTING_ARSENAL, ...(run.arsenal as Arsenal) }).spell} dual={run.pack.dual} pair={!!run.pack.pair} level={level} homeCity={homeCity} potions={run.pack.potions} shouts={run.pack.shouts}
             onDone={async (res) => {
               const end = await finishRun(run.runId, res.won, province.id, spot.kind, res.potionsUsed, res.shoutsUsed, res.kills);
+              if (res.potionsUsed || res.shoutsUsed) onSpent();   // (what was drunk or shouted is gone from the pack: the count shows it)
               if (end?.xp) showXp(end.xp);
               if (end && end.xp) setXpLine('+' + end.xp.toFixed(1) + ' XP FOR THE FIGHT');
               if (res.won) { onCleared(spot.id); buzz('success'); } else buzz('warn');
