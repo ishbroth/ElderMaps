@@ -2,9 +2,11 @@ import { createPortal } from 'react-dom';
 import { createFire } from './lib/portalFx';
 import { downloadImage, printBlob, saveBlob, shareBlob, shareImage } from './lib/save';
 import { framed } from './lib/frame';
+import { CRYSTAL_RESTING, CRYSTAL_TODAY, streetPhoto } from './lib/streetCache';
+import { streetViewPictureUrl } from './lib/streetUrl';
 import Coin from './Coin';
 import Padlock from './Padlock';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { glimpseCost, hasTownLegend, sceneFor } from './lib/scenes';
 import { loreFor } from './lib/loreText';
 import { kindTitle, readableInk, type Province } from './lib/lore';
@@ -135,7 +137,7 @@ export default function SceneView({ placeLineText = '', vacationOffer = false, o
       <article className="em-scene" style={{ ['--prov' as string]: readableInk(province) }} onClick={(e) => e.stopPropagation()}>
         <button type="button" className="em-card-x" onClick={onClose} aria-label="Close">×</button>
         {hush ? null : state === 'ready' && glimpse ? (
-          <Reveal glimpse={glimpse} name={spot.name} instant={autoPurge} />
+          <Reveal glimpse={glimpse} name={spot.name} instant={autoPurge} streetAt={{ id: spot.id, lat: spot.lat, lng: spot.lng, owned: !glimpse.charged }} />
         ) : (
           <>
             <div className="em-card-icon" dangerouslySetInnerHTML={{ __html: icon }} />
@@ -188,7 +190,16 @@ export default function SceneView({ placeLineText = '', vacationOffer = false, o
  *  of fire turns inside, throws embers, and fades to show the realm's own picture beneath. */
 const HOLD_MS = 1100, GROW_MS = 4400, FLASH_MS = 140, RECEDE_MS = 700;
 const ease = (x: number): number => (x < 0 ? 0 : x > 1 ? 1 : x * x * (3 - 2 * x));
-export function Reveal({ glimpse, name, instant = false, caption }: { glimpse: Glimpse; name: string; instant?: boolean; /** Words to stand under the picture in place of the usual ones. */ caption?: React.ReactNode }) {
+export function Reveal({ glimpse: glimpse0, name, instant = false, caption, streetAt }: { glimpse: Glimpse; name: string; instant?: boolean; /** Words to stand under the picture in place of the usual ones. */ caption?: React.ReactNode; /** Where the place is, when its picture was made from Street View (the photograph is not kept by us: for the replay it is kept on this device, and asked for again only within the limits). */ streetAt?: { id: string; lat: number; lng: number; owned: boolean } }) {
+  const [street, setStreet] = useState<{ url: string | null; note?: string } | null>(null);
+  const wantsStreet = !glimpse0.before && glimpse0.credit?.author === 'Google' && !!streetAt;
+  useEffect(() => {
+    if (!wantsStreet || !streetAt) return;
+    let off = false;
+    void streetPhoto(streetAt.id, streetAt.owned, () => streetViewPictureUrl({ lat: streetAt.lat, lng: streetAt.lng })).then((r) => { if (!off) setStreet({ url: r.kind === 'photo' ? r.url : null, note: r.kind === 'cooling' ? CRYSTAL_RESTING : r.kind === 'limit' ? CRYSTAL_TODAY : undefined }); });
+    return () => { off = true; };
+  }, [wantsStreet, streetAt?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const glimpse = useMemo(() => ({ ...glimpse0, before: glimpse0.before ?? street?.url ?? undefined }), [glimpse0, street?.url]);
   const instantRef = useRef(instant);
   const [loaded, setLoaded] = useState(false);
   const frame = useRef<HTMLDivElement>(null);
@@ -368,6 +379,7 @@ export function Reveal({ glimpse, name, instant = false, caption }: { glimpse: G
         </div>,
         document.body,
       )}
+      {street?.note && <p className="em-fine" role="status">{street.note}</p>}
       {caption ? <figcaption>{caption}</figcaption> : <figcaption>
         <b>{name}</b>
         {glimpse.credit && glimpse.credit.photo && glimpse.credit.author !== 'Google' && (

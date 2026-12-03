@@ -18,13 +18,13 @@ Deno.serve(async (req) => {
     const id = String(body.id ?? '').slice(0, 200);
     const { data: mine } = await db.from('unlocks').select('place_id').eq('user_id', user).eq('place_id', id).maybeSingle();
     if (!mine) return reply(req, { error: 'locked' }, 403);
-    const { data: r } = await db.from('renders').select('storage_path,status,before_url,discovered_by,created_at').eq('place_id', id).maybeSingle();
+    const { data: r } = await db.from('renders').select('storage_path,status,before_url,credit,discovered_by,created_at').eq('place_id', id).maybeSingle();
     if (!r || r.status !== 'ready' || !r.storage_path) return reply(req, { error: 'not_ready' }, 404);
     const s = await db.storage.from('renders').createSignedUrl(r.storage_path as string, 3600);
     if (s.error || !s.data) return reply(req, { error: 'server' }, 500);
     let discovered: { by: string | null; at: string } | null = null;
     if (r.discovered_by) { const { data: p } = await db.from('profiles').select('character_name').eq('user_id', r.discovered_by).maybeSingle(); discovered = { by: (p?.character_name as string | undefined) ?? null, at: r.created_at as string }; }
-    return reply(req, { url: s.data.signedUrl, before: (r.before_url as string | null) ?? undefined, discovered });
+    return reply(req, { url: s.data.signedUrl, before: (r.before_url as string | null) ?? undefined, credit: r.credit ?? null, discovered });
   }
 
   const { data: owned } = await db.from('unlocks').select('place_id,created_at').eq('user_id', user).order('created_at', { ascending: false }).limit(500);

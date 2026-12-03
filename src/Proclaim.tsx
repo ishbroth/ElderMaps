@@ -80,7 +80,7 @@ export default function Proclaim({ mapSaveBlocked, onOpenPlace, account, mapCent
   const [items, setItems] = useState<Item[] | null>(null);
   const [failed, setFailed] = useState(false);
   const [urls, setUrls] = useState<Record<string, string | 'none'>>({});
-  const [metas, setMetas] = useState<Record<string, { before?: string; discovered?: { by: string | null; at: string } | null }>>({});
+  const [metas, setMetas] = useState<Record<string, { before?: string; credit?: { photo: string; author: string; license: string; page: string } | null; discovered?: { by: string | null; at: string } | null }>>({});
   const [index, setIndex] = useState(0);
   /** A picture opened large (tap it). */
   const [bigUrl, setBigUrl] = useState<{ url: string; name: string } | null>(null);
@@ -149,7 +149,7 @@ export default function Proclaim({ mapSaveBlocked, onOpenPlace, account, mapCent
   const want = (it?: Item) => {
     if (!it || asked.current.has(it.id)) return;
     asked.current.add(it.id);
-    void db().functions.invoke('anthology', { body: { action: 'url', id: it.id } }).then(({ data }) => { const d = data as { url?: string; before?: string; discovered?: { by: string | null; at: string } | null } | null; setMetas((p) => ({ ...p, [it.id]: { before: d?.before, discovered: d?.discovered ?? null } })); setUrls((p) => ({ ...p, [it.id]: d?.url ?? 'none' })); });
+    void db().functions.invoke('anthology', { body: { action: 'url', id: it.id } }).then(({ data }) => { const d = data as { url?: string; before?: string; credit?: { photo: string; author: string; license: string; page: string } | null; discovered?: { by: string | null; at: string } | null } | null; setMetas((p) => ({ ...p, [it.id]: { before: d?.before, credit: d?.credit ?? null, discovered: d?.discovered ?? null } })); setUrls((p) => ({ ...p, [it.id]: d?.url ?? 'none' })); });
   };
   useEffect(() => { if (open && items) for (const k of [index, index + 1, index - 1]) want(list[k]); }, [open, index, list]); // eslint-disable-line react-hooks/exhaustive-deps
   const current = open && items ? list[index] : undefined;
@@ -306,7 +306,7 @@ export default function Proclaim({ mapSaveBlocked, onOpenPlace, account, mapCent
                     const u = urls[it.id];
                     return (
                       <figure className="em-anthology-slide" key={it.id}>
-                        {u && u !== 'none' ? <Reveal instant name={it.name} glimpse={{ url: u, before: metas[it.id]?.before, discovered: metas[it.id]?.discovered ?? null, credit: null, charged: false }} caption={(() => { const t = captionOf(it); return <button type="button" className="em-anthology-name" onClick={() => onOpenPlace?.(it.id)}><b translate="no">{t.title}</b>{t.under ? <i translate="no">{t.under}</i> : null}</button>; })()} /> : <div className="em-anthology-frame"><div className="em-anthology-wait">{u === 'none' ? 'THIS PICTURE IS NOT AVAILABLE RIGHT NOW' : 'LOADING…'}</div></div>}
+                        {u && u !== 'none' ? <Reveal instant name={it.name} glimpse={{ url: u, before: metas[it.id]?.before, discovered: metas[it.id]?.discovered ?? null, credit: metas[it.id]?.credit ?? null, charged: false }} streetAt={it.lat !== null && it.lng !== null ? { id: it.id, lat: it.lat, lng: it.lng, owned: true } : undefined} caption={(() => { const t = captionOf(it); return <button type="button" className="em-anthology-name" onClick={() => onOpenPlace?.(it.id)}><b translate="no">{t.title}</b>{t.under ? <i translate="no">{t.under}</i> : null}</button>; })()} /> : <div className="em-anthology-frame"><div className="em-anthology-wait">{u === 'none' ? 'THIS PICTURE IS NOT AVAILABLE RIGHT NOW' : 'LOADING…'}</div></div>}
                       </figure>
                     );
                   })}
