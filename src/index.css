@@ -1083,3 +1083,6 @@ button { font: inherit; }
 .em-mapshare, .em-compass, .em-locate, .em-zoom { right: max(14px, env(safe-area-inset-right)) !important; }
 /* CONSCRIPT wears the colours of the other switches beside it */
 .em-ledger-switches .em-conscript { background: transparent; color: var(--sky-dim, #9aa3a8); border-color: var(--sky-line, rgba(201, 194, 176, 0.45)); }
+
+/* the opened menu of a hand follows a thumb up and down */
+.em-wheel-sub { touch-action: none; }

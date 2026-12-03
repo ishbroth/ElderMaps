@@ -243,6 +243,9 @@ export default function CombatScreen({ enchants, held = '', title, imageUrl, pla
   };
   const menu = side ? optionsFor(arsenal, dual, pair, pend[side === 'left' ? 'right' : 'left']) : [];
   const shownMenu = menu.slice(from, from + 3);
+  /** A thumb dragging up or down the opened menu (or a mouse wheel over it) moves it along: every few finger-widths is one place. */
+  const menuDrag = useRef<{ y: number; from: number; id: number; moved: boolean } | null>(null);
+  const menuMax = Math.max(0, menu.length - 3);
 
   return createPortal(
     <div className="em-combat" role="dialog" aria-modal="true" aria-label={`The fight at ${title}`}>
@@ -275,10 +278,14 @@ export default function CombatScreen({ enchants, held = '', title, imageUrl, pla
               <div className={"em-wheel-ring" + (side ? " em-wheel-shift-" + side : "")} role="group" aria-label="Choose what is in your hands" onClick={(e) => e.stopPropagation()}>
                 {fixedSlot('twohand', 'top')}{handSlot('right')}{handSlot('left')}{fixedSlot('bow', 'bottom')}
                 {side && (
-                  <div className={'em-wheel-sub em-wheel-sub-' + side} role="menu" aria-label={side === 'left' ? 'The left hand' : 'The right hand'}>
+                  <div className={'em-wheel-sub em-wheel-sub-' + side} role="menu" aria-label={side === 'left' ? 'The left hand' : 'The right hand'}
+                    onPointerDown={(e) => { menuDrag.current = { y: e.clientY, from, id: e.pointerId, moved: false }; }}
+                    onPointerMove={(e) => { const d = menuDrag.current; if (!d || d.id !== e.pointerId) return; const dy = d.y - e.clientY; if (!d.moved && Math.abs(dy) < 9) return; if (!d.moved) { d.moved = true; try { (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId); } catch { /* the pointer ended */ } } setFrom(Math.max(0, Math.min(menuMax, d.from + Math.round(dy / 46)))); }}
+                    onPointerUp={() => { window.setTimeout(() => { menuDrag.current = null; }, 60); }} onPointerCancel={() => { menuDrag.current = null; }}
+                    onWheel={(e) => { if (menu.length > 3) setFrom((f) => Math.max(0, Math.min(menuMax, f + (e.deltaY > 0 ? 1 : -1)))); }}>
                     {menu.length > 3 && <button type="button" className="em-wheel-arrow" aria-label="Earlier" disabled={from <= 0} onClick={() => setFrom(Math.max(0, from - 1))}>▲</button>}
                     {shownMenu.map((it) => (
-                      <button key={it.cls + it.tier} type="button" role="menuitem" className="em-wheel-opt" onClick={() => pickHand(side, it)} title={itemOf(it)?.name}>
+                      <button key={it.cls + it.tier} type="button" role="menuitem" className="em-wheel-opt" onClick={() => { if (menuDrag.current?.moved) return; pickHand(side, it); }} title={itemOf(it)?.name}>
                         {isSpell(it.cls) ? <SpellIcon school={it.cls} size={44} /> : <i style={{ backgroundImage: `url(${thumbOf(it)})` }} aria-hidden="true" />}
                         <small>{labelOf(it)}</small>
                       </button>

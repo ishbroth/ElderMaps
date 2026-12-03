@@ -288,7 +288,8 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
     if (shortOf(cost as Record<string, number>, loot).length === 0) return run(false);
     setEx({ cost, run }); return Promise.resolve(false);
   };
-  useEffect(() => { if (level > 0 && !hasWayUp(vault, level)) setLevel(0); }, [vault, level, setLevel]);
+  // a floor with no way up to it any more (its stairwell was torn down): back down to the highest floor there still is a way to, not all the way to the ground
+  useEffect(() => { if (level > 0 && !hasWayUp(vault, level)) { let l = level - 1; while (l > 0 && !hasWayUp(vault, l)) l--; setLevel(l); } }, [vault, level, setLevel]);
   useEffect(() => { setMode('layout'); setFocus(null); setCell(null); setPlacing(null); }, [level]);
 
   const buildable = useMemo(() => {
