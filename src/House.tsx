@@ -516,7 +516,14 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
   const pextra = preview?.extra as { dir?: StairDir; shape?: StairShape; side?: Face | null } | undefined;
   const ghostFace: Face | undefined = preview?.type === 'stairs' ? (pextra?.side ?? stairOptions(vault, level, preview.col, preview.row, pextra?.dir ?? 'down', pextra?.shape ?? 'straight')[0] ?? 'l') : undefined;
   const ghost = preview ? ({ type: preview.type, level, col: preview.col, row: preview.row, furniture: [], style, ...(preview.type === 'stairs' ? { face: ghostFace, ...(pextra?.shape === 'u' ? { shape: 'u' as const, entry: 0 as const } : {}) } : {}) } as VaultRoom) : null;
-  const has2 = (lv: number, c: number, r2: number) => has(lv, c, r2) || (!!preview && lv === level && c === preview.col && r2 === preview.row);
+  /** Is there a room in that cell, counting the one being tried? (Asked from a cell, a stairwell counts only where it opens into that cell.) */
+  const has2 = (lv: number, c: number, r2: number, fc?: number, fr?: number): boolean => {
+    if (preview && lv === level && c === preview.col && r2 === preview.row) {
+      if (preview.type === 'stairs' && fc !== undefined && ghostFace) { const oc = openCell({ type: 'stairs', level, col: c, row: r2, furniture: [], face: ghostFace } as VaultRoom); return !!oc && oc[0] === fc && oc[1] === fr; }
+      return true;
+    }
+    return has(lv, c, r2, fc, fr);
+  };
   const ghostArms = ghost ? armsOf(ghost, has2) : [];
   const scene: React.ReactElement[] = [];
   for (const { r, idx, arms } of order) {
@@ -541,7 +548,7 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
     }
     if (type === 'hallway') {
       // a hallway is a plain corridor in the style's own material: it has no doorway of its own, only the ones cut where a room joins it
-      const pal = stairPal(rs), lv = r.level, nb = { l: has(lv, r.col - 1, r.row, r.col, r.row), r: has(lv, r.col + 1, r.row, r.col, r.row), b: has(lv, r.col, r.row - 1, r.col, r.row), f: has(lv, r.col, r.row + 1, r.col, r.row) };
+      const pal = stairPal(rs), lv = r.level, nb = { l: has2(lv, r.col - 1, r.row, r.col, r.row), r: has2(lv, r.col + 1, r.row, r.col, r.row), b: has2(lv, r.col, r.row - 1, r.col, r.row), f: has2(lv, r.col, r.row + 1, r.col, r.row) };
       const cell = [[r.col * CELL, r.row * CELL], [(r.col + 1) * CELL, r.row * CELL], [(r.col + 1) * CELL, (r.row + 1) * CELL], [r.col * CELL, (r.row + 1) * CELL]];
       const all = cell.flatMap(([x, y]) => [S(x, y, -12), S(x, y, keep + 12)]);
       const bx = Math.min(...all.map((q) => q[0])) - 8, by = Math.min(...all.map((q) => q[1])) - 8, bw = Math.max(...all.map((q) => q[0])) - bx + 16, bh = Math.max(...all.map((q) => q[1])) - by + 16;
@@ -596,12 +603,18 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
       <svg key={`d${idx}`} className="em-bldg-deco" style={{ left: bx, top: by }} width={bw} height={bh} viewBox={`${bx} ${by} ${bw} ${bh}`} aria-hidden="true">
         {caps.map((cp, i) => <polyline key={`c${i}`} points={pts(cp)} fill="none" stroke="#3a3128" strokeWidth="4" strokeLinejoin="round" strokeLinecap="round" />)}
         {doors.map((d, i) => {
-          // the doorway cut in the wall: a frame in the style's own colour and shape, the dark opening, and the light beyond it
+          // the style's own painted doorway, set flat in the wall where the rooms join (its foot on the floor line, its middle on the doorway's place); only the part inside the wall is shown
+          const [ox, oy] = d.wall === 'L' ? S(rc.x, d.pos) : S(d.pos, rc.y);
+          const ux = d.wall === 'L' ? -KX : KX;
+          const Wh = WS * keep, hw = DOOR_W / 2;
+          const wallPt = (u: number, z: number): [number, number] => (d.wall === 'L' ? S(rc.x, d.pos + u, z) : S(d.pos + u, rc.y, z));
+          const clipId = `dc${idx}-${i}`;
           return (
             <g key={`o${i}`}>
-              <polygon points={pts(d.outer)} fill={look.frame} stroke="#1a120a" strokeWidth="1.2" strokeLinejoin="round" />
-              <polygon points={pts(d.inner)} fill={look.inner} />
-              <polygon points={pts(d.lit)} fill={look.glow} fillOpacity="0.5" />
+              <defs><clipPath id={clipId}><polygon points={pts([wallPt(-hw, -1), wallPt(hw, -1), wallPt(hw, Wh), wallPt(-hw, Wh)])} /></clipPath></defs>
+              <g clipPath={`url(#${clipId})`}>
+                <image href={`${BASE}house/${rs}/door.webp`} x={-DOOR_W / 2} y={-DOOR_H} width={DOOR_W} height={DOOR_H} preserveAspectRatio="xMidYMax meet" transform={`matrix(${ux} ${KY} 0 1 ${ox} ${oy})`} />
+              </g>
             </g>
           );
         })}
@@ -634,7 +647,7 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
   if (ghost) {
     const gx = preview?.extra as { dir?: StairDir; shape?: StairShape; side?: Face | null } | undefined;
     const gl = ghost.level;
-    const gnb = { l: has2(gl, ghost.col - 1, ghost.row), r: has2(gl, ghost.col + 1, ghost.row), b: has2(gl, ghost.col, ghost.row - 1), f: has2(gl, ghost.col, ghost.row + 1) };
+    const gnb = { l: has2(gl, ghost.col - 1, ghost.row, ghost.col, ghost.row), r: has2(gl, ghost.col + 1, ghost.row, ghost.col, ghost.row), b: has2(gl, ghost.col, ghost.row - 1, ghost.col, ghost.row), f: has2(gl, ghost.col, ghost.row + 1, ghost.col, ghost.row) };
     if (ghost.type === 'hallway') {
       const pal = stairPal(style);
       const all = [[ghost.col, ghost.row], [ghost.col + 1, ghost.row], [ghost.col + 1, ghost.row + 1], [ghost.col, ghost.row + 1]].flatMap(([c, r2]) => [S(c * CELL, r2 * CELL, -12), S(c * CELL, r2 * CELL, keep + 12)]);
@@ -821,6 +834,7 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
 
 /** The order the rooms are offered in: the ways through first, then the rooms of a home, the two-slot halls last. */
 /** The painted doorway in the wall, in world units: the most it may fill (its own shape is kept). */
+const DOOR_W = 56, DOOR_H = 58;
 const BUILD_ORDER = ['stairs', 'hallway', 'bedroom', 'living', 'dining', 'kitchen', 'bathroom', 'laundry', 'study', 'garden', 'game', 'entertainment', 'workshop'];
 function BuildSheet({ styleNode, onPreview, vault, level, cell, loot, busy, done, toHearth }: { styleNode: React.ReactNode; onPreview: (type: RoomType, extra: Record<string, unknown>) => void; style: string; ownsStyle: boolean; toHearth?: () => void; vault: VaultHome; level: number; cell: { col: number; row: number }; loot: Record<string, number>; busy: boolean; act: (b: Record<string, unknown>) => Promise<boolean>; done: () => void }) {
   const [dir, setDir] = useState<StairDir>(level + 1 < LEVELS ? 'down' : 'up');
