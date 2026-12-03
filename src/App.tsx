@@ -1427,7 +1427,7 @@ export default function App() {
   // what the panel shows: at the very start the way to set out; after that the turn still to come, with the distance to it
   const upcoming = trip && step ? (trip.step === 0 && trip.toTurn > step.meters - 60 ? step.text : trip.route.steps[trip.step + 1]?.text ?? `Arrive at ${trip.to.name}`) : '';
   const province = selected ? PROVINCES[selected.province] : null;
-  const hint = useMemo(() => (zoomShown >= MAX_ZOOM ? 'THE MAP ENDS AT THE CITY GATES' : ''), [zoomShown]);
+  const hint = '';
 
   return (
     <div className={`em-app em-${look}${trip ? (look === 'oblivion' ? ' em-trip em-road' : ' em-trip') : ''}`} style={{ background: pal.backdrop, ['--zoom-lift' as string]: trip ? '92px' : (local && fogBar ? '34px' : '0px') }}>
