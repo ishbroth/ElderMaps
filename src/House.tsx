@@ -170,8 +170,8 @@ export default function House({ account, onClose, local, vaultKey, title }: { ac
       <header className="em-house-head">
         <div className="em-house-title">
           <h2>{shownName}</h2>
-          {!vaultKey && !local && <button type="button" className="em-quill" aria-label="Rename your hearthstile" title="Name your hearthstile" onClick={() => { setDraft(account.home?.hearthName ?? ''); setNaming(true); }}><Quill size={18} /></button>}
         </div>
+        {!vaultKey && !local && <button type="button" className="em-quill" aria-label="Rename your hearthstile" title="Name your hearthstile" onClick={() => { setDraft(account.home?.hearthName ?? ''); setNaming(true); }}><Quill size={18} /></button>}
         <button type="button" className="em-depart" onClick={onClose} title="Leave your hearth">DEPART</button>
       </header>
       {vault && <WardBar vault={vault} mood={moodNow} onRename={(w) => setRenameWard({ id: w.id, name: w.name ?? '' })} />}

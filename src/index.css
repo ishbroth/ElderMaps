@@ -1066,3 +1066,7 @@ button { font: inherit; }
 .em-trade .em-btn { flex: none; padding: 5px 10px; font-size: 10px; }
 .em-trade.bought { opacity: 0.55; }
 .em-trade.dim .em-btn { opacity: 0.8; }
+
+/* the quill sits on the name's own line, beside DEPART (the floors move up into the room it leaves) */
+.em-house-head { align-items: center; }
+.em-house-head .em-quill { flex: none; padding: 6px 10px; }
