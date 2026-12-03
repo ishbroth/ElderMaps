@@ -217,8 +217,8 @@ const NAME_OVERRIDES: Record<string, string> = {
   'Pittsburgh|*': 'Pittsburen',
   'Washington|*': 'Imperial City',
   'Philadelphia|*': 'Phillyus',
-  'New York|*': 'Olde York',
-  'New York City|*': 'Olde York',
+  'New York|*': 'Olde Yorkum',
+  'New York City|*': 'Olde Yorkum',
   'San Diego|*': 'Bal Diego',
 };
 
