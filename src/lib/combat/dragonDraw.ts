@@ -288,7 +288,7 @@ export function farMouth(e: Enemy, g: Game, art: CombatAssets, W: number, H: num
   return { x: e.u * W + lx * Math.cos(tilt) - ly * Math.sin(tilt), y: (e.v - e.lift) * H + lx * Math.sin(tilt) + ly * Math.cos(tilt) };
 }
 
-const glideState = new WeakMap<object, { k: number; dir: number; last: number }>();
+const glideState = new WeakMap<object, { k: number; dir: number; last: number; /** Which way it faces (1: left, -1: right) when it is not turning. */ face: number; /** A turn about, 0 to 1: the profile narrows, the dragon shows its front, and the profile opens out the other way. */ turn?: { t: number; from: number; to: number } }>();
 /** Which picture of the dragon is on show, and the change to another: the one on show folds in (the wings tuck, the body narrows and sinks), the next one is put in its place at the narrowest moment, and it opens out again. Two paintings are never seen over each other. */
 const director = new WeakMap<object, { pose: string; next: string | null; phase: 'idle' | 'close' | 'open'; q: number; t: number; /** Where the last picture stood on screen and how tall it was, and the carry-over that moves the next one from there to its own place. */ since?: number; lp?: [number, number]; lh?: number; carry?: { dx: number; dy: number; sc: number; t: number } | null }>();
 
@@ -354,25 +354,31 @@ export function drawDragon(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, art
   const rw = ap ? ap.w.r : 1;
   // the downward glide: circling and swooping the dragon is drawn in its gliding picture (the body long and level, the wings swept down); it flaps in the rigged picture. The change melts over a few tenths of a second,
   // and the glide picture turns to face the way it flies by going edge-on.
-  const gs = glideState.get(e) ?? { k: 0, dir: 1, last: time };
+  const gs = glideState.get(e) ?? { k: 0, dir: 1, last: time, face: 1 };
   const dtG = Math.min(0.1, Math.max(0, time - gs.last)); gs.last = time;
-  const wantGlide = glidePic.length > 0 && !ap && !atk && !s.far && ((mode === 'circle' && burst < 0.5) || mode === 'swoop');
-  gs.k += ((wantGlide ? 1 : 0) - gs.k) * Math.min(1, dtG * 5);
   const lateral = mode === 'circle' && s.ph !== undefined ? Math.cos(s.ph) : mode === 'swoop' ? (0.5 - e.u) : 0;
   const lateralNow = lateral;
   // the way it is going across the screen: the ring's speed round times where it is on the ring (so a dragon that has turned about faces the new way, and one at the end of the ring is going toward or away from you)
   const heading = mode === 'circle' && s.ph !== undefined ? (s.vel ?? 0.4) * Math.cos(s.ph) : mode === 'swoop' ? (0.5 - e.u) : 0;
-  const faceDir = heading > 0.03 ? -1 : heading < -0.03 ? 1 : (gs.dir >= 0 ? 1 : -1);   // (the picture's head points left: flying right shows it turned about)
-  if (!s.far) gs.dir += (faceDir - gs.dir) * Math.min(1, dtG * 4);
+  const faceDir = heading > 0.06 ? -1 : heading < -0.06 ? 1 : gs.face;   // (the picture's head points left: flying right shows it turned about)
+  // turning about is a turn, not a flip: the profile narrows, the dragon shows its front for a moment, and the profile opens out facing the other way (a second, never a frame)
+  if (!gs.turn && !s.far && !ap && !atk && faceDir !== gs.face) gs.turn = { t: 0, from: gs.face, to: faceDir };
+  if (gs.turn) { gs.turn.t += dtG / 1.0; if (gs.turn.t >= 1 || s.far || ap || atk) { gs.face = gs.turn.to; gs.turn = undefined; } }
+  const tt = gs.turn ? gs.turn.t : 0;
+  const frontal = !!gs.turn && tt >= 0.36 && tt < 0.64;
+  gs.dir = gs.turn ? (tt < 0.36 ? gs.turn.from * (1 - 0.78 * ease(tt / 0.36)) : tt < 0.64 ? gs.turn.to * 0.22 : gs.turn.to * (0.22 + 0.78 * ease((tt - 0.64) / 0.36))) : gs.face;
+  const wantGlide = glidePic.length > 0 && !ap && !atk && !s.far && !frontal && ((mode === 'circle' && burst < 0.5) || mode === 'swoop');
+  gs.k += ((wantGlide ? 1 : 0) - gs.k) * Math.min(1, dtG * (frontal ? 12 : 5));
   glideState.set(e, gs);
   // the poses of the dragon's moves through the air (painted for the purpose): launching, stooping in a dive, flaring out of it, banking at the ends of its circle and gliding side-on across it.
   // They are all drawn facing left; flying to the right shows them turned about (through edge-on, like the glide).
   const tf = art.enemies.dragont?.frames ?? [];
   const atkNow = !!atk;
   const diveW = tf[1] && mode === 'swoop' && e.p < 0.74 ? 1 : 0;
-  const flareW = tf[2] && !atkNow && ((mode === 'swoop' && e.p >= 0.74) || (mode === 'hover' && s.t < 0.5)) ? 1 : 0;
+  // (the wings stay flared the whole wait before its first attack, so the pose is cut once, into the attack, not flare then flap then rear back)
+  const flareW = tf[2] && !atkNow && !frontal && ((mode === 'swoop' && e.p >= 0.74) || (mode === 'hover' && (s.hit ?? 0) === 0)) ? 1 : 0;
   const launchW = tf[0] && mode === 'retreat' && s.t < 0.6 ? 1 : 0;
-  const gliding = !!tf[5] && mode === 'circle' && !ap && !atkNow && !s.far && burst < 0.5;
+  const gliding = !!tf[5] && mode === 'circle' && !ap && !atkNow && !s.far && !frontal && burst < 0.5;
   const profW = gliding && Math.abs(lateralNow) > 0.5 ? 1 : 0;
   const bankW = gliding && Math.abs(lateralNow) <= 0.5 && !!tf[3] ? 1 : 0;
   const tw = Math.max(diveW, flareW, launchW, profW, bankW);
