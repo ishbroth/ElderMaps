@@ -1,6 +1,6 @@
 import { buzz } from './lib/haptics';
 import { useEffect, useRef, useState } from 'react';
-import { buyItem, chooseEnchant, loadShop, type ShopItem, type ShopState } from './lib/shop';
+import { tradeFor, type Trade, buyItem, chooseEnchant, loadShop, type ShopItem, type ShopState } from './lib/shop';
 import { LOOT, isHerb, lootNameIn } from './lib/loot';
 import { CLASS_NAME, MAX_TIER, weaponAt, type ItemCls } from './lib/combat/data';
 import ItemIcon from './ItemIcon';
@@ -157,18 +157,25 @@ function EnchantPick({ name, onPick }: { name: string; onPick: (e: 'fire' | 'fro
   );
 }
 
-/** A thing made again and again from three herbs (a health potion, a shout): its ask changes with the board. */
-function Draught({ item, state, region, busy, onCraft, icon, count, name }: { item: ShopItem | undefined; state: ShopState; region: string | null | undefined; busy: string; onCraft: (item: ShopItem) => void; icon: React.ReactNode; count: number; name: string }) {
-  if (!item) return null;
-  const can = canPay(item.cost, state.loot);
+/** A health potion or a shout: a thin box (the name, how many are held, the picture) and under it the three ways to pay for one on the board (each can be used once until the board changes). */
+function Draught({ item, state, region, busy, onTrade, icon, count, name }: { item: 'potion' | 'shout'; state: ShopState; region: string | null | undefined; busy: string; onTrade: (item: 'potion' | 'shout', t: Trade) => void; icon: React.ReactNode; count: number; name: string }) {
+  const board = state.trades?.[item] ?? [];
   return (
-    <div className={`em-gun-card em-draught ${can ? 'can' : 'dim'}`}>
-      <div className="em-gun-main">
-        <div className="em-gun-name"><b>{name}</b><span>× {count}</span></div>
-        <CostLine cost={item.cost} loot={state.loot} region={region} />
-        <button type="button" className="em-btn" disabled={busy === item.id} onClick={() => onCraft(item)}>{busy === item.id ? '…' : 'CRAFT'}</button>
+    <div className="em-draught-box">
+      <div className="em-gun-card em-draught em-draught-thin dim">
+        <div className="em-gun-main"><div className="em-gun-name"><b>{name}</b><span>× {count}</span></div></div>
+        <div className="em-gun-pic em-draught-ico">{icon}</div>
       </div>
-      <div className="em-gun-pic em-draught-ico">{icon}</div>
+      {board.length === 0 && <p className="em-fine">THE BOARD IS BEING WRITTEN…</p>}
+      {board.map((t) => {
+        const can = canPay(t.cost, state.loot);
+        return (
+          <div key={t.id} className={'em-trade ' + (t.bought ? 'bought' : can ? 'can' : 'dim')}>
+            <CostLine cost={t.cost} loot={state.loot} region={region} />
+            <button type="button" className="em-btn" disabled={t.bought || busy === t.id} onClick={() => onTrade(item, t)}>{t.bought ? 'BOUGHT' : busy === t.id ? '…' : 'CRAFT'}</button>
+          </div>
+        );
+      })}
     </div>
   );
 }
@@ -188,6 +195,8 @@ export function ShopBody({ onBought, region, preview, septims = 0 }: { onBought:
   useEffect(() => { if (state?.windowEnds && now >= state.windowEnds) void loadShop().then((s) => s && setState(s)); }, [now, state?.windowEnds]);
 
   const [exchange, setExchange] = useState<ShopItem | null>(null);
+  /** The way on the board being paid for, while the question of paying septims for missing pieces is up. */
+  const [pendingTrade, setPendingTrade] = useState<{ item: 'potion' | 'shout'; trade: Trade } | null>(null);
   // an Enchanted weapon owned without its enchantment asks for it
   const needsEnchant = state ? (['onehand', 'twohand', 'bow'] as ItemCls[]).find((c) => Number(state.arsenal[c]) >= 5 && !state.enchants?.[c]) : undefined;
   const pickEnchant = async (e: 'fire' | 'frost' | 'shock') => { if (!needsEnchant) return; setBusy('enchant'); const ok = await chooseEnchant(needsEnchant, e); setBusy(''); if (ok) { buzz('success'); setState(await loadShop()); onBought(); } else setNote('THE ENCHANTMENT DID NOT TAKE: TRY AGAIN'); };
@@ -203,6 +212,18 @@ export function ShopBody({ onBought, region, preview, septims = 0 }: { onBought:
       setState(await loadShop()); onBought();
     } else setNote(r === 'cannot_pay' ? 'NOT ENOUGH LOOT OR SEPTIMS' : r === 'owned' ? 'YOU HAVE THAT ALREADY' : r === 'need_previous' ? 'CRAFT THE EARLIER ONE FIRST' : r === 'need_magic' ? 'LEARN A SCHOOL OF MAGIC FIRST' : 'THAT DID NOT GO THROUGH: NOTHING WAS TAKEN');
   };
+  const onTrade = (item: 'potion' | 'shout', t: Trade) => {
+    if (!state) return;
+    if (shortOf(t.cost, state.loot).length > 0) { setPendingTrade({ item, trade: t }); setExchange({ id: t.id, name: item === 'potion' ? 'Health Potion' : 'Shout', kind: item, cost: t.cost, herbs: 0, owned: false, locked: false, canBuy: false }); return; }
+    void doTrade(item, t, false);
+  };
+  const doTrade = async (item: 'potion' | 'shout', t: Trade, payShort: boolean) => {
+    setBusy(t.id); setNote(''); setExchange(null); setPendingTrade(null);
+    const r = await tradeFor(item, t.id, payShort);
+    setBusy('');
+    if (r === 'ok') { buzz('success'); setState(await loadShop()); onBought(); }
+    else { setNote(r === 'cannot_pay' ? 'NOT ENOUGH LOOT OR SEPTIMS' : r === 'bought' ? 'THAT WAY IS SPENT UNTIL THE BOARD CHANGES' : 'THAT DID NOT GO THROUGH: NOTHING WAS TAKEN'); setState(await loadShop()); }
+  };
   if (!state) return <p className="em-fine">OPENING THE FORGE…</p>;
   const itemOf = (id: string) => state.items.find((i) => i.id === id);
   const magic = SPELL_ORDER.some((c) => Number(state.arsenal[c]) > 0);
@@ -213,15 +234,15 @@ export function ShopBody({ onBought, region, preview, septims = 0 }: { onBought:
     <div className="em-forge">
       {note && <p className="em-note">{note}</p>}
       {needsEnchant && !preview && <EnchantPick name={weaponAt(needsEnchant, 5).name} onPick={(e) => void pickEnchant(e)} />}
-      {exchange && <Exchange item={exchange} loot={state.loot} septims={septims} region={region} busy={!!busy} onYes={() => void doCraft(exchange, true)} onNo={() => setExchange(null)} />}
+      {exchange && <Exchange item={exchange} loot={state.loot} septims={septims} region={region} busy={!!busy} onYes={() => (pendingTrade ? void doTrade(pendingTrade.item, pendingTrade.trade, true) : void doCraft(exchange, true))} onNo={() => { setExchange(null); setPendingTrade(null); }} />}
       <h2 className="em-forge-title">VITALITY</h2>
       <section>
         <h3><ItemIcon kind="potion" size={20} /> HEALTH POTION</h3>
-        <Draught item={itemOf('potion')} state={state} region={region} busy={busy} onCraft={craft} icon={<ItemIcon kind="potion" size={56} />} count={state.pack.potions} name="HEALTH POTION" />
+        <Draught item="potion" state={state} region={region} busy={busy} onTrade={onTrade} icon={<ItemIcon kind="potion" size={40} />} count={state.pack.potions} name="HEALTH POTION" />
       </section>
       <section>
         <h3><ShoutIcon size={20} /> SHOUT</h3>
-        <Draught item={itemOf('shout')} state={state} region={region} busy={busy} onCraft={craft} icon={<ShoutIcon size={56} />} count={state.pack.shouts} name="SHOUT" />
+        <Draught item="shout" state={state} region={region} busy={busy} onTrade={onTrade} icon={<ShoutIcon size={40} />} count={state.pack.shouts} name="SHOUT" />
       </section>
       <h2 className="em-forge-title">FORGE</h2>
       <section>

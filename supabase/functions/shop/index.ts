@@ -46,6 +46,15 @@ function mixCost(user: string, r: Recipe, windowNo: number): Record<string, numb
   return out;
 }
 
+/** The three ways to pay for a health potion or a shout on the board: the same three pieces each (herbs and the stuff of the forge in different mixes), a new set every four hours. */
+const MIXES: { herbs: number; mats: number }[] = [{ herbs: 3, mats: 0 }, { herbs: 1, mats: 2 }, { herbs: 0, mats: 3 }];
+function offersFor(user: string, item: 'potion' | 'shout', windowNo: number): { id: string; cost: Record<string, number> }[] {
+  return MIXES.map((m, i) => {
+    const r: Recipe = { id: `${item}${i}`, name: item, kind: item, cost: {}, herbs: 0, mats: m.mats, herbPieces: m.herbs };
+    return { id: `${item}${i}`, cost: mixCost(user, r, windowNo) };
+  });
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders(req) });
   if (req.method !== 'POST') return reply(req, { error: 'POST only' }, 405);
@@ -80,7 +89,25 @@ Deno.serve(async (req) => {
       const previous = r.kind === 'pair' ? s.pack.dual && (s.arsenal.onehand ?? 1) >= 4 : r.kind === 'dual' ? hasMagic(s.arsenal) : r.kind !== 'weapon' || (r.tier as number) <= 1 || (s.arsenal[r.cls as string] ?? 0) >= (r.tier as number) - 1;
       return { id: r.id, name: r.name, kind: r.kind, cls: r.cls, tier: r.tier, cost: r.cost, herbs: r.herbs, owned, locked: !previous, canBuy: !owned && previous && canPay(r, s.loot) };
     });
-    return reply(req, { items, ...s, windowEnds });
+    // the board: three ways to pay for each potion and shout, and which of them have been bought in this window
+    const { data: bought } = await db.from('trade_purchases').select('item,trade_id').eq('user_id', user).eq('window_no', windowNo);
+    const done = new Set((bought ?? []).map((r) => `${r.item}:${r.trade_id}`));
+    const trades = Object.fromEntries((['potion', 'shout'] as const).map((it) => [it, offersFor(user, it, windowNo).map((t) => ({ ...t, bought: done.has(`${it}:${t.id}`) }))]));
+    return reply(req, { items, ...s, trades, windowEnds });
+  }
+
+  // one of the three on the board, once: it is marked as bought first, and the mark is taken back if the loot is not there
+  if (b.action === 'trade') {
+    const item = b.item === 'shout' ? 'shout' : b.item === 'potion' ? 'potion' : null;
+    const offer = item ? offersFor(user, item, windowNo).find((t) => t.id === b.trade) : null;
+    if (!item || !offer) return reply(req, { error: 'bad_item' }, 400);
+    const mark = await db.from('trade_purchases').insert({ user_id: user, item, trade_id: offer.id, window_no: windowNo });
+    if (mark.error) return mark.error.code === '23505' ? reply(req, { error: 'bought' }, 409) : reply(req, { error: 'server' }, 500);
+    const { data: paid } = await db.rpc('spend_loot', { p_user: user, p_cost: offer.cost, p_herbs: 0, p_herb_ids: HERBS, p_pay_short: b.payShort === true });
+    if (!paid) { await db.from('trade_purchases').delete().eq('user_id', user).eq('item', item).eq('trade_id', offer.id).eq('window_no', windowNo); return reply(req, { error: 'cannot_pay' }, 402); }
+    const now = (await state()).pack;
+    await db.from('pack').upsert({ user_id: user, potions: now.potions + (item === 'potion' ? 1 : 0), shouts: now.shouts + (item === 'shout' ? 1 : 0), dual: now.dual, pair: now.pair ?? false });
+    return reply(req, { ok: true });
   }
 
   if (b.action === 'buy') {
