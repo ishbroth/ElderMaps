@@ -636,7 +636,7 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
         const wd = (WIDTH[item] ?? 120) * (sm ? 0.88 : 1) * k * 1.06;
         parts.push(
           <img key={`f${idx}-${item}-${settled}`} className={'em-bldg-piece' + (held ? ' held' : '') + (live ? ' live' : '')} src={`${BASE}house/${rs}/f/${item}.webp`} onError={fallback} alt="" draggable={false}
-            style={{ left: px, top: py, width: wd, transformOrigin: '50% 70%', transform: `translate(-50%, -70%) scaleY(${TALL[item] ?? 1})${p.swap ? ' scaleX(-1)' : ''}` }}
+            style={{ left: 0, top: 0, width: wd, transformOrigin: '50% 70%', willChange: held ? 'transform' : undefined, transform: `translate(${px}px, ${py}px) translate(-50%, -70%) scaleY(${TALL[item] ?? 1})${p.swap ? ' scaleX(-1)' : ''}` }}
             onPointerDown={live ? (e) => { const pid = e.pointerId; hold.current = { x: e.clientX, y: e.clientY, id: pid, timer: window.setTimeout(() => { hold.current = null; pickUp(item, pid); }, 550) }; } : undefined} />,
         );
       }
