@@ -380,6 +380,7 @@ function drawEnemy(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, art: Combat
   // it squashes a little as each foot lands and breathes while it stands
   if (moving) ctx.scale(1, 1 + Math.cos(lp * 2) * 0.012 * (1 + 2 * run));
   else if (e.state === 'ready' && !e.sky) ctx.scale(1, 1 + 0.012 * Math.sin(e.t * 2.4 + e.phase));
+  { const cutK = strike ? Math.max(0, 1 - Math.abs(attackMix - 0.5) / 0.3) : 0; if (cutK > 0.01) ctx.scale(1 - 0.16 * cutK, 1 - 0.05 * cutK); }
   const put = (img: HTMLImageElement, a: number) => {
     if (a <= 0.004) return;
     const sc = scaleOf(img), iw = img.naturalWidth * sc, ih = img.naturalHeight * sc;
@@ -399,8 +400,9 @@ function drawEnemy(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, art: Combat
   if (first) {
     if (dying) put(first, 1);
     else {
-      put(first, 1); if (second) put(second, stride);
-      if (strike) put(strike, attackMix);
+      // one pose at a time: the strike picture takes over from the walking ones by a quick cut through a narrowing (the foe tucks in for a moment, as the dragon does), never the two painted poses laid over each other
+      if (strike && attackMix > 0.5) put(strike, 1);
+      else { put(first, 1); if (second) put(second, stride); }
     }
   } else { ctx.fillStyle = e.boss ? '#5a2a2a' : '#2a2f36'; ctx.fillRect(-w / 2, -h, w, h); }
   if (e.chill > 0) { ctx.globalCompositeOperation = 'source-atop'; ctx.fillStyle = 'rgba(140,200,255,0.35)'; ctx.fillRect(-w / 2, -h, w, h); }

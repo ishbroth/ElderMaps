@@ -56,11 +56,14 @@ function drawRigged(ctx: CanvasRenderingContext2D, img: HTMLImageElement, w: num
     let x = px * w - w / 2, y = SHOULDER.y * dh - dh;
     for (let i = 0; i < STRIPS; i++) {
       const sN = (i + 0.5) / STRIPS;
-      const ang = (flap.glide * (0.45 + 0.9 * sN) + flap.amp * stroke(flap.phase - flap.lag * sN) * (0.2 + 0.8 * sN)) * sign;
+      const pp = flap.phase - flap.lag * sN, st = stroke(pp), vel = Math.cos(pp) + 0.44 * Math.cos(2 * pp + 0.7);   // (vel > 0: rising)
+      const up = Math.max(0, Math.min(1, vel / 1.2)) * flap.amp / 0.5, hand = Math.max(0, (sN - 0.4) / 0.6);
+      // cocked back: on the rise the hand folds in behind the arm (the tip drops and the wing shortens), on the fall it opens and sweeps through
+      const ang = (flap.glide * (0.45 + 0.9 * sN) + flap.amp * st * (0.2 + 0.8 * sN) - 0.55 * up * hand * hand) * sign;
       const sx = sign === 1 ? shoulderX - (i + 1) * sw : shoulderX + i * sw;
       ctx.save();
       ctx.translate(x, y); ctx.rotate(ang);
-      const dw = sw * f;
+      const dw = sw * f * (1 - 0.3 * Math.max(0, Math.min(1, vel / 1.2)) * (flap.amp / 0.5) * sN);
       // (a hair of overlap, so no seam shows between strips)
       if (sign === 1) ctx.drawImage(cv, sx, 0, sw + 2.5, r.h, -dw - 1.2, -SHOULDER.y * dh, dw + 2.4 * f + 0.8, dh);
       else ctx.drawImage(cv, sx, 0, sw + 2.5, r.h, -1.2, -SHOULDER.y * dh, dw + 2.4 * f + 0.8, dh);
@@ -337,10 +340,11 @@ export function drawDragon(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, art
     boost = 1 + 0.35 * near + 0.25 * lash; cx = lerp(x, W * 0.5, 0.65 * near); cy = base + bob + H * 0.1 * near;
     tilt = lerp(bank, lerp(-0.1, 0.2, seg(T, 0.95, 1.2)), near);
   }
+  const flipOf = (): number => (mode === 'circle' && gs.dir < 0 ? -1 : 1);
   const place = (img: HTMLImageElement, alpha: number, rigged: boolean) => {
     if (alpha <= 0.005) return;
     const w = img.naturalWidth * k * boost, dh = img.naturalHeight * k * boost;
-    ctx.save(); ctx.translate(cx, cy); ctx.rotate(tilt); ctx.scale(sx, 1);
+    ctx.save(); ctx.translate(cx, cy); ctx.rotate(tilt); ctx.scale(sx * (img === body[0] || img === body[1] ? flipOf() : 1), 1);
     if (rigged) drawRigged(ctx, img, w, dh, flap, alpha); else { ctx.globalAlpha *= alpha; ctx.drawImage(img, -w / 2, -dh, w, dh); }
     ctx.restore();
   };
@@ -352,12 +356,14 @@ export function drawDragon(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, art
   // and the glide picture turns to face the way it flies by going edge-on.
   const gs = glideState.get(e) ?? { k: 0, dir: 1, last: time };
   const dtG = Math.min(0.1, Math.max(0, time - gs.last)); gs.last = time;
-  const wantGlide = glidePic.length > 0 && !ap && !atk && ((mode === 'circle' && burst < 0.5) || mode === 'swoop');
+  const wantGlide = glidePic.length > 0 && !ap && !atk && !s.far && ((mode === 'circle' && burst < 0.5) || mode === 'swoop');
   gs.k += ((wantGlide ? 1 : 0) - gs.k) * Math.min(1, dtG * 5);
   const lateral = mode === 'circle' && s.ph !== undefined ? Math.cos(s.ph) : mode === 'swoop' ? (0.5 - e.u) : 0;
   const lateralNow = lateral;
-  const faceDir = lateral > 0.05 ? -1 : lateral < -0.05 ? 1 : (gs.dir >= 0 ? 1 : -1);   // (the picture's head points left: flying right shows it turned about)
-  gs.dir += (faceDir - gs.dir) * Math.min(1, dtG * 4);
+  // the way it is going across the screen: the ring's speed round times where it is on the ring (so a dragon that has turned about faces the new way, and one at the end of the ring is going toward or away from you)
+  const heading = mode === 'circle' && s.ph !== undefined ? (s.vel ?? 0.4) * Math.cos(s.ph) : mode === 'swoop' ? (0.5 - e.u) : 0;
+  const faceDir = heading > 0.03 ? -1 : heading < -0.03 ? 1 : (gs.dir >= 0 ? 1 : -1);   // (the picture's head points left: flying right shows it turned about)
+  if (!s.far) gs.dir += (faceDir - gs.dir) * Math.min(1, dtG * 4);
   glideState.set(e, gs);
   // the poses of the dragon's moves through the air (painted for the purpose): launching, stooping in a dive, flaring out of it, banking at the ends of its circle and gliding side-on across it.
   // They are all drawn facing left; flying to the right shows them turned about (through edge-on, like the glide).
@@ -366,7 +372,7 @@ export function drawDragon(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, art
   const diveW = tf[1] && mode === 'swoop' && e.p < 0.74 ? 1 : 0;
   const flareW = tf[2] && !atkNow && ((mode === 'swoop' && e.p >= 0.74) || (mode === 'hover' && s.t < 0.5)) ? 1 : 0;
   const launchW = tf[0] && mode === 'retreat' && s.t < 0.6 ? 1 : 0;
-  const gliding = !!tf[5] && mode === 'circle' && !ap && !atkNow && burst < 0.5;
+  const gliding = !!tf[5] && mode === 'circle' && !ap && !atkNow && !s.far && burst < 0.5;
   const profW = gliding && Math.abs(lateralNow) > 0.5 ? 1 : 0;
   const bankW = gliding && Math.abs(lateralNow) <= 0.5 && !!tf[3] ? 1 : 0;
   const tw = Math.max(diveW, flareW, launchW, profW, bankW);
@@ -457,9 +463,9 @@ export function drawDragon(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, art
   // ---- breathing fire or frost down onto the city (for show)
   if (s.far && farK > 0 && !(e as { noJet?: boolean }).noJet) {
     const bw = body[1].naturalWidth * k, bh = body[1].naturalHeight * k;
-    const lx = (MOUTH_FAR.x - 0.5) * bw, ly = -bh + MOUTH_FAR.y * bh;
+    const lx = (MOUTH_FAR.x - 0.5) * bw * flipOf(), ly = -bh + MOUTH_FAR.y * bh;
     const mx = x + lx * Math.cos(tilt) - ly * Math.sin(tilt), my = base + bob + lx * Math.sin(tilt) + ly * Math.cos(tilt);
-    drawJet(ctx, mx, my, mx - W * 0.1, Math.min(H * 0.97, base + H * 0.3), s.far.kind, time, farK, Math.max(18, H * 0.03));
+    drawJet(ctx, mx, my, mx - W * 0.1 * flipOf(), Math.min(H * 0.97, base + H * 0.3), s.far.kind, time, farK, Math.max(18, H * 0.03));
   }
 
   // ---- the attacks close up: the stream of breath, from the open mouth
