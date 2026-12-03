@@ -683,7 +683,7 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
       {(canUp || canDown || level > 0) && (
         <div className="em-floorbar" role="group" aria-label="Floors">
           {canDown ? <button type="button" className="em-lv" onClick={() => setLevel(level - 1)} aria-label="Down one floor">▼</button> : <span className="em-lv-gap" />}
-          <span>{level === 0 ? 'GROUND FLOOR' : `FLOOR ${level}`}<i>OF {LEVELS}</i></span>
+          <span>{level === 0 ? 'GROUND FLOOR' : `${level + 1}${['', '', 'ND', 'RD'][level + 1] ?? 'TH'} STOREY`}<i>OF {LEVELS}</i></span>
           {canUp ? <button type="button" className="em-lv" onClick={() => setLevel(level + 1)} aria-label="Up one floor">▲</button> : <span className="em-lv-gap" />}
         </div>
       )}
