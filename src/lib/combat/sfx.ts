@@ -18,6 +18,22 @@ function audio(): AudioContext | null {
     return ctx;
   } catch { return null; }
 }
+const buses = new WeakMap<AudioContext, AudioNode>();
+/** The one place every sound goes: a compressor (so loud sounds do not drown the rest) and a lift in volume. */
+function out(c: AudioContext): AudioNode {
+  let b = buses.get(c);
+  if (!b) {
+    const comp = c.createDynamicsCompressor(); comp.threshold.value = -16; comp.knee.value = 12; comp.ratio.value = 5; comp.attack.value = 0.004; comp.release.value = 0.2;
+    const gain = c.createGain(); gain.gain.value = 1.9;
+    comp.connect(gain); gain.connect(c.destination); b = comp; buses.set(c, b);
+  }
+  return b;
+}
+// the sound engine is woken by the first touch anywhere (a phone keeps it asleep until then), so the sounds of the fight that are not the answer to a tap are heard too
+if (typeof window !== 'undefined') {
+  const wake = () => { audio(); window.removeEventListener('pointerdown', wake, true); window.removeEventListener('touchend', wake, true); };
+  window.addEventListener('pointerdown', wake, true); window.addEventListener('touchend', wake, true);
+}
 function noise(c: AudioContext): AudioBuffer {
   if (noiseBuf) return noiseBuf;
   noiseBuf = c.createBuffer(1, c.sampleRate, c.sampleRate);
@@ -30,13 +46,13 @@ function hiss(c: AudioContext, dur: number, f0: number, f1: number, vol: number,
   const src = c.createBufferSource(); src.buffer = noise(c); src.loop = true;
   const f = c.createBiquadFilter(); f.type = type; f.Q.value = q; f.frequency.setValueAtTime(f0, c.currentTime + delay); f.frequency.exponentialRampToValueAtTime(Math.max(20, f1), c.currentTime + delay + dur);
   const g = c.createGain(); g.gain.setValueAtTime(0.0001, c.currentTime + delay); g.gain.exponentialRampToValueAtTime(vol, c.currentTime + delay + dur * 0.2); g.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + delay + dur);
-  src.connect(f); f.connect(g); g.connect(c.destination); src.start(c.currentTime + delay); src.stop(c.currentTime + delay + dur + 0.05);
+  src.connect(f); f.connect(g); g.connect(out(c)); src.start(c.currentTime + delay); src.stop(c.currentTime + delay + dur + 0.05);
 }
 /** A tone sweeping from f0 to f1. */
 function tone(c: AudioContext, dur: number, f0: number, f1: number, vol: number, wave: OscillatorType = 'sine', delay = 0): void {
   const o = c.createOscillator(); o.type = wave; o.frequency.setValueAtTime(f0, c.currentTime + delay); o.frequency.exponentialRampToValueAtTime(Math.max(20, f1), c.currentTime + delay + dur);
   const g = c.createGain(); g.gain.setValueAtTime(0.0001, c.currentTime + delay); g.gain.exponentialRampToValueAtTime(vol, c.currentTime + delay + 0.015); g.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + delay + dur);
-  o.connect(g); g.connect(c.destination); o.start(c.currentTime + delay); o.stop(c.currentTime + delay + dur + 0.05);
+  o.connect(g); g.connect(out(c)); o.start(c.currentTime + delay); o.stop(c.currentTime + delay + dur + 0.05);
 }
 
 /** A short click of noise (a crackle of flame or a spark): a burst of filtered noise a few thousandths of a second long. */
@@ -44,7 +60,7 @@ function click(c: AudioContext, at: number, dur: number, f: number, vol: number,
   const src = c.createBufferSource(); src.buffer = noise(c); src.loop = true; src.playbackRate.value = 0.7 + Math.random() * 0.8;
   const fl = c.createBiquadFilter(); fl.type = type; fl.frequency.value = f; fl.Q.value = 1.4;
   const g = c.createGain(); g.gain.setValueAtTime(0.0001, c.currentTime + at); g.gain.exponentialRampToValueAtTime(vol, c.currentTime + at + dur * 0.15); g.gain.exponentialRampToValueAtTime(0.0001, c.currentTime + at + dur);
-  src.connect(fl); fl.connect(g); g.connect(c.destination); src.start(c.currentTime + at); src.stop(c.currentTime + at + dur + 0.03);
+  src.connect(fl); fl.connect(g); g.connect(out(c)); src.start(c.currentTime + at); src.stop(c.currentTime + at + dur + 0.03);
 }
 /** Noise through a filter with a slow swell and a flutter of its volume (a roar, a wind): the sweep goes f0 -> f1 -> f2. */
 function roar(c: AudioContext, dur: number, f: [number, number, number], q: number, vol: number, type: BiquadFilterType, flutter = 0, flutterHz = 9): void {
@@ -54,7 +70,7 @@ function roar(c: AudioContext, dur: number, f: [number, number, number], q: numb
   fl.frequency.setValueAtTime(f[0], t); fl.frequency.exponentialRampToValueAtTime(f[1], t + dur * 0.45); fl.frequency.exponentialRampToValueAtTime(f[2], t + dur);
   const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + dur * 0.3); g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
   if (flutter > 0) { const lfo = c.createOscillator(); lfo.frequency.value = flutterHz; const lg = c.createGain(); lg.gain.value = vol * flutter; lfo.connect(lg); lg.connect(g.gain); lfo.start(t); lfo.stop(t + dur + 0.05); }
-  src.connect(fl); fl.connect(g); g.connect(c.destination); src.start(t); src.stop(t + dur + 0.05);
+  src.connect(fl); fl.connect(g); g.connect(out(c)); src.start(t); src.stop(t + dur + 0.05);
 }
 /** The buzz of electricity: a rough hum (a square and a saw an octave up) chopped fast and unevenly. */
 function buzz(c: AudioContext, dur: number, hz: number, vol: number): void {
@@ -69,7 +85,7 @@ function buzz(c: AudioContext, dur: number, hz: number, vol: number): void {
   const chop = c.createGain(); chop.gain.value = 0.5;
   const lfo = c.createOscillator(); lfo.type = 'square'; lfo.frequency.setValueAtTime(48, t); lfo.frequency.linearRampToValueAtTime(63, t + dur);
   const lg = c.createGain(); lg.gain.value = 0.5; lfo.connect(lg); lg.connect(chop.gain); lfo.start(t); lfo.stop(t + dur + 0.05);
-  lp.connect(chop); chop.connect(g); g.connect(c.destination);
+  lp.connect(chop); chop.connect(g); g.connect(out(c));
 }
 /** A low chant of ghouls: a few deep voices a little out of tune, wavering, shaped by the throat's own resonances (an "oh" and an "ah"), with breath. */
 function chant(c: AudioContext, dur: number, base: number, vol: number): void {
@@ -86,7 +102,7 @@ function chant(c: AudioContext, dur: number, base: number, vol: number): void {
     const og = c.createGain(); og.gain.value = i === 3 ? 0.35 : i === 4 ? 0.6 : 0.5;
     o.connect(og); og.connect(bus); o.start(t + ph * 0.01); vib.start(t); o.stop(t + dur + 0.05); vib.stop(t + dur + 0.05);
   });
-  const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2600; master.connect(lp); lp.connect(c.destination);
+  const lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2600; master.connect(lp); lp.connect(out(c));
   roar(c, dur, [700, 520, 400], 3, vol * 0.12, 'bandpass', 0.3, 5);
 }
 
@@ -105,7 +121,7 @@ function cry(c: AudioContext, variant = Math.floor(Math.random() * 4)) {
     const vib = c.createOscillator(); vib.frequency.value = 22 + Math.random() * 8; const vg = c.createGain(); vg.gain.value = V.f * 0.04; vib.connect(vg); vg.connect(o.frequency);
     o.connect(bus); o.start(t); vib.start(t); o.stop(t + V.dur + 0.05); vib.stop(t + V.dur + 0.05);
   }
-  master.connect(c.destination);
+  master.connect(out(c));
   roar(c, V.dur, [900, 600, 400], 1.4, 0.16, 'bandpass', 0.5, 31);
 }
 /** A crunch of something breaking: a low thump, a burst of dull noise and a few bone-sharp clicks. */
@@ -125,8 +141,45 @@ function growl(c: AudioContext, dur: number, base: number, vol: number) {
   }
   const chop = c.createGain(); chop.gain.value = 0.55;
   const trem = c.createOscillator(); trem.type = 'square'; trem.frequency.value = 26; const tg = c.createGain(); tg.gain.value = 0.45; trem.connect(tg); tg.connect(chop.gain); trem.start(t); trem.stop(t + dur + 0.05);
-  lp.connect(chop); chop.connect(g); g.connect(c.destination);
+  lp.connect(chop); chop.connect(g); g.connect(out(c));
   roar(c, dur, [500, 800, 350], 1.2, vol * 0.45, 'bandpass', 0.4, 13);
+}
+/** A voice placed at `at` seconds: a rough note from f0 to f1 through the throat's resonances `fm`, with a rasp of breath and a fast tremble. The mouths of beasts and dragons are made of these. */
+function voice(c: AudioContext, at: number, dur: number, f0: number, f1: number, fm: number[], vol: number, rasp = 0.5, tremble = 28): void {
+  const t = c.currentTime + at;
+  const master = c.createGain(); master.gain.setValueAtTime(0.0001, t); master.gain.exponentialRampToValueAtTime(vol, t + Math.min(0.08, dur * 0.2)); master.gain.setValueAtTime(vol, t + dur * 0.55); master.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  const bus = c.createGain();
+  for (const fq of fm) { const b = c.createBiquadFilter(); b.type = 'bandpass'; b.frequency.value = fq; b.Q.value = 4; bus.connect(b); b.connect(master); }
+  for (const mult of [1, 1.012, 0.5]) {
+    const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(f0 * mult, t); o.frequency.exponentialRampToValueAtTime(Math.max(30, f1 * mult), t + dur);
+    const vib = c.createOscillator(); vib.frequency.value = tremble + Math.random() * 6; const vg = c.createGain(); vg.gain.value = f0 * 0.05; vib.connect(vg); vg.connect(o.frequency);
+    o.connect(bus); o.start(t); vib.start(t); o.stop(t + dur + 0.05); vib.stop(t + dur + 0.05);
+  }
+  master.connect(out(c));
+  // the rasp: breath noise through the same throat
+  const src = c.createBufferSource(); src.buffer = noise(c); src.loop = true;
+  const nf = c.createBiquadFilter(); nf.type = 'bandpass'; nf.frequency.value = fm[0] * 1.4; nf.Q.value = 1.1;
+  const ng = c.createGain(); ng.gain.setValueAtTime(0.0001, t); ng.gain.exponentialRampToValueAtTime(vol * rasp, t + dur * 0.25); ng.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+  src.connect(nf); nf.connect(ng); ng.connect(out(c)); src.start(t); src.stop(t + dur + 0.05);
+}
+/** The dragon's scream when it breathes: several animals at once, blurred together (a hawk's screech, a lion's roar, a wolf's howl, a boar's squeal and a gull's cry, each a little out of time with the rest), shorter than the fire it comes with. */
+function scream(c: AudioContext, vol: number): void {
+  voice(c, 0.00, 1.0, 1750, 1050, [1200, 2600], vol * 0.55, 0.7, 40);   // hawk
+  voice(c, 0.03, 1.05, 190, 95, [700, 1300], vol * 0.9, 0.6, 24);        // lion
+  voice(c, 0.07, 0.95, 520, 760, [900, 1700], vol * 0.5, 0.4, 7);        // wolf (rising)
+  voice(c, 0.02, 0.85, 1100, 1900, [1500, 2900], vol * 0.45, 0.5, 33);   // boar squeal
+  voice(c, 0.10, 0.9, 2300, 1500, [1900, 3400], vol * 0.3, 0.6, 46);     // gull
+  roar(c, 1.0, [1400, 2600, 900], 0.9, vol * 0.25, 'bandpass', 0.4, 37);
+}
+/** An electric zap: a bright falling tone chopped fast, the crack of the discharge and the spit of sparks ("bzzt"). */
+function bzzt(c: AudioContext, vol: number): void {
+  const t = c.currentTime;
+  const g = c.createGain(); g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(vol, t + 0.01); g.gain.setValueAtTime(vol, t + 0.18); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.34);
+  const bp = c.createBiquadFilter(); bp.type = 'bandpass'; bp.frequency.value = 2200; bp.Q.value = 1.2;
+  const chop = c.createGain(); chop.gain.value = 0.5;
+  const lfo = c.createOscillator(); lfo.type = 'square'; lfo.frequency.value = 95; const lg = c.createGain(); lg.gain.value = 0.5; lfo.connect(lg); lg.connect(chop.gain); lfo.start(t); lfo.stop(t + 0.4);
+  for (const [fa, fb] of [[1900, 760], [2850, 1140]] as const) { const o = c.createOscillator(); o.type = 'sawtooth'; o.frequency.setValueAtTime(fa, t); o.frequency.exponentialRampToValueAtTime(fb, t + 0.3); o.connect(bp); o.start(t); o.stop(t + 0.36); }
+  bp.connect(chop); chop.connect(g); g.connect(out(c));
 }
 /** The wet gulp of a potion: three glugs and a breath out. */
 function gulp(c: AudioContext) {
@@ -143,10 +196,11 @@ export function sfx(kind: Sfx): void {
     case 'hurt': crunch(c, 0.4); break;
     case 'arrow': roar(c, 0.42, [1400, 3200, 1500], 1.4, 0.07, 'bandpass'); roar(c, 0.3, [3000, 5200, 2600], 0.9, 0.025, 'highpass'); break; // (a whisper of wind, no twang)
     case 'fire': {
-      // flames: a deep roar that swells and gutters, a rush of air at the start, and the crackle and pop of burning
-      roar(c, 1.15, [900, 420, 260], 0.7, 0.42, 'lowpass', 0.4, 10);
-      roar(c, 0.35, [500, 1800, 900], 1.2, 0.22, 'bandpass');
-      for (let i = 0; i < 16; i++) click(c, 0.04 + Math.random() * 1.0, 0.012 + Math.random() * 0.03, 1600 + Math.random() * 3600, 0.08 + Math.random() * 0.22);
+      // a great ball of fire: the low whump of it catching, a deep roar that swells slowly and gutters, a body of mid roar so a phone's speaker has something to play, and the crackle and pop of burning
+      tone(c, 0.5, 78, 32, 0.6, 'sine');
+      roar(c, 1.5, [260, 520, 180], 0.6, 0.62, 'lowpass', 0.35, 9);
+      roar(c, 1.4, [380, 700, 300], 0.7, 0.3, 'bandpass', 0.3, 11);
+      for (let i = 0; i < 18; i++) click(c, 0.05 + Math.random() * 1.2, 0.012 + Math.random() * 0.03, 1500 + Math.random() * 3400, 0.08 + Math.random() * 0.22);
       break;
     }
     case 'frost': {
@@ -159,7 +213,8 @@ export function sfx(kind: Sfx): void {
     case 'shock': {
       // electricity: the sharp snap of the discharge, then a rough buzz and the spit of sparks
       click(c, 0, 0.05, 2500, 0.55);
-      buzz(c, 0.55, 105, 0.22);
+      bzzt(c, 0.34);
+      buzz(c, 0.6, 105, 0.24);
       for (let i = 0; i < 14; i++) click(c, 0.03 + Math.random() * 0.5, 0.004 + Math.random() * 0.012, 3000 + Math.random() * 4500, 0.1 + Math.random() * 0.3);
       break;
     }
@@ -173,12 +228,12 @@ export function sfx(kind: Sfx): void {
       break;
     }
     case 'cry': cry(c); break;
-    case 'dragon-bite': growl(c, 1.0, 55, 0.4); for (let i = 0; i < 3; i++) click(c, 0.55 + i * 0.1, 0.03, 900 + i * 300, 0.3, 'bandpass'); break;
+    case 'dragon-bite': voice(c, 0, 0.55, 105, 70, [420, 780], 0.55, 0.7, 20); voice(c, 0.55, 0.5, 190, 90, [650, 1150], 0.62, 0.6, 26); break;   // (a grr, then an arrgh; the snap comes with the bite itself)
     case 'dragon-tail': roar(c, 0.55, [700, 2600, 500], 1.1, 0.34, 'bandpass'); roar(c, 0.5, [300, 900, 250], 0.7, 0.2, 'lowpass'); break;
-    case 'dragon-bite-hit': crunch(c, 0.62); growl(c, 0.5, 48, 0.3); break;
+    case 'dragon-bite-hit': click(c, 0, 0.03, 1800, 0.7, 'bandpass'); click(c, 0.02, 0.03, 900, 0.6, 'bandpass'); crunch(c, 0.7); voice(c, 0.04, 0.35, 140, 70, [600, 1000], 0.4, 0.8, 22); break;   // (the jaws snapping shut)
     case 'dragon-tail-hit': crunch(c, 0.7); tone(c, 0.4, 70, 28, 0.5, 'sine'); break;
-    case 'breath-fire': roar(c, 1.6, [700, 300, 160], 0.7, 0.5, 'lowpass', 0.4, 9); roar(c, 0.5, [500, 1800, 900], 1.1, 0.28, 'bandpass'); for (let i = 0; i < 22; i++) click(c, 0.05 + Math.random() * 1.4, 0.012 + Math.random() * 0.03, 1500 + Math.random() * 3500, 0.07 + Math.random() * 0.2); break;
-    case 'breath-ice': roar(c, 1.6, [500, 1500, 800], 5, 0.4, 'bandpass', 0.2, 3.5); roar(c, 1.6, [2400, 4500, 2600], 0.8, 0.1, 'highpass'); for (let i = 0; i < 9; i++) tone(c, 0.18, 2600 + Math.random() * 3000, 1900 + Math.random() * 1200, 0.05, 'sine', 0.1 + Math.random() * 1.2); break;
+    case 'breath-fire': scream(c, 0.7); tone(c, 0.5, 70, 30, 0.45, 'sine'); roar(c, 1.7, [300, 640, 180], 0.6, 0.6, 'lowpass', 0.4, 9); roar(c, 1.6, [380, 700, 300], 0.7, 0.28, 'bandpass', 0.3, 11); for (let i = 0; i < 22; i++) click(c, 0.05 + Math.random() * 1.4, 0.012 + Math.random() * 0.03, 1500 + Math.random() * 3500, 0.07 + Math.random() * 0.2); break;
+    case 'breath-ice': scream(c, 0.6); roar(c, 1.6, [500, 1500, 800], 5, 0.4, 'bandpass', 0.2, 3.5); roar(c, 1.6, [2400, 4500, 2600], 0.8, 0.1, 'highpass'); for (let i = 0; i < 9; i++) tone(c, 0.18, 2600 + Math.random() * 3000, 1900 + Math.random() * 1200, 0.05, 'sine', 0.1 + Math.random() * 1.2); break;
     case 'breathhit-fire': crunch(c, 0.3); roar(c, 0.5, [900, 350, 180], 0.7, 0.4, 'lowpass', 0.4, 12); for (let i = 0; i < 10; i++) click(c, Math.random() * 0.5, 0.012, 1600 + Math.random() * 3000, 0.2); break;
     case 'breathhit-ice': click(c, 0, 0.05, 2400, 0.5); tone(c, 0.5, 2600, 1500, 0.1, 'sine'); roar(c, 0.5, [2800, 1600, 1000], 2, 0.16, 'bandpass'); break;
     case 'burn': for (let i = 0; i < 9; i++) click(c, Math.random() * 0.5, 0.01 + Math.random() * 0.025, 1400 + Math.random() * 3000, 0.06 + Math.random() * 0.14); roar(c, 0.6, [500, 300, 200], 0.8, 0.07, 'lowpass', 0.5, 11); break;

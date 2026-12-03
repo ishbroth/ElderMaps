@@ -62,7 +62,7 @@ const WEAPONS = {
   night1h: HAND1('(ONE hand only, the left side of the picture empty) a black glass-like volcanic one-handed sword with a jagged green-black blade'),
   iron2h: HANDS('an iron halberd: a long wooden pole with an iron axe blade on one side, a back spike on the other and a spear point at the top, iron fittings and a leather-wrapped grip, held in both hands with the pole rising up and away'),
   steel2h: HANDS('a steel two-handed greatsword with a long broad polished blade, a straight cross guard and a leather-wrapped grip'),
-  gilded2h: HANDS('a Dwarven (Dwemer) two-handed battleaxe of aged bronze and brass: a broad axe head with angular geometric Dwemer motifs and gear-like engravings, a heavy bronze haft with riveted bands, tarnished metal with green verdigris in the recesses'),
+  gilded2h: HANDS('a Dwarven (Dwemer) two-handed battleaxe gripped FIRMLY with BOTH hands: the right hand low on the haft and the left hand higher up on the same haft, both gloved hands with all fingers closed tightly around the haft and both forearms coming up from the bottom of the picture on either side, of aged bronze and brass: a broad axe head with angular geometric Dwemer motifs and gear-like engravings, a heavy bronze haft with riveted bands, tarnished metal with green verdigris in the recesses'),
   night2h: HANDS('an ebony two-handed warhammer: a heavy black glass-like volcanic head with angular faceted striking faces and a spiked back, gold-trimmed edges, a dark ornate haft wrapped in black cord, a faint green-black sheen'),
   hunterbow: HANDS('a simple wooden hunting bow with an arrow nocked, drawn back slightly'),
   longbow: HANDS('a long steel-reinforced longbow with an arrow nocked and drawn back'),

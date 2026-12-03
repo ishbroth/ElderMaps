@@ -43,6 +43,31 @@ interface Props {
   onExit: () => void;
 }
 
+/** The night sky behind the weapon wheel: scattered stars of every size, a few clusters, trails of stars and a faint dust of galaxies, drawn once. */
+const STAR_SKY = (() => {
+  let seed = 11; const rnd = () => { seed = (seed * 1664525 + 1013904223) >>> 0; return seed / 4294967296; };
+  const gauss = () => (rnd() + rnd() + rnd() - 1.5) / 1.5;
+  const tint = () => (rnd() < 0.16 ? '#bcd4ff' : rnd() < 0.16 ? '#ffe2bd' : '#ffffff');
+  const parts: string[] = [];
+  for (let i = 0; i < 260; i++) { const r = rnd() < 0.08 ? 1.5 : rnd() < 0.4 ? 0.9 : 0.55; parts.push(`<circle cx="${(rnd() * 400).toFixed(1)}" cy="${(rnd() * 800).toFixed(1)}" r="${r}" fill="${tint()}" opacity="${(0.4 + rnd() * 0.6).toFixed(2)}"/>`); }
+  // clusters: dense knots of small stars round a middle
+  for (let k = 0; k < 6; k++) { const cx = 30 + rnd() * 340, cy = 30 + rnd() * 560, sp = 14 + rnd() * 20; for (let i = 0; i < 34; i++) parts.push(`<circle cx="${(cx + gauss() * sp).toFixed(1)}" cy="${(cy + gauss() * sp * 0.8).toFixed(1)}" r="${(0.35 + rnd() * 0.7).toFixed(2)}" fill="${tint()}" opacity="${(0.35 + rnd() * 0.65).toFixed(2)}"/>`); }
+  // trails: curved streaks of stars, bright at the head and fading behind
+  const defs = ['<defs><filter id="b"><feGaussianBlur stdDeviation="14"/></filter><filter id="t"><feGaussianBlur stdDeviation="1.1"/></filter>'];
+  for (let k = 0; k < 5; k++) {
+    const x0 = rnd() * 400, y0 = 40 + rnd() * 520, ang = rnd() * Math.PI, len = 90 + rnd() * 120, x1 = x0 + Math.cos(ang) * len, y1 = y0 + Math.sin(ang) * len, mx = (x0 + x1) / 2 + gauss() * 30, my = (y0 + y1) / 2 + gauss() * 30;
+    defs.push(`<linearGradient id="g${k}" gradientUnits="userSpaceOnUse" x1="${x0.toFixed(0)}" y1="${y0.toFixed(0)}" x2="${x1.toFixed(0)}" y2="${y1.toFixed(0)}"><stop offset="0" stop-color="#cfe0ff" stop-opacity="0"/><stop offset="1" stop-color="#ffffff" stop-opacity="0.9"/></linearGradient>`);
+    parts.push(`<path d="M${x0.toFixed(1)} ${y0.toFixed(1)} Q${mx.toFixed(1)} ${my.toFixed(1)} ${x1.toFixed(1)} ${y1.toFixed(1)}" stroke="url(#g${k})" stroke-width="1.4" fill="none" stroke-linecap="round" filter="url(#t)"/>`);
+    for (let i = 0; i < 14; i++) { const q = rnd(); const px = (1 - q) * (1 - q) * x0 + 2 * q * (1 - q) * mx + q * q * x1, py = (1 - q) * (1 - q) * y0 + 2 * q * (1 - q) * my + q * q * y1; parts.push(`<circle cx="${(px + gauss() * 3).toFixed(1)}" cy="${(py + gauss() * 3).toFixed(1)}" r="${(0.4 + q * 0.8).toFixed(2)}" fill="#fff" opacity="${(0.3 + q * 0.7).toFixed(2)}"/>`); }
+  }
+  defs.push('</defs>');
+  // the dust of far galaxies: soft coloured clouds
+  const dust = [['#7a3cd6', 40, 90, 150, 70, 0.34], ['#2a7fe0', 360, 200, 140, 80, 0.3], ['#d84a8a', 330, 540, 150, 90, 0.26], ['#2fb59a', 50, 470, 130, 80, 0.24], ['#5a3cc0', 210, 330, 110, 50, 0.14]] as const;
+  const cloud = dust.map(([c, x, y, rx, ry, o]) => `<ellipse cx="${x}" cy="${y}" rx="${rx}" ry="${ry}" fill="${c}" opacity="${o}" filter="url(#b)"/>`).join('');
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 400 800" preserveAspectRatio="xMidYMid slice">${defs.join('')}${cloud}${parts.join('')}</svg>`;
+  return `url("data:image/svg+xml;utf8,${encodeURIComponent(svg)}")`;
+})();
+
 const SPELL_COLOR: Record<string, string> = { shock: '#bfe6ff', frost: '#9fd8ff', fire: '#ff9a3c', drain: '#c0386e' };
 
 /** The fight: the place's picture, the enemies walking out of its ground, and the traveller's hands. Hold to charge, let go to strike. */
@@ -56,7 +81,12 @@ export default function CombatScreen({ enchants, held = '', title, imageUrl, pla
   const [wheel, setWheel] = useState(false);
   const [, tick] = useState(0);
   const [hands, setHands] = useState<ItemCls[]>(['onehand']);
-  const [, setRatio] = useState(16 / 9);
+  const [ratio, setRatio] = useState(16 / 9);
+  /** Where the sky of the picture ends (or its horizon), as a share of its height: the wheel's night sky fades into that much of the picture at its foot. */
+  const horizonV = useRef(0.4);
+  /** The health bar as it is seen: a potion mends the real health at once but the bar takes a couple of seconds to fill, and every blow taken is taken off the bar as it lands. */
+  const shownHp = useRef(-1);
+  const lastHp = useRef(-1);
   // the size of the whole fighting area (the screen below the phone's status bar): the canvas takes its shape
   const [size, setSize] = useState({ w: Math.max(1, window.innerWidth), h: Math.max(1, window.innerHeight) });
   useEffect(() => {
@@ -85,6 +115,7 @@ export default function CombatScreen({ enchants, held = '', title, imageUrl, pla
       // a big city with sky in its picture is a dragon at once, in the sky (and the plan's ground enemies are the fallback when there is no sky)
       const skyPlan = plan.dragonSky && looked?.sky && looked.sky.fraction >= 0.12;
       const usedPlan: RaidPlan = skyPlan ? { worth: plan.worth, enemies: [], boss: 'dragon', waves: [], total: 1, dragonSky: true } : plan;
+      horizonV.current = looked?.sky?.v ?? looked?.horizon ?? 0.4;
       const g = new Game({ plan: usedPlan, dragonSky: skyPlan && looked?.sky ? { v: looked.sky.v } : undefined, spawns: looked ?? { ...DEFAULT_SPAWNS, ...spawns }, arsenal, enchants, hands: ['onehand'], level, homeDragon: homeCity, potions, shouts, ratio: (e: Enemy) => { const f = assets.current.enemies[e.type.id]?.frames[0]; return f ? f.naturalWidth / f.naturalHeight : 0.45; } });
       g.onBuzz = (kind) => buzz(kind); // (the sounds come by name, from onSfx, so a blow sounds like what struck)
       g.onSfx = (name) => sfx(name as Parameters<typeof sfx>[0]);
@@ -107,6 +138,8 @@ export default function CombatScreen({ enchants, held = '', title, imageUrl, pla
         const vw = viewFor(img.naturalWidth / img.naturalHeight, c.width, c.height);
         g.view = { u0: Math.max(0, -vw.x0 / vw.pw), u1: Math.min(1, (c.width - vw.x0) / vw.pw), v0: Math.max(0, -vw.y0 / vw.ph) };
         g.update(dt);
+        if (shownHp.current < 0) { shownHp.current = g.health; lastHp.current = g.health; }
+        { const d = g.health - lastHp.current; lastHp.current = g.health; if (d < 0) shownHp.current = Math.max(0, shownHp.current + d); shownHp.current = Math.min(g.health, shownHp.current + g.maxHealth * 0.5 * dt); }
         draw(c, img, g, assets.current, zoomAt.current);
         if (++frame % 4 === 0) tick((n) => n + 1);
         if (g.outcome !== 'fighting' && !doneSent.current) { doneSent.current = true; onDone({ won: g.outcome === 'won', kills: { ...g.killedBy }, killed: g.killed, escaped: g.escaped, potionsUsed: potions - g.potions, shoutsUsed: shouts - g.shouts }); }
@@ -207,7 +240,7 @@ export default function CombatScreen({ enchants, held = '', title, imageUrl, pla
         <>
           <div className="em-combat-bar">
             <span className="em-combat-name">{title.toUpperCase()}</span>
-            <div className="em-health" aria-label="Health"><i style={{ width: `${Math.max(0, (g.health / g.maxHealth) * 100)}%` }} /></div>
+            <div className="em-health" aria-label="Health"><i style={{ width: `${Math.max(0, ((shownHp.current < 0 ? g.health : shownHp.current) / g.maxHealth) * 100)}%` }} /></div>
             <span className="em-combat-left">{g.remaining} LEFT</span>
           </div>
           <div ref={box} className="em-combat-stage">
@@ -215,9 +248,7 @@ export default function CombatScreen({ enchants, held = '', title, imageUrl, pla
             {g.bannerT > 0 && <div className="em-combat-banner">{g.banner}</div>}
           </div>
           <div className="em-combat-flee">
-            <button type="button" className="em-btn em-btn-ghost em-combat-mute" aria-label={sound ? 'Sound on: tap to mute' : 'Sound muted: tap to turn on'} title={sound ? 'Mute the sounds' : 'Turn the sounds on'} onClick={() => { const on = !sound; setSfxOn(on); setSound(on); if (on) sfx('tap'); }}>
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M10 8 13 15 13 7" />{sound ? <><path d="M16 9c1 1 1 5 0 6" /><path d="M19 6c2.5 3 2.5 9 0 12" /></> : <path d="M17 8l5 8M22 8l-5 8" />}<circle cx="7" cy="16" r="2.6" /></svg>
-            </button>
+            <button type="button" className={'em-switch em-combat-mute' + (sound ? ' on' : '')} aria-pressed={sound} aria-label={sound ? 'Sound on: tap to mute' : 'Sound muted: tap to turn on'} title={sound ? 'Mute the sounds' : 'Turn the sounds on'} onClick={() => { const on = !sound; setSfxOn(on); setSound(on); if (on) sfx('tap'); }}>{sound ? '♪' : '♪̸'}</button>
             <button type="button" className="em-btn em-btn-ghost" onClick={onExit}>FLEE</button>
           </div>
           <div className="em-combat-low em-combat-left"><button type="button" className="em-btn em-btn-ghost em-combat-weapon" onClick={openWheel} aria-label="Choose your weapon">WEAPON</button></div>
@@ -227,6 +258,8 @@ export default function CombatScreen({ enchants, held = '', title, imageUrl, pla
           </div>
           {wheel && (
             <div className="em-wheel-overlay" onClick={closeWheel}>
+              <div className="em-wheel-stars" aria-hidden="true" style={{ backgroundImage: STAR_SKY }} />
+              <div className="em-wheel-horizon" aria-hidden="true" style={{ backgroundImage: `url(${imageUrl})`, backgroundSize: '100% auto', backgroundPosition: `0 ${-Math.max(0, horizonV.current - 0.16) * (size.w / ratio)}px` }} />
               <div className={"em-wheel-ring" + (side ? " em-wheel-shift-" + side : "")} role="group" aria-label="Choose what is in your hands" onClick={(e) => e.stopPropagation()}>
                 {fixedSlot('twohand', 'top')}{handSlot('right')}{handSlot('left')}{fixedSlot('bow', 'bottom')}
                 {side && (
@@ -580,6 +613,17 @@ function bentArm(img: HTMLImageElement, art: string, cls: string): { cv: HTMLCan
 
 /** The Enchanted weapons' picture with a faint blue-to-orange glimmer that runs down it every few seconds (drawn onto a copy, only where the weapon itself is). */
 const glimmers = new Map<string, HTMLCanvasElement>();
+/** A two-handed weapon's picture with its forearms made longer (the last of the sleeves stretched down, the hands and the weapon as they are), so when the arms rise to heave the weapon up they still run on off the bottom of the screen. */
+const longCache = new Map<string, { cv: HTMLCanvasElement; hk: number }>();
+function longArms(img: HTMLImageElement, art: string): { cv: HTMLCanvasElement; hk: number } {
+  const have = longCache.get(art); if (have) return have;
+  const w0 = img.naturalWidth, h0 = img.naturalHeight, cut = 0.8, ks = 2.4, hk = cut + (1 - cut) * ks;
+  const cv = document.createElement('canvas'); cv.width = w0; cv.height = Math.round(h0 * hk);
+  const g = cv.getContext('2d') as CanvasRenderingContext2D;
+  g.drawImage(img, 0, 0, w0, h0 * cut, 0, 0, w0, h0 * cut);
+  g.drawImage(img, 0, h0 * cut, w0, h0 * (1 - cut), 0, h0 * cut, w0, h0 * (1 - cut) * ks);
+  const out = { cv, hk }; longCache.set(art, out); return out;
+}
 function glimmerOf(src: HTMLImageElement | HTMLCanvasElement, key: string): HTMLCanvasElement {
   const W = src instanceof HTMLCanvasElement ? src.width : src.naturalWidth, H = src instanceof HTMLCanvasElement ? src.height : src.naturalHeight;
   let cv = glimmers.get(key);
@@ -628,7 +672,8 @@ function drawHands(ctx: CanvasRenderingContext2D, g: Game, art: CombatAssets, W:
     // a two-handed weapon held down to strike: the arms draw back, the elbows bend and the weapon rises up and back toward the shoulders, turning edge-on to the foe
     if (s.weapon.cls === 'twohand' && s.swing <= 0) {
       const c = easeIO(Math.min(1, s.charge)); drawnBack.set(s, c);
-      if (c > 0.02) { dy += -0.5 * h * c; sy = 1 + 0.14 * c; sx = 1 - 0.5 * c; rot = outward * (1 - c) - 0.04 * c; dx += w * 0.02 * c; }
+      // like a woodcutter raising an axe: the upper arms lift, the elbows bend and the forearms carry the grip up and back toward you, over the shoulders; the arms keep their width (nothing is squeezed)
+      if (c > 0.02) { dy += -0.42 * h * c + Math.sin(tt * 31) * 0.004 * h * c * c; sx = sy = 1 + 0.2 * c; rot = outward * (1 - c) - 0.1 * c; dx += w * 0.03 * c; }
     }
     // a spell hand is drawn in close and low, holding the magic in its palm; to cast it comes up, turns over and points (and a life drain keeps pointing while the finger is down)
     const castPose = (pt: number) => { dy += -0.5 * h * pt; rot += 0.4 * pt; dx += w * 0.1 * calm * pt; sx = 1 - 0.5 * pt; sy = 1 - 0.12 * pt; };
@@ -654,9 +699,10 @@ function drawHands(ctx: CanvasRenderingContext2D, g: Game, art: CombatAssets, W:
         dx = w * (0.55 * draw - 1.45 * cut + 0.9 * rec); dy = h * (-0.2 * draw - 0.1 * cut + 0.3 * rec); rot = 1.05 * draw - 2.3 * cut + 1.25 * rec;
       } else if (s.style === 'hammer') {
         // it starts from the drawn-back pose and comes straight down the screen, edge-on (the back of the head, the thin side of the blade), shortening as it goes away onto the foe, then returns
-        const c0 = drawnBack.get(s) ?? 1, slam = seg(k, 0.12, 0.4), rec = seg(k, 0.55, 1);
-        const dy0 = -0.5 * h * c0, sy0 = 1 + 0.14 * c0, sx0 = 1 - 0.5 * c0;
-        dy = dy0 + (0.4 * h - dy0) * slam - 0.4 * h * rec; sy = sy0 + (0.55 - sy0) * slam + 0.45 * rec; sx = sx0 + (0.38 - sx0) * slam + 0.62 * rec; rot = 0; dx = w * 0.02 * c0 * (1 - slam);
+        // (straight down over the head, as a woodcutter's axe falls: it comes down and away onto the foe, getting smaller as it goes, the elbows straightening, then is brought back)
+        const c0 = drawnBack.get(s) ?? 1, slam = seg(k, 0.1, 0.36), rec = seg(k, 0.55, 1);
+        const dy0 = -0.42 * h * c0, s0 = 1 + 0.2 * c0;
+        dy = dy0 + (0.36 * h - dy0) * slam - 0.36 * h * rec; sx = sy = s0 + (0.62 - s0) * slam + 0.38 * rec; rot = -0.1 * c0 * (1 - slam) + 0.1 * slam * (1 - rec); dx = w * 0.03 * c0 * (1 - slam);
       } else if (s.style === 'cross') {
         const draw = seg(k, 0, 0.25), cut = seg(k, 0.25, 0.7), rec = seg(k, 0.7, 1);
         dx = w * (0.32 * draw - 0.75 * cut + 0.43 * rec); dy = h * (-0.2 * draw - 0.15 * cut + 0.35 * rec); rot = 0.75 * draw - 1.7 * cut + 0.95 * rec;
@@ -679,7 +725,7 @@ function drawHands(ctx: CanvasRenderingContext2D, g: Game, art: CombatAssets, W:
       const grow = s.swing > 0 ? Math.max(0, 0.25 - s.swing * 1.2) / 0.25 : Math.min(1, (now - back) / 0.5);
       if (s.weapon.cls !== 'drain' || s.holding || grow > 0) drawOrb(ctx, s.weapon.cls as 'fire' | 'frost' | 'shock' | 'drain', -w / 2 + w * 0.15, -h * 0.92 + h * 0.07, w * 0.15, s.weapon.cls === 'drain' ? Math.max(s.charge, s.holding ? 0.6 : 0) : s.charge, grow, now);
     }
-    else if (img) { const bent = bentArm(img, s.weapon.art, s.weapon.cls); const pic = bent ? bent.cv : img; ctx.drawImage(s.weapon.enchanted ? glimmerOf(pic, s.weapon.art + (bent ? ':b' : '')) : pic, -w / 2, -h * 0.92, w, bent ? h * bent.hk : h); }
+    else if (img) { const bent = bentArm(img, s.weapon.art, s.weapon.cls) ?? (s.weapon.cls === 'twohand' ? longArms(img, s.weapon.art) : null); const pic = bent ? bent.cv : img; ctx.drawImage(s.weapon.enchanted ? glimmerOf(pic, s.weapon.art + (bent ? ':b' : '')) : pic, -w / 2, -h * 0.92, w, bent ? h * bent.hk : h); }
     else { ctx.fillStyle = isSpell(s.weapon.cls) ? SPELL_COLOR[s.weapon.cls] : '#aaa'; ctx.fillRect(-w * 0.1, -h * 0.9, w * 0.2, h * 0.9); }
     ctx.restore();
   });

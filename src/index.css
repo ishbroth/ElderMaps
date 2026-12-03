@@ -1040,3 +1040,12 @@ button { font: inherit; }
 .em-wheel-arrow { background: rgba(255,255,255,0.06); border-color: rgba(200,205,255,0.4); }
 .em-wheel-shift-right { transform: translateX(-70px); }
 .em-wheel-shift-left { transform: translateX(70px); }
+
+/* looking up at the stars: the sky takes the screen; at its foot it fades into the sky and the tops of the buildings of the place being fought over */
+.em-wheel-overlay { overflow: hidden; }
+.em-wheel-stars { position: absolute; inset: 0; background-size: cover; background-position: center; pointer-events: none; }
+.em-wheel-horizon { position: absolute; left: 0; right: 0; bottom: 0; height: 24%; background-repeat: no-repeat; opacity: 0.8; pointer-events: none; -webkit-mask-image: linear-gradient(to top, #000 0%, rgba(0,0,0,0.65) 38%, transparent 100%); mask-image: linear-gradient(to top, #000 0%, rgba(0,0,0,0.65) 38%, transparent 100%); filter: brightness(0.7) saturate(0.85); }
+.em-wheel-ring { z-index: 1; }
+.em-combat-flee .em-combat-mute { padding: 6px 12px; font-size: 18px; line-height: 1; }
+.em-combat-flee .em-combat-mute { background: rgba(12, 16, 20, 0.78); color: var(--sky-dim, #c9c2b0); border: 1px solid var(--sky-line, rgba(201, 194, 176, 0.45)); font-family: inherit; width: 42px; cursor: pointer; }
+.em-combat-flee .em-combat-mute.on { background: var(--sky-ink, #f2f2ee); color: var(--sky-on, #0c1014); border-color: var(--sky-ink, #f2f2ee); }
