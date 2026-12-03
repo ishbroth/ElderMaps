@@ -5,7 +5,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { db, type Account } from './lib/account';
 import { loadWorld } from './lib/world';
-import { PROVINCES, loreName, placeLine, type ProvinceId } from './lib/lore';
+import { PROVINCES, countryOf, loreName, placeLine, type ProvinceId } from './lib/lore';
 import { distanceMeters } from './lib/geo';
 import { levelInfo } from './lib/points';
 import { printBlob, saveBlob } from './lib/save';
@@ -128,7 +128,7 @@ export default function Proclaim({ mapSaveBlocked, onOpenPlace, account, mapCent
     const at = { lat: it.lat, lng: it.lng };
     const prov = world.provinceOfSpot('', m.lat, m.lng, m.country);
     const state = stateBy[m.id] || null;
-    const line = placeLine(prov, state, world.homeProvinceAt(it.lat, it.lng));
+    const line = placeLine(prov, state, world.homeProvinceAt(it.lat, it.lng), countryOf(m.country));
     const cityIsIt = it.name.trim().toLowerCase() === m.name.trim().toLowerCase();
     const loreCity = loreName(m.name, prov);
     const lorePlace = loreName(it.name, prov, at);
