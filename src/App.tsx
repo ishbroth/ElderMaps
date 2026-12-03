@@ -46,7 +46,8 @@ import Coin from './Coin';
 import { savedFaceIds } from './lib/faceid';
 import { buzz, hapticsEnabled, setHapticsEnabled } from './lib/haptics';
 import VoiceButton from './VoiceButton';
-import { nordify, recalcLine, setVoiceEnabled, speak, spokenDistance, stopSpeaking, voiceAvailable, voiceEnabled } from './lib/voice';
+import { cloudRace, distanceSaid, nordify, recalcLine, setVoiceEnabled, speak, stopSpeaking, voiceAvailable, voiceEnabled, roadVoice } from './lib/voice';
+import { dropPrefetch, prefetchLines } from './lib/cloudVoice';
 import { loadWorld, type Metro, type World } from './lib/world';
 import TornFrame from './TornFrame';
 import TintLayer from './TintLayer';
@@ -717,7 +718,7 @@ export default function App() {
         aimRef.current(onRoad);
         if (followCam.current) mapRef.current?.panTo(onRoad);
         if (lastHere.current && distanceMeters(lastHere.current, here) > 4) { faceRider(bearingBetween(lastHere.current, here)); lastHere.current = here; } else if (!lastHere.current) lastHere.current = here;
-        if (p.remaining < 60) arrive(t.to);
+        if (p.remaining < Math.max(60, Math.min(110, speedRef.current * 5))) arrive(t.to);
       }
     },
     // only a refusal turns it off: a moment without a signal (a tunnel, a bad fix) must not end a journey
@@ -1106,7 +1107,7 @@ export default function App() {
   }, []);
 
   const endTrip = useCallback(() => {
-    stopSpeaking();
+    stopSpeaking(); dropPrefetch();
     clearRoad();
     const map = mapRef.current;
     setTrip(null);
@@ -1131,10 +1132,12 @@ export default function App() {
     if (arrived.current) return; // (every position fix near the end came here, and the line was started over each time)
     arrived.current = true;
     buzz('success');
-    speak(nordify('Arrive at your destination'));
     discover(to);
     say(`YOU HAVE ARRIVED AT ${to.name.toUpperCase()}`);
-    window.setTimeout(endTrip, 2600);
+    // the line is said to its end before the road is closed (closing the road stops all speech); if it cannot be said, or never ends, the road closes anyway
+    let closed = false;
+    const close = () => { if (!closed) { closed = true; window.setTimeout(endTrip, 900); } };
+    if (voiceEnabled()) { speak(nordify('Arrive at your destination'), close); window.setTimeout(close, 14000); } else window.setTimeout(close, 2600);
   }
 
   // the screen stays awake while a road is being followed (and is let go again at the end)
@@ -1275,17 +1278,30 @@ export default function App() {
     if (stage.current.step !== trip.step) {
       const first = stage.current.step === -1, missed = stage.current.step === trip.step - 1 && stage.current.n < 3;
       stage.current = { step: trip.step, n: 0 };
-      if (first) speak(`${nordify(step.text)}. Then ${spokenDistance(step.meters)}.`);
+      if (cloudRace(roadVoice().id) && voiceEnabled()) {
+        // the cloud voice has the next few lines made ready before they are needed
+        const v0 = Math.max(4, speedRef.current || 8), far0 = clamp(v0 * 30, 250, 1500);
+        const texts: string[] = [nordify('Arrive at your destination')];
+        for (let i = trip.step; i < Math.min(trip.route.steps.length, trip.step + 4); i++) {
+          const st = trip.route.steps[i], nx = trip.route.steps[i + 1];
+          texts.push(nordify(st.text));
+          if (i === trip.step) texts.push(`${nordify(st.text)}. Then ${distanceSaid(st.meters)}.`);
+          if (st.meters > 600) texts.push(`Continue for ${distanceSaid(st.meters)}.`);
+          if (nx) { texts.push(nordify(nx.text)); texts.push(`In ${distanceSaid(far0)}, ${nordify(nx.text)}`); }
+        }
+        prefetchLines(roadVoice().id, texts);
+      }
+      if (first) speak(`${nordify(step.text)}. Then ${distanceSaid(step.meters)}.`);
       else if (missed || !trip.gps) speak(nordify(step.text));
-      else if (step.meters > 600) speak(`Continue for ${spokenDistance(step.meters)}.`);
+      else if (step.meters > 600) speak(`Continue for ${distanceSaid(step.meters)}.`);
       return;
     }
     if (!trip.gps || !next) return;
     const v = Math.max(4, speedRef.current), d = trip.toTurn, n = stage.current.n;
     const far = clamp(v * 30, 250, 1500), near = clamp(v * 11, 90, 450), now = clamp(v * 3.5, 28, 80);
     if (d < now && n < 3) { stage.current.n = 3; speak(nordify(next.text)); }
-    else if (d < near && n < 2 && far > near * 1.5) { stage.current.n = 2; speak(`${nordify(next.text)}, in ${spokenDistance(d)}.`); }
-    else if (d < far && n < 1) { stage.current.n = 1; speak(`In ${spokenDistance(d)}, ${nordify(next.text)}`); }
+    else if (d < near && n < 2 && far > near * 1.5) { stage.current.n = 2; if (!cloudRace(roadVoice().id)) speak(`${nordify(next.text)}, in ${distanceSaid(d)}.`); }   // (the cloud voices keep to the two calls they have ready)
+    else if (d < far && n < 1) { stage.current.n = 1; speak(`In ${distanceSaid(cloudRace(roadVoice().id) ? far : d)}, ${nordify(next.text)}`); }
   }, [trip]);
 
   // the pulse: a shout of pale blue light goes out from the rider down the road ahead, fading as it goes, and goes out again

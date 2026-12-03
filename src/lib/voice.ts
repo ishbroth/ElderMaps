@@ -1,6 +1,8 @@
 // The road's voice: low, slow and English, as close to a Nord as a browser's own speech gets. (No browser ships a Nordic voice; a British male voice, pitched
 // down and slowed, is the nearest. A cloud voice can replace this one later without changing the callers.)
 
+import { cloudLine, cloudRace } from './cloudVoice';
+
 const KEY = 'eldermaps:voice';
 
 export const voiceAvailable = (): boolean => typeof window !== 'undefined' && 'speechSynthesis' in window;
@@ -59,34 +61,61 @@ function pickVoice(rv: RoadVoice): SpeechSynthesisVoice | undefined {
     ?? voices.find(sex) ?? voices[0];
 }
 
+let playing: HTMLAudioElement | null = null;
 export function stopSpeaking(): void {
+  if (playing) { playing.onended = null; playing.pause(); playing = null; }
   if (voiceAvailable()) window.speechSynthesis.cancel();
 }
 
 let lastSaid = { text: '', at: 0 };
-export function speak(text: string): void {
-  if (!voiceEnabled() || !text) return;
+/** Says a line in the chosen land's voice; `onEnd` is called when it has been said (or could not be). */
+export function speak(text: string, onEnd?: () => void): void {
+  if (!voiceEnabled() || !text) { onEnd?.(); return; }
   const synth = window.speechSynthesis;
   // the same words are not started over while they are being said (or just were): a line that is asked for again and again would otherwise be cut off at its first words each time
   const now = Date.now();
-  if (text === lastSaid.text && (synth.speaking || synth.pending || now - lastSaid.at < 6000)) return;
+  if (text === lastSaid.text && (synth.speaking || synth.pending || playing || now - lastSaid.at < 6000)) { onEnd?.(); return; }
   lastSaid = { text, at: now };
+  const rv = roadVoice();
+  if (cloudRace(rv.id)) {
+    // the land's own voice: said from the line kept on this device, or fetched; if it is not ready in a moment the phone's voice says it instead, so the road is never silent
+    stopSpeaking();
+    let gone = false;
+    const device = () => { if (gone) return; gone = true; deviceSpeak(text, rv, onEnd); };
+    const timer = window.setTimeout(device, 2300);
+    void cloudLine(rv.id, text).then((url) => {
+      if (gone) return;
+      if (!url) { window.clearTimeout(timer); device(); return; }
+      gone = true; window.clearTimeout(timer);
+      const au = new Audio(url); playing = au;
+      au.onended = () => { if (playing === au) playing = null; onEnd?.(); };
+      au.onerror = () => { if (playing === au) playing = null; deviceSpeak(text, rv, onEnd); };
+      void au.play().catch(() => { if (playing === au) playing = null; deviceSpeak(text, rv, onEnd); });
+    });
+    return;
+  }
+  deviceSpeak(text, rv, onEnd);
+}
+function deviceSpeak(text: string, rv: RoadVoice, onEnd?: () => void): void {
+  const synth = window.speechSynthesis;
   synth.cancel();
   const u = new SpeechSynthesisUtterance(text);
-  const rv = roadVoice();
   u.pitch = rv.pitch;
   u.rate = rv.rate;
   const voice = pickVoice(rv);
   if (voice) { u.voice = voice; u.lang = voice.lang; } else u.lang = 'en-GB';
   // a voice the phone lists but has not downloaded says nothing: if it has not begun in a moment, the phone's own voice says it instead (with this race's pitch and pace)
-  let started = false;
+  let started = false, ended = false;
+  const done = () => { if (!ended) { ended = true; onEnd?.(); } };
   u.onstart = () => { started = true; };
+  u.onend = done; u.onerror = done;
   synth.speak(u);
   window.setTimeout(() => {
     if (started || synth.speaking) return;
     synth.cancel();
     const plain = new SpeechSynthesisUtterance(text);
     plain.pitch = rv.pitch; plain.rate = rv.rate; plain.lang = 'en-US';
+    plain.onend = done; plain.onerror = done;
     synth.speak(plain);
   }, 1400);
 }
@@ -149,7 +178,7 @@ export function nordify(text: string): string {
   const race = roadVoice().id;
   const L = LINES[race] ?? LINES.imperial;
   const t = text.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ').trim();
-  if (/^arrive at your destination/i.test(t)) return pick(L.arrive, t);
+  if (/^arrive at your destination|destination will be|you have arrived|^arrive\b/i.test(t)) return pick(L.arrive, t);
   if (/^head\b/i.test(t)) {
     const toward = /\btoward\s+(.+)$/i.exec(t);
     return pick(L.start, t) + (toward ? ', toward ' + roadSpoken(toward[1], race) : '');
@@ -168,6 +197,18 @@ export function nordify(text: string): string {
 /** What is said when the road is found again after the rider left it. */
 export const recalcLine = (): string => { const race = roadVoice().id; return (LINES[race] ?? LINES.imperial).recalc[0]; };
 
+
+/** A distance in round words ("five hundred feet", "a quarter mile"), the nearest of a few, so a road's lines are the same lines each time and the cloud voices can have them ready. */
+export function roundDistance(meters: number): string {
+  const ft = meters * 3.281;
+  const opts: [number, string][] = [[100, 'a hundred feet'], [200, 'two hundred feet'], [300, 'three hundred feet'], [500, 'five hundred feet'], [800, 'eight hundred feet'], [1320, 'a quarter mile'], [2640, 'half a mile'], [5280, 'one mile'], [10560, 'two miles'], [26400, 'five miles'], [52800, 'ten miles']];
+  let best = opts[0];
+  for (const o of opts) if (Math.abs(Math.log(o[0] / ft)) < Math.abs(Math.log(best[0] / ft))) best = o;
+  return best[1];
+}
+/** A distance as the chosen voice says it: round words for a cloud voice, exact for the phone's. */
+export const distanceSaid = (meters: number): string => (cloudRace(roadVoice().id) ? roundDistance(meters) : spokenDistance(meters));
+export { cloudRace };
 
 export function spokenDistance(meters: number): string {
   if (meters < 250) return `${Math.max(50, Math.round((meters * 3.281) / 50) * 50)} feet`;
