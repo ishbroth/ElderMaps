@@ -1152,3 +1152,13 @@ button { font: inherit; }
 .em-embark img { height: 100%; width: auto; max-width: 100%; object-fit: contain; display: block; }
 .em-btn-two { display: inline-flex !important; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; gap: 1px; }
 .em-btn-two span { display: block; }
+
+/* the furnishings menu and the list of rooms to build rise to the same height and scroll inside themselves; the tear-down question is asked over the room */
+.em-build-scroll { flex: 1 1 auto !important; max-height: none !important; }
+.em-bldg-menu-body { padding-top: 2px; }
+.em-build-list li { padding: 6px 0; }
+.em-build-thumb { height: 42px; width: auto; max-width: 64px; object-fit: contain; flex: 0 0 auto; }
+.em-bldg-modal { max-height: none; overflow-y: auto; overscroll-behavior: contain; }
+.em-bldg-confirm { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 9; width: min(86%, 330px); padding: 14px; background: rgba(12, 16, 20, 0.97); border: 1px solid var(--sky-line, rgba(201, 194, 176, 0.6)); box-shadow: 0 8px 28px rgba(0, 0, 0, 0.6); text-align: center; }
+.em-bldg-confirm b { display: block; font-size: 13px; letter-spacing: 0.14em; margin-bottom: 4px; }
+.em-bldg-confirm .em-card-buttons { justify-content: center; }

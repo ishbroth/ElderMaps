@@ -315,7 +315,8 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
     const ro = new ResizeObserver(measure); ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const sheetH = Math.round(Math.min(size.h * 0.55, 372));
+  // the menus (the furnishings, and the list of rooms to build) rise to the same height: room for four lines and the tear-down button, and they scroll inside themselves
+  const sheetH = Math.round(Math.min(size.h * 0.52, 350));
   const cam = useRef<Cam | null>(null);
   const flight = useRef(0);
   const apply = (c: Cam) => {
@@ -344,11 +345,14 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
     if (mode === 'layout' || !room) {
       const b = boxOf(allRects.length ? allRects : [{ x: ENTRY_AT.col * CELL, y: ENTRY_AT.row * CELL, w: CELL, d: CELL }]);
       const pad = 16;
-      return { cx: b.cx, cy: b.cy, k: Math.min(size.w / (b.w + 2 * pad), size.h / (b.h + 2 * pad), 2.4), oy: 0 };
+      const free = cell ? Math.max(140, size.h - sheetH) : size.h;   // (above the list of rooms to build, when it is open)
+      return { cx: b.cx, cy: b.cy, k: Math.min(size.w / (b.w + 2 * pad), free / (b.h + 2 * pad), 2.4), oy: -(size.h - free) / 2 };
     }
     const b = boxOf(armsOf(room, has));
     const usable = Math.max(140, size.h - sheetH);
     const pad = 22;
+    // the question 'tear it down?' is asked over the room itself: the menu gives way and the room comes to the middle of the screen
+    if (mode === 'mid' && sure) return { cx: b.cx, cy: b.cy, k: Math.min(size.w / (b.w + 2 * pad), (size.h * 0.55) / (b.h + 2 * pad), 3.2), oy: 0 };
     const kMid = Math.min(size.w / (b.w + 2 * pad), usable / (b.h + 2 * pad), 3.2);
     // (with a piece in hand there is no menu, so the camera comes in on the room to give the piece room to be dragged)
     if (mode === 'mid' && !placing) return { cx: b.cx, cy: b.cy, k: kMid, oy: -(size.h - usable) / 2 };
@@ -378,7 +382,7 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
     flight.current = requestAnimationFrame(step);
     return () => cancelAnimationFrame(flight.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [mode, focus, level, roomCount, size.w, size.h, !!placing, preview?.type, preview?.col, preview?.row]);
+  }, [mode, focus, level, roomCount, size.w, size.h, !!placing, preview?.type, preview?.col, preview?.row, sure, cell?.col, cell?.row]);
 
   // ---- touching: a finger drags the whole picture about (or, with a piece in hand, the piece); a tap on a room, on a +, or on empty space is read below ----
   const pan = useRef<{ x: number; y: number; cx: number; cy: number; id: number; moved: boolean } | null>(null);
@@ -779,7 +783,7 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
     setPreview({ ...preview, extra: { ...preview.extra, side: order[(at0 + 1) % 4] } });
   };
   const whyNo = focus !== null ? whyNotDemolish(vault, focus) : null;
-  const sheetOpen = mode === 'mid' && !!room && !placing && !cell;
+  const sheetOpen = mode === 'mid' && !!room && !placing && !cell && !sure;
 
   return (
     <div className="em-house-body em-scene-body">
@@ -868,7 +872,6 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
           <div className="em-bldg-menu" style={{ height: sheetH }} onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
             <div className="em-bldg-menu-head"><b>{roomDef(room.type).name.toUpperCase()}</b><button type="button" className="em-card-x" onClick={() => setMode('close')} aria-label="Close the menu">×</button></div>
             <div className="em-bldg-menu-body">
-              <p className="em-fine">FURNISHINGS{canMove && room.furniture.length > 0 ? ': hold a finger on a piece, close up, to move it.' : ''}</p>
               <div className="em-build-scroll">
               <ul className="em-build-list">
                 {pieces(room).map((f) => {
@@ -900,22 +903,24 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
               </div>
               {room.type !== 'entry' && (
                 <div className="em-house-demolish">
-                  {!sure
-                    ? <button type="button" className="em-btn em-btn-ghost em-danger" disabled={!!whyNo || busy} title={whyNo ?? ''} onClick={() => setSure(true)}>{whyNo ? `CANNOT TEAR DOWN: ${whyNo.toUpperCase()}` : 'TEAR THIS ROOM DOWN'}</button>
-                    : <>
-                        <p className="em-fine">Half of what it cost comes back, picked at random. The furniture goes with it.</p>
-                        <div className="em-card-buttons">
-                          <button type="button" className="em-btn em-danger" disabled={busy} onClick={async () => { const ok = await act({ action: 'demolish', room: focus }); if (ok) { setMode('layout'); setFocus(null); } setSure(false); }}>TEAR IT DOWN</button>
-                          <button type="button" className="em-btn em-btn-ghost" onClick={() => setSure(false)}>KEEP IT</button>
-                        </div>
-                      </>}
+                  <button type="button" className="em-btn em-btn-ghost em-danger" disabled={!!whyNo || busy} title={whyNo ?? ''} onClick={() => setSure(true)}>{whyNo ? `CANNOT TEAR DOWN: ${whyNo.toUpperCase()}` : 'TEAR THIS ROOM DOWN'}</button>
                 </div>
               )}
             </div>
           </div>
         )}
+        {sure && mode === 'mid' && room && focus !== null && (
+          <div className="em-bldg-confirm" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
+            <b>TEAR DOWN THE {roomDef(room.type).name.toUpperCase()}?</b>
+            <p className="em-fine">Half of what it cost comes back, picked at random. The furniture goes with it.</p>
+            <div className="em-card-buttons">
+              <button type="button" className="em-btn em-danger" disabled={busy} onClick={async () => { const ok = await act({ action: 'demolish', room: focus }); if (ok) { setMode('layout'); setFocus(null); } setSure(false); }}>TEAR IT DOWN</button>
+              <button type="button" className="em-btn em-btn-ghost" onClick={() => setSure(false)}>KEEP IT</button>
+            </div>
+          </div>
+        )}
         {cell && (
-          <div className="em-bldg-modal" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
+          <div className="em-bldg-modal" style={{ height: sheetH }} onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
             <BuildSheet styleNode={styleNode} onPreview={(type, extra, at2) => { setPreview({ type, col: at2?.col ?? cell!.col, row: at2?.row ?? cell!.row, extra: { ...extra, cell: [cell!.col, cell!.row], ...(at2?.vertical ? { vertical: true } : {}) } }); setCell(null); setMode('close'); }} style={style} ownsStyle={ownsStyle} vault={vault} level={level} cell={cell} loot={loot} busy={busy} act={act} done={() => setCell(null)} toHearth={entryIdx >= 0 ? () => { setCell(null); setFocus(entryIdx); setMode('mid'); } : undefined} />
           </div>
         )}
