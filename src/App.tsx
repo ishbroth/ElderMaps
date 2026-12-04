@@ -828,10 +828,13 @@ export default function App() {
   useEffect(() => {
     const map = mapRef.current;
     if (!map || !local) return;
+    /** The size of the plotted places on the city map grows from a little over their size at the far view to three times it close in. */
+    const cityScale = () => { const z = map.getZoom() ?? 15; mapBox.current?.style.setProperty('--city-k', (1.2 + 1.8 * Math.max(0, Math.min(1, (z - 13) / 4))).toFixed(2)); };
+    cityScale();
     const hs = [map.addListener('drag', () => {
       const c = fogCtx.current;
       if (!c.canPan && c.lock) { map.setCenter(c.lock); flashNote(c.mode === 'me' ? NAV_NOTE : GATE_NOTE); } else flashNote(NAV_NOTE);
-    }), map.addListener('zoom_changed', () => { if ((map.getZoom() ?? 15) < 12) leaveLocal(); else drawFog(); }), map.addListener('bounds_changed', drawFog), map.addListener('idle', drawFog)];
+    }), map.addListener('zoom_changed', () => { cityScale(); if ((map.getZoom() ?? 15) < 12) leaveLocal(); else drawFog(); }), map.addListener('bounds_changed', drawFog), map.addListener('idle', drawFog)];
     drawFog();
     // a finger held on a house or a building (without moving) asks what stands there: the address, with its card
     const box = mapBox.current;
@@ -873,7 +876,14 @@ export default function App() {
   /** The shield-city of a metro whose dragon waits at its gates (the nearest one within 30 km). */
   const anchorOf = (metro: Metro): string | null => { let id: string | null = null, gap = 30; for (const c of [...world!.cities.crest, ...world!.cities.town]) { const d = distanceMeters({ lat: c[1], lng: c[2] }, { lat: metro.lat, lng: metro.lng }) / 1000; if (d < gap) { gap = d; id = `c:${c[0]}:${c[1]}`; } } return id; };
   /** Are the gates of this metro open to the traveller (the dragon slain, or the Town Atlas theirs)? Then the haze is gone and the city map may be entered and left freely. */
-  const metroOpen = (m: Metro): boolean => { if (legendsRef.current.has(m.id)) return true; if (!world) return false; const a = anchorOf(m); return !!a && clearedRef.current.has(a); };
+  const metroOpen = (m: Metro): boolean => {
+    if (legendsRef.current.has(m.id)) return true;
+    if (!world) return false;
+    const a = anchorOf(m);
+    if (a && clearedRef.current.has(a)) return true;
+    for (const c of [...world.cities.crest, ...world.cities.town]) if (clearedRef.current.has(`c:${c[0]}:${c[1]}`) && distanceMeters({ lat: c[1], lng: c[2] }, { lat: m.lat, lng: m.lng }) / 1000 <= m.radiusKm) return true;
+    return false;
+  };
   /** The rules of the fogged city for this person: the Town Atlas bought; the city's own glimpse paid and its guard (the dragon or foes it gave) cleared; and the bubbles of what they have paid to have pictured. */
   const gateOf = async (metro: Metro) => {
     const cityId = anchorOf(metro);
@@ -889,7 +899,7 @@ export default function App() {
         if (sp && distanceMeters({ lat: sp.lat, lng: sp.lng }, { lat: metro.lat, lng: metro.lng }) / 1000 <= metro.radiusKm * 1.1) bubbles.push({ lat: sp.lat, lng: sp.lng, r: 450 });
       }
     }
-    return { owned, cleared: !!cityId && cleared.has(cityId), bubbles, cityId };
+    return { owned, cleared: (!!cityId && cleared.has(cityId)) || metroOpen(metro), bubbles, cityId };
   };
   /** How the open fogged view behaves: whether it may be panned, where it is held, and how it came about. */
   const fogCtx = useRef<{ canPan: boolean; lock: { lat: number; lng: number } | null; mode: 'me' | 'lookup' | 'card'; lastNote: number }>({ canPan: false, lock: null, mode: 'me', lastNote: 0 });
@@ -1501,7 +1511,7 @@ export default function App() {
   const hint = '';
 
   return (
-    <div className={`em-app em-${look}${trip ? (look === 'oblivion' ? ' em-trip em-road' : ' em-trip') : ''}`} style={{ background: pal.backdrop, ['--zoom-lift' as string]: trip ? '92px' : (local && fogBar ? '34px' : '0px') }}>
+    <div className={`em-app em-${look}${local && !trip ? ' em-citymap' : ''}${trip ? (look === 'oblivion' ? ' em-trip em-road' : ' em-trip') : ''}`} style={{ background: pal.backdrop, ['--zoom-lift' as string]: trip ? '92px' : (local && fogBar ? '34px' : '0px') }}>
       <div className="em-stage">
         <div ref={rotBox} className="em-maprot">
           <div ref={mapBox} className="em-map" />

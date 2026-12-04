@@ -1177,3 +1177,13 @@ button { font: inherit; }
 .em-busybar { position: absolute; left: 0; right: 0; bottom: -9px; height: 3px; overflow: hidden; background: rgba(201, 194, 176, 0.25); border-radius: 2px; pointer-events: none; }
 .em-busybar i { position: absolute; top: 0; bottom: 0; width: 40%; background: #e8dcb0; border-radius: 2px; animation: em-busy 0.9s ease-in-out infinite; }
 @keyframes em-busy { 0% { left: -40%; } 100% { left: 100%; } }
+
+/* the city map: the places that were plotted before are drawn large (a house address someone rendered stays small); the size grows with the zoom (--city-k, set as the map zooms), so
+   they are three times the size when close in and do not pile on each other from far out */
+.em-citymap .em-pin:not(.em-k-house):not(.em-hearth) .em-ico { width: calc(22px * var(--city-k, 3)); height: calc(22px * var(--city-k, 3)); }
+.em-citymap .em-k-village .em-ico { width: calc(20px * var(--city-k, 3)); height: calc(20px * var(--city-k, 3)); }
+.em-citymap .em-k-town .em-ico, .em-citymap .em-k-keep .em-ico { width: calc(27px * var(--city-k, 3)); height: calc(27px * var(--city-k, 3)); }
+.em-citymap .em-k-crest .em-ico { width: calc(44px * var(--city-k, 3) * 0.7); height: calc(44px * var(--city-k, 3) * 0.7); }
+/* the rider on the card's button: a size it keeps (a percentage collapsed to nothing in the grid) */
+.em-embark img { height: 36px; width: auto; max-width: none; }
+.em-embark { background: #1b2026 !important; border-color: rgba(201, 194, 176, 0.7) !important; }
