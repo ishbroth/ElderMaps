@@ -326,7 +326,7 @@ const nextTo = (a: VaultRoom, b: VaultRoom): boolean =>
 const joinedByStairs = (a: VaultRoom, b: VaultRoom): boolean =>
   Math.abs(a.level - b.level) === 1 && ((a.type === 'stairs' && coversCell(b, a.col, a.row)) || (b.type === 'stairs' && coversCell(a, b.col, b.row)));
 /** Every room that can be reached from the entryway without the ones skipped: through a shared wall on its level, or up and down a stairwell. */
-export function reachable(v: VaultHome, skip: VaultRoom[] = []): Set<VaultRoom> {
+export function reachable(v: VaultHome, skip: VaultRoom[] = [], /** A doorway shut by a piece of furniture: the pair of rooms it would have joined is not joined. */ cut?: (a: VaultRoom, b: VaultRoom) => boolean): Set<VaultRoom> {
   const rooms = v.rooms.filter((r) => !skip.includes(r));
   const start = rooms.find((r) => r.type === 'entry') ?? rooms[0];
   const seen = new Set<VaultRoom>();
@@ -335,7 +335,7 @@ export function reachable(v: VaultHome, skip: VaultRoom[] = []): Set<VaultRoom> 
   const queue = [start];
   while (queue.length) {
     const r = queue.shift() as VaultRoom;
-    for (const o of rooms) if (!seen.has(o) && (nextTo(r, o) || joinedByStairs(r, o))) { seen.add(o); queue.push(o); }
+    for (const o of rooms) if (!seen.has(o) && ((nextTo(r, o) && !cut?.(r, o)) || joinedByStairs(r, o))) { seen.add(o); queue.push(o); }
   }
   return seen;
 }
@@ -655,7 +655,7 @@ export function spentOn(v: VaultHome, idx: number): LootBag {
 
 /** The twin made with a built stairwell (the stairwell in the same place on the next level, marked as a twin). */
 /** The other end of a stairwell (the one built, or the twin that came with it): a stairwell comes down from either level, and takes its other end with it. */
-const twinsOf = (v: VaultHome, room: VaultRoom): VaultRoom[] => (room.type === 'stairs' ? v.rooms.filter((r) => r.type === 'stairs' && isTwin(r) !== isTwin(room) && r.col === room.col && r.row === room.row && Math.abs(r.level - room.level) === 1) : []);
+export const twinsOf = (v: VaultHome, room: VaultRoom): VaultRoom[] => (room.type === 'stairs' ? v.rooms.filter((r) => r.type === 'stairs' && isTwin(r) !== isTwin(room) && r.col === room.col && r.row === room.row && Math.abs(r.level - room.level) === 1) : []);
 
 /** Can this room be demolished? Null if yes, or the reason. */
 export function whyNotDemolish(v: VaultHome, idx: number): string | null {

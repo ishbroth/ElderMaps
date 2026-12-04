@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { Account } from './lib/account';
 import { db } from './lib/account';
 import {
-  COLS, ENTRY_AT, LEVELS, ROOM_DEFS, ROWS, cellsOfRoom, openCell, stairDir, applyBuild, applyDemolish, applyFurnish, applyPlace, buildRecipe, checkIn, hasWayDown, hasWayUp, newVault, slotOf, INSTRUMENTS, INSTRUMENT_NAMES, furnishRecipe, furnitureOf, hasDecon, isDoorCell, normalize, roomAt, roomDef, stairOptions, whyNotBuild, whyNotDemolish,
+  COLS, ENTRY_AT, LEVELS, ROOM_DEFS, reachable, twinsOf, ROWS, openCell, stairDir, applyBuild, applyDemolish, applyFurnish, applyPlace, buildRecipe, checkIn, hasWayDown, hasWayUp, newVault, slotOf, INSTRUMENTS, INSTRUMENT_NAMES, furnishRecipe, furnitureOf, hasDecon, isDoorCell, normalize, roomAt, roomDef, stairOptions, whyNotBuild, whyNotDemolish,
   applySettler, applyRename, moodAt, settlersWaiting,
   type Face, type LootBag, type RoomType, type StairDir, type StairShape, type VaultHome, type VaultRoom,
 } from './lib/house';
@@ -16,7 +16,7 @@ import Coin from './Coin';
 import { concoctHouseName } from './lib/houseName';
 import { loadStyleMap, styleOfSpot } from './lib/styleMap';
 import { HallShell, StairDefs, StairShell, UStairShell, doorLook, doorOutline, stairPal } from './StairArt';
-import { CELL, KX, KY, P, armsOf, doorsOf, type Has, type Rect } from './lib/houseLayout';
+import { CELL, KX, KY, P, armsOf, doorsOf, type Rect } from './lib/houseLayout';
 
 const BASE = import.meta.env.BASE_URL;
 /** A pickaxe and a shovel, crossed: the sign of a place where a room can be dug out (the same one WastelandMaps uses). */
@@ -273,6 +273,58 @@ function spotFor(room: VaultRoom, item: string): { u: number; v: number; swap: b
   if (room.vertical) return { u: v, v: u, swap: false };
   return { u, v, swap: false };
 }
+// ---- doorways and furniture ----
+// A doorway is cut where two rooms touch, in the wall of the room that owns it; a piece of furniture standing in the way (a ward needs a body's room round it to pass) shuts that doorway: the wall is
+// then plain and the two rooms are not joined there. That is allowed so long as every room can still be reached from the entrance hall through the doorways that are open (and a ward can still walk from
+// every open doorway of a room to every other). Moving the piece opens the doorway again by itself. The same count says which rooms can be built (the new one must be reachable) and torn down.
+const hasIn = (v: VaultHome) => (lv: number, col: number, row: number, fc?: number, fr?: number): boolean => {
+  const rm = roomAt(v, lv, col, row);
+  if (!rm) return false;
+  if (rm.type === 'stairs' && fc !== undefined) { const oc = openCell(rm); return !!oc && oc[0] === fc && oc[1] === fr; }
+  return true;
+};
+const spotIn = (rm: VaultRoom, item: string): { u: number; v: number } => { const p = rm.put?.[item]; if (p) return { u: p.u, v: p.v }; if (rm.type === 'hallway') return { u: 0.5, v: 0.5 }; return spotFor(rm, item); };
+interface DoorState { links: { side: 'L' | 'R'; pos: number; other: VaultRoom; free: boolean }[]; /** Every open doorway can be walked to from every other inside the room. */ joined: boolean }
+function doorState(v: VaultHome, rm: VaultRoom): DoorState {
+  const has = hasIn(v), at = (c: number, r: number) => roomAt(v, rm.level, c, r);
+  const { links } = doorsOf(rm, at, has);
+  if (links.length === 0 || rm.furniture.length === 0) return { links: links.map((l) => ({ ...l, free: true })), joined: true };
+  const rc = armsOf(rm, has)[0];
+  const list = rm.furniture.map((i) => ({ i, p: spotIn(rm, i) }));
+  const boxes = list.map(({ i, p }) => { const sd = sideOf(i, SMALL.has(rm.type)) / 2; return { x: rc.x + (p.u - sd) * rc.w, y: rc.y + (p.v - sd) * rc.d, w: 2 * sd * rc.w, d: 2 * sd * rc.d }; });
+  const BODY = 7, step = 4, x0 = rc.x + 8, y0 = rc.y + 8;
+  const nx = Math.max(2, Math.floor((rc.w - 16) / step) + 1), ny = Math.max(2, Math.floor((rc.d - 16) / step) + 1);
+  const free = (i: number, j: number): boolean => {
+    if (i < 0 || j < 0 || i >= nx || j >= ny) return false;
+    const x = x0 + i * step, y = y0 + j * step;
+    return !boxes.some((bx) => x > bx.x - BODY && x < bx.x + bx.w + BODY && y > bx.y - BODY && y < bx.y + bx.d + BODY);
+  };
+  const cell = (p: { x: number; y: number }): [number, number] => [Math.max(0, Math.min(nx - 1, Math.round((p.x - x0) / step))), Math.max(0, Math.min(ny - 1, Math.round((p.y - y0) / step)))];
+  const out = links.map((l) => { const [i, j] = cell(l.side === 'L' ? { x: rc.x + 9, y: l.pos } : { x: l.pos, y: rc.y + 9 }); return { ...l, free: free(i, j), i, j }; });
+  const open = out.filter((l) => l.free);
+  let joined = true;
+  if (open.length > 1) {
+    const seen = new Set<number>(), q: [number, number][] = [[open[0].i, open[0].j]];
+    seen.add(open[0].j * nx + open[0].i);
+    while (q.length) {
+      const [i, j] = q.pop() as [number, number];
+      for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const ii = i + di, jj = j + dj; if (!free(ii, jj) || seen.has(jj * nx + ii)) continue; seen.add(jj * nx + ii); q.push([ii, jj]); }
+    }
+    joined = open.every((l) => seen.has(l.j * nx + l.i));
+  }
+  return { links: out.map(({ side, pos, other, free: f }) => ({ side, pos, other, free: f })), joined };
+}
+/** Is every room of this house reachable from the entrance hall through its open doorways (and stairwells)? */
+function houseHolds(v: VaultHome): boolean {
+  const cuts = new Map<VaultRoom, Set<VaultRoom>>();
+  for (const rm of v.rooms) {
+    if (rm.type === 'hallway' || rm.type === 'stairs' || rm.furniture.length === 0) continue;
+    for (const l of doorState(v, rm).links) if (!l.free) { if (!cuts.has(rm)) cuts.set(rm, new Set()); cuts.get(rm)?.add(l.other); }
+  }
+  const cut = (a: VaultRoom, b: VaultRoom): boolean => !!cuts.get(a)?.has(b) || !!cuts.get(b)?.has(a);
+  return reachable(v, [], cut).size >= v.rooms.length;
+}
+
 /** The painted walls are taller than the walls of the vault diorama, so they are cut down to this share of their height, with a stone cap along the cut. */
 const WALL_KEEP = 0.55;
 
@@ -466,44 +518,21 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
     if (v - s < near) v = s; else if (v + s > 1 - near) v = 1 - s;
     return { u, v };
   };
-  /**
-   * Do the pieces of a room shut a doorway off? The rule is WastelandMaps': a piece may stand anywhere, even between two doorways, as long as a ward can still walk from every doorway to every other. The floor is laid
-   * out on a grid; every piece, with half a body of room round it, is blocked; each doorway's own spot (a little way inside it) must be free, and all of them must join.
-   */
-  const doorsBlocked = (rm: VaultRoom, atFn: (c: number, r: number) => VaultRoom | undefined, hasFn: Has, skip?: string, extra?: { item: string; u: number; v: number }): boolean => {
-    const rc = armsOf(rm, hasFn)[0], { doorsL, doorsR } = doorsOf(rm, atFn, hasFn), sm = SMALL.has(rm.type);
-    const doors = [...doorsL.map((y) => ({ x: rc.x + 9, y })), ...doorsR.map((x) => ({ x, y: rc.y + 9 }))];
-    if (doors.length === 0) return false;
-    const list = [...rm.furniture.filter((i) => i !== skip).map((i) => ({ i, p: spotOf(rm, i) })), ...(extra ? [{ i: extra.item, p: extra }] : [])];
-    const boxes = list.map(({ i, p }) => { const sd = sideOf(i, sm) / 2; return { x: rc.x + (p.u - sd) * rc.w, y: rc.y + (p.v - sd) * rc.d, w: 2 * sd * rc.w, d: 2 * sd * rc.d }; });
-    const BODY = 7, step = 4, x0 = rc.x + 8, y0 = rc.y + 8;
-    const nx = Math.max(2, Math.floor((rc.w - 16) / step) + 1), ny = Math.max(2, Math.floor((rc.d - 16) / step) + 1);
-    const free = (i: number, j: number): boolean => {
-      if (i < 0 || j < 0 || i >= nx || j >= ny) return false;
-      const x = x0 + i * step, y = y0 + j * step;
-      return !boxes.some((bx) => x > bx.x - BODY && x < bx.x + bx.w + BODY && y > bx.y - BODY && y < bx.y + bx.d + BODY);
-    };
-    const cell = (p: { x: number; y: number }): [number, number] => [Math.max(0, Math.min(nx - 1, Math.round((p.x - x0) / step))), Math.max(0, Math.min(ny - 1, Math.round((p.y - y0) / step)))];
-    const starts = doors.map(cell);
-    if (!starts.every(([i, j]) => free(i, j))) return true;   // a piece is in the doorway itself
-    const seen = new Set<number>(), q: [number, number][] = [starts[0]];
-    seen.add(starts[0][1] * nx + starts[0][0]);
-    while (q.length) {
-      const [i, j] = q.pop() as [number, number];
-      for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
-        const ii = i + di, jj = j + dj;
-        if (!free(ii, jj) || seen.has(jj * nx + ii)) continue;
-        seen.add(jj * nx + ii); q.push([ii, jj]);
-      }
-    }
-    return !starts.every(([i, j]) => seen.has(j * nx + i));
+  /** Why a piece set down here would not do for the doorways (null if it is fine): a ward must still be able to walk between the open doorways of the room, and every room must still be reachable from the entrance hall through the doorways left open; a doorway the piece stands in is simply shut. */
+  const doorNo = (p: Placing): string | null => {
+    if (!room) return null;
+    const next: VaultRoom = { ...room, furniture: room.furniture.includes(p.item) ? room.furniture : [...room.furniture, p.item], put: { ...(room.put ?? {}), [p.item]: { u: p.u, v: p.v, ...(p.swap ? { swap: true } : {}) } } };
+    const probe: VaultHome = { ...vault, rooms: vault.rooms.map((r) => (r === room ? next : r)) };
+    if (!doorState(probe, next).joined) return 'A ward could not walk between the doorways of the room';
+    if (!houseHolds(probe)) return 'That would seal a doorway the house needs to reach all of its rooms';
+    return null;
   };
   const fits = (p: Placing): boolean => {
     if (!room) return false;
     const s = sideOf(p.item, small) / 2;
     if (p.u - s < -0.04 || p.u + s > 1.04 || p.v - s < -0.04 || p.v + s > 1.04) return false;
     // a doorway already cut stays open: a ward must still be able to get round the pieces (this one included)
-    if (doorsBlocked(room, at, has, p.item, { item: p.item, u: p.u, v: p.v })) return false;
+    if (doorNo(p)) return false;
     return room.furniture.every((other) => {
       if (other === p.item) return true;
       const o = spotOf(room, other), os = sideOf(other, small) / 2;
@@ -528,7 +557,7 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
   const confirm = async () => {
     const p = placingRef.current;
     if (!p || busy || focus === null) return;
-    if (!fits(p)) { setSay('It does not fit there: it is over another piece or off the floor.'); return; }
+    if (!fits(p)) { setSay(doorNo(p) ?? 'It does not fit there: it is over another piece or off the floor.'); return; }
     const at2 = { u: p.u, v: p.v, ...(p.swap ? { swap: true } : {}) };
     const run = async (pay: boolean) => {
       let ok = await act(p.isNew ? { action: 'furnish', room: focus, item: p.item, at: at2, ...(pay ? { payShort: true } : {}) } : { action: 'place', room: focus, item: p.item, at: at2 });
@@ -684,7 +713,7 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
       parts.push(<svg key={`hall${idx}`} className="em-bldg-deco" style={{ left: bx, top: by }} width={bw} height={bh} viewBox={`${bx} ${by} ${bw} ${bh}`} aria-hidden="true"><StairDefs style={rs} /><HallShell col={r.col} row={r.row} nb={nb} pal={pal} H={Math.min(keep * 0.55, 62)} /></svg>);
     } else arms.forEach((arm, i) => parts.push(...art(type, arm, `a${idx}-${i}`, rs, !!r.vertical)));
     // the doorways: an opening in the wall where this room joins the one beside it, framed and lit in the style of the room whose wall it is cut in
-    const { doorsL, doorsR } = doorsOf(r, at, has);
+    const ds = doorState(vault, r), doorsL = ds.links.filter((l) => l.side === 'L' && l.free).map((l) => l.pos), doorsR = ds.links.filter((l) => l.side === 'R' && l.free).map((l) => l.pos);
     const look = doorLook(rs);
     const DH = 46, DW = 19;
     const doorAt = (wall: 'L' | 'R', pos: number) => {
@@ -818,13 +847,9 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
 
   /** Would a doorway cut by the room being tried (in the wall of a room that has furniture, beside it) run into a piece? */
   const doorwayObstructed = (): boolean => {
-    if (!preview || preview.type === 'stairs') return false;
-    return shaped.some(({ r }) => {
-      if (r.furniture.length === 0 || r.type === 'hallway' || r.type === 'stairs') return false;
-      const atG = (c: number, r2: number): VaultRoom | undefined => (preview && ghost && cellsOfRoom(ghost).some(([gc, gr]) => gc === c && gr === r2) ? (ghost as VaultRoom) : at(c, r2));
-      // only a doorway the new room makes counts: a room whose doorways were already shut (or that the new room does not touch) is not the new room's fault
-      return doorsBlocked(r, atG, has2) && !doorsBlocked(r, at, has);
-    });
+    if (!preview || preview.type === 'stairs' || !ghost) return false;
+    // the room is allowed so long as it can be reached from the entrance hall through a doorway that is open: where a piece of furniture stands in the way, that wall simply gets no doorway
+    return !houseHolds({ ...vault, rooms: [...vault.rooms, ghost as VaultRoom] });
   };
   /** Why the stairwell being tried cannot be set down the way it faces (null when it can, and for anything that is not a stairwell). */
   const stairNo = preview?.type === 'stairs' ? whyNotBuild(decon ? vault : { ...vault, legacy: true }, 'stairs', level, preview.col, preview.row, pextra?.dir, pextra?.shape, ghostFace) : null;
@@ -845,7 +870,7 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
     const order: Face[] = ['l', 'b', 'r', 'f'], at0 = order.indexOf(ghostFace ?? 'l');
     setPreview({ ...preview, extra: { ...preview.extra, side: order[(at0 + 1) % 4] } });
   };
-  const whyNo = focus !== null ? whyNotDemolish(vault, focus) : null;
+  const whyNo = focus !== null ? (whyNotDemolish(vault, focus) ?? (() => { const rm = vault.rooms[focus]; if (!rm) return null; const gone = [rm, ...twinsOf(vault, rm)]; return houseHolds({ ...vault, rooms: vault.rooms.filter((r) => !gone.includes(r)) }) ? null : 'Connecting rooms must be destroyed first: other rooms can only be reached through the doorways of this one'; })()) : null;
   const sheetOpen = mode === 'mid' && !!room && !placing && !cell;
 
   return (
