@@ -298,11 +298,14 @@ export class Game {
 
   // ---- finding what was aimed at ----
 
+  /** Is the enemy within a hand-held weapon's reach? A dragon in the sky is not until it has come down to attack (it hovers in front, wings beating): out of reach of a blade while it circles and swoops in, though magic and arrows can reach it sooner. */
+  inMelee(e: Enemy): boolean { return e.p >= REACH_P && (!e.sky || e.sky.mode === 'hover'); }
+
   /** The enemy at this point (the one in front if several), or the nearest within a hand's width. */
   pick(u: number, v: number, meleeOnly = false): Enemy | null {
     let best: Enemy | null = null; let bestScore = Infinity;
     for (const e of this.alive) {
-      if (meleeOnly && e.p < REACH_P) continue;
+      if (meleeOnly && !this.inMelee(e)) continue;
       const h = this.heightOf(e), w = h * this.ratio(e);
       const inside = u >= e.u - w / 2 && u <= e.u + w / 2 && v >= e.v - h && v <= e.v + 0.02;
       const d = Math.hypot(u - e.u, (v - (e.v - h / 2)) * 1.1);
@@ -421,7 +424,7 @@ export class Game {
     if (w.cls === 'twohand') {
       if (tap) {
         // a sweep: it takes in the near enemies on both sides of where it was aimed, for a modest blow each
-        const hit = this.alive.filter((e) => e.p >= REACH_P && Math.abs(e.u - au) < 0.32).map((e) => e.id);
+        const hit = this.alive.filter((e) => this.inMelee(e) && Math.abs(e.u - au) < 0.32).map((e) => e.id);
         this.effects.push({ kind: 'slash', u0: fromU, v0: 1, u: au, v: av, t: 0, life: 0.4, size: 1.9, pose: 'sweep' });
         later(w.swing * 0.5, () => { for (const id of hit) { const e = this.enemies.find((x) => x.id === id && x.state !== 'dying'); if (e) this.damage(e, w.damage * 0.45, false, w.enchant); } this.shake = Math.max(this.shake, 0.25); });
         return;
@@ -432,7 +435,7 @@ export class Game {
       this.effects.push({ kind: 'slash', u0: tu, v0: 0, u: tu, v: tv, t: 0, life: 0.38, size: 1.8, pose: 'overhead' });
       later(w.swing * 0.55, () => {
         const e = this.enemies.find((x) => x.id === id && x.state !== 'dying'); if (e) this.damage(e, dmg, crit, w.enchant);
-        for (const o of this.alive) if (o.id !== id && Math.hypot(o.u - tu, o.v - tv) < 0.14 && o.p >= REACH_P) this.damage(o, dmg * 0.5);
+        for (const o of this.alive) if (o.id !== id && Math.hypot(o.u - tu, o.v - tv) < 0.14 && this.inMelee(o)) this.damage(o, dmg * 0.5);
         this.shake = Math.max(this.shake, 0.55);
       });
       return;

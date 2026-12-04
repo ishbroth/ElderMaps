@@ -761,12 +761,14 @@ export default function App() {
   const riderPos = useRef<LatLng | null>(null);
   const fogCircles = useRef<{ lat: number; lng: number; r: number }[]>([]);
   const fogMetro = useRef<Metro | null>(null);
+  const fogOpenRef = useRef(false);
+  const [fogOpen, setFogOpen] = useState(false);
   const drawFog = useCallback(() => {
     const map = mapRef.current, cv = fogCv.current, box = mapBox.current;
     if (!map || !cv || !box) return;
     // when no haze is wanted the canvas is wiped (it kept the last haze drawn on it, which showed as a dark large map when a journey began from inside a city)
     if (!localRef.current && !navFogRef.current) { cv.getContext('2d')?.clearRect(0, 0, cv.width, cv.height); return; }
-    if (localRef.current && legendsRef.current.has(fogMetro.current?.id ?? '')) { cv.getContext('2d')?.clearRect(0, 0, cv.width, cv.height); return; }
+    if (localRef.current && fogOpenRef.current) { cv.getContext('2d')?.clearRect(0, 0, cv.width, cv.height); return; }
     const proj = map.getProjection(), bounds = map.getBounds();
     if (!proj || !bounds) return;
     const W = box.clientWidth, H = box.clientHeight, dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -868,10 +870,13 @@ export default function App() {
     showMap();
   };
 
+  /** The shield-city of a metro whose dragon waits at its gates (the nearest one within 30 km). */
+  const anchorOf = (metro: Metro): string | null => { let id: string | null = null, gap = 30; for (const c of [...world!.cities.crest, ...world!.cities.town]) { const d = distanceMeters({ lat: c[1], lng: c[2] }, { lat: metro.lat, lng: metro.lng }) / 1000; if (d < gap) { gap = d; id = `c:${c[0]}:${c[1]}`; } } return id; };
+  /** Are the gates of this metro open to the traveller (the dragon slain, or the Town Atlas theirs)? Then the haze is gone and the city map may be entered and left freely. */
+  const metroOpen = (m: Metro): boolean => { if (legendsRef.current.has(m.id)) return true; if (!world) return false; const a = anchorOf(m); return !!a && clearedRef.current.has(a); };
   /** The rules of the fogged city for this person: the Town Atlas bought; the city's own glimpse paid and its guard (the dragon or foes it gave) cleared; and the bubbles of what they have paid to have pictured. */
   const gateOf = async (metro: Metro) => {
-    let cityId: string | null = null, gap = 30;
-    for (const c of [...world!.cities.crest, ...world!.cities.town]) { const d = distanceMeters({ lat: c[1], lng: c[2] }, { lat: metro.lat, lng: metro.lng }) / 1000; if (d < gap) { gap = d; cityId = `c:${c[0]}:${c[1]}`; } }
+    const cityId = anchorOf(metro);
     let owned = import.meta.env.DEV && new URLSearchParams(window.location.search).has('legendtest'); // (while developing, ?legendtest owns every legend)
     const bubbles: { lat: number; lng: number; r: number }[] = [];
     if (account.session) {
@@ -888,10 +893,10 @@ export default function App() {
   };
   /** How the open fogged view behaves: whether it may be panned, where it is held, and how it came about. */
   const fogCtx = useRef<{ canPan: boolean; lock: { lat: number; lng: number } | null; mode: 'me' | 'lookup' | 'card'; lastNote: number }>({ canPan: false, lock: null, mode: 'me', lastNote: 0 });
-  const fogBar = !!local && !!fogMetro.current && !legendsOwned.has(fogMetro.current.id);
-  const GATE_NOTE = 'THE HAZE OF WAR CLOUDS THE CITY. PURCHASE THE TOWN ATLAS OR BEGIN A QUEST TO MOVE WITHIN THIS MAP.';
-  const NAV_NOTE = 'THE HAZE OF WAR CLOUDS THE CITY. PURCHASE THE TOWN ATLAS OR BEGIN A QUEST TO MOVE WITHIN THIS MAP.';
-  const flashNote = (text: string) => { if (legendsRef.current.has(fogMetro.current?.id ?? '')) return; const now = Date.now(); if (now - fogCtx.current.lastNote > 3500) { fogCtx.current.lastNote = now; say(text); } };
+  const fogBar = !!local && !!fogMetro.current && !fogOpen;
+  const GATE_NOTE = 'A HAZE OF SMOKE AND ASH CLOUDS THIS CITY. SLAY THE DRAGON AT THE GATES, OR MOUNT YOUR STEED AND LET THE VOICE OF THE QUEST GUIDE YOU TO THIS LOCATION.';
+  const NAV_NOTE = GATE_NOTE;
+  const flashNote = (text: string) => { if (fogOpenRef.current) return; const now = Date.now(); if (now - fogCtx.current.lastNote > 3500) { fogCtx.current.lastNote = now; say(text); } };
 
   /** Opens the fogged city: ME (your neighbourhood), a looked-up address, or the city's card. The Town Atlas, if bought, opens the whole city instead. */
   const openFogged = async (metro: Metro, center: { lat: number; lng: number }, mode: 'me' | 'lookup' | 'card', here?: { lat: number; lng: number }, address?: Spot, keepZoom?: number) => {
@@ -900,8 +905,10 @@ export default function App() {
     const gate = await gateOf(metro);
     const owned = gate.owned;
     if (owned) setLegendsOwned((p) => (p.has(metro.id) ? p : new Set(p).add(metro.id)));
-    const canPan = owned || (gate.cleared && (gate.bubbles.length > 0 || mode === 'me'));
-    if (mode === 'card' && !canPan) { say(gate.cleared ? 'GLIMPSE AN ADDRESS IN THE CITY FIRST: THERE IS NOTHING LIT TO SEE' : GATE_NOTE); return; }
+    const open = owned || gate.cleared;   // (the dragon slain or the Town Atlas bought: no haze, and the whole city may be explored)
+    fogOpenRef.current = open; setFogOpen(open);
+    const canPan = open;
+    if (mode === 'card' && !canPan) { say(GATE_NOTE); return; }
     const region = world.provinceAt(center.lat, center.lng);
     const kit = roadKitFor(region);
     pins.current.forEach((p) => p.handle.setMap(null)); pins.current.clear();
@@ -913,7 +920,7 @@ export default function App() {
     streets.current?.detach();
     streets.current = createStreetLayer(map, kit, roadKitName(region));
     setNearby([]);
-    const circles = owned ? [] : [...(here ? [{ ...here, r: 900 }] : []), ...gate.bubbles, ...(address ? [{ lat: address.lat, lng: address.lng, r: 450 }] : [])];
+    const circles = open ? [] : [...(here ? [{ ...here, r: 900 }] : []), ...gate.bubbles, ...(address ? [{ lat: address.lat, lng: address.lng, r: 450 }] : [])];
     fogCircles.current = circles;
     fogMetro.current = metro;
     fogCtx.current = { canPan, lock: canPan ? null : center, mode, lastNote: 0 };
@@ -933,7 +940,7 @@ export default function App() {
     if (!c || (map.getZoom() ?? 0) < MAX_ZOOM) return false;
     const at = { lat: c.lat(), lng: c.lng() };
     for (const m of world.metros) {
-      if (!legendsRef.current.has(m.id) || distanceMeters(at, { lat: m.lat, lng: m.lng }) / 1000 > m.radiusKm) continue;
+      if (distanceMeters(at, { lat: m.lat, lng: m.lng }) / 1000 > m.radiusKm || !metroOpen(m)) continue;
       void openFogged(m, at, 'card', undefined, undefined, 13);
       return true;
     }
@@ -1505,7 +1512,7 @@ export default function App() {
           <button type="button" aria-label="Zoom out" onClick={() => { const m = mapRef.current; if (m) m.setZoom(Math.max(3, (m.getZoom() ?? 5) - 1)); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16" /></svg></button>
         </div>
         {local && fogBar && fogMetro.current && (
-          <div className="em-fog-note"><span>THE TOWN ATLAS CLEARS THE HAZE OF WAR AND PLOTS THE LOCATIONS FELLOW ADVENTURERS HAVE GLIMPSED WITHIN THE CITY WALLS</span><button type="button" className="em-btn em-legend-buy" onClick={() => { const m = fogMetro.current; if (m) setLegend(m); }}><span>TOWN ATLAS</span><span className="em-legend-price"><Coin size={13} /> 4,400</span></button></div>
+          <div className="em-fog-note"><span>A HAZE OF SMOKE AND ASH CLOUDS THIS CITY. SLAY THE DRAGON AT THE GATES, OR MOUNT YOUR STEED AND LET THE VOICE OF THE QUEST GUIDE YOU TO THIS LOCATION. THE TOWN ATLAS ALSO CLEARS IT, AND PLOTS THE LOCATIONS FELLOW ADVENTURERS HAVE GLIMPSED WITHIN THE CITY WALLS</span><button type="button" className="em-btn em-legend-buy" onClick={() => { const m = fogMetro.current; if (m) setLegend(m); }}><span>TOWN ATLAS</span><span className="em-legend-price"><Coin size={13} /> 4,400</span></button></div>
         )}
         {ready && world && !trip && <TintLayer map={mapRef.current} world={world} look={look} styleMap={styleMap} />}
         <div className="em-vignette" aria-hidden="true" />
@@ -1534,7 +1541,7 @@ export default function App() {
         {!trip && <div className="em-compass" aria-hidden="true"><svg viewBox="0 0 48 48"><path d="M24 3 29 24 24 45 19 24Z" fill="currentColor" /><path d="M3 24 24 19 45 24 24 29Z" fill="currentColor" opacity="0.5" /><text x="24" y="14" textAnchor="middle" fontSize="9" fill="#000">N</text></svg></div>}
         {bearings && (
           <div className="em-bearings" role="dialog" aria-label="Your bearings">
-            <p>YOUR CURRENT BEARINGS. THE ENEMY AT THE GATES STILL CLOUDS THE CITY WITH ASH AND SMOKE. YOU MAY EMBARK ON A QUEST AND LET THE VOICE GUIDE YOUR PATH, OR PURCHASE THE TOWN ATLAS TO CLEAR THE HAZE OF WAR.</p>
+            <p>YOUR CURRENT BEARINGS. A HAZE OF SMOKE AND ASH CLOUDS THIS CITY. SLAY THE DRAGON AT THE GATES, OR MOUNT YOUR STEED AND LET THE VOICE OF THE QUEST GUIDE YOU TO THIS LOCATION.</p>
             <button type="button" className="em-btn" onClick={() => { const who = account.session?.user.id; if (who) { try { localStorage.setItem('eldermaps:bearings:' + who, '1'); } catch { /* fine */ } } setBearings(false); }}>YES, M'LORD</button>
           </div>
         )}
@@ -1558,9 +1565,13 @@ export default function App() {
             {cardFix && (() => { const m = distanceMeters(cardFix, { lat: selected.lat, lng: selected.lng }); return <p className="em-card-trip">{formatDistance(m)} from you · {formatMinutes(estimateSeconds(m))}</p>; })()}
             {(!cleared.has(selected.id) || !seen.has(selected.id)) && (() => { const q = questOf(selected); const done = cleared.has(selected.id); return <>{!done && <p className="em-card-blurb em-card-foes">FOES: {q.foes}</p>}<p className="em-card-blurb em-card-foes">{done ? 'HELD' : 'SPOILS'}: {q.spoils}</p></>; })()}
             {account.session && !ledgerReady ? <GlimpseProgress long={false} fast /> : <div className="em-card-buttons em-card-buttons-one">
-              <button type="button" className="em-btn" onClick={() => void startTravel(selected)}>EMBARK</button>
-              {selected.pic === 'hearth' && (cleared.has(selected.id) || vacations.some((v) => v.placeId === selected.id)) ? <button type="button" className="em-btn" onClick={() => openHouse(vacations.some((v) => v.placeId === selected.id) ? selected.id : null)}>ENTER</button> : glimpsed.has(selected.id) && !cleared.has(selected.id) && <button type="button" className="em-btn" onClick={() => { setPurgeNow(true); setViewing(selected); }}>PURGE</button>}
+              <button type="button" className="em-btn em-embark" onClick={() => void startTravel(selected)} aria-label="Embark: ride there" title="Embark: ride to this place"><img src={`${import.meta.env.BASE_URL}rider/rider-0.webp`} alt="" draggable={false} /></button>
               <button type="button" className="em-btn em-btn-ghost" onClick={() => { setPurgeNow(false); setViewing(selected); }}>LEGEND</button>
+              {selected.pic === 'hearth' && (cleared.has(selected.id) || vacations.some((v) => v.placeId === selected.id))
+                ? <button type="button" className="em-btn" onClick={() => openHouse(vacations.some((v) => v.placeId === selected.id) ? selected.id : null)}>ENTER</button>
+                : (selected.kind === 'crest' || selected.kind === 'town') && cleared.has(selected.id) && world && metroForSpot(world, selected)
+                ? <button type="button" className="em-btn em-btn-two" onClick={() => { const m = metroForSpot(world, selected); if (!m) return; setSelected(null); void openFogged(m, { lat: selected.lat, lng: selected.lng }, 'card'); }}><span>ENTER</span><span>GATES</span></button>
+                : glimpsed.has(selected.id) && !cleared.has(selected.id) && <button type="button" className={'em-btn' + ((selected.kind === 'crest' || selected.kind === 'town') ? ' em-btn-two' : '')} onClick={() => { setPurgeNow(true); setViewing(selected); }}>{(selected.kind === 'crest' || selected.kind === 'town') ? <><span>CLEAR</span><span>GATES</span></> : 'PURGE'}</button>}
             </div>}
           </aside>
         )}

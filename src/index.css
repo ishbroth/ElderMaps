@@ -1146,3 +1146,9 @@ button { font: inherit; }
 .em-rider-f { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; animation: em-rider-step 0.56s steps(1, end) infinite; pointer-events: none; }
 .em-rider-f1 { animation-delay: -0.42s; } .em-rider-f2 { animation-delay: -0.28s; } .em-rider-f3 { animation-delay: -0.14s; }
 @keyframes em-rider-step { 0%, 24.99% { opacity: 1; } 25%, 100% { opacity: 0; } }
+
+/* the card's buttons: the rider (a small square) to set out, the legend, and purge; a shield-city's purge reads CLEAR over GATES and, once its dragon is slain, ENTER over GATES */
+.em-embark { flex: 0 0 46px !important; width: 46px; min-width: 46px !important; height: 46px; padding: 3px !important; display: grid; place-items: center; }
+.em-embark img { height: 100%; width: auto; max-width: 100%; object-fit: contain; display: block; }
+.em-btn-two { display: inline-flex !important; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; gap: 1px; }
+.em-btn-two span { display: block; }

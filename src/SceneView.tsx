@@ -169,15 +169,15 @@ export default function SceneView({ placeLineText = '', vacationOffer = false, o
               {state === 'working' ? <span className="em-glimpsing">GLIMPSING…</span> : owned ? <span className="em-nowrap">GLIMPSE <Padlock open size={14} /></span> : <><span className="em-nowrap">GLIMPSE <Padlock size={14} /></span>{cost > 0 ? <span className="em-nowrap"><Coin size={13} /> {cost}</span> : <span className="em-nowrap">FREE</span>}</>}
             </button>
           )}
-          {state !== 'ready' && state !== 'working' && owned && !purged && onPurge && <button type="button" className="em-btn" onClick={onPurge}>PURGE</button>}
-          {hasTownLegend(spot.kind) && onFoggedCity && atlasOwned && (
-            <button type="button" className="em-btn" onClick={() => { if (state === 'ready' || atlasOwned) onFoggedCity(); else setProblem(state === 'working' ? 'THE GLIMPSE IS STILL OPENING' : 'GLIMPSE THE CITY FIRST: THEN ITS TOWN ATLAS OPENS'); }} title="Through the gates to the map of the city, once the gate is cleared (or the Town Atlas is yours)">ENTER<br />THE GATES</button>
+          {state !== 'ready' && state !== 'working' && owned && !purged && onPurge && <button type="button" className={'em-btn' + (hasTownLegend(spot.kind) ? ' em-btn-two' : '')} onClick={onPurge}>{hasTownLegend(spot.kind) ? <><span>CLEAR</span><span>GATES</span></> : 'PURGE'}</button>}
+          {hasTownLegend(spot.kind) && onFoggedCity && (atlasOwned || purged) && (
+            <button type="button" className="em-btn em-btn-two" onClick={() => { if (state === 'ready' || atlasOwned) onFoggedCity(); else setProblem(state === 'working' ? 'THE GLIMPSE IS STILL OPENING' : 'GLIMPSE THE CITY FIRST: THEN ITS TOWN ATLAS OPENS'); }} title="Through the gates to the map of the city, once the gate is cleared (or the Town Atlas is yours)"><span>ENTER</span><span>GATES</span></button>
           )}
           {state === 'ready' && (spot.pic === 'hearth' && onEnter && purged
             ? <button type="button" className="em-btn" onClick={onEnter}>ENTER</button>
             : purged
-            ? <button type="button" className="em-btn em-btn-ghost em-subdued" disabled>{spot.kind === 'crest' || spot.kind === 'town' ? 'GATES CLEARED' : 'PURGED'}</button>
-            : <button type="button" className="em-btn" onClick={() => void clearOut()}>PURGE</button>)}
+            ? (hasTownLegend(spot.kind) ? null : <button type="button" className="em-btn em-btn-ghost em-subdued" disabled>PURGED</button>)
+            : <button type="button" className={'em-btn' + (hasTownLegend(spot.kind) ? ' em-btn-two' : '')} onClick={() => void clearOut()}>{hasTownLegend(spot.kind) ? <><span>CLEAR</span><span>GATES</span></> : 'PURGE'}</button>)}
           {state === 'ready' && vacationOffer && onEstablish && <button type="button" className="em-btn em-btn-ghost" onClick={onEstablish} title="Make a house of your own here (it costs a mix of loot)">ESTABLISH HEARTH</button>}
           {state === 'ready' && spot.kind === 'house' && onHearth && <button type="button" className="em-btn em-btn-ghost" onClick={onHearth} title="Make this address your home hearth">ESTABLISH HEARTH</button>}
         </div>}
@@ -224,6 +224,8 @@ export function Reveal({ glimpse: glimpse0, name, instant = false, caption, stre
     const box = frame.current, img = after.current, cv = canvas.current;
     if (!loaded || !box || !img || !cv) return;
     const still = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    // a place already glimpsed opens on its ORIGINAL photograph each time (the one kept on the device, or asked for within the day's gates): the finished picture is held back until that is known, then the portal opens on it
+    if (wantsStreet && street === null && !(instantRef.current && playId === 0)) { img.style.opacity = '0'; return; }
     if (still || (instantRef.current && playId === 0) || !glimpse.before) { img.style.opacity = '1'; img.style.clipPath = 'none'; setPhase('done'); return; }
     setPhase('playing'); img.style.opacity = '0'; img.style.clipPath = 'none';
     let clipNow: [number, number][] | 'all' | null = null; // what shows of the new picture (for the video)
@@ -322,7 +324,7 @@ export function Reveal({ glimpse: glimpse0, name, instant = false, caption, stre
     };
     raf = requestAnimationFrame(draw);
     return () => { cancelAnimationFrame(raf); box.style.transform = ''; };
-  }, [loaded, glimpse.before, playId]);
+  }, [loaded, glimpse.before, playId, street]);
 
   const replay = () => { if (phase === 'playing' || recording) return; setPlayId((n) => n + 1); };
   /** The picture inside the frame the map is wearing (parchment, or none). */
