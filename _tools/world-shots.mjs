@@ -15,7 +15,7 @@ const send = (method, params = {}) => new Promise((res) => { const i = ++id; pen
 await send('Page.enable'); await send('Runtime.enable');
 await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 2, mobile: true });
 await send('Page.navigate', { url: 'http://localhost:5199/?legendtest=us-ca-san-diego' });
-await wait(25000);
+await wait(40000);
 const run = async (code) => (await send('Runtime.evaluate', { expression: code, returnByValue: true, awaitPromise: true }))?.result?.value;
 await run(`window.__fog('us-ca-san-diego', ${lat}, ${lng})`);
 await wait(9000);

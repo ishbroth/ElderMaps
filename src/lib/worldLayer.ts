@@ -68,6 +68,23 @@ function averageOf(style: string, kind: number): [number, number, number] | null
   for (let i = 0; i < d.length; i += 4) { r += d[i]; gg += d[i + 1]; b += d[i + 2]; }
   const n = d.length / 4, out: [number, number, number] = [r / n, gg / n, b / n]; averages.set(key, out); return out;
 }
+/** The walls of each style: its colour, the painting it is grained with (a texture of the style), and a band of trim along the walls. */
+const WALLS: Record<string, { c: [number, number, number]; tex: Tex; band?: string }> = {
+  hlaalu: { c: [206, 176, 132], tex: 'plaza', band: 'rgba(120,80,40,0.45)' },
+  nordic: { c: [110, 78, 52], tex: 'forest', band: 'rgba(30,20,12,0.6)' },
+  breton: { c: [150, 150, 146], tex: 'plaza', band: 'rgba(60,64,70,0.5)' },
+  imperial: { c: [220, 208, 184], tex: 'plaza', band: 'rgba(150,40,36,0.55)' },
+  argonian: { c: [102, 90, 58], tex: 'earth', band: 'rgba(40,52,30,0.5)' },
+  redguard: { c: [238, 228, 202], tex: 'sand', band: 'rgba(36,86,140,0.55)' },
+  khajiit: { c: [214, 152, 92], tex: 'sand', band: 'rgba(110,50,120,0.5)' },
+  telvanni: { c: [194, 174, 196], tex: 'earth', band: 'rgba(96,60,110,0.45)' },
+  redoran: { c: [118, 66, 54], tex: 'earth', band: 'rgba(30,18,14,0.6)' },
+  velothi: { c: [156, 138, 108], tex: 'earth', band: 'rgba(80,60,40,0.45)' },
+  bosmer: { c: [116, 92, 54], tex: 'forest', band: 'rgba(40,70,30,0.55)' },
+  altmer: { c: [238, 230, 200], tex: 'plaza', band: 'rgba(200,164,70,0.7)' },
+  oblivion: { c: [150, 104, 158], tex: 'earth', band: 'rgba(230,170,40,0.55)' },
+  orcish: { c: [90, 84, 78], tex: 'plaza', band: 'rgba(160,50,24,0.55)' },
+};
 const mpp = (lat: number, zoom: number): number => (156543.03392 * Math.cos((lat * Math.PI) / 180)) / 2 ** zoom;
 const worldX = (lng: number, zoom: number): number => ((lng + 180) / 360) * 256 * 2 ** zoom;
 const worldY = (lat: number, zoom: number): number => { const s = Math.sin((lat * Math.PI) / 180); return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * 256 * 2 ** zoom; };
@@ -152,8 +169,8 @@ function define() {
       });
     }
 
-    private pattern(g: CanvasRenderingContext2D, name: Tex, mPerPx: number, ox: number, oy: number): CanvasPattern | null {
-      const img = this.tex[name];
+    private pattern(g: CanvasRenderingContext2D, name: Tex, mPerPx: number, ox: number, oy: number, set: Partial<Record<Tex, HTMLImageElement>> = this.tex): CanvasPattern | null {
+      const img = set[name];
       if (!img) return null;
       const pat = g.createPattern(img, 'repeat');
       if (!pat) return null;
@@ -193,9 +210,8 @@ function define() {
       const areas = pack.areas.filter(inView), roads = pack.roads.filter((r) => inView(r) && r.kind <= classesAt(zoom)), bldgs = pack.bldg.filter(inView);
 
       const zones = this.zones ?? { home: this.fallback, circles: [] };
-      const lat0 = cc.lat(), lng0 = cc.lng(), viewR = (Math.hypot(w, h) / 2) * mPerPx;
-      const passes: { style: string; zone: Zone | null }[] = [{ style: zones.home, zone: null }];
-      for (let i = zones.circles.length - 1; i >= 0; i--) { const z = zones.circles[i]; if (metresBetween(lat0, lng0, z.lat, z.lng) < z.r + viewR) passes.push({ style: z.style, zone: z }); }
+            const passes: { style: string; zone: Zone | null }[] = [{ style: zones.home, zone: null }];
+      // (the ground and the roads are those of the city's own region throughout: only the buildings follow the district they stand in)
       const styleAt = (lat: number, lng: number): string => { for (const z of zones.circles) if (metresBetween(lat, lng, z.lat, z.lng) <= z.r) return z.style; return zones.home; };
       for (const pass of passes) {
       g.save();
@@ -250,6 +266,7 @@ function define() {
       }
       // ---- the buildings: a shadow cast one way, the walls, and the roof lit from the other side
       if (zoom >= 15) {
+        const wallPats = new Map<string, CanvasPattern | null>();
         const roofsOf = (style: string): (CanvasPattern | null)[] => {
           let r = this.roofCache.get(style);
           const set = texturesOf(style, () => this.soon());
@@ -284,6 +301,8 @@ function define() {
           // the shadow
           g.fillStyle = 'rgba(25,15,5,0.30)'; g.beginPath(); pts.forEach(([x, y], i) => { const sx = x - sunX * lift * 0.9, sy = y - sunY * lift * 0.9; if (i === 0) g.moveTo(sx, sy); else g.lineTo(sx, sy); }); g.closePath(); g.fill();
           // the walls: each edge that faces the viewer (down the screen), shaded by the way it faces
+          const bStyle = styleAt(b.s.ys[0], b.s.xs[0]);
+          const WALL = WALLS[bStyle] ?? WALLS.hlaalu, wallGrain = wallPats.get(bStyle) ?? (() => { const p = this.pattern(g, WALL.tex, mPerPx, ox, oy, texturesOf(bStyle, () => this.soon())); const im = texturesOf(bStyle, () => this.soon())[WALL.tex]; if (p && im) p.setTransform(new DOMMatrix([(5 / mPerPx) / im.naturalWidth, 0, 0, (5 / mPerPx) / im.naturalWidth, -ox, -oy])); wallPats.set(bStyle, p); return p; })();
           const signed = area > 0 ? 1 : -1;
           for (let i = 0; i < pts.length; i++) {
             const p = pts[i], q = pts[(i + 1) % pts.length];
@@ -292,14 +311,15 @@ function define() {
             if (ny <= 0.02) continue;                                    // faces away from the viewer: hidden behind the roof
             const lit = Math.max(0, Math.min(1, 0.5 + 0.5 * (nx * sunX + ny * sunY) * -1 + 0.1));
             const k = 0.42 + 0.4 * lit;
-            const wall = `rgb(${Math.round(206 * k)},${Math.round(176 * k)},${Math.round(132 * k)})`;
+            const wall = `rgb(${Math.round(WALL.c[0] * k)},${Math.round(WALL.c[1] * k)},${Math.round(WALL.c[2] * k)})`;
             g.fillStyle = wall; g.beginPath(); g.moveTo(p[0], p[1]); g.lineTo(q[0], q[1]); g.lineTo(q[0], q[1] - lift); g.lineTo(p[0], p[1] - lift); g.closePath(); g.fill();
+            if (wallGrain) { g.save(); g.clip(); g.globalCompositeOperation = 'multiply'; g.globalAlpha = 0.45; g.fillStyle = wallGrain; g.fill(); g.restore(); }
+            if (WALL.band) { g.strokeStyle = WALL.band; g.lineWidth = Math.max(0.8, lift * 0.14); g.beginPath(); g.moveTo(p[0], p[1] - lift * 0.18); g.lineTo(q[0], q[1] - lift * 0.18); g.stroke(); }
             g.strokeStyle = 'rgba(40,24,10,0.5)'; g.lineWidth = 0.7; g.stroke();
           }
           // the roof, lifted: its picture turned to run the way the building does, one of three kinds by size and chance
           const tall = (b.s.levels ?? 0) >= 5 || areaM > 900;
           const kind = tall ? 1 : areaM < 220 ? 0 : (hash(b.id * 7.3) < 0.62 ? 0 : hash(b.id * 3.1) < 0.5 ? 2 : 1);
-          const bStyle = styleAt(b.s.ys[0], b.s.xs[0]);
           const pat = roofsOf(bStyle)[kind];
           const rp = pts.map(([x, y]) => [x, y - lift] as [number, number]);
           // each roof has a colour of its own (painted tile, plaster, slate, weathered wood), the painted texture laid over it as grain, large enough to read as tiles or shingles
