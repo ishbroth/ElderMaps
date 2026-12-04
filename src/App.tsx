@@ -41,6 +41,7 @@ import AccountModal from './Account';
 import { accountsEnabled, db, loadFound, reportDiscovery, useAccount } from './lib/account';
 import FaceIdOffer from './FaceIdOffer';
 import DragonCount from './DragonCount';
+import { createWorldLayer, hasWorld } from './lib/worldLayer';
 import { createBuildingLayer, type BuildingLayer } from './lib/buildings';
 import { setFrameStyle } from './lib/frame';
 import { landWhoosh } from './lib/mapSfx';
@@ -401,7 +402,7 @@ export default function App() {
         zoomControlOptions: { position: google.maps.ControlPosition.RIGHT_BOTTOM }, gestureHandling: 'greedy', clickableIcons: false,
         backgroundColor: PALETTE[lookRef.current].backdrop, styles: WORLD_STYLES[lookRef.current], keyboardShortcuts: false,
       });
-      mapRef.current = map;
+      mapRef.current = map; if (import.meta.env.DEV) (window as unknown as { __em_map?: google.maps.Map }).__em_map = map;
       map.data.addGeoJson(w.geojson);
       if (import.meta.env.DEV) (window as unknown as { __em?: google.maps.Map }).__em = map;
       setReady(true);
@@ -1030,12 +1031,18 @@ export default function App() {
   }, [local, cityQuests, cleared]); // eslint-disable-line react-hooks/exhaustive-deps
   // the Town Atlas skin on the city's own map, in place (it keeps up with panning because it is drawn by the map's own overlay): the textured buildings, the marks of the whole city and every address rendered there
   useEffect(() => {
-    skinLayer.current?.detach(); skinLayer.current = null;
+    skinLayer.current?.detach(); skinLayer.current = null; mapRef.current?.getDiv().classList.remove('em-world-on');
     skinPins.current.forEach((h) => h.setMap(null)); skinPins.current = [];
     const map = mapRef.current, m = fogMetro.current;
     if (!local || !map || !world || !m) { setLegendSpots([]); return; }
     let off = false;
-    if (legendSkin) skinLayer.current = createBuildingLayer(map);
+    if (legendSkin) {
+      // a metro with a prepared world (open map data and painted ground) is drawn as that; the others keep the roofs of the old layer
+      void hasWorld(m.id).then((yes) => {
+        if (off) return;
+        if (yes) { map.getDiv().classList.add('em-world-on'); const wl = createWorldLayer(map, m.id, 'hlaalu'); skinLayer.current = wl; } else skinLayer.current = createBuildingLayer(map);
+      });
+    }
     const province = world.provinceOfSpot('', m.lat, m.lng, m.country);
     const put = (spot: Spot, glimpsed: boolean) => {
       { const hh = accountRef.current?.home; if (hh && hh.lat !== undefined && hh.lng !== undefined && spot.pic !== 'hearth' && distanceMeters({ lat: spot.lat, lng: spot.lng }, { lat: hh.lat, lng: hh.lng }) < 35) return; }   // (the hearth is drawn once: its own icon, not a second one of the address it stands on)
@@ -1047,7 +1054,7 @@ export default function App() {
     base.forEach((sp) => put(sp, false));
     setLegendSpots(base);
     if (legendSkin) void legendGlimpsed(m, province).then((list) => { if (off) return; list.forEach((sp) => put(sp, true)); setLegendSpots((prev) => [...prev, ...list]); });
-    return () => { off = true; skinLayer.current?.detach(); skinLayer.current = null; skinPins.current.forEach((h) => h.setMap(null)); skinPins.current = []; };
+    return () => { off = true; mapRef.current?.getDiv().classList.remove('em-world-on'); skinLayer.current?.detach(); skinLayer.current = null; skinPins.current.forEach((h) => h.setMap(null)); skinPins.current = []; };
   }, [local, legendSkin, world]); // eslint-disable-line react-hooks/exhaustive-deps
   const locate = async () => {
     const map = mapRef.current;

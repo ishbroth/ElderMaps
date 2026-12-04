@@ -117,7 +117,7 @@ return class StreetLayerImpl extends google.maps.OverlayView implements StreetLa
   }
 
   onAdd() {
-    this.canvas = document.createElement('canvas');
+    this.canvas = document.createElement('canvas'); this.canvas.className = 'em-streets-canvas';
     this.canvas.style.cssText = 'position:absolute;pointer-events:none;';
     this.getPanes()?.overlayLayer.appendChild(this.canvas);
     const map = this.getMap() as google.maps.Map;

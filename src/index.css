@@ -1201,3 +1201,4 @@ button { font: inherit; }
 
 /* the lines under a quest in the lists: smaller */
 .em-ledger-name small.em-quest-line { font-size: 9px; letter-spacing: 0.04em; opacity: 0.85; }
+.em-world-on .em-streets-canvas { display: none !important; }
