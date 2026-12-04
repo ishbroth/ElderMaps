@@ -294,8 +294,8 @@ export default function Ledger({ mapSaveBlocked, onOpenPlaceId, mapCenter, accou
                                   ) : (
                                     <>
                                       <small>{kindTitle(s.kind, s.province, s.real)}{disc ? ' · [Discovered]' : ''}{gl ? ' · [Glimpsed]' : ''}{pur ? ' · ' + purgedTag(s.kind) : ''}</small>
-                                      {!pur && <small>FOES WAITING: {q.foes}</small>}
-                                      {!disc && <small>{pur ? 'HELD' : 'SPOILS'}: {q.spoils}</small>}
+                                      {!pur && <small className="em-quest-line">{s.kind === 'crest' || s.kind === 'town' ? '[GATES UNDER SIEGE]' : `FOES: ${q.foes}`}</small>}
+                                      {!disc && <small className="em-quest-line">{pur ? 'HELD' : 'SPOILS'}: {q.spoils}</small>}
                                     </>
                                   )}
                                 </span>
@@ -319,8 +319,8 @@ export default function Ledger({ mapSaveBlocked, onOpenPlaceId, mapCenter, accou
                           <span className="em-ledger-name">
                             <b translate="no">{s.name}</b>
                             <small>{kindTitle(s.kind, s.province, s.real)}{cleared.has(s.id) ? ` · ${purgedTag(s.kind)}` : ''}</small>
-                            {!cleared.has(s.id) && <small>FOES: {q.foes}</small>}
-                            {!cleared.has(s.id) && <small>SPOILS: {q.spoils}</small>}
+                            {!cleared.has(s.id) && <small className="em-quest-line">{s.kind === 'crest' || s.kind === 'town' ? '[GATES UNDER SIEGE]' : `FOES: ${q.foes}`}</small>}
+                            {!cleared.has(s.id) && <small className="em-quest-line">SPOILS: {q.spoils}</small>}
                           </span>
                         </button>
                       </li>

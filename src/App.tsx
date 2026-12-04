@@ -1583,7 +1583,7 @@ export default function App() {
             {selected.real !== selected.name && <p className="em-card-real">in the old tongue: {selected.real}</p>}
             {selected.id.startsWith('q:') && <p className="em-card-blurb em-quest-lore">{selected.note}</p>}
             {cardFix && (() => { const m = distanceMeters(cardFix, { lat: selected.lat, lng: selected.lng }); return <p className="em-card-trip">{formatDistance(m)} from you · {formatMinutes(estimateSeconds(m))}</p>; })()}
-            {(!cleared.has(selected.id) || !seen.has(selected.id)) && (() => { const q = questOf(selected); const done = cleared.has(selected.id); return <>{!done && <p className="em-card-blurb em-card-foes">FOES: {q.foes}</p>}<p className="em-card-blurb em-card-foes">{done ? 'HELD' : 'SPOILS'}: {q.spoils}</p></>; })()}
+            {(!cleared.has(selected.id) || !seen.has(selected.id)) && (() => { const q = questOf(selected); const done = cleared.has(selected.id); return <>{!done && <p className="em-card-blurb em-card-foes">{selected.kind === 'crest' || selected.kind === 'town' ? '[GATES UNDER SIEGE]' : `FOES: ${q.foes}`}</p>}<p className="em-card-blurb em-card-foes">{done ? 'HELD' : 'SPOILS'}: {q.spoils}</p></>; })()}
             {account.session && !ledgerReady ? <GlimpseProgress long={false} fast /> : <div className="em-card-buttons em-card-buttons-one">
               <button type="button" className="em-btn em-embark" onClick={() => void startTravel(selected)} aria-label="Embark: ride there" title="Embark: ride to this place"><img src={`${import.meta.env.BASE_URL}rider/rider-0.webp`} alt="" draggable={false} /></button>
               <button type="button" className="em-btn em-btn-ghost" onClick={() => { setPurgeNow(false); setViewing(selected); }}>LEGEND</button>
