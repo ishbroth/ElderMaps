@@ -238,8 +238,7 @@ export default function Ledger({ mapSaveBlocked, onOpenPlaceId, mapCenter, accou
         <div className="em-takeover-layer" role="dialog" aria-label="Search for a place">
           <form className="em-ledger-search" onSubmit={(e) => { setTips([]); endSearch(); onSearch(e); }}>
             <input ref={searchInput} autoFocus value={placeQuery} onChange={(e) => onQuery(e.target.value)} onBlur={() => window.setTimeout(() => setFocused(false), 200)} placeholder="Seek a city, a keep, a waterfall…" aria-label="Search for a place" />
-            <button type="button" className="em-ledger-cancel" onMouseDown={(e) => e.preventDefault()} onClick={endSearch}>CANCEL</button>
-            {placeQuery.length > 0 && <button type="button" className="em-ledger-clear" aria-label="Clear the search" title="Clear" onMouseDown={(e) => e.preventDefault()} onClick={() => { onQuery(''); setTips([]); }}>×</button>}
+            <button type="button" className="em-ledger-clear" aria-label={placeQuery.length > 0 ? 'Clear the search' : 'Close the search'} title={placeQuery.length > 0 ? 'Clear' : 'Close'} onMouseDown={(e) => e.preventDefault()} onClick={() => { if (placeQuery.length > 0) { onQuery(''); setTips([]); } else endSearch(); }}>×</button>
             <button type="submit" aria-label="Search">⌕</button>
           </form>
           {(shownTips.length > 0) && (
