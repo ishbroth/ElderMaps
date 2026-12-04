@@ -54,6 +54,37 @@ const REASONS: Record<string, string> = { no_home: 'Finish making your character
 type Style = 'dwarven' | 'nordic' | 'imperial' | 'hlaalu' | 'redoran' | 'telvanni' | 'velothi' | 'breton' | 'argonian' | 'redguard' | 'altmer' | 'oblivion' | 'orcish' | 'khajiit' | 'bosmer';
 const STYLE_LIST: [Style, string][] = [['nordic', 'NORDIC'], ['imperial', 'IMPERIAL'], ['breton', 'BRETON'], ['hlaalu', 'HLAALU'], ['redoran', 'REDORAN'], ['telvanni', 'TELVANNI'], ['velothi', 'VELOTHI'], ['argonian', 'ARGONIAN'], ['redguard', 'REDGUARD'], ['altmer', 'ALTMER'], ['khajiit', 'KHAJIIT'], ['bosmer', 'BOSMER'], ['oblivion', 'OBLIVION'], ['orcish', 'ORCISH']];
 /** A picture that is not painted yet in a style shows the northern one in its place. */
+/**
+ * Where the foot of a painted piece is in its picture: the middle of the base is a little above the lowest opaque row (the base is a diamond as seen from the corner: its middle is a quarter of the
+ * picture's width above the bottom corner). Measured once for each picture. The piece is set down with THAT point on the spot of the floor, so it stands on the floor and never seems to float up the wall.
+ */
+const FOOT = new Map<string, number>();
+const footAsked = new Set<string>();
+function footOf(src: string, done: () => void): number {
+  const have = FOOT.get(src);
+  if (have !== undefined) return have;
+  if (!footAsked.has(src)) {
+    footAsked.add(src);
+    const im = new Image();
+    im.onload = () => {
+      try {
+        const W = 160, H = Math.max(8, Math.round((160 * im.naturalHeight) / im.naturalWidth));
+        const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+        const g = cv.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D;
+        g.drawImage(im, 0, 0, W, H);
+        const px = g.getImageData(0, 0, W, H).data;
+        let bottom = H - 1;
+        for (; bottom > 0; bottom--) { let hit = false; for (let x = 0; x < W && !hit; x++) if (px[(bottom * W + x) * 4 + 3] > 40) hit = true; if (hit) break; }
+        const a = (bottom + 1) / H - 0.26 * (W / H);
+        FOOT.set(src, Math.max(0.35, Math.min(0.95, a)));
+        done();
+      } catch { FOOT.set(src, 0.7); }
+    };
+    im.onerror = () => FOOT.set(src, 0.7);
+    im.src = src;
+  }
+  return 0.7;
+}
 const fallback = (e: React.SyntheticEvent<HTMLImageElement>): void => { const im = e.currentTarget; if (!im.dataset.fb) { im.dataset.fb = '1'; im.src = im.src.replace(/house\/[a-z]+\//, 'house/nordic/'); } };
 interface Answer { ok?: boolean; /** Experience this paid (a room or a piece made for the first time). */ xp?: number; reason?: string; vault?: VaultHome; version?: number; refund?: LootBag; error?: string; /** Wards who have left, and loot that went missing, while the house was left alone. */ left?: { kind: string; name?: string }[]; stolen?: string[] }
 
@@ -358,6 +389,7 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
     return { cx: b.cx, cy: b.cy, k: Math.min(kMid * 1.7, 5.4), oy: 0 };
   };
   const [settled, setSettled] = useState(0);
+  const [, setFeet] = useState(0);   // (a picture's foot has been measured: the pieces are drawn again, standing on it)
   /** The room just set down: once the house has it, the camera stays on it (it would otherwise go back to the room that was open before). */
   const justBuilt = useRef<{ level: number; col: number; row: number } | null>(null);
   useEffect(() => {
@@ -718,9 +750,10 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
       const live = idx === focus && mode !== 'layout' && canMove && !placing;
       for (const { item, p, px, py, held } of placed) {
         const wd = (WIDTH[item] ?? 120) * (sm ? 0.88 : 1) * k * 1.06;
+        const pic = `${BASE}house/${rs}/f/${item}.webp`, foot = Math.round(footOf(pic, () => setFeet((n) => n + 1)) * 1000) / 10;
         parts.push(
           <img key={`f${idx}-${item}-${settled}`} data-piece={item} className={'em-bldg-piece' + (held ? ' held' : '') + (live ? ' live' : '')} src={`${BASE}house/${rs}/f/${item}.webp`} onError={fallback} alt="" draggable={false}
-            style={{ left: 0, top: 0, width: wd, transformOrigin: '50% 70%', willChange: held ? 'transform' : undefined, transform: `translate(${px}px, ${py - (held ? 15 : 0)}px) translate(-50%, -70%) scaleY(${TALL[item] ?? 1})${p.swap ? ' scaleX(-1)' : ''}` }} />,
+            style={{ left: 0, top: 0, width: wd, transformOrigin: `50% ${foot}%`, willChange: held ? 'transform' : undefined, transform: `translate(${px}px, ${py - (held ? 15 : 0)}px) translate(-50%, -${foot}%) scaleY(${TALL[item] ?? 1})${p.swap ? ' scaleX(-1)' : ''}` }} />,
         );
       }
     }
