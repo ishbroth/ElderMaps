@@ -44,6 +44,12 @@ const WIDTH: Record<string, number> = {
 };
 /** Pieces that are taller than wide and stand taller than their picture shows them (the picture is stretched upward from the foot): a cloak rack is a pole, a bookshelf a wall. */
 const TALL: Record<string, number> = { coatrack: 1.4, bookshelf: 1.28, chinacabinet: 1.25, dresser: 1.2, fridge: 1.2, armorstand: 1.32, statue: 1.3, lamp: 1.22, weaponrack: 1.15, fishtank: 1.2, easel: 1.18, speakers: 1.12, plant: 1.12, shoebench: 0.95, coffeetable: 0.95 };
+/** The styles whose stairwells are painted pictures (public/house/<style>/stair-*.webp, made by _tools/gen-stair-art.mjs); the others keep the drawn stairwell until theirs are painted. */
+const PAINTED_STAIRS = new Set<string>(['altmer', 'argonian', 'bosmer', 'breton', 'dwarven', 'hlaalu', 'imperial', 'khajiit', 'nordic', 'oblivion', 'orcish', 'redguard', 'redoran', 'telvanni', 'velothi']);
+/** The grand styles whose U-shaped stairwell is a W: a broad middle flight that splits into a flight down each side. */
+const W_STYLES = new Set(['telvanni', 'altmer', 'imperial']);
+/** The scale the stair pictures were painted at (pixels to an engine unit) and where the floor's back corner is in each. */
+const STAIR_PIC = { corridor: { s: 4.3, A: [311, 232] }, u: { s: 400 / (KX * CELL), A: [512, 330] } } as const;
 const SMALL = new Set(['stairs', 'hallway']);   // (every room has the same floor now: only the passages are small)
 
 const lootName = (id: string): string => LOOT.find((l) => l.id === id)?.name ?? id;
@@ -620,6 +626,15 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
     const im = (m: number[], clip: string, k: string) => <img key={key + k} className="em-bldg-img" src={src} onError={fallback} alt="" draggable={false} style={{ ...pos, transform: `${vertical ? 'scaleX(-1) ' : ''}matrix(${m.join(',')},0,0)`, clipPath: clip }} />;
     return [im(fm, floorClip, 'f'), im(lm, leftClip, 'l'), im(rm, rightClip, 'r')];
   };
+  /** A painted stairwell: the picture of its kind, put with its floor's back corner on the back corner of the stairwell's floor; a stairwell that opens to the back or the right is the mirror picture of one that opens to the left or front. */
+  const stairPicture = (rs: string, rc: Rect, face: Face, shape: 'straight' | 'u', climbing: boolean, key: string): React.ReactElement => {
+    const back = face === 'l' || face === 'b', mirror = face === 'b' || face === 'f';
+    const kind = shape === 'u' ? 'u' : 'corridor', g = STAIR_PIC[kind], k = 1 / g.s;
+    const name = shape === 'u' ? (W_STYLES.has(rs) ? 'w' : 'u') : climbing ? 'su' : 'sd';
+    const [ax, ay] = S(rc.x, rc.y);
+    return <img key={key} className="em-bldg-img" src={`${BASE}house/${rs}/stair-${name}-${back ? 'back' : 'front'}.webp`} alt="" draggable={false}
+      style={{ left: ax - g.A[0], top: ay - g.A[1], transformOrigin: `${g.A[0]}px ${g.A[1]}px`, transform: `scale(${mirror ? -k : k}, ${k})` }} />;
+  };
   const capOf = (rc: Rect): [number, number][] => {
     const z = WS * keep;
     return [S(rc.x, rc.y + rc.d, z), S(rc.x, rc.y, z), S(rc.x + rc.w, rc.y, z)];
@@ -647,6 +662,7 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
     if (type === 'stairs') {
       // a stairwell is drawn the way WastelandMaps draws one (a corridor with a flight of steps, a pit where it goes down), in this style's colours
       const pal = stairPal(rs), face = r.face ?? 'l', up = stairDir(vault, r) === 'down'; // (the rules call a flight to the floor above "down"; where it climbs, the steps are seen going up)
+      if (PAINTED_STAIRS.has(rs)) { scene.push(<div key={`r${idx}`} className="em-bldg-room-g">{stairPicture(rs, rc, face, r.shape === 'u' ? 'u' : 'straight', up, `stairs${idx}`)}</div>); continue; }
       const xs = [rc.x, rc.x + rc.w], ys = [rc.y, rc.y + rc.d];
       const all = xs.flatMap((x) => ys.flatMap((y) => [S(x, y, -120), S(x, y, 125)]));
       const bx = Math.min(...all.map((q) => q[0])) - 12, by = Math.min(...all.map((q) => q[1])) - 12, bw = Math.max(...all.map((q) => q[0])) - bx + 24, bh = Math.max(...all.map((q) => q[1])) - by + 24;
@@ -771,10 +787,12 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
       scene.push(<div key="ghost" className="em-bldg-room-g em-bldg-ghost"><svg className="em-bldg-deco" style={{ left: bx, top: by }} width={bw} height={bh} viewBox={`${bx} ${by} ${bw} ${bh}`} aria-hidden="true"><StairDefs style={style} /><HallShell col={ghost.col} row={ghost.row} nb={gnb} pal={pal} H={Math.min(keep * 0.55, 62)} /></svg></div>);
     } else if (ghost.type === 'stairs') {
       const pal = stairPal(style), face = ghostFace ?? 'l', rc = ghostArms[0], up = gx?.dir !== 'up';   // (a flight that goes up a floor is seen climbing)
+      if (PAINTED_STAIRS.has(style)) { scene.push(<div key="ghost" className="em-bldg-room-g em-bldg-ghost">{stairPicture(style, rc, face, gx?.shape === 'u' ? 'u' : 'straight', up, 'gh-stairs')}</div>); } else {
       const xs = [rc.x, rc.x + rc.w], ys = [rc.y, rc.y + rc.d];
       const all = xs.flatMap((x) => ys.flatMap((y) => [S(x, y, -120), S(x, y, 125)]));
       const bx = Math.min(...all.map((q) => q[0])) - 12, by = Math.min(...all.map((q) => q[1])) - 12, bw = Math.max(...all.map((q) => q[0])) - bx + 24, bh = Math.max(...all.map((q) => q[1])) - by + 24;
       scene.push(<div key="ghost" className="em-bldg-room-g em-bldg-ghost"><svg className="em-bldg-deco" style={{ left: bx, top: by }} width={bw} height={bh} viewBox={`${bx} ${by} ${bw} ${bh}`} aria-hidden="true"><StairDefs style={style} />{gx?.shape === 'u' ? <UStairShell col={ghost.col} row={ghost.row} level={gl} face={face} way={up ? 'up' : 'down'} entry={0} pal={pal} /> : <StairShell col={ghost.col} row={ghost.row} level={gl} face={face} way={up ? 'up' : 'down'} pal={pal} />}</svg></div>);
+      }
     } else scene.push(<div key="ghost" className="em-bldg-room-g em-bldg-ghost">{ghostArms.flatMap((arm, i) => art(ghost.type, arm, `gh-${i}`, style, !!ghost.vertical))}</div>);
   }
 
@@ -870,6 +888,7 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
             <button type="button" className="em-placebar-x" onClick={cancel} disabled={busy} aria-label="Cancel: nothing is spent" title="Cancel (nothing is spent)">×</button>
             <button type="button" className="em-placebar-turn" onClick={() => setPlacing({ ...placing, swap: !placing.swap })} disabled={busy} aria-label="Turn it" title="Turn it">⟳</button>
             <button type="button" className={`em-placebar-ok${okNow ? '' : ' blocked'}`} onClick={() => void confirm()} disabled={busy} aria-label="Set it down" title="Set it down">✓</button>
+            {busy && <span className="em-busybar" role="progressbar" aria-label="Setting it down"><i /></span>}
           </div>
         )}
         {say && placing && <p className="em-bldg-say">{say}</p>}
@@ -1076,6 +1095,13 @@ function seedHouse(now: number): VaultHome {
   if (new URLSearchParams(window.location.search).get('seedhouse') === '3') {
     // small rooms (bathhouse, washhouse) set against bigger ones with no hallway between: the doorways get short passages across the gap
     b('bathroom', ec + 1, er); b('living', ec + 2, er); b('laundry', ec + 2, er - 1); b('bedroom', ec + 1, er - 1); b('bathroom', ec + 3, er);
+    return v;
+  }
+  if (new URLSearchParams(window.location.search).get('seedhouse') === '5') {
+    // two stairwells (a corridor opening to the right and a U-shaped one opening to the left) on either side of a great hall, to look at their pictures
+    b('living', ec + 2, er + 1); b('hallway', ec + 1, er); b('hallway', ec + 2, er); b('hallway', ec + 2, er);
+    take(applyBuild(checkIn(v, now), 'stairs', 0, ec + 1, er + 1, now, 'down', 'straight', 'r'));
+    take(applyBuild(checkIn(v, now), 'stairs', 0, ec + 3, er + 1, now, 'down', 'u', 'l'));
     return v;
   }
   if (new URLSearchParams(window.location.search).get('seedhouse') === '4') {

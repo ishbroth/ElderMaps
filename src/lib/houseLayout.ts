@@ -57,8 +57,9 @@ export function armsOf(r: Shaped, has: Has): Rect[] {
   if (r.type === 'hallway') return hallArms(r, has);
   if (r.type === 'stairs') {
     if (r.shape === 'u') {
-      const m = (CELL - 120) / 2, off = (r.entry ?? 0) === 1 ? 30 : -30, sideways = r.face === 'l' || r.face === 'r';
-      return [sideways ? { x: X0, y: Y0 + m, w: CELL, d: 120, xc: mx, yc: my + off } : { x: X0 + m, y: Y0, w: 120, d: CELL, xc: mx + off, yc: my }];
+      // a U-shaped stairwell fills a whole cell, the size of any one-slot room (the corridor stairwell and the hallways keep their narrow width)
+      const off = (r.entry ?? 0) === 1 ? 30 : -30, sideways = r.face === 'l' || r.face === 'r';
+      return [sideways ? { x: X0, y: Y0, w: CELL, d: CELL, xc: mx, yc: my + off } : { x: X0, y: Y0, w: CELL, d: CELL, xc: mx + off, yc: my }];
     }
     const face = r.face ?? 'l';
     return [face === 'l' || face === 'r' ? { x: X0, y: my - hw, w: CELL, d: HALL_W, xc: mx, yc: my } : { x: mx - hw, y: Y0, w: HALL_W, d: CELL, xc: mx, yc: my }];

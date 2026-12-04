@@ -51,8 +51,17 @@ const ids = only.length ? only : NODOORS ? Object.keys(ROOMS).filter((r) => !['e
 const template = fs.readFileSync(path.join(ROOT, '_data', 'house', 'template.png')).toString('base64');
 
 /** Magenta to transparent: how far a pixel is from the key colour decides how see-through it is. */
+/** What the painter put outside the guide's shape (a skylight standing up over the walls, a swelling roof) is dropped: the guide, grown a little, is the mask. */
+async function guideMask() {
+  const { data, info } = await sharp(path.join(ROOT, '_data', 'house', 'template.png')).resize(1024, 820, { fit: 'fill' }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const m = Buffer.alloc(info.width * info.height);
+  for (let i = 0; i < m.length; i++) m[i] = Math.min(data[i * 4], data[i * 4 + 2]) - data[i * 4 + 1] > 120 ? 0 : 255;
+  return sharp(m, { raw: { width: info.width, height: info.height, channels: 1 } }).blur(9).threshold(24).extractChannel(0).raw().toBuffer();
+}
 async function cut(buf) {
-  const { data, info } = await sharp(buf).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const mask = process.env.NOMASK ? null : await guideMask();
+  const { data, info } = await sharp(buf).resize(1024, 820, { fit: 'fill' }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  if (mask) for (let i = 0; i < mask.length; i++) if (!mask[i]) { data[i * 4] = 255; data[i * 4 + 1] = 0; data[i * 4 + 2] = 255; }
   for (let i = 0; i < data.length; i += 4) {
     const r = data[i], g = data[i + 1], b = data[i + 2];
     const mag = Math.min(r, b) - g; // magenta is high red, high blue, low green
@@ -66,6 +75,9 @@ const SOLID = ' IMPORTANT, THE WALLS ARE SOLID: the two back walls have NO doorw
 
 async function one(id) {
   const out = path.join(ROOT, 'public', 'house', style, `${id}.webp`);
+  // RECUT=1: the painting already made is cut again (no new picture is asked for)
+  const have = path.join(RAW, `${style}-${id}.png`);
+  if (process.env.RECUT && fs.existsSync(have)) { fs.writeFileSync(out, await cut(fs.readFileSync(have))); console.log('recut', style, id); return; }
   if (fs.existsSync(out) && !process.env.REDO) return;
   let prompt = `Keep this exact isometric cutaway silhouette (the floor diamond and the two back walls, the magenta stays flat magenta) and paint it as the inside of a ${process.env.ROOMTEXT || ROOMS[id]} in ${STYLES[style]}. Realistic high-fantasy video game render, rich detailed textures, soft warm light, painterly realism, no outline. The room is EMPTY: no furniture, no people, no rugs and nothing standing on the floor, only the architecture, wall finishes, floor material, windows and doors in the walls. Do not move or resize any edge of the shape. IMPORTANT: everything outside the room stays flat pure magenta (#FF00FF); never paint a background or fill the frame, the room is only the floor diamond and its two back walls.`;
   const oldRaw = NODOORS && !process.env.NOREF && fs.existsSync(path.join(RAW, `${style}-${id}.png`)) ? fs.readFileSync(path.join(RAW, `${style}-${id}.png`)).toString('base64') : null;
