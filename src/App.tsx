@@ -945,6 +945,9 @@ export default function App() {
 
 
   /** With a Town Atlas, zooming in over its city (pinch, or the + button, at the closest the large map goes) goes down into the city's own map, and zooming out leaves it again: freely, both ways. */
+  // (the newest of these, not the ones from when the map was set up: they know who is signed in and which atlases they own)
+  const latestGate = useRef<{ open: typeof openFogged; isOpen: typeof metroOpen } | null>(null);
+  latestGate.current = { open: openFogged, isOpen: metroOpen };
   const enterAtlas = useCallback((): boolean => {
     const map = mapRef.current;
     if (!map || !world || localRef.current || tripRef.current) return false;
@@ -952,8 +955,8 @@ export default function App() {
     if (!c || (map.getZoom() ?? 0) < MAX_ZOOM) return false;
     const at = { lat: c.lat(), lng: c.lng() };
     for (const m of world.metros) {
-      if (distanceMeters(at, { lat: m.lat, lng: m.lng }) / 1000 > m.radiusKm || !metroOpen(m)) continue;
-      void openFogged(m, at, 'card', undefined, undefined, 13);
+      if (distanceMeters(at, { lat: m.lat, lng: m.lng }) / 1000 > m.radiusKm || !latestGate.current?.isOpen(m)) continue;
+      void latestGate.current.open(m, at, 'card', undefined, undefined, 13);
       return true;
     }
     return false;
@@ -1542,7 +1545,7 @@ export default function App() {
               {look === 'vivid' && !local && <button type="button" className={'em-cloud' + (cloudsOn ? ' on' : '')} aria-pressed={cloudsOn} aria-label={cloudsOn ? 'Clouds on' : 'Clouds off'} onClick={() => setCloudsOn(!cloudsOn)} title="Clouds over the map (yesterday's, from a satellite)"><svg viewBox="0 0 24 24" width="20" height="20" fill={cloudsOn ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true"><path d="M7 18a4 4 0 0 1-.6-7.96A5.5 5.5 0 0 1 17 8.5a4.5 4.5 0 0 1 .5 9.5Z" /></svg></button>}
                             <div className="em-look-switch" role="group" aria-label="Look of the map">
                 {local
-                  ? <button type="button" className={look === 'oblivion' || legendSkin ? '' : 'on'} aria-pressed={look !== 'oblivion' && !legendSkin} onClick={() => { setLegendSkin(false); setLook('skyrim'); }}>LEGACY</button>
+                  ? <button type="button" className={look === 'oblivion' || legendSkin ? '' : 'on'} aria-pressed={look !== 'oblivion' && !legendSkin} onClick={() => { setLegendSkin(false); setLook('skyrim'); }}>PLAT</button>
                   : <button type="button" className={look === 'vivid' ? 'on' : ''} aria-pressed={look === 'vivid'} onClick={() => setLook('vivid')}>DRAGONVIEW</button>}
                 <button type="button" className={look === 'oblivion' && !legendSkin ? 'on' : ''} aria-pressed={look === 'oblivion' && !legendSkin} onClick={() => { setLegendSkin(false); setLook('oblivion'); }}>PARCHMENT</button>
                 {local && fogMetro.current && legendsOwned.has(fogMetro.current.id) && <button type="button" className={legendSkin ? 'on' : ''} aria-pressed={legendSkin} onClick={() => { setLegendSkin(true); if (look === 'oblivion') setLook('skyrim'); }}>ATLAS</button>}
