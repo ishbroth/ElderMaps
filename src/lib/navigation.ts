@@ -43,17 +43,30 @@ async function viaGoogle(from: LatLng, to: LatLng): Promise<NavRoute | 'none' | 
     const route = routes?.[0];
     const leg = route?.legs?.[0];
     if (!route || !leg) return 'none';
-    const steps: NavStep[] = leg.steps.map((st) => ({
+    const steps: NavStep[] = foldLandmarks(leg.steps.map((st) => ({
       text: plain(st.instructions ?? ''),
       meters: st.distanceMeters ?? 0,
       start: st.startLocation ? toPoint(st.startLocation) : from,
       end: st.endLocation ? toPoint(st.endLocation) : to,
       path: (st.path ?? []).map(toPoint),
-    }));
+    })));
     return { path: (route.path ?? []).map(toPoint), steps, meters: route.distanceMeters ?? leg.distanceMeters ?? 0, seconds: Math.round((route.durationMillis ?? leg.durationMillis ?? 0) / 1000) };
   } catch (e) {
     return /ZERO_RESULTS|NOT_FOUND/.test(String((e as { message?: string }).message ?? e)) ? 'none' : null;
   }
+}
+
+/** "Pass by the Wendy's" and the like name a place, not a turn: such a step is folded into the one before it (its distance and its road), so nothing says them and no turn is counted for them. */
+const isLandmark = (t: string): boolean => /^(pass|passing|go past|continue past|drive past)\b/i.test(t.trim());
+export function foldLandmarks(steps: NavStep[]): NavStep[] {
+  const out: NavStep[] = [];
+  for (const st of steps) {
+    const prev = out[out.length - 1];
+    if (prev && isLandmark(st.text)) { out[out.length - 1] = { ...prev, meters: prev.meters + st.meters, end: st.end, path: [...prev.path, ...st.path] }; continue; }
+    out.push(st);
+  }
+  if (out.length > 0 && isLandmark(out[0].text) && out.length > 1) { const [a, b] = out; out.splice(0, 2, { ...b, meters: a.meters + b.meters, start: a.start, path: [...a.path, ...b.path] }); }
+  return out;
 }
 
 const SIDE: Record<string, string> = { left: 'left', right: 'right', 'slight left': 'slight left', 'slight right': 'slight right', 'sharp left': 'sharp left', 'sharp right': 'sharp right', straight: 'straight' };
@@ -100,7 +113,7 @@ async function viaOsrm(from: LatLng, to: LatLng): Promise<NavRoute | 'none' | nu
       const path = st.geometry.coordinates.map(point);
       return { text: maneuverText(st.maneuver.type, st.maneuver.modifier, st.name, st.maneuver.exit), meters: st.distance, start: path[0] ?? to, end: path[path.length - 1] ?? to, path };
     });
-    return { path: route.geometry.coordinates.map(point), steps, meters: route.distance, seconds: Math.round(route.duration) };
+    return { path: route.geometry.coordinates.map(point), steps: foldLandmarks(steps), meters: route.distance, seconds: Math.round(route.duration) };
   } catch {
     return null;
   }
@@ -202,12 +215,34 @@ export async function currentFix(timeoutMs = 12_000): Promise<LatLng | null> {
   }
 }
 
+// Distances are in feet and miles where the road is measured that way (the United States, Britain, Liberia, Myanmar), and in metres and kilometres where it is not: the writing and the voice always agree.
+export type Units = 'imperial' | 'metric';
+let units: Units = 'imperial';
+export const setUnits = (u: Units): void => { units = u; };
+export const unitsNow = (): Units => units;
+const IMPERIAL_LANDS = new Set(['US', 'GB', 'LR', 'MM', 'PR', 'GU', 'VI']);
+export const unitsForCountry = (iso2: string | undefined): Units => (!iso2 || IMPERIAL_LANDS.has(iso2.toUpperCase()) ? 'imperial' : 'metric');
 const feet = (m: number) => Math.round(m * 3.281 / 50) * 50;
-/** "400 ft", "0.8 mi", "12 mi". */
+const metres = (m: number) => (m < 1000 ? Math.max(10, Math.round(m / 10) * 10) : 0);
+/** "400 ft", "0.8 mi", "12 mi" (or "300 m", "2.4 km"). */
 export function formatDistance(m: number): string {
+  if (units === 'metric') return m < 1000 ? `${Math.max(10, metres(m))} m` : `${(m / 1000) < 10 ? (m / 1000).toFixed(1) : Math.round(m / 1000)} km`;
   if (m < 160) return `${Math.max(50, feet(m))} ft`;
   const mi = m / 1609.34;
   return mi < 10 ? `${mi.toFixed(1)} mi` : `${Math.round(mi)} mi`;
+}
+/** The same in words, as the banner shows it: "0.2 miles", "500 feet" (or "300 meters", "2.4 kilometers"). */
+export function formatDistanceLong(m: number): string {
+  if (units === 'metric') { const km = m / 1000; return m < 1000 ? `${Math.max(10, metres(m))} meters` : `${km < 10 ? km.toFixed(1) : Math.round(km)} kilometers`; }
+  if (m < 250) return `${Math.max(50, feet(m))} feet`;
+  const mi = Math.round((m / 1609.34) * 10) / 10;
+  return mi < 0.2 ? '1000 feet' : mi < 10 ? `${mi.toFixed(1)} ${mi === 1 ? 'mile' : 'miles'}` : `${Math.round(mi)} miles`;
+}
+/** The number and the unit apart, for the trip bubble: ["13", "miles"]. */
+export function distanceParts(m: number): [string, string] {
+  if (units === 'metric') return m < 1000 ? [String(Math.max(10, metres(m))), 'meters'] : [String(m / 1000 < 10 ? (m / 1000).toFixed(1) : Math.round(m / 1000)), 'km'];
+  const mi = m / 1609.34;
+  return mi < 0.2 ? [String(Math.max(50, feet(m))), 'feet'] : [mi < 10 ? mi.toFixed(1) : String(Math.round(mi)), mi < 1.05 && mi >= 0.95 ? 'mile' : 'miles'];
 }
 
 /** About how long it takes to get a straight-line distance (metres): on foot when it is near, by road otherwise (slower in a town, faster on the long roads). */
@@ -222,14 +257,32 @@ export function formatMinutes(seconds: number): string {
   return min < 60 ? `${min} min` : `${Math.floor(min / 60)} h ${min % 60} min`;
 }
 
-/** An arrow for the next turn, read from the words of the instruction. */
-export function turnArrow(text: string): string {
+/** What the next maneuver looks like, read from the words of the instruction. */
+export function turnShape(text: string): { kind: 'turn' | 'slight' | 'sharp' | 'uturn' | 'round' | 'arrive' | 'straight'; dir: 'l' | 'r' } {
   const t = text.toLowerCase();
-  if (/u-turn/.test(t)) return '⮌';
-  if (/roundabout|rotary|traffic circle/.test(t)) return '⟳';
-  if (/sharp left|slight left|turn left|keep left|take the left|exit left/.test(t) || /\bleft\b/.test(t)) return '⬅';
-  if (/sharp right|slight right|turn right|keep right|take the right|exit right/.test(t) || /\bright\b/.test(t)) return '➡';
-  if (/merge|ramp|exit/.test(t)) return '⬈';
-  if (/destination|arrive/.test(t)) return '⚑';
-  return '⬆';
+  const dir: 'l' | 'r' = /\bleft\b/.test(t) ? 'l' : 'r';
+  const side = /\b(left|right)\b/.test(t);
+  if (/u-turn|make a u/.test(t)) return { kind: 'uturn', dir };
+  if (/roundabout|rotary|traffic circle/.test(t)) return { kind: 'round', dir };
+  if (/destination|arrive/.test(t)) return { kind: 'arrive', dir };
+  if (/sharp/.test(t) && side) return { kind: 'sharp', dir };
+  if (/slight|keep|bear|fork|merge|ramp|exit|take the/.test(t) && side) return { kind: 'slight', dir };
+  if (side && /turn|left|right/.test(t)) return { kind: 'turn', dir };
+  return { kind: 'straight', dir };
+}
+
+/** The road an instruction leads onto ("Turn left onto Main St" is "Main St"); the destination's name when it is the end. */
+export function streetOf(text: string, destination: string): string {
+  const t = text.replace(/\s+/g, ' ').trim();
+  if (/destination|^arrive/i.test(t)) return destination;
+  const m = /\b(?:onto|on to|toward|towards|stay on|to stay on|continue on|on)\s+(.+?)(?:\s*\(|\s+(?:for|in|at)\s+\d|[,.;]|$)/i.exec(t);
+  let name = m ? m[1] : '';
+  name = name.replace(/\s*\/.*$/, '').trim();
+  return name || (/\b(?:merge|ramp|exit)\b/i.test(t) ? 'the ramp' : 'Continue');
+}
+
+/** The old arrow glyph, kept for anything still asking for one. */
+export function turnArrow(text: string): string {
+  const { kind, dir } = turnShape(text);
+  return kind === 'uturn' ? '⮌' : kind === 'round' ? '⟳' : kind === 'arrive' ? '⚑' : kind === 'straight' ? '⬆' : dir === 'l' ? '⬅' : '➡';
 }

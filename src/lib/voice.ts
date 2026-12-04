@@ -2,6 +2,7 @@
 // down and slowed, is the nearest. A cloud voice can replace this one later without changing the callers.)
 
 import { hissEnd, voiceLayer } from './voiceFx';
+import { unitsNow } from './navigation';
 
 const KEY = 'eldermaps:voice';
 
@@ -75,7 +76,8 @@ export function stopSpeaking(): void {
 
 let lastSaid = { text: '', at: 0 };
 /** Says a line in the chosen land's voice; `onEnd` is called when it has been said (or could not be). */
-export function speak(text: string, onEnd?: () => void): void {
+export function speak(raw: string, onEnd?: () => void): void {
+  const text = inRoadUnits(raw);
   if (!voiceEnabled() || !text) { onEnd?.(); return; }
   const synth = window.speechSynthesis;
   // the same words are not started over while they are being said (or just were): a line that is asked for again and again would otherwise be cut off at its first words each time
@@ -146,7 +148,7 @@ export function roadSpoken(name: string, race = roadVoice().id): string {
 
 /** Short lines each land's guide says on the road: {road} is the road's name. One is picked by the step, so it varies but stays the same for a step. */
 const LINES: Record<string, { left: string[]; right: string[]; straight: string[]; arrive: string[]; recalc: string[]; start: string[] }> = {
-  imperial: { left: ['Turn left onto {road}, if you please', 'Left onto {road}, and mind the traffic'], right: ['Turn right onto {road}, if you please', 'Right onto {road}, there is a good traveller'], straight: ['Continue along {road}', 'Keep on {road}'], arrive: ['Splendid, you have arrived'], recalc: ['Recalculating the road'], start: ['Off we go'] },
+  imperial: { left: ['Turn left onto {road}, if you please', 'Left onto {road}, and mind the traffic'], right: ['Turn right onto {road}, if you please', "Right onto {road}, that's a good traveler"], straight: ['Continue along {road}', 'Keep on {road}'], arrive: ['Splendid, you have arrived'], recalc: ['Recalculating the road'], start: ['Off we go'] },
   nord: { left: ['Turn left onto {road}, wanderer', 'Left, onto {road}, and keep your axe near'], right: ['Turn right onto {road}, traveller', 'Right, onto {road}, by Ysmir'], straight: ['Keep to {road}', 'Stay on {road}, the cold will pass'], arrive: ['You have arrived. Your journey ends here, traveller'], recalc: ['The road has changed. Finding another'], start: ['Take to the road'] },
   breton: { left: ['If it pleases you, left onto {road}', 'Bear left upon {road}'], right: ['If it pleases you, right onto {road}', 'Bear right upon {road}'], straight: ['Continue upon {road}', 'Hold to {road}'], arrive: ['You have arrived, with grace'], recalc: ['A new road is sought'], start: ['Set forth, then'] },
   redguard: { left: ['Left onto {road}, friend', 'Turn left onto {road}, swift and sure'], right: ['Right onto {road}, friend', 'Turn right onto {road}, swift and sure'], straight: ['Ride on along {road}', 'Straight on {road}'], arrive: ['You have arrived, friend. Well ridden'], recalc: ['A different road, then'], start: ['Ride out'] },
@@ -188,9 +190,25 @@ export const recalcLine = (): string => { const race = roadVoice().id; return (L
 export const distanceSaid = (meters: number): string => spokenDistance(meters);
 
 export function spokenDistance(meters: number): string {
+  if (unitsNow() === 'metric') {
+    if (meters < 950) return `${Math.max(50, Math.round(meters / 50) * 50)} meters`;
+    const km = meters / 1000, n = km < 10 ? Math.round(km * 10) / 10 : Math.round(km);
+    return `${n} ${n === 1 ? 'kilometer' : 'kilometers'}`;
+  }
   if (meters < 250) return `${Math.max(50, Math.round((meters * 3.281) / 50) * 50)} feet`;
   const mi = meters / 1609.34;
   if (mi < 0.2) return '1000 feet';
   const n = mi < 10 ? Math.round(mi * 10) / 10 : Math.round(mi);
   return `${n} ${n === 1 ? 'mile' : 'miles'}`;
 }
+
+/** Anything the road's own words say in metres, said in the units of the road instead (and feet never become metres). */
+export function inRoadUnits(text: string): string {
+  if (unitsNow() === 'metric') return text;
+  return text
+    .replace(/(\d+(?:\.\d+)?)\s*(?:km|kilomet(?:er|re)s?)\b/gi, (_m, n: string) => spokenDistance(Number(n) * 1000))
+    .replace(/(\d+(?:\.\d+)?)\s*(?:m|met(?:er|re)s?)\b(?![a-z])/gi, (_m, n: string) => spokenDistance(Number(n)));
+}
+
+/** The destination coming, said before it is reached (the arrival itself is said only when it is). */
+export const aheadLine = (meters: number): string => `Your destination is ahead, in ${spokenDistance(meters)}`;

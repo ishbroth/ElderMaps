@@ -153,6 +153,9 @@ export default function Ledger({ mapSaveBlocked, onOpenPlaceId, mapCenter, accou
   // the addresses and places Google suggests as you type, a short wait after the last key
   const [tips, setTips] = useState<string[]>([]);
   const [focused, setFocused] = useState(false);
+  const searchInput = useRef<HTMLInputElement>(null);
+  /** Typing an address takes over the screen (the field at the top, the list under it); choosing one, or cancelling, gives the screen back. */
+  const endSearch = () => { searchInput.current?.blur(); setFocused(false); };
   const tipToken = useRef<google.maps.places.AutocompleteSessionToken | null>(null);
   useEffect(() => {
     const q = placeQuery.trim();
@@ -221,15 +224,16 @@ export default function Ledger({ mapSaveBlocked, onOpenPlaceId, mapCenter, accou
 
   return (
     <aside className="em-ledger" aria-label="The ledger">
-      <div className="em-ledger-searchwrap">
-        <form className="em-ledger-search" onSubmit={(e) => { setTips([]); onSearch(e); }}>
-          <input value={placeQuery} onChange={(e) => onQuery(e.target.value)} onFocus={() => setFocused(true)} onBlur={() => window.setTimeout(() => setFocused(false), 150)} placeholder="Seek a city, a keep, a waterfall…" aria-label="Search for a place" />
+      <div className={'em-ledger-searchwrap' + (focused ? ' em-takeover' : '')}>
+        <form className="em-ledger-search" onSubmit={(e) => { setTips([]); endSearch(); onSearch(e); }}>
+          <input ref={searchInput} value={placeQuery} onChange={(e) => onQuery(e.target.value)} onFocus={() => setFocused(true)} onBlur={() => window.setTimeout(() => setFocused(false), 150)} placeholder="Seek a city, a keep, a waterfall…" aria-label="Search for a place" />
+          {focused && <button type="button" className="em-ledger-cancel" onMouseDown={(e) => e.preventDefault()} onClick={endSearch}>CANCEL</button>}
           {placeQuery.length > 0 && <button type="button" className="em-ledger-clear" aria-label="Clear the search" title="Clear" onMouseDown={(e) => e.preventDefault()} onClick={() => { onQuery(''); setTips([]); }}>×</button>}
           <button type="submit" aria-label="Search">⌕</button>
         </form>
         {(shownTips.length > 0) && (
           <ul className="em-ledger-tips" role="listbox" aria-label="Suggestions">
-            {shownTips.map((t, i) => <li key={t}><button type="button" role="option" aria-selected="false" className={homeTip && i === 0 ? 'home' : ''} onClick={() => { setTips([]); onPick(t); }}>{homeTip && i === 0 ? '⌂ ' : ''}{t}</button></li>)}
+            {shownTips.map((t, i) => <li key={t}><button type="button" role="option" aria-selected="false" className={homeTip && i === 0 ? 'home' : ''} onClick={() => { setTips([]); endSearch(); onPick(t); }}>{homeTip && i === 0 ? '⌂ ' : ''}{t}</button></li>)}
           </ul>
         )}
       </div>

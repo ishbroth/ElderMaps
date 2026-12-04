@@ -10,6 +10,7 @@ export interface HtmlMarkerOptions {
 export interface HtmlMarkerHandle {
   setMap(map: google.maps.Map | null): void;
   setPosition(position: google.maps.LatLngLiteral): void;
+  setZIndex(z: number): void;
 }
 
 let MarkerClass: (new (options: HtmlMarkerOptions) => HtmlMarkerHandle) | null = null;
@@ -43,6 +44,10 @@ export function createHtmlMarker(options: HtmlMarkerOptions): HtmlMarkerHandle {
 
       onRemove() {
         this.holder.remove();
+      }
+
+      setZIndex(z: number) {
+        this.holder.style.zIndex = String(z);
       }
 
       setPosition(position: google.maps.LatLngLiteral) {

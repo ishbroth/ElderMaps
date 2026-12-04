@@ -44,7 +44,7 @@ function growl(c: AudioContext, dur: number): void {
 /** A shimmer for the golden voice: a few high soft tones in a slow tremble, like a chorus far off. */
 function shimmer(c: AudioContext, dur: number): void {
   const t = c.currentTime;
-  const env = c.createGain(); env.gain.setValueAtTime(0.0001, t); env.gain.exponentialRampToValueAtTime(0.05, t + 0.5); env.gain.setValueAtTime(0.05, t + Math.max(0.55, dur - 0.5)); env.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.4);
+  const env = c.createGain(); env.gain.setValueAtTime(0.0001, t); env.gain.exponentialRampToValueAtTime(0.014, t + 0.5); env.gain.setValueAtTime(0.014, t + Math.max(0.55, dur - 0.5)); env.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.4);
   [[523, 0], [784, 0.2], [1047, 0.5], [1319, 0.9]].forEach(([f, ph]) => { const o = c.createOscillator(); o.type = 'sine'; o.frequency.value = f; const tr = c.createOscillator(); tr.frequency.value = 3.2 + ph; const tg = c.createGain(); tg.gain.value = 0.35; const og = c.createGain(); og.gain.value = 0.65; tr.connect(tg); tg.connect(og.gain); o.connect(og); og.connect(env); o.start(t); tr.start(t); o.stop(t + dur + 0.5); tr.stop(t + dur + 0.5); });
   env.connect(c.destination);
 }

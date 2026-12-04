@@ -1086,3 +1086,56 @@ button { font: inherit; }
 
 /* the opened menu of a hand follows a thumb up and down */
 .em-wheel-sub { touch-action: none; }
+
+/* navigation: the turn as an arrow that bends the way the road does, the distance in bold and the road under it; and a bubble with the arrival, the miles and the minutes large */
+.em-nav-arrow { width: auto !important; font-size: 0 !important; display: grid; place-items: center; flex: none; }
+.em-nav-svg { display: block; }
+.em-nav-text { gap: 2px; }
+.em-nav-text b { font-family: var(--font-ui, inherit); font-weight: 800; font-size: 26px; line-height: 1.05; letter-spacing: 0.01em; }
+.em-nav-text span { font-family: var(--font-old); font-weight: 400; font-size: 22px; line-height: 1.15; overflow-wrap: anywhere; }
+.em-nav-bottom { gap: 10px; padding: 12px 14px; }
+.em-nav-stats { display: flex; justify-content: space-between; align-items: flex-end; gap: 10px; text-align: center; }
+.em-nav-stats > div { flex: 1 1 0; display: flex; flex-direction: column; align-items: center; }
+.em-nav-stats b { font-size: 34px; font-weight: 800; line-height: 1; letter-spacing: 0.01em; }
+.em-nav-stats small { font-size: 14px; letter-spacing: 0.12em; text-transform: uppercase; margin-top: 4px; color: var(--nv-dim); }
+.em-nav-bottom .em-nav-buttons { gap: 10px; }
+.em-nav-bottom .em-btn { padding: 12px 20px; font-size: 16px; min-height: 46px; }
+
+/* the suggestions are solid (nothing shows through them), and typing an address takes over the screen from the top, as in Apple Maps */
+.em-ledger-tips { background: #0c1014 !important; opacity: 1; }
+:root[data-look='oblivion'] .em-ledger-tips { background: #e6d6ac !important; }
+.em-ledger-cancel { display: none; }
+.em-ledger-searchwrap.em-takeover { position: fixed; inset: 0; z-index: 5000; background: #0c1014; padding-top: calc(env(safe-area-inset-top, 0px) + 6px); overflow-y: auto; }
+:root[data-look='oblivion'] .em-ledger-searchwrap.em-takeover { background: #e6d6ac; }
+.em-ledger-searchwrap.em-takeover .em-ledger-tips { position: static; max-height: none; margin: 4px 10px; box-shadow: none; }
+.em-ledger-searchwrap.em-takeover .em-ledger-cancel { display: block; padding: 0 12px; font-size: 13px; letter-spacing: 0.12em; }
+
+/* the map's switches always sit on the one line of the title, in the upper right, small enough to fit upright or turned (at most three: the clouds, the look, and in a city the look alone) */
+.em-head { flex-wrap: nowrap !important; align-items: center !important; justify-content: space-between; gap: 8px; }
+.em-title { flex: 0 1 auto; min-width: 0; }
+.em-tools { display: flex !important; flex-wrap: nowrap !important; gap: 4px !important; margin-left: auto; align-items: stretch; }
+.em-tools .em-look-switch { order: 0 !important; grid-column: auto !important; flex: 0 0 auto; }
+.em-tools button, .em-look-switch button { padding: 6px 7px !important; font-size: 10px !important; letter-spacing: 0.07em !important; white-space: nowrap; flex: 0 0 auto !important; }
+.em-tools .em-cloud { padding: 5px 7px !important; }
+@media (orientation: landscape) and (max-height: 520px) {
+  .em-title h1 { font-size: 18px; letter-spacing: 0.14em; }
+  .em-title small { display: none; }
+  .em-head { top: 8px; }
+  .em-tools button, .em-look-switch button { padding: 5px 6px !important; font-size: 9px !important; letter-spacing: 0.05em !important; }
+  .em-mapshare { top: 46px !important; } .em-compass { top: 92px !important; }
+}
+/* turned sideways the whole page keeps inside the phone's own margins (the notch and the home bar), so no part of the map or the fields is cut off */
+@media (orientation: landscape) and (min-width: 700px) {
+  .em-app { inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+  .em-count { left: env(safe-area-inset-left); bottom: env(safe-area-inset-bottom); width: calc(100% - min(380px, 38%) - env(safe-area-inset-left) - env(safe-area-inset-right)); }
+}
+
+/* the traveller is the shield; found, a ring of pale gold light goes out from it */
+.em-you { width: 36px; height: 44px; transform: translate(-50%, -60%); filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.6)); }
+.em-you img { width: 100%; height: 100%; object-fit: contain; display: block; position: relative; }
+.em-you-ring { position: absolute; left: 50%; top: 58%; width: 18px; height: 18px; margin: -9px 0 0 -9px; border-radius: 50%; border: 2px solid rgba(255, 232, 150, 0.95); box-shadow: 0 0 14px rgba(255, 224, 130, 0.9), inset 0 0 10px rgba(255, 224, 130, 0.6); opacity: 0; pointer-events: none; }
+.em-you.pulse .em-you-ring { animation: em-you-ring 1.5s ease-out 1; }
+.em-you.pulse .em-you-ring2 { animation-delay: 0.45s; }
+.em-you.pulse img { animation: em-you-shine 1.6s ease-out 1; }
+@keyframes em-you-ring { 0% { transform: scale(0.5); opacity: 0.95; } 100% { transform: scale(7); opacity: 0; } }
+@keyframes em-you-shine { 0% { filter: brightness(1); } 25% { filter: brightness(1.9) drop-shadow(0 0 10px rgba(255, 232, 150, 1)); } 100% { filter: brightness(1); } }

@@ -14,7 +14,8 @@ import { crestSvg, loadCrests } from './lib/crests';
 import { KIND_TITLE, PROVINCES, isOutpost, SEAS, kindTitle, loreName, saintWords, placeLine, countryOf, readableInk, type ProvinceId } from './lib/lore';
 import XpPopups from './XpPop';
 import { showXp } from './lib/xp';
-import { estimateSeconds, flightsUrl, formatDistance, formatMinutes, isOverseas, progressAlong, requestRoute, snapToRoute, turnArrow, type NavRoute } from './lib/navigation';
+import { distanceParts, estimateSeconds, flightsUrl, formatDistance, formatDistanceLong, formatMinutes, isOverseas, progressAlong, requestRoute, setUnits, snapToRoute, streetOf, unitsForCountry, type NavRoute } from './lib/navigation';
+import NavArrow from './NavArrow';
 import { LOCAL_STYLE, PALETTE, WORLD_STYLES, localStyleFor, roadKitFor, roadKitName, type LookId } from './lib/styles';
 import { createStreetLayer, type StreetLayer } from './lib/streets';
 import { lazy, Suspense } from 'react';
@@ -47,7 +48,7 @@ import Coin from './Coin';
 import { savedFaceIds } from './lib/faceid';
 import { buzz, hapticsEnabled, setHapticsEnabled } from './lib/haptics';
 import VoiceButton from './VoiceButton';
-import { distanceSaid, nordify, recalcLine, setVoiceEnabled, speak, stopSpeaking, voiceAvailable, voiceEnabled } from './lib/voice';
+import { aheadLine, distanceSaid, nordify, recalcLine, setVoiceEnabled, speak, stopSpeaking, voiceAvailable, voiceEnabled } from './lib/voice';
 import { loadWorld, type Metro, type World } from './lib/world';
 import TornFrame from './TornFrame';
 import TintLayer from './TintLayer';
@@ -657,16 +658,27 @@ export default function App() {
     return () => { addrMark.current?.setMap(null); addrMark.current = null; };
   }, [selected]);
   const youMark = useRef<HtmlMarkerHandle | null>(null);
+  /** Is this spot at the traveller's own hearth (within a block of it)? There the shield is drawn over the castle. */
+  const atHome = (p: LatLng): boolean => { const hh = accountRef.current?.home; return !!hh && hh.lat !== undefined && hh.lng !== undefined && distanceMeters(p, { lat: hh.lat, lng: hh.lng }) < 60; };
   const showYou = (here: LatLng | null) => {
     const map = mapRef.current;
     if (!here || !map) { youMark.current?.setMap(null); youMark.current = null; return; }
     if (!youMark.current) {
+      // the traveller on the map is the shield (the same as the button that finds them), with a ring of pale gold light that goes out from it when it is found
       const el = document.createElement('div');
       el.className = 'em-you';
-      el.innerHTML = '<svg viewBox="0 0 40 48" aria-hidden="true"><path d="M20 2 4 8v14c0 11 7 20 16 24 9-4 16-13 16-24V8Z" fill="#12385f" stroke="#f4e8c6" stroke-width="2.5" stroke-linejoin="round"/><path d="M20 11 28 33 20 28 12 33Z" fill="#f4e8c6"/></svg>';
+      el.innerHTML = `<span class="em-you-ring"></span><span class="em-you-ring em-you-ring2"></span><img src="${import.meta.env.BASE_URL}nav-shield.webp" alt="" draggable="false" />`;
       youMark.current = createHtmlMarker({ position: here, element: el, zIndex: 8 });
       youMark.current.setMap(map);
     } else youMark.current.setPosition(here);
+    youMark.current.setZIndex(atHome(here) ? 40 : 8);
+  };
+  /** The shield shines: a ring of ethereal light goes out from it. */
+  const pulseYou = () => {
+    const node = document.querySelector('.em-you') as HTMLElement | null;
+    if (!node) return;
+    node.classList.remove('pulse'); void node.offsetWidth; node.classList.add('pulse');
+    window.setTimeout(() => node.classList.remove('pulse'), 2200);
   };
   useEffect(() => { if (!following) showYou(null); }, [following]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
@@ -719,7 +731,7 @@ export default function App() {
         aimRef.current(onRoad);
         if (followCam.current) mapRef.current?.panTo(onRoad);
         if (lastHere.current && distanceMeters(lastHere.current, here) > 4) { faceRider(bearingBetween(lastHere.current, here)); lastHere.current = here; } else if (!lastHere.current) lastHere.current = here;
-        if (p.remaining < Math.max(60, Math.min(110, speedRef.current * 5))) arrive(t.to);
+        if (p.remaining < Math.max(28, Math.min(48, speedRef.current * 2.5))) arrive(t.to);
       }
     },
     // only a refusal turns it off: a moment without a signal (a tunnel, a bad fix) must not end a journey
@@ -876,10 +888,10 @@ export default function App() {
   const fogBar = !!local && !!fogMetro.current && !legendsOwned.has(fogMetro.current.id);
   const GATE_NOTE = 'THE HAZE OF WAR CLOUDS THE CITY. PURCHASE THE TOWN ATLAS OR BEGIN A QUEST TO MOVE WITHIN THIS MAP.';
   const NAV_NOTE = 'THE HAZE OF WAR CLOUDS THE CITY. PURCHASE THE TOWN ATLAS OR BEGIN A QUEST TO MOVE WITHIN THIS MAP.';
-  const flashNote = (text: string) => { const now = Date.now(); if (now - fogCtx.current.lastNote > 3500) { fogCtx.current.lastNote = now; say(text); } };
+  const flashNote = (text: string) => { if (legendsRef.current.has(fogMetro.current?.id ?? '')) return; const now = Date.now(); if (now - fogCtx.current.lastNote > 3500) { fogCtx.current.lastNote = now; say(text); } };
 
   /** Opens the fogged city: ME (your neighbourhood), a looked-up address, or the city's card. The Town Atlas, if bought, opens the whole city instead. */
-  const openFogged = async (metro: Metro, center: { lat: number; lng: number }, mode: 'me' | 'lookup' | 'card', here?: { lat: number; lng: number }, address?: Spot) => {
+  const openFogged = async (metro: Metro, center: { lat: number; lng: number }, mode: 'me' | 'lookup' | 'card', here?: { lat: number; lng: number }, address?: Spot, keepZoom?: number) => {
     const map = mapRef.current;
     if (!map || !world) return;
     const gate = await gateOf(metro);
@@ -903,12 +915,34 @@ export default function App() {
     fogMetro.current = metro;
     fogCtx.current = { canPan, lock: canPan ? null : center, mode, lastNote: 0 };
     localRef.current = true; setLocal(true); setLegendSkin(owned);
-    map.setCenter(center); map.setZoom(mode === 'lookup' ? 17 : owned && mode === 'card' ? 12 : 15);
+    map.setCenter(center); map.setZoom(keepZoom ?? (mode === 'lookup' ? 17 : owned && mode === 'card' ? 12 : 15));
     if (address) setSelected(address);
     if (!canPan) { const who = accountRef.current?.session?.user.id; if (!who || !localStorage.getItem('eldermaps:bearings:' + who)) setBearings(true); }
     if (false) say('YOUR CURRENT BEARINGS. THE ENEMY AT THE GATES STILL CLOUDS THE CITY WITH ASH AND SMOKE. YOU MAY EMBARK ON A QUEST AND LET THE VOICE GUIDE YOUR PATH, OR PURCHASE THE TOWN ATLAS TO CLEAR THE HAZE OF WAR.');
   };
 
+
+  /** With a Town Atlas, zooming in over its city (pinch, or the + button, at the closest the large map goes) goes down into the city's own map, and zooming out leaves it again: freely, both ways. */
+  const enterAtlas = useCallback((): boolean => {
+    const map = mapRef.current;
+    if (!map || !world || localRef.current || tripRef.current) return false;
+    const c = map.getCenter();
+    if (!c || (map.getZoom() ?? 0) < MAX_ZOOM) return false;
+    const at = { lat: c.lat(), lng: c.lng() };
+    for (const m of world.metros) {
+      if (!legendsRef.current.has(m.id) || distanceMeters(at, { lat: m.lat, lng: m.lng }) / 1000 > m.radiusKm) continue;
+      void openFogged(m, at, 'card', undefined, undefined, 12);
+      return true;
+    }
+    return false;
+  }, [world]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready || !world || local || trip) return;
+    let t = 0;
+    const h = map.addListener('zoom_changed', () => { window.clearTimeout(t); t = window.setTimeout(() => { enterAtlas(); }, 250); });
+    return () => { window.clearTimeout(t); h.remove(); };
+  }, [ready, world, local, trip, enterAtlas]);
 
   // the traveller's hearth stays on the city's own map too (when their home is within the city's view)
   const homeLocal = useRef<HtmlMarkerHandle | null>(null);
@@ -979,6 +1013,7 @@ export default function App() {
     if (legendSkin) skinLayer.current = createBuildingLayer(map);
     const province = world.provinceOfSpot('', m.lat, m.lng, m.country);
     const put = (spot: Spot, glimpsed: boolean) => {
+      { const hh = accountRef.current?.home; if (hh && hh.lat !== undefined && hh.lng !== undefined && spot.pic !== 'hearth' && distanceMeters({ lat: spot.lat, lng: spot.lng }, { lat: hh.lat, lng: hh.lng }) < 35) return; }   // (the hearth is drawn once: its own icon, not a second one of the address it stands on)
       const el = pinElement(spot, readableInk(PROVINCES[spot.province]), seenRef.current.has(spot.id), false, cleared.has(spot.id), () => { landWhoosh(); setSelected(spot); showMap(); });
       const h = createHtmlMarker({ position: { lat: spot.lat, lng: spot.lng }, element: el, zIndex: glimpsed ? 9 : 6 });
       h.setMap(map); skinPins.current.push(h);
@@ -992,10 +1027,12 @@ export default function App() {
   const locate = async () => {
     const map = mapRef.current;
     if (!map || !world) return;
+    buzz('success'); landWhoosh();   // (felt and heard at once, while the position is still being found)
     try {
       const fix = await getFix();
       const here = { lat: fix.lat, lng: fix.lng };
       setFollowing(true); rememberFollow(true);
+      showYou(here); window.setTimeout(pulseYou, 60);
       let metro: Metro | null = null, best = Infinity;
       for (const m of world.metros) { const d = distanceMeters(here, { lat: m.lat, lng: m.lng }) / 1000; if (d <= m.radiusKm && d < best) { best = d; metro = m; } }
       if (!metro) { map.setCenter(here); map.setZoom(10); return; }
@@ -1192,6 +1229,7 @@ export default function App() {
       return;
     }
     arrived.current = false; offCount.current = 0; lastReroute.current = 0;
+    { let near: { country: string } | null = null, gap = 200_000; for (const m of world?.metros ?? []) { const d = distanceMeters(from, { lat: m.lat, lng: m.lng }); if (d < gap) { gap = d; near = m; } } setUnits(unitsForCountry(near?.country)); }
     const answer = await requestRoute(from, dest);
     if (answer.kind !== 'route') { say(answer.kind === 'no_route' ? 'NO ROAD LEADS THERE' : 'THE ROAD CANNOT BE DRAWN RIGHT NOW'); return; }
     const route = answer.route;
@@ -1285,8 +1323,11 @@ export default function App() {
       return;
     }
     if (!trip.gps || !next) return;
+    if (arrived.current) return;
     const v = Math.max(4, speedRef.current), d = trip.toTurn, n = stage.current.n;
     const far = clamp(v * 30, 250, 1500), near = clamp(v * 11, 90, 450), now = clamp(v * 3.5, 28, 80);
+    const last = /destination|^arrive/i.test(next.text) || trip.step + 1 >= trip.route.steps.length;   // (the end of the road is said as 'ahead', and 'arrived' only when it is)
+    if (last) { if (d < near && n < 2) { stage.current.n = 2; speak(aheadLine(d)); } return; }
     if (d < now && n < 3) { stage.current.n = 3; speak(nordify(next.text)); }
     else if (d < near && n < 2 && far > near * 1.5) { stage.current.n = 2; speak(`${nordify(next.text)}, in ${distanceSaid(d)}.`); }
     else if (d < far && n < 1) { stage.current.n = 1; speak(`In ${distanceSaid(d)}, ${nordify(next.text)}`); }
@@ -1395,15 +1436,28 @@ export default function App() {
       navSettle();
       followCam.current = true;
     };
-    const down = (e: PointerEvent) => { window.clearTimeout(snap); pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); if (pts.size === 2) base = gap(); };
+    // one finger drags the map about while the road is followed (the map is turned to face the way, so the drag is turned back by the same angle); a few seconds after it lets go the map comes back to the rider
+    let travelled = 0, dragged = false;
+    const down = (e: PointerEvent) => { window.clearTimeout(snap); pts.set(e.pointerId, { x: e.clientX, y: e.clientY }); travelled = 0; if (pts.size === 2) base = gap(); };
     const move = (e: PointerEvent) => {
       if (!pts.has(e.pointerId)) return;
+      const old = pts.get(e.pointerId) as { x: number; y: number };
       pts.set(e.pointerId, { x: e.clientX, y: e.clientY });
+      if (pts.size === 1 && Date.now() >= overviewUntil.current && !(e.target as HTMLElement | null)?.closest?.('.em-nav, .em-nav-bottom, .em-zoom, .em-locate')) {
+        const dx = e.clientX - old.x, dy = e.clientY - old.y;
+        travelled += Math.hypot(dx, dy);
+        if (travelled > 6) {
+          const R = ((parseFloat(rotBox.current?.style.getPropertyValue('--nav-rot') || '0') || 0) * Math.PI) / 180;
+          map.panBy(-(dx * Math.cos(R) + dy * Math.sin(R)), -(-dx * Math.sin(R) + dy * Math.cos(R)));
+          followCam.current = false; dragged = true; window.clearTimeout(snap);
+        }
+        return;
+      }
       if (pts.size !== 2 || base <= 0) return;
       const ratio = gap() / base, z = map.getZoom() ?? NAV_ZOOM;
       if (ratio > 1.28 && z < 19) { map.setZoom(z + 1); base = gap(); pinched = true; } else if (ratio < 0.78 && z > 4) { map.setZoom(z - 1); base = gap(); pinched = true; }
     };
-    const up = (e: PointerEvent) => { pts.delete(e.pointerId); base = 0; if (pts.size === 0 && pinched) { window.clearTimeout(snap); snap = window.setTimeout(snapBack, 3500); } };
+    const up = (e: PointerEvent) => { pts.delete(e.pointerId); base = 0; if (pts.size === 0 && (pinched || dragged)) { dragged = false; window.clearTimeout(snap); snap = window.setTimeout(snapBack, pinched ? 3500 : 7000); } };
     stage.addEventListener('pointerdown', down, true); stage.addEventListener('pointermove', move, true);
     stage.addEventListener('pointerup', up, true); stage.addEventListener('pointercancel', up, true);
     stage.style.touchAction = 'none';
@@ -1441,7 +1495,7 @@ export default function App() {
           {(local || navFog) && <canvas ref={fogCv} className="em-fog" aria-hidden="true" />}
         </div>
         <div className="em-zoom">
-          <button type="button" aria-label="Zoom in" onClick={() => { const m = mapRef.current; if (m) m.setZoom(Math.min(19, (m.getZoom() ?? 5) + 1)); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16" /></svg></button>
+          <button type="button" aria-label="Zoom in" onClick={() => { const m = mapRef.current; if (!m) return; if (!local && !trip && (m.getZoom() ?? 5) >= MAX_ZOOM && enterAtlas()) return; m.setZoom(Math.min(19, (m.getZoom() ?? 5) + 1)); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16" /></svg></button>
           <button type="button" aria-label="Zoom out" onClick={() => { const m = mapRef.current; if (m) m.setZoom(Math.max(3, (m.getZoom() ?? 5) - 1)); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16" /></svg></button>
         </div>
         {local && fogBar && fogMetro.current && (
@@ -1461,7 +1515,7 @@ export default function App() {
                   ? <button type="button" className={look === 'oblivion' || legendSkin ? '' : 'on'} aria-pressed={look !== 'oblivion' && !legendSkin} onClick={() => { setLegendSkin(false); setLook('skyrim'); }}>LEGACY</button>
                   : <button type="button" className={look === 'vivid' ? 'on' : ''} aria-pressed={look === 'vivid'} onClick={() => setLook('vivid')}>DRAGONVIEW</button>}
                 <button type="button" className={look === 'oblivion' && !legendSkin ? 'on' : ''} aria-pressed={look === 'oblivion' && !legendSkin} onClick={() => { setLegendSkin(false); setLook('oblivion'); }}>PARCHMENT</button>
-                {local && fogMetro.current && legendsOwned.has(fogMetro.current.id) && <button type="button" className={legendSkin ? 'on' : ''} aria-pressed={legendSkin} onClick={() => { setLegendSkin(true); if (look === 'oblivion') setLook('skyrim'); }}>TOWN ATLAS</button>}
+                {local && fogMetro.current && legendsOwned.has(fogMetro.current.id) && <button type="button" className={legendSkin ? 'on' : ''} aria-pressed={legendSkin} onClick={() => { setLegendSkin(true); if (look === 'oblivion') setLook('skyrim'); }}>ATLAS</button>}
               </div>
             </div>
           </header>
@@ -1537,26 +1591,36 @@ export default function App() {
         {trip && step && (
           <div className="em-nav">
             <div className="em-nav-turn">
-              <span className="em-nav-arrow" aria-hidden="true">{turnArrow(upcoming)}</span>
-              <div className="em-nav-text"><b>{upcoming}</b><i>{formatDistance(trip.toTurn)}</i></div>
+              <span className="em-nav-arrow" aria-hidden="true"><NavArrow text={upcoming} /></span>
+              <div className="em-nav-text"><b>{formatDistanceLong(trip.toTurn)}</b><span>{streetOf(upcoming, trip.to.name)}</span></div>
             </div>
           </div>
         )}
-        {trip && step && (
+        {trip && step && (() => {
+          const secs = (trip.remaining / Math.max(1, trip.route.meters)) * trip.route.seconds;
+          const eta = new Date(Date.now() + secs * 1000).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }).replace(/\s?[AP]M$/i, '');
+          const [dn, du] = distanceParts(trip.remaining);
+          const mins = Math.max(1, Math.round(secs / 60)), hm = mins >= 60 ? `${Math.floor(mins / 60)}:${String(mins % 60).padStart(2, '0')}` : String(mins);
+          return (
           <div className="em-nav-bottom">
-            <small>{formatDistance(trip.remaining)} · {formatMinutes((trip.remaining / Math.max(1, trip.route.meters)) * trip.route.seconds)} to {trip.to.name}</small>
+            <div className="em-nav-stats">
+              <div><b>{eta}</b><small>arrival</small></div>
+              <div><b>{dn}</b><small>{du}</small></div>
+              <div><b>{hm}</b><small>{mins >= 60 ? 'hr:min' : 'minutes'}</small></div>
+            </div>
             <div className="em-nav-buttons">
               {voiceAvailable() && <VoiceButton on={voiceOn} onToggle={() => { setVoiceEnabled(!voiceOn); setVoiceOn(!voiceOn); }} onNote={say} signedIn={!!account.session} septims={account.septims} onNeedsAccount={() => setAccountOpen(true)} onSpent={() => void account.refresh()} />}
               {!trip.gps && <button type="button" className="em-btn em-btn-ghost" onClick={nextStep}>NEXT</button>}
               <button type="button" className="em-btn" onClick={endTrip}>END</button>
             </div>
           </div>
-        )}
+          );
+        })()}
       </div>
       {!trip && <div className="em-count"><DragonCount text={`${(() => { const have = new Set(foundSpots.map((x) => x.id)); return (local ? [...legendSpots, ...cityQuests] : nearby).filter((x) => !(have.has(x.id) && glimpsed.has(x.id) && cleared.has(x.id))).length; })()} QUESTS AVAILABLE${hint ? ` · ${hint}` : ''}`} /></div>}
       {!trip && (
         <Ledger mapSaveBlocked={!!(local && fogBar && fogMetro.current)} onOpenPlaceId={(id) => { const sp = world ? spotById(world, id) : null; if (sp) { landWhoosh(); setViewing(null); setSelected(sp); showMap(); mapRef.current?.panTo({ lat: sp.lat, lng: sp.lng }); } }} mapCenter={() => { const c = mapRef.current?.getCenter(); return c ? { lat: c.lat(), lng: c.lng() } : null; }} mapLink={() => { const m = mapRef.current; const c = m?.getCenter(); return c ? `${window.location.origin}/?at=${c.lat().toFixed(4)},${c.lng().toFixed(4)},${m?.getZoom() ?? 5}` : window.location.origin; }} mapWhere={() => { const c = mapRef.current?.getCenter(); return c ? `${Math.abs(c.lat()).toFixed(2)}°${c.lat() >= 0 ? 'N' : 'S'}  ${Math.abs(c.lng()).toFixed(2)}°${c.lng() >= 0 ? 'E' : 'W'}` : ''; }} mapTitle={() => (region ?? 'The Realm')} glimpsed={glimpsed} zoom={zoomShown} account={account} found={foundSpots} cleared={cleared} selected={selected} onOpenSpot={(sp) => { landWhoosh(); setViewing(null); setSelected(sp); showMap(); mapRef.current?.panTo({ lat: sp.lat, lng: sp.lng }); }}
-          onAccount={() => setAccountOpen(true)} onShop={() => setShopOpen(true)} onBuy={() => setBuyOpen(true)} onShareMap={() => void shareMap()} query={query} onQuery={setQuery} onSearch={(e) => void search(e)} onPick={(t) => { setQuery(t); void searchFor(t); }}
+          onAccount={() => setAccountOpen(true)} onShop={() => setShopOpen(true)} onBuy={() => setBuyOpen(true)} onShareMap={() => void shareMap()} query={query} onQuery={setQuery} onSearch={(e) => void search(e)} onPick={(t) => { setQuery(t); showMap(); void searchFor(t); }}
           following={following} onToggleFollow={() => { if (following) { setFollowing(false); rememberFollow(false); } else void locate(); }} voiceOn={voiceOn} onToggleVoice={() => { setVoiceEnabled(!voiceOn); setVoiceOn(!voiceOn); }}
           onConscript={accountsEnabled && !account.session ? () => { buzz('tap'); setAccountOpen(true); } : undefined} onHouse={() => setHouseOpen(true)} nearby={local && cityQuests.length ? cityQuests : nearby} legendSpots={local && fogMetro.current ? [...legendSpots, ...cityQuests] : null} legendName={local && fogMetro.current && world ? loreName(fogMetro.current.name, world.provinceOfSpot('', fogMetro.current.lat, fogMetro.current.lng, fogMetro.current.country)) : null} invent={(name, iso) => (world ? loreName(name, world.provinceOfCountry(iso)) : name)} originName={originName} homeAddress={homeAddress} region={region} hapticsOn={hapticsOn} onToggleHaptics={() => { setHapticsEnabled(!hapticsOn); setHapticsOn(!hapticsOn); }} onTryCity={(c) => { const m = mapRef.current; if (!m) return; m.panTo({ lat: c.lat, lng: c.lng }); m.setZoom(Math.min(MAX_ZOOM, 9)); }} />
       )}

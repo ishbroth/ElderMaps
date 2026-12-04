@@ -292,7 +292,8 @@ async function paintClouds(canvas: HTMLCanvasElement, x: number, y: number, z: n
 
 export interface Vivid { base: google.maps.MapType; clouds: google.maps.MapType }
 
-const yesterday = (): string => { const d = new Date(Date.now() - 30 * 3600 * 1000); return d.toISOString().slice(0, 10); };
+// (the satellite picture of a day is only whole a day or two later: a nearer date came back blank, and no clouds showed)
+const yesterday = (): string => { const d = new Date(Date.now() - 56 * 3600 * 1000); return d.toISOString().slice(0, 10); };
 
 /** The two layers of the vivid map. (Call it only after Google Maps has loaded.) */
 export function createVivid(provinceAt: (lat: number, lng: number) => ProvinceId): Vivid {
