@@ -20,18 +20,10 @@ export const P = (x: number, y: number, z = 0): [number, number] => [(x - y) * K
 export interface Rect { x: number; y: number; w: number; d: number; /** Where a corridor's middle line runs, when it is not the middle of the box. */ xc?: number; yc?: number }
 
 interface Variant { w: number; d: number }
+// every room is the same size, whatever its kind or style: a one-slot room fills its cell (the size of the great hall) and a two-slot room fills two cells, so rooms always line up and furnishings are sized against one floor
+const FULL: Variant[] = [{ w: 1, d: 1 }];
 const VARIANTS: Partial<Record<RoomType, Variant[]>> = {
-  living: [{ w: 1, d: 1 }, { w: 0.92, d: 0.96 }, { w: 1, d: 0.84 }],
-  dining: [{ w: 1, d: 0.7 }, { w: 0.72, d: 1 }, { w: 0.92, d: 0.68 }],
-  kitchen: [{ w: 0.92, d: 0.88 }, { w: 1, d: 0.8 }, { w: 0.86, d: 0.96 }],
-  bedroom: [{ w: 0.86, d: 0.86 }, { w: 1, d: 0.8 }, { w: 0.8, d: 1 }],
-  bathroom: [{ w: 0.66, d: 0.78 }, { w: 0.78, d: 0.66 }, { w: 0.7, d: 0.7 }],
-  laundry: [{ w: 0.68, d: 0.74 }, { w: 0.76, d: 0.66 }, { w: 0.68, d: 0.68 }],
-  entertainment: [{ w: 0.98, d: 0.9 }, { w: 0.92, d: 1 }, { w: 0.9, d: 0.8 }],
-  game: [{ w: 0.96, d: 0.84 }, { w: 0.9, d: 0.95 }, { w: 1, d: 0.78 }],
-  workshop: [{ w: 0.94, d: 1 }, { w: 0.98, d: 0.86 }, { w: 0.9, d: 0.9 }],
-  garden: [{ w: 0.96, d: 0.9 }, { w: 0.92, d: 1 }, { w: 1, d: 0.84 }],
-  study: [{ w: 1, d: 1 }, { w: 1, d: 0.96 }, { w: 0.98, d: 1 }],
+  living: FULL, dining: FULL, kitchen: FULL, bedroom: FULL, bathroom: FULL, laundry: FULL, entertainment: FULL, game: FULL, workshop: FULL, garden: FULL, study: FULL, entry: FULL,
 };
 const hashOf = (s: string): number => {
   let h = 2166136261;

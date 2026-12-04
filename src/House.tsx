@@ -38,13 +38,13 @@ const SPOT: Record<string, { u: number; v: number; wall?: 'x' | 'y' }> = {
 const stretch = (k: number): number => Math.max(0, Math.min(1, 0.5 + (k - 0.5) * 1.22));
 /** How far a piece reaches along its wall (its width on screen, in the room's 1024-pixel picture), as WastelandMaps sizes them against the room, a little under. */
 const WIDTH: Record<string, number> = {
-  coatrack: 80, shoebench: 120, decon: 120, couch: 190, tv: 130, armchair: 105, coffeetable: 130, table: 215, punchbowl: 110, chinacabinet: 130, sinkcabinets: 210, fridge: 95, stove: 120, bed: 215, nightstand: 78, dresser: 140,
-  lamp: 62, toilet: 88, bathsink: 100, shower: 165, washer: 112, dryer: 108, ironingboard: 130, seating: 220, screen: 260, snackbar: 175, speakers: 92, pooltable: 195, bar: 250, dartboard: 100, pinball: 130, toolchest: 125,
+  coatrack: 105, shoebench: 155, decon: 150, couch: 190, tv: 130, armchair: 105, coffeetable: 130, table: 250, punchbowl: 110, chinacabinet: 130, sinkcabinets: 210, fridge: 95, stove: 120, bed: 215, nightstand: 78, dresser: 140,
+  lamp: 62, toilet: 115, bathsink: 130, shower: 210, washer: 145, dryer: 140, ironingboard: 165, seating: 220, screen: 260, snackbar: 175, speakers: 92, pooltable: 195, bar: 250, dartboard: 100, pinball: 130, toolchest: 125,
   armorstand: 95, craftingtable: 190, fishtank: 70, weaponrack: 105, statue: 90, plant: 90, corn: 165, tatoes: 165, mutfruit: 165, bookshelf: 130, desk: 185, guitar: 92, instrument: 92, piano: 150, harp: 105, drums: 125, easel: 100,
 };
 /** Pieces that are taller than wide and stand taller than their picture shows them (the picture is stretched upward from the foot): a cloak rack is a pole, a bookshelf a wall. */
 const TALL: Record<string, number> = { coatrack: 1.4, bookshelf: 1.28, chinacabinet: 1.25, dresser: 1.2, fridge: 1.2, armorstand: 1.32, statue: 1.3, lamp: 1.22, weaponrack: 1.15, fishtank: 1.2, easel: 1.18, speakers: 1.12, plant: 1.12, shoebench: 0.95, coffeetable: 0.95 };
-const SMALL = new Set(['entry', 'stairs', 'hallway', 'laundry', 'bathroom']);
+const SMALL = new Set(['stairs', 'hallway']);   // (every room has the same floor now: only the passages are small)
 
 const lootName = (id: string): string => LOOT.find((l) => l.id === id)?.name ?? id;
 const describe = (bag: LootBag): string => Object.entries(bag).filter(([, n]) => (n ?? 0) > 0).map(([k, n]) => `${n} ${lootName(k)}`).join(', ');
@@ -351,8 +351,7 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
     const b = boxOf(armsOf(room, has));
     const usable = Math.max(140, size.h - sheetH);
     const pad = 22;
-    // the question 'tear it down?' is asked over the room itself: the menu gives way and the room comes to the middle of the screen
-    if (mode === 'mid' && sure) return { cx: b.cx, cy: b.cy, k: Math.min(size.w / (b.w + 2 * pad), (size.h * 0.55) / (b.h + 2 * pad), 3.2), oy: 0 };
+    // (asking 'tear it down?' sends the view back to the middle of the room, above the menu that stays open, and the question is put over the room)
     const kMid = Math.min(size.w / (b.w + 2 * pad), usable / (b.h + 2 * pad), 3.2);
     // (with a piece in hand there is no menu, so the camera comes in on the room to give the piece room to be dragged)
     if (mode === 'mid' && !placing) return { cx: b.cx, cy: b.cy, k: kMid, oy: -(size.h - usable) / 2 };
@@ -783,7 +782,7 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
     setPreview({ ...preview, extra: { ...preview.extra, side: order[(at0 + 1) % 4] } });
   };
   const whyNo = focus !== null ? whyNotDemolish(vault, focus) : null;
-  const sheetOpen = mode === 'mid' && !!room && !placing && !cell && !sure;
+  const sheetOpen = mode === 'mid' && !!room && !placing && !cell;
 
   return (
     <div className="em-house-body em-scene-body">
@@ -910,7 +909,7 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
           </div>
         )}
         {sure && mode === 'mid' && room && focus !== null && (
-          <div className="em-bldg-confirm" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
+          <div className="em-bldg-confirm" style={{ top: Math.max(100, (size.h - sheetH) / 2) }} onPointerDown={(e) => e.stopPropagation()} onClick={(e) => e.stopPropagation()}>
             <b>TEAR DOWN THE {roomDef(room.type).name.toUpperCase()}?</b>
             <p className="em-fine">Half of what it cost comes back, picked at random. The furniture goes with it.</p>
             <div className="em-card-buttons">
@@ -1031,6 +1030,13 @@ function seedHouse(now: number): VaultHome {
   if (new URLSearchParams(window.location.search).get('seedhouse') === '3') {
     // small rooms (bathhouse, washhouse) set against bigger ones with no hallway between: the doorways get short passages across the gap
     b('bathroom', ec + 1, er); b('living', ec + 2, er); b('laundry', ec + 2, er - 1); b('bedroom', ec + 1, er - 1); b('bathroom', ec + 3, er);
+    return v;
+  }
+  if (new URLSearchParams(window.location.search).get('seedhouse') === '4') {
+    // every kind of room, every piece of furniture in it: to judge the sizes of the pieces against the one floor
+    b('bathroom', ec + 1, er); b('living', ec + 2, er); b('bedroom', ec + 3, er); b('kitchen', ec + 4, er); b('study', ec + 5, er); b('dining', ec + 1, er - 1); b('laundry', ec + 2, er - 1);
+    b('entertainment', ec + 1, er + 1); b('game', ec + 3, er + 1); b('workshop', ec + 1, er + 2); b('garden', ec + 3, er + 2);
+    v.rooms.forEach((rm, i) => { for (const p of roomDef(rm.type).furniture) take(applyFurnish(checkIn(v, now), i, p.id, now, undefined)); });
     return v;
   }
   b('hallway', ec + 1, er); b('hallway', ec + 2, er); b('living', ec + 3, er); b('hallway', ec, er - 1); b('bedroom', ec, er - 2); b('hallway', ec + 1, er + 1); b('stairs', ec + 1, er + 2, 'b'); if (new URLSearchParams(window.location.search).has('wards')) { b('kitchen', ec + 3, er + 1); b('dining', ec + 3, er - 1); }
