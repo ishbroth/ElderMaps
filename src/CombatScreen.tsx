@@ -109,7 +109,7 @@ export default function CombatScreen({ enchants, held = '', title, imageUrl, pla
       if (off) return;
       if (!loaded) { setPhase('error'); return; }
       bg.current = img; setRatio(img.naturalWidth / img.naturalHeight);
-      const ids = [...new Set([...plan.enemies, ...(plan.boss ? [plan.boss] : []), 'dragon', 'dragonb', 'dragonc', 'dragong', 'dragont', 'dragonq', ...(plan.boss === 'giantchief' ? ['giant'] : [])].map((id) => (id === 'giantchief' ? 'giant' : id)))];
+      const ids = [...new Set([...plan.enemies, ...(plan.boss ? [plan.boss] : []), 'dragon', 'dragonb', 'dragonc', 'dragong', 'dragont', 'dragonq', 'dragonu', ...(plan.boss === 'giantchief' ? ['giant'] : [])].map((id) => (id === 'giantchief' ? 'giant' : id)))];
       assets.current = await loadCombatAssets(ids, ITEM_CLASSES.map((c) => weaponAt(c, (arsenal[c] || 1) as 1 | 2 | 3 | 4).art));
       if (off) return;
       const seen = analyzeSpawns(img, { ...spawns, ...DEFAULT_SPAWNS, ...spawns });

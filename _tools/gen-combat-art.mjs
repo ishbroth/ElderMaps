@@ -117,6 +117,16 @@ const FLYQ = {
   q7: 'Braking in mid-air to hover, seen from the front: the wings flared wide and swept upward, the belly and talons thrust forward, the head raised, the tail low.',
 };
 for (const [k, v] of Object.entries(FLYQ)) { WEAPONS['dragonq' + k.slice(1)] = FLYPIC(v); REFS['dragonq' + k.slice(1)] = ['dragong', 'dragonc0']; }
+// the headings between the side picture and the front and rear pictures: every one has three wing positions. The side picture facing left is dragonq0/3/4; these are the rest (the right-facing ones are the same turned about).
+//   1: front-left three-quarter (flying toward the viewer and to the viewer's left)   2: straight toward the viewer   6: straight away (from behind)   7: rear-left three-quarter (flying away to the viewer's left)
+const HEAD = {
+  1: 'Seen from the FRONT-LEFT, a three-quarter view from a little below: the dragon is flying toward the viewer and across to the viewer\'s LEFT, its head turned toward the viewer and to the left, its body angled, its tail trailing behind to the right and away.',
+  2: 'Seen from DIRECTLY IN FRONT, flying straight TOWARD the viewer, the face looking at us from a little below, the neck forward, the body foreshortened, the tail hidden behind.',
+  6: 'Seen from DIRECTLY BEHIND and a little above, flying straight AWAY from the viewer: we see the back of its head and neck, its back and the wings from behind, and the tail trailing toward us. NOT facing us.',
+  7: 'Seen from BEHIND and to the LEFT, a three-quarter view from a little above: the dragon is flying away from the viewer and across to the viewer\'s LEFT, we see its back, the back of its head turned away to the left, and its tail trailing toward us and to the right. NOT facing us.',
+};
+const WING = ['The wings are raised high at the top of a wing beat, membranes stretched.', 'The wings are spread wide and held level in a shallow V, gliding.', 'The wings are swept down at the bottom of a wing beat.'];
+for (const [h, v] of Object.entries(HEAD)) for (let p = 0; p < 3; p++) { WEAPONS['dragonu' + h + p] = FLYPIC(v + ' ' + WING[p] + ' The legs are tucked under the body.'); REFS['dragonu' + h + p] = ['dragong', 'dragonc0']; }
 // the dragon circling a city seen going AWAY from the viewer (from behind) and coming TOWARD the viewer (from the front), each in three steps of a wing beat
 const FLYR = {
   r0: 'Seen from DIRECTLY BEHIND and a little above, flying AWAY from the viewer: we see the back of the head and neck, the back, the spread wings from behind and the tail trailing toward us. The wings are raised high at the top of a wing beat, membranes stretched. The legs are tucked under the body. NOT facing us.',
