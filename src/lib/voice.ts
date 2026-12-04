@@ -91,7 +91,7 @@ export function speak(raw: string, onEnd?: () => void): void {
   const rv = roadVoice();
   synth.cancel();
   const u = new SpeechSynthesisUtterance(text);
-  u.pitch = rv.pitch;
+  u.pitch = rv.pitch; u.volume = 1;
   u.rate = rv.rate;
   const voice = pickVoice(rv);
   if (voice) { u.voice = voice; u.lang = voice.lang; } else u.lang = 'en-GB';
@@ -105,7 +105,7 @@ export function speak(raw: string, onEnd?: () => void): void {
     if (started || synth.speaking) return;
     synth.cancel();
     const plain = new SpeechSynthesisUtterance(text);
-    plain.pitch = rv.pitch; plain.rate = rv.rate; plain.lang = 'en-US';
+    plain.pitch = rv.pitch; plain.volume = 1; plain.rate = rv.rate; plain.lang = 'en-US';
     plain.onstart = () => { if (rv.layer && rv.layer !== 'hiss') voiceLayer(rv.layer, (text.length * 0.075) / Math.max(0.4, rv.rate), text); };
     plain.onend = done; plain.onerror = done;
     synth.speak(plain);

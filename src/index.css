@@ -1208,3 +1208,21 @@ button { font: inherit; }
 .em-embark .em-embark-icon { display: block; height: 100%; width: 100%; }
 .em-nav-walk { display: inline-flex; align-items: center; justify-content: center; }
 .em-nav-walk.on { background: #3b2a1a; color: #e9dcb8; }
+
+/* the traveller on the map: a rider on a horse, or on foot (getting down from the horse, and back up on it, when the way of travelling is changed) */
+.em-horse { position: absolute; inset: 0; }
+.em-walker { position: absolute; left: 50%; top: 46%; width: 40px; height: 48px; margin: -24px 0 0 -20px; opacity: 0; pointer-events: none; }
+.em-walker svg { display: block; width: 40px; height: 48px; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.5)); overflow: visible; }
+.em-man-l, .em-man-r, .em-man-ar, .em-man-al { animation: em-stride 0.5s ease-in-out infinite alternate; }
+.em-man-r, .em-man-ar { animation-direction: alternate-reverse; }
+@keyframes em-stride { from { transform: translateY(-3px); } to { transform: translateY(3px); } }
+.em-rider[data-mode='walk'] .em-horse { display: none; }
+.em-rider[data-mode='walk'] .em-walker { opacity: 1; transform: translateY(4px); }
+.em-rider[data-mode='dismount'] .em-horse { animation: em-horse-out 1.4s ease-in forwards; }
+.em-rider[data-mode='dismount'] .em-walker { animation: em-man-off 1.4s ease-in-out forwards; }
+.em-rider[data-mode='mount'] .em-horse { animation: em-horse-in 1.4s ease-out forwards; }
+.em-rider[data-mode='mount'] .em-walker { animation: em-man-on 1.4s ease-in-out forwards; }
+@keyframes em-horse-out { 0%, 25% { opacity: 1; transform: none; } 75%, 100% { opacity: 0; transform: translateY(-16px); } }
+@keyframes em-man-off { 0% { opacity: 0; transform: translate(0, -2px) scale(0.9); } 14% { opacity: 1; transform: translate(0, -2px) scale(1); } 46%, 66% { opacity: 1; transform: translate(32px, 2px); } 100% { opacity: 1; transform: translate(0, 4px); } }
+@keyframes em-horse-in { 0% { opacity: 0; transform: translate(-36px, 10px); } 35% { opacity: 1; transform: translate(-36px, 10px); } 80%, 100% { opacity: 1; transform: none; } }
+@keyframes em-man-on { 0%, 35% { opacity: 1; transform: translate(0, 4px); } 80% { opacity: 1; transform: translate(0, -3px) scale(0.95); } 100% { opacity: 0; transform: translate(0, -3px) scale(0.9); } }

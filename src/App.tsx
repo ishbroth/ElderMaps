@@ -1247,6 +1247,20 @@ export default function App() {
       if (walkingNow === undefined) speak(recalcLine());
     } finally { rerouting.current = false; }
   };
+  // the rider on the map gets down from the horse when walking is chosen, and up on it again when riding is
+  const riderMode = useRef<'ride' | 'walk'>('ride');
+  const riderTimer = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    const el = riderEl.current;
+    if (!trip) { riderMode.current = 'ride'; return; }
+    if (!el) return;
+    const want: 'ride' | 'walk' = trip.walking ? 'walk' : 'ride';
+    if (riderMode.current === want) return;
+    riderMode.current = want;
+    window.clearTimeout(riderTimer.current);
+    el.dataset.mode = want === 'walk' ? 'dismount' : 'mount';
+    riderTimer.current = window.setTimeout(() => { el.dataset.mode = want; }, 1450);
+  }, [trip?.walking, !!trip]); // eslint-disable-line react-hooks/exhaustive-deps
   /** The walking man: on foot instead of riding (and back): the road is asked for again, the other way of travelling, from where the rider is. */
   const toggleWalking = async () => {
     const t = tripRef.current;
