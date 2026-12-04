@@ -26,7 +26,16 @@ export const FLIGHT_METERS = 4_000_000;
 
 export const isOverseas = (from: LatLng, to: LatLng): boolean => distanceMeters(from, to) > FLIGHT_METERS;
 
-const plain = (html: string): string => html.replace(/<div[^>]*>.*?<\/div>/gi, ' ').replace(/<[^>]+>/g, '').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim();
+/** What a step says without the places named along the way ("Pass by the 7-Eleven (on the right in 300 ft)", "Entering Chula Vista", "turn left after the bridge"): only the turn and the road are kept. */
+export function withoutLandmarks(t: string): string {
+  return t
+    .replace(/\s*\((?:[^)]*\b(?:on the|in|at)\b[^)]*)\)/gi, '')
+    .replace(/\b(?:pass(?:ing)?\s+by|go\s+past|continue\s+past|drive\s+past)\b[^.]*\.?/gi, ' ')
+    .replace(/\b(?:entering|restricted usage road|toll road|this road has tolls)\b[^.]*\.?/gi, ' ')
+    .replace(/\s+(?:at|after|before|by|near|past|opposite)\s+the\s+[^.,]+$/i, '')
+    .replace(/\s+/g, ' ').replace(/\s+\./g, '.').trim();
+}
+const plain = (html: string): string => withoutLandmarks(html.replace(/<div[^>]*>.*?<\/div>/gi, ' ').replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim());
 
 const toPoint = (p: { lat: number | (() => number); lng: number | (() => number) }): LatLng => ({
   lat: typeof p.lat === 'function' ? p.lat() : p.lat,
@@ -34,11 +43,11 @@ const toPoint = (p: { lat: number | (() => number); lng: number | (() => number)
 });
 
 /** Google's Routes service. Null if it cannot be asked (the service is not switched on for this key, or there is no connection); 'none' if there is no road. */
-async function viaGoogle(from: LatLng, to: LatLng): Promise<NavRoute | 'none' | null> {
+async function viaGoogle(from: LatLng, to: LatLng, walking = false): Promise<NavRoute | 'none' | null> {
   try {
     await google.maps.importLibrary('routes');
     const { routes } = await google.maps.routes.Route.computeRoutes({
-      origin: from, destination: to, travelMode: 'DRIVING' as google.maps.TravelModeString, fields: ['path', 'legs', 'distanceMeters', 'durationMillis'],
+      origin: from, destination: to, travelMode: (walking ? 'WALKING' : 'DRIVING') as google.maps.TravelModeString, fields: ['path', 'legs', 'distanceMeters', 'durationMillis'],
     });
     const route = routes?.[0];
     const leg = route?.legs?.[0];
@@ -99,9 +108,9 @@ interface OsrmStep { distance: number; name: string; geometry: { coordinates: [n
  * The open road-routing service (OSRM, built on OpenStreetMap) as the second choice: it needs no key, so the navigation still works on this map when Google's
  * routing is not switched on. Null if it cannot be reached; 'none' if there is no road.
  */
-async function viaOsrm(from: LatLng, to: LatLng): Promise<NavRoute | 'none' | null> {
+async function viaOsrm(from: LatLng, to: LatLng, walking = false): Promise<NavRoute | 'none' | null> {
   try {
-    const url = `https://router.project-osrm.org/route/v1/driving/${from.lng},${from.lat};${to.lng},${to.lat}?overview=full&geometries=geojson&steps=true`;
+    const url = `${walking ? 'https://routing.openstreetmap.de/routed-foot/route/v1/foot' : 'https://router.project-osrm.org/route/v1/driving'}/${from.lng},${from.lat};${to.lng},${to.lat}?overview=full&geometries=geojson&steps=true`;
     const res = await fetch(url);
     if (!res.ok) return null;
     const json = (await res.json()) as { code: string; routes?: { distance: number; duration: number; geometry: { coordinates: [number, number][] }; legs: { steps: OsrmStep[] }[] }[] };
@@ -133,11 +142,11 @@ function overDailyRoutes(): boolean {
   return false;
 }
 
-export async function requestRoute(from: LatLng, to: LatLng): Promise<RouteAnswer> {
-  const first = overDailyRoutes() ? null : await viaGoogle(from, to);
+export async function requestRoute(from: LatLng, to: LatLng, walking = false): Promise<RouteAnswer> {
+  const first = overDailyRoutes() ? null : await viaGoogle(from, to, walking);
   if (first === 'none') return { kind: 'no_route' };
   if (first) return { kind: 'route', route: first };
-  const second = await viaOsrm(from, to);
+  const second = await viaOsrm(from, to, walking);
   if (second === 'none') return { kind: 'no_route' };
   if (second) return { kind: 'route', route: second };
   return { kind: 'unavailable' };

@@ -50,6 +50,7 @@ import Coin from './Coin';
 import { savedFaceIds } from './lib/faceid';
 import { buzz, hapticsEnabled, setHapticsEnabled } from './lib/haptics';
 import VoiceButton from './VoiceButton';
+import HorseRider from './HorseRider';
 import { aheadLine, distanceSaid, nordify, recalcLine, setVoiceEnabled, speak, stopSpeaking, voiceAvailable, voiceEnabled } from './lib/voice';
 import { loadWorld, type Metro, type World } from './lib/world';
 import TornFrame from './TornFrame';
@@ -199,7 +200,7 @@ export default function App() {
   /** What the large map shows now (for the Quests list), and what the open Town Atlas shows. */
   const [nearby, setNearby] = useState<Spot[]>([]);
   const [legendSpots, setLegendSpots] = useState<Spot[]>([]);
-  const [trip, setTrip] = useState<{ to: Spot; route: NavRoute; step: number; toTurn: number; remaining: number; gps: boolean } | null>(null);
+  const [trip, setTrip] = useState<{ to: Spot; route: NavRoute; step: number; toTurn: number; remaining: number; gps: boolean; walking?: boolean } | null>(null);
   const [zoomShown, setZoomShown] = useState(4);
   /** The realm the traveller is in now (the map's middle): the herbs are called by its names. */
   const [region, setRegion] = useState<string | null>(null);
@@ -1198,6 +1199,12 @@ export default function App() {
       if (savedView.current) { map.setCenter(savedView.current.center); map.setZoom(Math.min(MAX_ZOOM, savedView.current.zoom)); }
     }
   }, [clearRoad]);
+  /** END pressed before the arrival: the road is closed and the guide says the route was cut short. */
+  const endEarly = useCallback(() => {
+    const early = tripRef.current !== null && !arrived.current;
+    endTrip();
+    if (early && voiceEnabled()) speak('Route truncated');
+  }, [endTrip]);
 
   function arrive(to: Spot) {
     if (arrived.current) return; // (every position fix near the end came here, and the line was started over each time)
@@ -1218,13 +1225,14 @@ export default function App() {
   const lastReroute = useRef(0);
   const rerouting = useRef(false);
   /** The rider has left the way: a new road to the same place from here; the line, the steps and the voice start over on it. */
-  const rerouteFrom = async (here: LatLng) => {
+  const rerouteFrom = async (here: LatLng, walkingNow?: boolean) => {
     const t = tripRef.current, map = mapRef.current;
     if (!t || !map || rerouting.current) return;
     rerouting.current = true; lastReroute.current = Date.now();
     try {
-      say('FINDING THE ROAD AGAIN…');
-      const answer = await requestRoute(here, { lat: t.to.lat, lng: t.to.lng });
+      const onFoot = walkingNow ?? !!t.walking;
+      if (walkingNow === undefined) say('FINDING THE ROAD AGAIN…');
+      const answer = await requestRoute(here, { lat: t.to.lat, lng: t.to.lng }, onFoot);
       const cur = tripRef.current;
       if (answer.kind !== 'route' || !cur) return;
       const route = answer.route;
@@ -1232,12 +1240,20 @@ export default function App() {
       { const cum = [0]; for (let i = 1; i < route.path.length; i++) cum.push(cum[i - 1] + distanceMeters(route.path[i - 1], route.path[i])); routeCum.current = cum; }
       fogRoute.current = thin(route.path, 1500);
       offCount.current = 0;
-      const nt = { ...cur, route, step: 0, toTurn: route.steps[0]?.meters ?? 0, remaining: route.meters };
+      const nt = { ...cur, route, step: 0, toTurn: route.steps[0]?.meters ?? 0, remaining: route.meters, walking: onFoot };
       tripRef.current = nt; setTrip(nt);
       stage.current = { step: -1, n: 0 };
       spokenStep.current = -1; spokenNear.current = -1;
-      speak(recalcLine());
+      if (walkingNow === undefined) speak(recalcLine());
     } finally { rerouting.current = false; }
+  };
+  /** The walking man: on foot instead of riding (and back): the road is asked for again, the other way of travelling, from where the rider is. */
+  const toggleWalking = async () => {
+    const t = tripRef.current;
+    if (!t || rerouting.current) return;
+    const fix = await getFix({ timeout: 5000, maximumAge: 30_000 }).then((x) => ({ lat: x.lat, lng: x.lng })).catch(() => null);
+    const here = fix ?? t.route.steps[t.step]?.start ?? t.route.path[0];
+    await rerouteFrom(here, !t.walking);
   };
   // how far a place on the open card is from the person, and about how long it takes
   const [cardFix, setCardFix] = useState<LatLng | null>(null);
@@ -1266,7 +1282,17 @@ export default function App() {
       return;
     }
     arrived.current = false; offCount.current = 0; lastReroute.current = 0;
-    { let near: { country: string } | null = null, gap = 200_000; for (const m of world?.metros ?? []) { const d = distanceMeters(from, { lat: m.lat, lng: m.lng }); if (d < gap) { gap = d; near = m; } } setUnits(unitsForCountry(near?.country)); }
+    {
+      // the units of the road are those of the country the rider is in (asked of Google; the nearest city is only the fallback, and near a border it can be the one across it)
+      let country: string | undefined;
+      try {
+        const { Geocoder } = (await google.maps.importLibrary('geocoding')) as google.maps.GeocodingLibrary;
+        const found = await Promise.race([new Geocoder().geocode({ location: from }), new Promise<null>((r) => window.setTimeout(() => r(null), 2500))]);
+        country = found?.results?.flatMap((r) => r.address_components).find((c) => c.types.includes('country'))?.short_name;
+      } catch { /* the nearest city, then */ }
+      if (!country) { let near: { country: string } | null = null, gap = 200_000; for (const m of world?.metros ?? []) { const d = distanceMeters(from, { lat: m.lat, lng: m.lng }); if (d < gap) { gap = d; near = m; } } country = near?.country; }
+      setUnits(unitsForCountry(country));
+    }
     const answer = await requestRoute(from, dest);
     if (answer.kind === 'no_route') { say(`NO ROAD LEADS THERE: FLIGHTS TO ${to.real.toUpperCase()}`); void openExternal(flightsUrl(placeWords)); return; }   // (it is across the water)
     if (answer.kind !== 'route') { say('THE ROAD CANNOT BE DRAWN RIGHT NOW'); return; }
@@ -1592,7 +1618,7 @@ export default function App() {
             {cardFix && (() => { const m = distanceMeters(cardFix, { lat: selected.lat, lng: selected.lng }); return <p className="em-card-trip">{formatDistance(m)} from you · {formatMinutes(estimateSeconds(m))}</p>; })()}
             {(!cleared.has(selected.id) || !seen.has(selected.id)) && (() => { const q = questOf(selected); const done = cleared.has(selected.id); return <>{!done && <p className="em-card-blurb em-card-foes">{selected.kind === 'crest' || selected.kind === 'town' ? '[GATES UNDER SIEGE]' : `FOES: ${q.foes}`}</p>}<p className="em-card-blurb em-card-foes">{done ? 'HELD' : 'SPOILS'}: {q.spoils}</p></>; })()}
             {account.session && !ledgerReady ? <GlimpseProgress long={false} fast /> : <div className="em-card-buttons em-card-buttons-one">
-              <button type="button" className="em-btn em-embark" onClick={() => void startTravel(selected)} aria-label="Embark: ride there" title="Embark: ride to this place"><img src={`${import.meta.env.BASE_URL}rider/rider-0.webp`} alt="" draggable={false} /></button>
+              <button type="button" className="em-btn em-embark" onClick={() => void startTravel(selected)} aria-label="Embark: ride there" title="Embark: ride to this place"><HorseRider className="em-embark-icon" /></button>
               <button type="button" className="em-btn em-btn-ghost" onClick={() => { setPurgeNow(false); setViewing(selected); }}>LEGEND</button>
               {selected.pic === 'hearth' && (cleared.has(selected.id) || vacations.some((v) => v.placeId === selected.id))
                 ? <button type="button" className="em-btn" onClick={() => openHouse(vacations.some((v) => v.placeId === selected.id) ? selected.id : null)}>ENTER</button>
@@ -1654,8 +1680,11 @@ export default function App() {
             </div>
             <div className="em-nav-buttons">
               {voiceAvailable() && <VoiceButton on={voiceOn} onToggle={() => { setVoiceEnabled(!voiceOn); setVoiceOn(!voiceOn); }} onNote={say} signedIn={!!account.session} septims={account.septims} onNeedsAccount={() => setAccountOpen(true)} onSpent={() => void account.refresh()} />}
+              <button type="button" className={'em-btn em-nav-walk' + (trip.walking ? ' on' : ' em-btn-ghost')} onClick={() => void toggleWalking()} aria-pressed={!!trip.walking} aria-label={trip.walking ? 'Back to riding directions' : 'Walking directions'} title={trip.walking ? 'Walking directions' : 'Riding directions'}>
+                <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="13.5" cy="4.2" r="1.9" fill="currentColor" /><path d="M12.6 8.6 11 14.2M12.6 9.6 9.2 12.4M12.8 9.6l3.6 2.4M11 14.2l-3 7M11 14.2l3.4 3.2.8 4" /></svg>
+              </button>
               {!trip.gps && <button type="button" className="em-btn em-btn-ghost" onClick={nextStep}>NEXT</button>}
-              <button type="button" className="em-btn" onClick={endTrip}>END</button>
+              <button type="button" className="em-btn" onClick={endEarly}>END</button>
             </div>
           </div>
           );

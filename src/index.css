@@ -1202,3 +1202,9 @@ button { font: inherit; }
 /* the lines under a quest in the lists: smaller */
 .em-ledger-name small.em-quest-line { font-size: 9px; letter-spacing: 0.04em; opacity: 0.85; }
 .em-world-on .em-streets-canvas { display: none !important; }
+
+/* the embark button: a horse and rider from the side, a little wider; the walking button beside the voice one */
+.em-embark { flex: 0 0 66px !important; width: 66px; min-width: 66px !important; color: #e9dcb8; }
+.em-embark .em-embark-icon { display: block; height: 100%; width: 100%; }
+.em-nav-walk { display: inline-flex; align-items: center; justify-content: center; }
+.em-nav-walk.on { background: #3b2a1a; color: #e9dcb8; }

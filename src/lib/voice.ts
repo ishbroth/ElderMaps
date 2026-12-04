@@ -24,18 +24,20 @@ export interface RoadVoice {
   id: string; name: string; pitch: number; rate: number; free: boolean; lang: RegExp; gender: 'm' | 'f'; blurb: string;
   /** Languages of voices the phone may have that give the English its accent (tried first: a Swedish voice reading English has a Swedish accent). */
   accent?: RegExp;
+  /** Names of voices on a phone that suit this race best (tried before anything else). */
+  prefer?: RegExp;
   /** What is played under the voice. */
   layer?: 'purr' | 'growl' | 'shimmer' | 'hiss';
 }
 export const ROAD_VOICES: RoadVoice[] = [
   { id: 'imperial', name: 'IMPERIAL', pitch: 0.98, rate: 1.1, free: true, lang: /en-GB/i, gender: 'm', blurb: 'a brisk, cheerful Cyrodiilic guide' },
-  { id: 'nord', name: 'NORD', pitch: 0.18, rate: 0.82, free: false, lang: /en-(GB|AU)/i, gender: 'm', accent: /^(sv|nb|no|nn|da|is)\b/i, blurb: 'a booming, deep northern voice with a Swedish ring' },
+  { id: 'nord', name: 'NORD', pitch: 0.5, rate: 0.9, free: false, lang: /en-US/i, gender: 'm', prefer: /\b(aaron|evan|nathan|tom|alex|fred|lee|arthur)\b/i, blurb: 'a big, booming, plain-spoken northern voice' },
   { id: 'breton', name: 'BRETON', pitch: 1.0, rate: 0.95, free: false, lang: /en-(IE|GB)/i, gender: 'f', blurb: 'a lilting, courtly voice' },
-  { id: 'redguard', name: 'REDGUARD', pitch: 0.7, rate: 1.0, free: false, lang: /en-(ZA|AU|IN)/i, gender: 'm', accent: /^ar\b/i, blurb: 'a warm, swift desert voice with an Arabian lilt' },
+  { id: 'redguard', name: 'REDGUARD', pitch: 0.7, rate: 1.0, free: false, lang: /en-US/i, gender: 'm', prefer: /\b(reed|eddy|aaron|evan|nathan)\b/i, blurb: 'a warm, swift, rhythmic voice' },
   { id: 'dunmer', name: 'DUNMER', pitch: 0.62, rate: 0.8, free: false, lang: /en-(ZA|IE)/i, gender: 'm', blurb: 'a dry, grim ash-land rasp' },
   { id: 'altmer', name: 'ALTMER', pitch: 1.4, rate: 0.76, free: false, lang: /en-GB/i, gender: 'f', layer: 'shimmer', blurb: 'a high, dreamy, angelic golden voice' },
   { id: 'bosmer', name: 'BOSMER', pitch: 1.1, rate: 1.1, free: false, lang: /en-(AU|NZ)/i, gender: 'f', blurb: 'a quick, playful forest voice' },
-  { id: 'orsimer', name: 'ORSIMER', pitch: 0.05, rate: 0.62, free: false, lang: /en-US|en-ZA/i, gender: 'm', layer: 'growl', blurb: 'a deep, booming, growling voice' },
+  { id: 'orsimer', name: 'ORSIMER', pitch: 0, rate: 0.6, free: false, lang: /en-US|en-ZA/i, gender: 'm', layer: 'growl', prefer: /\b(ralph|bad news|fred|albert|bruce|rocko)\b/i, blurb: 'a deep, booming, growling voice' },
   { id: 'khajiit', name: 'KHAJIIT', pitch: 0.55, rate: 0.84, free: false, lang: /en-US|en-ZA/i, gender: 'm', layer: 'purr', blurb: 'a smooth voice with a low purr now and then' },
   { id: 'argonian', name: 'ARGONIAN', pitch: 0.28, rate: 0.7, free: false, lang: /en-US|en-ZA/i, gender: 'm', layer: 'hiss', blurb: 'a low, slow voice that hisses at the end of its words' },
 ];
@@ -62,6 +64,8 @@ function pickVoice(rv: RoadVoice): SpeechSynthesisVoice | undefined {
   const isF = (v: SpeechSynthesisVoice) => FEMALE.test(v.name);
   const sex = (v: SpeechSynthesisVoice) => (rv.gender === 'f' ? isF(v) : !isF(v));
   const deep = (v: SpeechSynthesisVoice) => /daniel|ryan|george|arthur|oliver|thomas|google uk english male|male/i.test(v.name);
+  // a voice the race is best known by, where the phone has it
+  if (rv.prefer) { const named = window.speechSynthesis.getVoices().find((v) => /^en/i.test(v.lang) && rv.prefer?.test(v.name)); if (named) return named; }
   // a voice of the accent's own language, if the phone has one (it reads the English with that accent)
   if (rv.accent) { const all = window.speechSynthesis.getVoices(); const acc = all.find((v) => rv.accent?.test(v.lang.replace('_', '-')) && !isF(v)) ?? all.find((v) => rv.accent?.test(v.lang.replace('_', '-'))); if (acc) return acc; }
   return voices.find((v) => rv.lang.test(v.lang.replace('_', '-')) && sex(v) && (rv.gender === 'f' || deep(v)))
