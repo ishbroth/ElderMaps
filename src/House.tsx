@@ -210,7 +210,7 @@ export default function House({ account, onClose, local, vaultKey, title }: { ac
         </div>
       )}
 
-      <Scene styleNode={<div className="em-stylebar" role="group" aria-label="Style for the next room"><span className="em-stylelabel">STYLE:</span><button type="button" className={'em-stylebox' + (owns(style) ? '' : ' locked')} onClick={() => tapStyle(style)} title="The style of the next room">{STYLE_LIST.find(([id]) => id === style)?.[1] ?? ''}{owns(style) ? '' : <small>🔒 400</small>}</button><div className="em-stylemenu-arrows"><button type="button" aria-label="Previous style" onClick={() => stepStyle(-1)}>▲</button><button type="button" aria-label="Next style" onClick={() => stepStyle(1)}>▼</button></div></div>} style={style} homeStyle={styles.home as Style} ownsStyle={owns(style)} septims={account.septims} onBuyStyle={async (id) => { await buyStyle(id as Style, false); return owns(id) || true; }} vault={vault} level={level} setLevel={setLevel} loot={account.loot} busy={busy} act={act} />
+      <Scene reload={async () => { const r = await call({ action: 'visit' }); if (!r.vault) return null; const v = normalize(r.vault); setVault(v); return v; }} styleNode={<div className="em-stylebar" role="group" aria-label="Style for the next room"><span className="em-stylelabel">STYLE:</span><button type="button" className={'em-stylebox' + (owns(style) ? '' : ' locked')} onClick={() => tapStyle(style)} title="The style of the next room">{STYLE_LIST.find(([id]) => id === style)?.[1] ?? ''}{owns(style) ? '' : <small>🔒 400</small>}</button><div className="em-stylemenu-arrows"><button type="button" aria-label="Previous style" onClick={() => stepStyle(-1)}>▲</button><button type="button" aria-label="Next style" onClick={() => stepStyle(1)}>▼</button></div></div>} style={style} homeStyle={styles.home as Style} ownsStyle={owns(style)} septims={account.septims} onBuyStyle={async (id) => { await buyStyle(id as Style, false); return owns(id) || true; }} vault={vault} level={level} setLevel={setLevel} loot={account.loot} busy={busy} act={act} />
     </div>
   );
 }
@@ -251,8 +251,8 @@ type Cam = { cx: number; cy: number; k: number; oy: number };
  *   - close the menu (or tap empty space): the camera comes in on the room, close up, and the whole picture can be dragged about;
  *   - tap another room: the camera recentres on it, pulls back to the middle view and its menu opens; tap empty space: back out to the whole floor.
  */
-function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, vault, level, setLevel, loot, busy, act }: {
-  styleNode: React.ReactNode; style: Style; homeStyle: Style; ownsStyle: boolean; septims: number; onBuyStyle: (id: string) => Promise<boolean>; vault: VaultHome; level: number; setLevel: (l: number) => void; loot: Record<string, number>; busy: boolean; act: (b: Record<string, unknown>) => Promise<boolean>;
+function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, vault, level, setLevel, loot, busy, act, reload }: {
+  styleNode: React.ReactNode; style: Style; homeStyle: Style; ownsStyle: boolean; septims: number; onBuyStyle: (id: string) => Promise<boolean>; vault: VaultHome; level: number; setLevel: (l: number) => void; loot: Record<string, number>; busy: boolean; act: (b: Record<string, unknown>) => Promise<boolean>; /** Asks the house again what it holds now (and shows it). */ reload: () => Promise<VaultHome | null>;
 }) {
   const decon = hasDecon(vault);
   const canUp = hasWayDown(vault, level);
@@ -376,6 +376,7 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
     const step = (t: number) => {
       const e = 1 - Math.pow(1 - Math.min(1, (t - t0) / 520), 3);
       apply({ cx: from.cx + (to.cx - from.cx) * e, cy: from.cy + (to.cy - from.cy) * e, k: from.k * Math.pow(to.k / from.k, e), oy: from.oy + (to.oy - from.oy) * e });
+      if (placingRef.current) setSettled((n) => n + 1);   // (the ticks beside a piece in hand are placed from the camera: they follow it as it comes in)
       if (t - t0 < 520) flight.current = requestAnimationFrame(step); else setSettled((n) => n + 1);
     };
     flight.current = requestAnimationFrame(step);
@@ -491,7 +492,19 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
     if (!p || busy || focus === null) return;
     if (!fits(p)) { setSay('It does not fit there: it is over another piece or off the floor.'); return; }
     const at2 = { u: p.u, v: p.v, ...(p.swap ? { swap: true } : {}) };
-    const run = async (pay: boolean) => { const ok = await act(p.isNew ? { action: 'furnish', room: focus, item: p.item, at: at2, ...(pay ? { payShort: true } : {}) } : { action: 'place', room: focus, item: p.item, at: at2 }); if (ok) { setPlacing(null); setSay(''); } return ok; };
+    const run = async (pay: boolean) => {
+      let ok = await act(p.isNew ? { action: 'furnish', room: focus, item: p.item, at: at2, ...(pay ? { payShort: true } : {}) } : { action: 'place', room: focus, item: p.item, at: at2 });
+      if (!ok && p.isNew) {
+        // the answer may have been lost or late while the house had taken the piece: look again, and if it is in the room, it is set down (and moved to where it was put), not left in the hand as a second copy
+        const again = await reload();
+        if (again?.rooms[focus]?.furniture.includes(p.item)) {
+          await act({ action: 'place', room: focus, item: p.item, at: at2 });
+          ok = true;
+        }
+      }
+      if (ok) { setPlacing(null); setSay(''); }
+      return ok;
+    };
     if (p.isNew) await ask(furnishRecipe(vault, focus, p.item), run); else await run(false);
   };
   const cancel = () => { setPlacing(null); dragging.current = null; setSay(''); };
@@ -965,7 +978,7 @@ function BuildSheet({ styleNode, onPreview, vault, level, cell, loot, busy, done
             <p className="em-fine">A STAIRWELL MAKES ITS OTHER END ON THE FLOOR IT GOES TO. TO CHANGE YOUR MIND LATER, YOU HAVE TO DEMOLISH IT.</p>
             <ul className="em-build-list">
               {([['down', 'UP A FLOOR', level + 1], ['up', 'DOWN A FLOOR', level - 1]] as const).map(([d, name, to]) => { const why = stairWhy(d, shape); return (
-                <li key={d}><div><b>{name}</b><small>{why ?? `TO FLOOR ${to + 1}`}</small></div><button type="button" className="em-btn" disabled={!!why} onClick={() => { setDir(d); const fs2 = stairOptions(vault, level, cell.col, cell.row, d, shape); if (fs2.length > 1) { setSide(null); setStep('side'); } else goes(d, shape, fs2[0] ?? null); }}>CHOOSE</button></li>
+                <li key={d}><div><b>{name}</b><small>{why ?? `TO FLOOR ${to + 1}`}</small></div><button type="button" className="em-btn" disabled={!!why} onClick={() => { setDir(d); const fs2 = stairOptions(vault, level, cell.col, cell.row, d, shape); if (fs2.length > 1) { setSide(null); setStep('side'); } else goes(d, shape, fs2[0] ?? null); }}>BUILD</button></li>
               ); })}
             </ul>
             <div className="em-card-buttons"><button type="button" className="em-btn em-btn-ghost" onClick={() => setStep('shape')}>BACK</button></div>
@@ -1004,7 +1017,7 @@ function BuildSheet({ styleNode, onPreview, vault, level, cell, loot, busy, done
               <div><b>{d.name.toUpperCase()}</b><small>{d.slots > 1 ? `${d.slots} SLOTS · ` : ''}{why ? why : describe(recipe)}</small></div>
               <button type="button" className="em-btn" disabled={!!why || !affordable || busy} title={why ?? (affordable ? '' : 'Not enough loot')}
                 onClick={() => (stairs ? (setShape('straight'), setStep('shape')) : onPreview(d.id, {}, d.slots > 1 ? bestPlacement(vault, d.id, level, cell.col, cell.row) : undefined))}>
-                {why ? '—' : stairs ? 'CHOOSE' : 'PREVIEW'}
+                {why ? '—' : stairs ? 'BUILD' : 'PREVIEW'}
               </button>
             </li>
           );

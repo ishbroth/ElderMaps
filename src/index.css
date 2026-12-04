@@ -1162,3 +1162,12 @@ button { font: inherit; }
 .em-bldg-confirm { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 9; width: min(86%, 330px); padding: 14px; background: rgba(12, 16, 20, 0.97); border: 1px solid var(--sky-line, rgba(201, 194, 176, 0.6)); box-shadow: 0 8px 28px rgba(0, 0, 0, 0.6); text-align: center; }
 .em-bldg-confirm b { display: block; font-size: 13px; letter-spacing: 0.14em; margin-bottom: 4px; }
 .em-bldg-confirm .em-card-buttons { justify-content: center; }
+
+/* the ticks: centred in their boxes, the cancel and the turn larger; a tick that cannot be given yet stays a quiet tick (never red); buttons that cannot be used are subdued */
+.em-placebar button, .em-previewbar .em-placebar-x, .em-previewbar .em-placebar-ok, .em-previewbar .em-placebar-turn { display: inline-grid; place-items: center; padding: 0; line-height: 1; text-align: center; }
+.em-placebar button { width: 48px; height: 48px; font-size: 28px; border-radius: 50%; }
+.em-placebar .em-placebar-ok { font-size: 26px; }
+.em-previewbar .em-placebar-x, .em-previewbar .em-placebar-ok, .em-previewbar .em-placebar-turn { width: 58px; height: 52px; font-size: 30px; border: 1px solid rgba(201, 194, 176, 0.7); background: rgba(12, 16, 20, 0.95); color: #f2f2ee; cursor: pointer; }
+.em-previewbar .em-placebar-ok.em-buy { width: auto; min-width: 84px; padding: 0 12px; }
+.em-placebar-ok.blocked, .em-previewbar .em-placebar-ok.blocked, .em-previewbar .em-placebar-ok:disabled { background: rgba(60, 66, 72, 0.7) !important; border-color: rgba(150, 156, 162, 0.5) !important; color: rgba(200, 204, 208, 0.5) !important; }
+.em-sheet .em-btn:disabled, .em-build-list .em-btn:disabled { opacity: 0.38; cursor: default; }
