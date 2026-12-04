@@ -14,7 +14,22 @@ const [style, ...only] = process.argv.slice(2);
 if (!KEY || !STYLES[style]) { console.log('usage: <style> [name ...]'); process.exit(1); }
 
 /** The colours and materials of a style, for the ground (not its furnishings: the long descriptions made the painter put rugs and pots on the ground). */
-const PALETTE = { hlaalu: 'sun-baked coastal trading-town colours: warm sandy cream, pale plaster, terracotta clay and weathered timber' };
+const PALETTE = {
+  hlaalu: 'sun-baked coastal trading-town colours: warm sandy cream, pale plaster, terracotta clay and weathered timber',
+  nordic: 'cold northern colours: dark weathered timber, grey rough stone, peat-brown earth, frosted green-grey, iron',
+  breton: 'High Rock colours: cool grey fieldstone, slate blue-grey, dark oak, damp deep green, muted heraldic blue and red',
+  imperial: 'imperial colours: pale cut stone, warm marble cream, dark red clay tile, ochre, restrained gold',
+  argonian: 'swamp colours: dark wet mud, olive and murky green, rotting timber, reed straw, dull teal',
+  redguard: 'desert colours: bleached white and sand plaster, hot golden sandstone, deep blue and gold tile accents, dry khaki',
+  khajiit: 'Elsweyr colours: eroded layered saffron-orange and rose sandstone, dusty gold, deep purple and teal silk accents',
+  telvanni: 'fungal colours: pale cream, lavender and purple-grey organic surfaces, soft ochre, dusky mauve, damp spore-green',
+  redoran: 'volcanic ash colours: dark red-brown chitin and mudbrick, black basalt, rust, ash grey, dull ember orange',
+  velothi: 'ashland colours: dull ochre-grey and brown stone, dry cracked earth, dust, muted bronze',
+  bosmer: 'forest colours: living wood brown, rich leaf greens, moss, woven branch tan, dappled dark green',
+  altmer: 'Summerset colours: pale gold-white marble, ivory, soft sea-green, gilded highlights, light sky blue',
+  oblivion: 'Shivering Isles colours: twisted gnarled bark and melted-wax shapes, split between bright amber-gold and deep violet-purple, uncanny greens',
+  orcish: 'stronghold colours: heavy rough dark stone, black iron, bone-white, dull brown hide, ember-red glow',
+};
 const WHAT = {
   grass: 'grass and low meadow turf, short, a little uneven, in the colours of this land',
   scrub: 'dry scrubland: sparse tufts of dry grass and low shrubs over pale dusty soil',

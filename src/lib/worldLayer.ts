@@ -57,12 +57,47 @@ function texturesOf(style: string, done: () => void): Partial<Record<Tex, HTMLIm
   return set;
 }
 
+/** The average colour of a style's roof picture (roofA, roofB, roofC by kind): the colour its roofs are painted before the grain goes over. */
+const averages = new Map<string, [number, number, number]>();
+function averageOf(style: string, kind: number): [number, number, number] | null {
+  const key = style + kind;
+  const known = averages.get(key); if (known) return known;
+  const img = images.get(style)?.[(['roofA', 'roofB', 'roofC'] as Tex[])[kind]]; if (!img) return null;
+  const c = document.createElement('canvas'); c.width = c.height = 8; const g = c.getContext('2d'); if (!g) return null;
+  g.drawImage(img, 0, 0, 8, 8); const d = g.getImageData(0, 0, 8, 8).data; let r = 0, gg = 0, b = 0;
+  for (let i = 0; i < d.length; i += 4) { r += d[i]; gg += d[i + 1]; b += d[i + 2]; }
+  const n = d.length / 4, out: [number, number, number] = [r / n, gg / n, b / n]; averages.set(key, out); return out;
+}
 const mpp = (lat: number, zoom: number): number => (156543.03392 * Math.cos((lat * Math.PI) / 180)) / 2 ** zoom;
 const worldX = (lng: number, zoom: number): number => ((lng + 180) / 360) * 256 * 2 ** zoom;
 const worldY = (lat: number, zoom: number): number => { const s = Math.sin((lat * Math.PI) / 180); return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * 256 * 2 ** zoom; };
 const hash = (n: number): number => { const x = Math.sin(n * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); };
 const WIDTH_M = [0, 15, 12, 9.5, 7.5, 6, 3.4, 1.8];
 const classesAt = (z: number): number => (z < 13 ? 2 : z < 14 ? 3 : z < 15 ? 4 : z < 16 ? 5 : z < 17 ? 6 : 7);
+
+interface Districts { styles: string[]; m: Record<string, number[][]> }
+interface MetroLite { id: string; lat: number; lng: number }
+let districtsP: Promise<Districts | null> | null = null;
+const loadDistricts = (): Promise<Districts | null> => (districtsP ??= fetch(`${BASE}data/districts.json`).then((r) => (r.ok ? (r.json() as Promise<Districts>) : null)).catch(() => null));
+let metrosP: Promise<MetroLite[]> | null = null;
+const loadMetros = (): Promise<MetroLite[]> => (metrosP ??= fetch(`${BASE}data/metros-index.json`).then((r) => r.json() as Promise<MetroLite[]>).catch(() => []));
+/** The districts of a metro: its home style and the circles (in lat/lng, radius in metres) of its other styles, the first listed winning where they overlap. */
+interface Zone { style: string; lat: number; lng: number; r: number }
+interface Zones { home: string; circles: Zone[] }
+async function zonesOf(id: string, fallback: string): Promise<Zones> {
+  const [d, ms] = await Promise.all([loadDistricts(), loadMetros()]);
+  const m = ms.find((x) => x.id === id), row = d?.m[id];
+  if (!d || !m || !row) return { home: fallback, circles: [] };
+  const name = (n: number): string => d.styles[n - 1] ?? fallback;
+  const circles: Zone[] = [];
+  for (let i = 1; i < row.length; i++) {
+    const [st, x, y, r] = row[i];
+    const lat = m.lat + (y * 100) / 111320, lng = m.lng + (x * 100) / (111320 * Math.cos((m.lat * Math.PI) / 180));
+    circles.push({ style: name(st), lat, lng, r: r * 100 });
+  }
+  return { home: name(row[0] as unknown as number), circles };
+}
+const metresBetween = (lat: number, lng: number, lat2: number, lng2: number): number => Math.hypot((lng - lng2) * 111320 * Math.cos((lat * Math.PI) / 180), (lat - lat2) * 111320);
 
 export interface WorldLayer { detach(): void }
 let LayerClass: (new (map: google.maps.Map, metroId: string, style: string) => WorldLayer) | null = null;
@@ -81,12 +116,16 @@ function define() {
     private dead = false;
     private at: { x: number; y: number; zoom: number; margin: number } | null = null;
     private tex: Partial<Record<Tex, HTMLImageElement>>;
+    private zones: Zones | null = null;
+    private readonly fallback: string;
+    private roofCache = new Map<string, (CanvasPattern | null)[]>();
 
     private readonly metroId: string;
     constructor(map: google.maps.Map, metroId: string, style: string) {
       super();
-      this.metroId = metroId;
+      this.metroId = metroId; this.fallback = style;
       this.tex = texturesOf(style, () => this.soon());
+      void zonesOf(metroId, style).then((z) => { this.zones = z; this.tex = texturesOf(z.home, () => this.soon()); this.soon(); });
       this.setMap(map);
     }
     onAdd() {
@@ -153,6 +192,15 @@ function define() {
 
       const areas = pack.areas.filter(inView), roads = pack.roads.filter((r) => inView(r) && r.kind <= classesAt(zoom)), bldgs = pack.bldg.filter(inView);
 
+      const zones = this.zones ?? { home: this.fallback, circles: [] };
+      const lat0 = cc.lat(), lng0 = cc.lng(), viewR = (Math.hypot(w, h) / 2) * mPerPx;
+      const passes: { style: string; zone: Zone | null }[] = [{ style: zones.home, zone: null }];
+      for (let i = zones.circles.length - 1; i >= 0; i--) { const z = zones.circles[i]; if (metresBetween(lat0, lng0, z.lat, z.lng) < z.r + viewR) passes.push({ style: z.style, zone: z }); }
+      const styleAt = (lat: number, lng: number): string => { for (const z of zones.circles) if (metresBetween(lat, lng, z.lat, z.lng) <= z.r) return z.style; return zones.home; };
+      for (const pass of passes) {
+      g.save();
+      if (pass.zone) { g.beginPath(); g.arc(X(pass.zone.lng), Y(pass.zone.lat), pass.zone.r / mPerPx, 0, Math.PI * 2); g.clip(); }
+      this.tex = texturesOf(pass.style, () => this.soon());
       // ---- the ground: land is wherever there is anything built or marked on the map, near enough; open water elsewhere stays the sea of the map beneath
       {
         const m = document.createElement('canvas'); m.width = Math.ceil(w / 4); m.height = Math.ceil(h / 4);
@@ -198,9 +246,16 @@ function define() {
       for (const r of sorted) { const wpx = Math.max(1.4, px(WIDTH_M[r.kind])); g.strokeStyle = road ?? '#8f7d63'; g.lineWidth = wpx; trace(r, false); g.stroke(); }
       if (zoom >= 17) for (const r of sorted) if (r.kind <= 4) { g.strokeStyle = 'rgba(40,28,14,0.35)'; g.lineWidth = Math.max(0.6, px(0.18)); g.setLineDash([px(2.2), px(3)]); trace(r, false); g.stroke(); g.setLineDash([]); }
 
+      g.restore();
+      }
       // ---- the buildings: a shadow cast one way, the walls, and the roof lit from the other side
       if (zoom >= 15) {
-        const roofs: (CanvasPattern | null)[] = [this.pattern(g, 'roofA', mPerPx, ox, oy), this.pattern(g, 'roofB', mPerPx, ox, oy), this.pattern(g, 'roofC', mPerPx, ox, oy)];
+        const roofsOf = (style: string): (CanvasPattern | null)[] => {
+          let r = this.roofCache.get(style);
+          const set = texturesOf(style, () => this.soon());
+          if (!r || r.some((p, i) => !p && set[(['roofA', 'roofB', 'roofC'] as Tex[])[i]])) { this.tex = set; r = [this.pattern(g, 'roofA', mPerPx, ox, oy), this.pattern(g, 'roofB', mPerPx, ox, oy), this.pattern(g, 'roofC', mPerPx, ox, oy)]; this.roofCache.set(style, r); }
+          return r;
+        };
         type B = { s: Shape; pts: [number, number][]; cy: number; lift: number; id: number };
         const list: B[] = [];
         bldgs.forEach((s, id) => {
@@ -244,17 +299,20 @@ function define() {
           // the roof, lifted: its picture turned to run the way the building does, one of three kinds by size and chance
           const tall = (b.s.levels ?? 0) >= 5 || areaM > 900;
           const kind = tall ? 1 : areaM < 220 ? 0 : (hash(b.id * 7.3) < 0.62 ? 0 : hash(b.id * 3.1) < 0.5 ? 2 : 1);
-          const pat = roofs[kind];
+          const bStyle = styleAt(b.s.ys[0], b.s.xs[0]);
+          const pat = roofsOf(bStyle)[kind];
           const rp = pts.map(([x, y]) => [x, y - lift] as [number, number]);
           // each roof has a colour of its own (painted tile, plaster, slate, weathered wood), the painted texture laid over it as grain, large enough to read as tiles or shingles
           const PAINT: [number, number, number][] = kind === 1 ? [[196, 178, 146], [178, 166, 146], [208, 192, 160], [160, 150, 136]] : kind === 2 ? [[122, 92, 66], [104, 84, 66], [138, 108, 78]] : [[178, 92, 58], [194, 108, 66], [160, 80, 52], [206, 126, 84]];
-          const base = PAINT[Math.floor(hash(b.id * 5.7) * PAINT.length)];
+          const avg = averageOf(bStyle, kind);
+          const v = 0.82 + 0.36 * hash(b.id * 5.7);
+          const base: [number, number, number] = avg ? [Math.min(255, avg[0] * v), Math.min(255, avg[1] * v), Math.min(255, avg[2] * v)].map(Math.round) as [number, number, number] : PAINT[Math.floor(hash(b.id * 5.7) * PAINT.length)];
           g.save();
           g.beginPath(); rp.forEach(([x, y], i) => { if (i === 0) g.moveTo(x, y); else g.lineTo(x, y); }); g.closePath();
           g.fillStyle = `rgb(${base[0]},${base[1]},${base[2]})`; g.fill();
           g.clip();
           if (pat) {
-            const grain = (METRES[(['roofA', 'roofB', 'roofC'] as Tex[])[kind]] * 2.2) / mPerPx / (this.tex.roofA?.naturalWidth ?? 512);
+            const grain = (METRES[(['roofA', 'roofB', 'roofC'] as Tex[])[kind]] * 2.2) / mPerPx / 512;
             pat.setTransform(new DOMMatrix().translate(cx, cy - lift).rotate((ang * 180) / Math.PI).scale(grain).translate(-(hash(b.id) * 256), -(hash(b.id * 1.7) * 256)));
             g.globalAlpha = kind === 1 ? 0.28 : 0.42; g.globalCompositeOperation = 'multiply'; g.fillStyle = pat; g.fillRect(minX - 2, minY - lift - 2, maxX - minX + 4, maxY - minY + 4); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
           }
@@ -273,11 +331,82 @@ function define() {
             g.restore();
           } else {
             // a flat roof: a raised parapet round it, and the machinery of a roof (boxes, with their shadows) scattered by chance
-            const nBox = Math.min(7, Math.floor(areaM / 140));
+            const nBox = Math.min(5, Math.floor(areaM / 220));
             for (let k = 0; k < nBox; k++) { const bx = minX + (maxX - minX) * (0.15 + 0.7 * hash(b.id * 13 + k)), by = minY - lift + (maxY - minY) * (0.15 + 0.7 * hash(b.id * 17 + k * 3)), bw = px(2 + 3 * hash(b.id + k * 5)), bh = px(1.5 + 2 * hash(b.id * 2 + k)); g.fillStyle = 'rgba(30,18,8,0.35)'; g.fillRect(bx + 1.5, by + 1.5, bw, bh); g.fillStyle = 'rgba(224,214,196,0.92)'; g.fillRect(bx, by - bh * 0.3, bw, bh); g.fillStyle = 'rgba(120,108,92,0.9)'; g.fillRect(bx, by + bh * 0.7, bw, bh * 0.3); }
             g.strokeStyle = 'rgba(255,238,200,0.55)'; g.lineWidth = Math.max(1.2, px(0.9)); g.stroke();
+            // seams of the roofing laid in strips, and a few weathered patches
+            if (zoom >= 16) {
+              g.save(); g.translate(cx, cy - lift); g.rotate(ang);
+              const span = Math.max(maxX - minX, maxY - minY), step = Math.max(6, px(5.5));
+              g.strokeStyle = 'rgba(40,26,12,0.16)'; g.lineWidth = Math.max(0.7, px(0.2));
+              for (let t = -span; t <= span; t += step) { g.beginPath(); g.moveTo(t, -span); g.lineTo(t, span); g.stroke(); }
+              for (let k = 0; k < 4; k++) { const bx = (hash(b.id * 3 + k) - 0.5) * span, by = (hash(b.id * 5 + k) - 0.5) * span, rr = px(2 + 5 * hash(b.id * 7 + k)); g.fillStyle = hash(b.id + k) < 0.5 ? 'rgba(50,36,22,0.13)' : 'rgba(255,240,210,0.10)'; g.beginPath(); g.ellipse(bx, by, rr, rr * 0.7, hash(k) * 3, 0, Math.PI * 2); g.fill(); }
+              g.restore();
+            }
           }
           g.restore();
+          // the little things on a roof, here and there by chance: chimneys on the pitched ones; on the flat ones potted plants, cloth canopies, a small garden, a water tank
+          if (zoom >= 16 && areaM > 40) {
+            const rnd = (k: number): number => hash(b.id * 31.7 + k * 9.13);
+            const mx = maxX - minX, my = maxY - minY;
+            const inside = (x: number, y: number): boolean => { let c = false; for (let i = 0, j = rp.length - 1; i < rp.length; j = i++) { const [xi, yi] = rp[i], [xj, yj] = rp[j]; if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) c = !c; } return c; };
+            /** A spot well inside the roof, or null. */
+            const spot = (k: number, margin: number): [number, number] | null => { for (let t = 0; t < 6; t++) { const x = minX + mx * (0.12 + 0.76 * rnd(k + t * 1.7)), y = minY - lift + my * (0.12 + 0.76 * rnd(k + t * 2.9 + 0.5)); if (inside(x, y) && inside(x + margin, y) && inside(x - margin, y) && inside(x, y + margin) && inside(x, y - margin)) return [x, y]; } return null; };
+            const drop = (x: number, y: number, rr: number): void => { g.fillStyle = 'rgba(25,15,5,0.32)'; g.beginPath(); g.ellipse(x + rr * 0.7, y + rr * 0.8, rr, rr * 0.8, 0, 0, Math.PI * 2); g.fill(); };
+            if (kind !== 1) {
+              // chimneys: a stone stack with its shadow and a dark flue
+              const nCh = areaM > 160 ? (rnd(1) < 0.6 ? 3 : 2) : rnd(2) < 0.85 ? 1 : 0;
+              for (let k = 0; k < nCh; k++) {
+                const p = spot(40 + k * 7, px(1.4)); if (!p) continue;
+                const cw = Math.max(3.4, px(1.6)), hh = Math.max(4, px(3.4));
+                g.fillStyle = 'rgba(25,15,5,0.34)'; g.beginPath(); g.moveTo(p[0] - cw / 2, p[1]); g.lineTo(p[0] + cw / 2, p[1]); g.lineTo(p[0] + cw / 2 + hh * 0.8, p[1] + hh * 0.9); g.lineTo(p[0] - cw / 2 + hh * 0.8, p[1] + hh * 0.9); g.closePath(); g.fill();
+                g.fillStyle = 'rgb(112,92,78)'; g.fillRect(p[0] - cw / 2, p[1] - hh, cw, hh);
+                g.fillStyle = 'rgb(150,128,108)'; g.fillRect(p[0] - cw / 2, p[1] - hh - cw * 0.55, cw, cw * 0.55);
+                g.fillStyle = 'rgb(38,26,20)'; g.fillRect(p[0] - cw * 0.3, p[1] - hh - cw * 0.45, cw * 0.6, cw * 0.32);
+                g.strokeStyle = 'rgba(30,18,8,0.7)'; g.lineWidth = 0.6; g.strokeRect(p[0] - cw / 2, p[1] - hh - cw * 0.55, cw, hh + cw * 0.55);
+              }
+            } else {
+              // a canopy of striped cloth on poles
+              const CLOTH: [string, string][] = [['#b3342b', '#efe3c8'], ['#d99a2b', '#efe3c8'], ['#2f7f86', '#efe3c8'], ['#5b3b82', '#e8d9a8'], ['#3c6e3a', '#efe3c8']];
+              if (areaM > 60 && rnd(3) < 0.75) {
+                const p = spot(60, px(5));
+                if (p) {
+                  const cwid = px(6 + 5 * rnd(4)), chei = px(4.5 + 3 * rnd(5)), cl = CLOTH[Math.floor(rnd(6) * CLOTH.length)];
+                  g.save(); g.translate(p[0], p[1]); g.rotate(ang);
+                  g.fillStyle = 'rgba(25,15,5,0.34)'; g.fillRect(-cwid / 2 + 3, -chei / 2 + 4, cwid, chei);
+                  const n = Math.max(4, Math.round(cwid / Math.max(2.5, px(0.7))));
+                  for (let i = 0; i < n; i++) { g.fillStyle = i % 2 ? cl[1] : cl[0]; g.fillRect(-cwid / 2 + (cwid / n) * i, -chei / 2, cwid / n + 0.5, chei); }
+                  g.fillStyle = 'rgba(255,240,200,0.16)'; g.fillRect(-cwid / 2, -chei / 2, cwid, chei / 2);
+                  g.strokeStyle = 'rgba(40,20,10,0.65)'; g.lineWidth = 0.8; g.strokeRect(-cwid / 2, -chei / 2, cwid, chei);
+                  g.restore();
+                }
+              }
+              // potted plants, singly or in a cluster
+              if (rnd(7) < 0.92) {
+                const c0 = spot(80, px(3)); const nP = 3 + Math.floor(rnd(8) * 5);
+                if (c0) for (let k = 0; k < nP; k++) {
+                  const x = c0[0] + (rnd(90 + k) - 0.5) * px(7), y = c0[1] + (rnd(95 + k) - 0.5) * px(7);
+                  if (!inside(x, y)) continue;
+                  const rr = Math.max(1.6, px(1 + 0.8 * rnd(100 + k)));
+                  drop(x, y, rr * 1.1);
+                  g.fillStyle = 'rgb(168,86,52)'; g.beginPath(); g.arc(x, y, rr, 0, Math.PI * 2); g.fill();
+                  g.fillStyle = rnd(105 + k) < 0.7 ? 'rgb(66,120,50)' : 'rgb(92,140,60)'; g.beginPath(); g.arc(x - rr * 0.1, y - rr * 0.25, rr * 0.82, 0, Math.PI * 2); g.fill();
+                  g.fillStyle = 'rgba(200,230,140,0.55)'; g.beginPath(); g.arc(x - rr * 0.35, y - rr * 0.55, rr * 0.3, 0, Math.PI * 2); g.fill();
+                  if (rnd(110 + k) < 0.35) { g.fillStyle = ['#d8473a', '#f1c84b', '#e68fb5'][Math.floor(rnd(115 + k) * 3)]; g.beginPath(); g.arc(x + rr * 0.2, y - rr * 0.3, rr * 0.22, 0, Math.PI * 2); g.fill(); }
+                }
+              }
+              // a small roof garden: beds of green with a path of pale stone
+              if (areaM > 120 && rnd(9) < 0.4) {
+                const p = spot(120, px(3));
+                if (p) { const gw = px(8), gh = px(5.5); g.save(); g.translate(p[0], p[1]); g.rotate(ang); g.fillStyle = 'rgb(98,76,52)'; g.fillRect(-gw / 2, -gh / 2, gw, gh); for (let i = 0; i < 5; i++) { g.fillStyle = i % 2 ? 'rgb(86,134,58)' : 'rgb(110,150,64)'; g.beginPath(); g.arc(-gw / 2 + gw * (0.12 + 0.19 * i), (i % 2 ? -1 : 1) * gh * 0.18, gh * 0.22, 0, Math.PI * 2); g.fill(); } g.strokeStyle = 'rgba(40,24,10,0.6)'; g.lineWidth = 0.8; g.strokeRect(-gw / 2, -gh / 2, gw, gh); g.restore(); }
+              }
+              // a water tank
+              if (areaM > 160 && rnd(11) < 0.5) {
+                const p = spot(140, px(2.4));
+                if (p) { const rr = Math.max(4, px(2.6)); drop(p[0], p[1], rr); g.fillStyle = 'rgb(130,104,76)'; g.beginPath(); g.arc(p[0], p[1], rr, 0, Math.PI * 2); g.fill(); g.strokeStyle = 'rgba(40,22,8,0.7)'; g.lineWidth = 0.8; g.stroke(); g.fillStyle = 'rgb(168,140,104)'; g.beginPath(); g.arc(p[0] - rr * 0.1, p[1] - rr * 0.1, rr * 0.8, 0, Math.PI * 2); g.fill(); g.strokeStyle = 'rgba(60,40,20,0.5)'; g.beginPath(); g.arc(p[0] - rr * 0.1, p[1] - rr * 0.1, rr * 0.45, 0, Math.PI * 2); g.stroke(); }
+              }
+            }
+          }
           g.strokeStyle = 'rgba(38,20,8,0.7)'; g.lineWidth = 0.9; g.beginPath(); rp.forEach(([x, y], i) => { if (i === 0) g.moveTo(x, y); else g.lineTo(x, y); }); g.closePath(); g.stroke();
         }
       }
