@@ -124,7 +124,7 @@ export function createFire(): FireFx {
   };
 
   // ---- the fingers of electric fire
-  const fingerSeeds = Array.from({ length: 16 }, (_, i) => ({ side: i % 2 ? 1 : -1, yo: ((Math.floor(i / 2) + 0.5) / 8 - 0.5) * 1.5, len: 0.2 + Math.random() * 0.2, seed: Math.random() * 50, curl: (Math.random() - 0.5) * 0.9, thick: 0.8 + Math.random() * 0.7 }));
+  const fingerSeeds = Array.from({ length: 6 }, (_, i) => ({ side: i % 2 ? 1 : -1, yo: (Math.floor(i / 2) - 1) * 0.3,   /* three on each side, round the middle of the gate: not near its top or bottom */ len: 0.2 + Math.random() * 0.2, seed: Math.random() * 50, curl: (Math.random() - 0.5) * 0.9, thick: 0.8 + Math.random() * 0.7 }));
   const SEG = 16;
   const fingers: FireFx['fingers'] = (g, cx, cy, A, B, W, t, grow, alpha) => {
     if (grow <= 0.01 || alpha <= 0.01) return;
