@@ -308,7 +308,7 @@ export default function CombatScreen({ enchants, held = '', title, imageUrl, pla
               <button type="button" className="em-btn em-btn-ghost" onClick={() => { g.fall(); tick((n) => n + 1); }}>FALL</button></div>
           )}
           {g.outcome !== 'fighting' && (
-            <div className="em-combat-over"><h2>{g.outcome === 'won' ? 'THE PLACE IS CLEARED' : 'YOU FELL'}</h2><p>{g.killed} slain.</p>{g.outcome === 'won' && held && <p className="em-combat-held">You have purged this place from afar, but you must truly walk there to discover it. Its spoils ({held.toLowerCase()}) are held for you, and are yours the moment you do.</p>}<button type="button" className="em-btn" onClick={onExit}>{g.outcome === 'won' ? 'CONTINUE' : 'RETREAT'}</button></div>
+            <div className="em-combat-over"><h2>{g.outcome === 'won' ? 'THE PLACE IS CLEARED' : 'YOU FELL'}</h2><p>{g.killed} slain.</p>{g.outcome === 'won' && held && <p className="em-combat-held">You have purged this place from afar, but you must discover this location in your own realm in order to claim your spoils ({held.toLowerCase()}). Mount your steed and embark upon a quest!</p>}<button type="button" className="em-btn" onClick={onExit}>{g.outcome === 'won' ? 'CONTINUE' : 'RETREAT'}</button></div>
           )}
         </>
       )}

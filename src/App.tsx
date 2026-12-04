@@ -904,6 +904,8 @@ export default function App() {
   /** How the open fogged view behaves: whether it may be panned, where it is held, and how it came about. */
   const fogCtx = useRef<{ canPan: boolean; lock: { lat: number; lng: number } | null; mode: 'me' | 'lookup' | 'card'; lastNote: number }>({ canPan: false, lock: null, mode: 'me', lastNote: 0 });
   const fogBar = !!local && !!fogMetro.current && !fogOpen;
+  /** The Town Atlas is offered on the city map once the gates are cleared (the dragon slain) and it is not yet owned. */
+  const atlasOffer = !!local && !!fogMetro.current && fogOpen && !legendsOwned.has(fogMetro.current.id);
   const GATE_NOTE = 'A HAZE OF SMOKE AND ASH CLOUDS THIS CITY. SLAY THE DRAGON AT THE GATES, OR MOUNT YOUR STEED AND LET THE VOICE OF THE QUEST GUIDE YOU TO THIS LOCATION.';
   const NAV_NOTE = GATE_NOTE;
   const flashNote = (text: string) => { if (fogOpenRef.current) return; const now = Date.now(); if (now - fogCtx.current.lastNote > 3500) { fogCtx.current.lastNote = now; say(text); } };
@@ -1511,7 +1513,7 @@ export default function App() {
   const hint = '';
 
   return (
-    <div className={`em-app em-${look}${local && !trip ? ' em-citymap' : ''}${trip ? (look === 'oblivion' ? ' em-trip em-road' : ' em-trip') : ''}`} style={{ background: pal.backdrop, ['--zoom-lift' as string]: trip ? '92px' : (local && fogBar ? '34px' : '0px') }}>
+    <div className={`em-app em-${look}${local && !trip ? ' em-citymap' : ''}${trip ? (look === 'oblivion' ? ' em-trip em-road' : ' em-trip') : ''}`} style={{ background: pal.backdrop, ['--zoom-lift' as string]: trip ? '92px' : (atlasOffer ? '34px' : '0px') }}>
       <div className="em-stage">
         <div ref={rotBox} className="em-maprot">
           <div ref={mapBox} className="em-map" />
@@ -1521,8 +1523,8 @@ export default function App() {
           <button type="button" aria-label="Zoom in" onClick={() => { const m = mapRef.current; if (!m) return; if (!local && !trip && (m.getZoom() ?? 5) >= MAX_ZOOM && enterAtlas()) return; m.setZoom(Math.min(19, (m.getZoom() ?? 5) + 1)); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16" /></svg></button>
           <button type="button" aria-label="Zoom out" onClick={() => { const m = mapRef.current; if (m) m.setZoom(Math.max(3, (m.getZoom() ?? 5) - 1)); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16" /></svg></button>
         </div>
-        {local && fogBar && fogMetro.current && (
-          <div className="em-fog-note"><span>A HAZE OF SMOKE AND ASH CLOUDS THIS CITY. SLAY THE DRAGON AT THE GATES, OR MOUNT YOUR STEED AND LET THE VOICE OF THE QUEST GUIDE YOU TO THIS LOCATION. THE TOWN ATLAS ALSO CLEARS IT, AND PLOTS THE LOCATIONS FELLOW ADVENTURERS HAVE GLIMPSED WITHIN THE CITY WALLS</span><button type="button" className="em-btn em-legend-buy" onClick={() => { const m = fogMetro.current; if (m) setLegend(m); }}><span>TOWN ATLAS</span><span className="em-legend-price"><Coin size={13} /> 4,400</span></button></div>
+        {atlasOffer && fogMetro.current && (
+          <div className="em-fog-note"><span>THE TOWN ATLAS DRAWS THIS CITY IN FULL: REALISTIC STREETS, TERRAIN AND HOUSES, AND IT PLOTS THE LOCATIONS FELLOW ADVENTURERS HAVE GLIMPSED WITHIN THE CITY WALLS</span><button type="button" className="em-btn em-legend-buy" onClick={() => { const m = fogMetro.current; if (m) setLegend(m); }}><span>TOWN ATLAS</span><span className="em-legend-price"><Coin size={13} /> 4,400</span></button></div>
         )}
         {ready && world && !trip && <TintLayer map={mapRef.current} world={world} look={look} styleMap={styleMap} />}
         <div className="em-vignette" aria-hidden="true" />
@@ -1561,7 +1563,7 @@ export default function App() {
         {toast && <div className="em-toast" role="status">{toast}</div>}
 
         {selected && province && !trip && (
-          <aside className={'em-card' + (local && fogBar ? ' em-card-fog' : '')} style={{ ['--prov' as string]: readableInk(province) }}>
+          <aside className={'em-card' + (atlasOffer ? ' em-card-fog' : '')} style={{ ['--prov' as string]: readableInk(province) }}>
             <button type="button" className="em-card-x" onClick={() => setSelected(null)} aria-label="Close">×</button>
             <div className="em-card-head">
               <div className="em-card-icon" dangerouslySetInnerHTML={{ __html: selected.kind === 'crest' ? crestSvg(selected.real, selected.iso2) : glyph(selected.pic ?? (selected.kind === 'landmark' ? glyphForCategory(selected.note) : selected.kind)) }} />
@@ -1648,7 +1650,7 @@ export default function App() {
       {!trip && (
         <Ledger mapSaveBlocked={!!(local && fogBar && fogMetro.current)} onOpenPlaceId={(id) => { const sp = world ? spotById(world, id) : null; if (sp) { landWhoosh(); setViewing(null); setSelected(sp); showMap(); mapRef.current?.panTo({ lat: sp.lat, lng: sp.lng }); } }} mapCenter={() => { const c = mapRef.current?.getCenter(); return c ? { lat: c.lat(), lng: c.lng() } : null; }} mapLink={() => { const m = mapRef.current; const c = m?.getCenter(); return c ? `${window.location.origin}/?at=${c.lat().toFixed(4)},${c.lng().toFixed(4)},${m?.getZoom() ?? 5}` : window.location.origin; }} mapWhere={() => { const c = mapRef.current?.getCenter(); return c ? `${Math.abs(c.lat()).toFixed(2)}°${c.lat() >= 0 ? 'N' : 'S'}  ${Math.abs(c.lng()).toFixed(2)}°${c.lng() >= 0 ? 'E' : 'W'}` : ''; }} mapTitle={() => (region ?? 'The Realm')} glimpsed={glimpsed} zoom={zoomShown} account={account} found={foundSpots} cleared={cleared} selected={selected} onOpenSpot={(sp) => { landWhoosh(); setViewing(null); setSelected(sp); showMap(); mapRef.current?.panTo({ lat: sp.lat, lng: sp.lng }); }}
           onAccount={() => setAccountOpen(true)} onShop={() => setShopOpen(true)} onBuy={() => setBuyOpen(true)} onShareMap={() => void shareMap()} query={query} onQuery={setQuery} onSearch={(e) => void search(e)} onPick={(t) => { setQuery(t); showMap(); void searchFor(t); }}
-          following={following} onToggleFollow={() => { if (following) { setFollowing(false); rememberFollow(false); } else void locate(); }} voiceOn={voiceOn} onToggleVoice={() => { setVoiceEnabled(!voiceOn); setVoiceOn(!voiceOn); }}
+          following={following} onToggleFollow={() => { if (following) { setFollowing(false); rememberFollow(false); } else { say('KEEP AUTO-DISCOVER ON ALL THE TIME: THE REALM IS BEST PLAYED THAT WAY, WITH PLACES FOUND AS YOU TRAVEL'); void locate(); } }} voiceOn={voiceOn} onToggleVoice={() => { setVoiceEnabled(!voiceOn); setVoiceOn(!voiceOn); }}
           onConscript={accountsEnabled && !account.session ? () => { buzz('tap'); setAccountOpen(true); } : undefined} onHouse={() => setHouseOpen(true)} nearby={local && cityQuests.length ? cityQuests : nearby} legendSpots={local && fogMetro.current ? [...legendSpots, ...cityQuests] : null} legendName={local && fogMetro.current && world ? loreName(fogMetro.current.name, world.provinceOfSpot('', fogMetro.current.lat, fogMetro.current.lng, fogMetro.current.country)) : null} invent={(name, iso) => (world ? loreName(name, world.provinceOfCountry(iso)) : name)} originName={originName} homeAddress={homeAddress} region={region} hapticsOn={hapticsOn} onToggleHaptics={() => { setHapticsEnabled(!hapticsOn); setHapticsOn(!hapticsOn); }} onTryCity={(c) => { const m = mapRef.current; if (!m) return; m.panTo({ lat: c.lat, lng: c.lng }); m.setZoom(Math.min(MAX_ZOOM, 9)); }} />
       )}
     </div>

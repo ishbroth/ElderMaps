@@ -3,9 +3,9 @@
 <plist version="1.0">
 <dict>
 	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>ElderMaps uses your location to show where you stand in the realm, to discover places as you reach them, and to give you directions along the road.</string>
+	<string>ElderMaps is best played with AUTO-DISCOVER on all the time: it shows where you stand in the realm, discovers places as you reach them, and gives you directions along the road. Please allow location access for the best experience.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string>ElderMaps can keep discovering places as you walk or drive with your phone in your pocket. Your location is used only for that and for directions, and is never shared or sold.</string>
+	<string>For the best experience choose Always Allow: ElderMaps is best played with AUTO-DISCOVER on all the time, discovering places as you walk or drive with your phone in your pocket. Your location is used only for that and for directions, and is never shared or sold.</string>
 	<key>UIBackgroundModes</key>
 	<array>
 		<string>location</string>

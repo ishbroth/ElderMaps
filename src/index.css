@@ -1187,3 +1187,7 @@ button { font: inherit; }
 /* the rider on the card's button: a size it keeps (a percentage collapsed to nothing in the grid) */
 .em-embark img { height: 36px; width: auto; max-width: none; }
 .em-embark { background: #1b2026 !important; border-color: rgba(201, 194, 176, 0.7) !important; }
+
+/* the gallop: three of the four pictures (the fourth had a blotchy leg and mane), in the order 1 2 3 2, and slower */
+.em-rider-f { animation-duration: 0.96s !important; }
+.em-rider-f1 { animation-delay: -0.72s !important; } .em-rider-f2 { animation-delay: -0.48s !important; } .em-rider-f3 { animation-delay: -0.24s !important; }

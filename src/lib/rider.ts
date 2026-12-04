@@ -4,7 +4,7 @@
 import type { LatLng } from './geo';
 
 /** The rider and horse (a painted knight in plate armour and a crimson cloak on a chestnut warhorse, seen from above), facing up (north); the page turns it. Four pictures of the gallop are shown in turn. */
-export const riderSvg = (): string => [0, 1, 2, 3].map((i) => `<img class="em-rider-f em-rider-f${i}" src="${import.meta.env.BASE_URL}rider/rider-${i}.webp" alt="" draggable="false" />`).join('');
+export const riderSvg = (): string => [0, 1, 2, 1].map((f, i) => `<img class="em-rider-f em-rider-f${i}" src="${import.meta.env.BASE_URL}rider/rider-${f}.webp" alt="" draggable="false" />`).join('');
 
 /** The compass bearing, in degrees clockwise from north, of the way from one point to another. */
 export function bearingBetween(a: LatLng, b: LatLng): number {
