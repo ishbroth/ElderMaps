@@ -104,6 +104,9 @@ return class StreetLayerImpl extends google.maps.OverlayView implements StreetLa
   private listeners: google.maps.MapsEventListener[] = [];
   private timer: number | undefined;
   private dead = false;
+  /** Where the canvas was last painted (the map's middle, in world pixels at that zoom), and the frame asked for to repaint while the map is dragged. */
+  private paintedAt: { x: number; y: number; zoom: number; margin: number } | null = null;
+  private panFrame = 0;
 
   constructor(map: google.maps.Map, kit: RoadKit, kitName: string) {
     super();
@@ -119,6 +122,8 @@ return class StreetLayerImpl extends google.maps.OverlayView implements StreetLa
     this.getPanes()?.overlayLayer.appendChild(this.canvas);
     const map = this.getMap() as google.maps.Map;
     this.listeners.push(map.addListener('idle', () => this.soon()));
+    // while the map is dragged the roads are painted again as soon as the view nears the edge of what is painted (no waiting for the map to come to rest, so no bare patch of the real roads shows)
+    this.listeners.push(map.addListener('center_changed', () => this.follow()));
     this.listeners.push(map.addListener('zoom_changed', () => { if (this.canvas) this.canvas.style.visibility = 'hidden'; }));
     this.soon();
   }
@@ -138,6 +143,17 @@ return class StreetLayerImpl extends google.maps.OverlayView implements StreetLa
   draw() { /* drawn when the map is at rest (see paint) */ }
 
   private soon() { window.clearTimeout(this.timer); this.timer = window.setTimeout(() => void this.refresh(), 200); }
+
+  /** The map is moving: paint again (from the roads already held) once it has gone a good way from where the canvas was painted. */
+  private follow() {
+    if (this.dead || this.panFrame) return;
+    this.panFrame = window.requestAnimationFrame(() => {
+      this.panFrame = 0;
+      const map = this.getMap() as google.maps.Map | null, at = this.paintedAt, c = map?.getCenter();
+      if (this.dead || !map || !at || !c || (map.getZoom() ?? 0) !== at.zoom) return;
+      if (Math.hypot(worldX(c.lng(), at.zoom) - at.x, worldY(c.lat(), at.zoom) - at.y) > at.margin * 0.35) this.paint();
+    });
+  }
 
   private async refresh() {
     const map = this.getMap() as google.maps.Map | null;
@@ -226,15 +242,20 @@ return class StreetLayerImpl extends google.maps.OverlayView implements StreetLa
     if (!map || !proj || !canvas) return;
     const zoom = map.getZoom() ?? 0;
     const div = map.getDiv();
-    const margin = 60;
+    // a wide margin of road is painted beyond the view, so a drag has road under it all the way
+    const margin = Math.round(Math.max(div.clientWidth, div.clientHeight) * 0.45);
     const w = div.clientWidth + margin * 2, h = div.clientHeight + margin * 2;
     const b = map.getBounds();
     if (!b) return;
     const ne = b.getNorthEast(), sw = b.getSouthWest();
-    // the canvas sits a little beyond the view on every side, so a small pan does not show an edge
-    const topLeft = proj.fromLatLngToDivPixel(new google.maps.LatLng(ne.lat(), sw.lng()));
-    if (!topLeft) return;
-    const ratio = Math.min(2, window.devicePixelRatio || 1);
+    // the canvas is placed from the middle of the map and where the page puts that middle: the same projection the map draws with, so it is never offset from the real roads
+    const cc = map.getCenter();
+    const pc = cc ? proj.fromLatLngToDivPixel(cc) : null;
+    if (!cc || !pc) return;
+    const cwx = worldX(cc.lng(), zoom), cwy = worldY(cc.lat(), zoom);
+    this.paintedAt = { x: cwx, y: cwy, zoom, margin };
+    const topLeft = { x: pc.x - w / 2 + margin, y: pc.y - h / 2 + margin };
+    const ratio = Math.min(1.5, window.devicePixelRatio || 1);
     canvas.width = Math.round(w * ratio); canvas.height = Math.round(h * ratio);
     canvas.style.width = `${w}px`; canvas.style.height = `${h}px`;
     canvas.style.left = `${topLeft.x - margin}px`; canvas.style.top = `${topLeft.y - margin}px`;
@@ -245,7 +266,7 @@ return class StreetLayerImpl extends google.maps.OverlayView implements StreetLa
     if (zoom < MIN_ZOOM || this.roads.length === 0) return;
     const fillPattern = g.createPattern(this.tile, 'repeat');
     // world pixel of the canvas's top-left corner
-    const ox = worldX(sw.lng(), zoom) - margin, oy = worldY(ne.lat(), zoom) - margin;
+    const ox = cwx - w / 2, oy = cwy - h / 2;
     const pad = (margin + 40) * (360 / (256 * 2 ** zoom));
     const minLat = sw.lat() - pad, maxLat = ne.lat() + pad, minLng = sw.lng() - pad, maxLng = ne.lng() + pad;
     const limit = classesAt(zoom);
