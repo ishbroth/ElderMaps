@@ -97,6 +97,8 @@ return class StreetLayerImpl extends google.maps.OverlayView implements StreetLa
   private canvas: HTMLCanvasElement | null = null;
   private roads: Road[] = [];
   private loadedMetros = new Set<string>();
+  /** The metros whose prepared road file was found (only those need no live reading: a metro without one is read square by square as the map moves). */
+  private prepared = new Set<string>();
   private liveTiles = new Set<string>();
   private metros: { id: string; lat: number; lng: number; radiusKm: number }[] | null = null;
   private listeners: google.maps.MapsEventListener[] = [];
@@ -161,10 +163,10 @@ return class StreetLayerImpl extends google.maps.OverlayView implements StreetLa
       this.loadedMetros.add(best.id);
       try {
         const res = await fetch(`${BASE}data/streets/${best.id}.json`);
-        if (res.ok) { this.addMetro((await res.json()) as { o: [number, number]; roads: [number, number[]][] }); return; }
+        if (res.ok) { this.addMetro((await res.json()) as { o: [number, number]; roads: [number, number[]][] }); this.prepared.add(best.id); return; }
       } catch { /* no prepared file: read the view live */ }
     }
-    if (best && this.loadedMetros.has(best.id) && this.roads.length > 0) return; // prepared roads are there
+    if (best && this.prepared.has(best.id)) return; // prepared roads are there (without them, every new square of the view is read, not only the first)
     await this.readLive(map);
   }
 

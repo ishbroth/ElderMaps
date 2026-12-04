@@ -16,6 +16,7 @@ import XpPopups from './XpPop';
 import { showXp } from './lib/xp';
 import { distanceParts, estimateSeconds, flightsUrl, formatDistance, formatDistanceLong, formatMinutes, isOverseas, progressAlong, requestRoute, setUnits, snapToRoute, streetOf, unitsForCountry, type NavRoute } from './lib/navigation';
 import NavArrow from './NavArrow';
+import { setBuildingHeading } from './lib/buildings';
 import { LOCAL_STYLE, PALETTE, WORLD_STYLES, localStyleFor, roadKitFor, roadKitName, type LookId } from './lib/styles';
 import { createStreetLayer, type StreetLayer } from './lib/streets';
 import { lazy, Suspense } from 'react';
@@ -240,6 +241,8 @@ export default function App() {
   const [legend, setLegend] = useState<Metro | null>(null);
   /** The city's own map dressed in its Town Atlas (the textured buildings, every place and address rendered there): on in place, when the legend is owned. */
   const [legendSkin, setLegendSkin] = useState(false);
+  const legendSkinRef = useRef(false);
+  legendSkinRef.current = legendSkin;
   const skinLayer = useRef<BuildingLayer | null>(null);
   const skinPins = useRef<HtmlMarkerHandle[]>([]);
   // (while developing, ?legendtest=<metro id> opens that city's map straight away)
@@ -915,7 +918,7 @@ export default function App() {
     fogMetro.current = metro;
     fogCtx.current = { canPan, lock: canPan ? null : center, mode, lastNote: 0 };
     localRef.current = true; setLocal(true); setLegendSkin(owned);
-    map.setCenter(center); map.setZoom(keepZoom ?? (mode === 'lookup' ? 17 : owned && mode === 'card' ? 12 : 15));
+    map.setCenter(center); map.setZoom(keepZoom ?? (mode === 'lookup' ? 17 : owned && mode === 'card' ? 14 : 15));
     if (address) setSelected(address);
     if (!canPan) { const who = accountRef.current?.session?.user.id; if (!who || !localStorage.getItem('eldermaps:bearings:' + who)) setBearings(true); }
     if (false) say('YOUR CURRENT BEARINGS. THE ENEMY AT THE GATES STILL CLOUDS THE CITY WITH ASH AND SMOKE. YOU MAY EMBARK ON A QUEST AND LET THE VOICE GUIDE YOUR PATH, OR PURCHASE THE TOWN ATLAS TO CLEAR THE HAZE OF WAR.');
@@ -931,7 +934,7 @@ export default function App() {
     const at = { lat: c.lat(), lng: c.lng() };
     for (const m of world.metros) {
       if (!legendsRef.current.has(m.id) || distanceMeters(at, { lat: m.lat, lng: m.lng }) / 1000 > m.radiusKm) continue;
-      void openFogged(m, at, 'card', undefined, undefined, 12);
+      void openFogged(m, at, 'card', undefined, undefined, 13);
       return true;
     }
     return false;
@@ -1146,6 +1149,7 @@ export default function App() {
 
   const endTrip = useCallback(() => {
     stopSpeaking();
+    setBuildingHeading(null); if (!localRef.current) { skinLayer.current?.detach(); skinLayer.current = null; }
     clearRoad();
     const map = mapRef.current;
     setTrip(null);
@@ -1251,6 +1255,8 @@ export default function App() {
     heading.current = 0;
     navApply(inMetro ? 'city' : 'wide');
     drawFog();
+    // with the Town Atlas of the city the journey is in, and its look chosen, the houses stand up from the road as the atlas draws them (they lean toward the top of the screen as the map turns)
+    { const here0 = world?.metros.find((m) => legendsRef.current.has(m.id) && distanceMeters(from, { lat: m.lat, lng: m.lng }) / 1000 <= m.radiusKm); skinLayer.current?.detach(); skinLayer.current = null; if (here0 && legendSkinRef.current) { setBuildingHeading(() => parseFloat(rotBox.current?.style.getPropertyValue('--nav-rot') || '0') || 0); skinLayer.current = createBuildingLayer(map); } }
     const bounds = new google.maps.LatLngBounds();
     route.path.forEach((p) => bounds.extend(p));
     map.fitBounds(bounds, 90);

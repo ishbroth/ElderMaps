@@ -7,7 +7,7 @@ import { db } from './account';
 
 const BASE = import.meta.env.BASE_URL;
 const Z = 16;                      // the tile zoom
-const MIN_ZOOM = 16;               // buildings are drawn from here in
+const MIN_ZOOM = 15;               // buildings are drawn from here in
 const STYLES = ['nordic', 'breton', 'imperial', 'argonian', 'redguard', 'khajiit', 'hlaalu', 'telvanni', 'redoran', 'velothi', 'bosmer', 'altmer', 'oblivion', 'orcish'];
 /** The colour of a style's roof when its picture has not loaded (and under it). */
 const ROOF_COLOR = ['#6b5f52', '#6f6a78', '#a2603f', '#4f6a4a', '#c9a368', '#c79a4a', '#c8a77a', '#9aa3b8', '#7e4636', '#8a826c', '#5d7a43', '#e4d9a8', '#b07a2a', '#5a5248'];
@@ -38,6 +38,9 @@ const worldY = (lat: number, zoom: number): number => { const s = Math.sin((lat 
 const mpp = (lat: number, zoom: number): number => (156543.03392 * Math.cos((lat * Math.PI) / 180)) / 2 ** zoom;
 
 export interface BuildingLayer { detach(): void }
+/** While the map is turned by the page (the road, heading up) and not by Google, the angle it is turned by, in degrees: the buildings still lean toward the top of the screen. */
+let headingSource: (() => number) | null = null;
+export const setBuildingHeading = (f: (() => number) | null): void => { headingSource = f; };
 let LayerClass: (new (map: google.maps.Map) => BuildingLayer) | null = null;
 export function createBuildingLayer(map: google.maps.Map): BuildingLayer {
   if (!LayerClass) LayerClass = define();
@@ -154,7 +157,7 @@ function define() {
       if (zoom < MIN_ZOOM) return;
       const ox = worldX(sw.lng(), zoom) - margin, oy = worldY(ne.lat(), zoom) - margin;
       const lat0 = (ne.lat() + sw.lat()) / 2, metre = 1 / mpp(lat0, zoom);
-      const heading = ((map.getHeading?.() ?? 0) * Math.PI) / 180;
+      const heading = (((headingSource ? headingSource() : map.getHeading?.() ?? 0)) * Math.PI) / 180;
       // the lift is toward the top of the map: turned with the map, so everything turns together
       const ux = -Math.sin(heading), uy = -Math.cos(heading);
       type Item = { pts: [number, number][]; lift: number; style: number; sort: number };
