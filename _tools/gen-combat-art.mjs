@@ -117,6 +117,19 @@ const FLYQ = {
   q7: 'Braking in mid-air to hover, seen from the front: the wings flared wide and swept upward, the belly and talons thrust forward, the head raised, the tail low.',
 };
 for (const [k, v] of Object.entries(FLYQ)) { WEAPONS['dragonq' + k.slice(1)] = FLYPIC(v); REFS['dragonq' + k.slice(1)] = ['dragong', 'dragonc0']; }
+// the dragon circling a city seen going AWAY from the viewer (from behind) and coming TOWARD the viewer (from the front), each in three steps of a wing beat
+const FLYR = {
+  r0: 'Seen from DIRECTLY BEHIND and a little above, flying AWAY from the viewer: we see the back of the head and neck, the back, the spread wings from behind and the tail trailing toward us. The wings are raised high at the top of a wing beat, membranes stretched. The legs are tucked under the body. NOT facing us.',
+  r1: 'Seen from DIRECTLY BEHIND and a little above, flying AWAY from the viewer, gliding: we see the back of the head and neck, the back, the wings spread wide and held level in a shallow V, and the tail trailing toward us. The legs are tucked under the body. NOT facing us.',
+  r2: 'Seen from DIRECTLY BEHIND and a little above, flying AWAY from the viewer: we see the back of the head and neck, the back, the wings swept down at the bottom of a wing beat, and the tail trailing toward us. The legs are tucked under the body. NOT facing us.',
+};
+const FLYF = {
+  f0: 'Seen from DIRECTLY IN FRONT, flying straight TOWARD the viewer, the face looking at us from a little below: the wings raised high at the top of a wing beat, membranes stretched, the neck forward, the jaws closed, the legs tucked under the belly, foreshortened.',
+  f1: 'Seen from DIRECTLY IN FRONT, flying straight TOWARD the viewer, gliding, the face looking at us from a little below: the wings spread wide and held level in a shallow V, the neck forward, the jaws closed, the legs tucked under the belly.',
+  f2: 'Seen from DIRECTLY IN FRONT, flying straight TOWARD the viewer, the face looking at us from a little below: the wings swept down at the bottom of a wing beat, the neck forward, the jaws closed, the legs tucked under the belly.',
+};
+for (const [k, v] of Object.entries(FLYR)) { WEAPONS['dragonr' + k.slice(1)] = FLYPIC(v); REFS['dragonr' + k.slice(1)] = ['dragong', 'dragonc0']; }
+for (const [k, v] of Object.entries(FLYF)) { WEAPONS['dragonf' + k.slice(1)] = FLYPIC(v); REFS['dragonf' + k.slice(1)] = ['dragong', 'dragonc0']; }
 // the two-handed weapons in the middle of a heavy blow: heaved up over the head (the arms bent back, the weapon tipped back and turning), and coming straight down away from the player (seen from behind: the back and edge of the weapon, not its side)
 const TWOH = { iron2h: 'the iron halberd', steel2h: 'the steel two-handed greatsword', gilded2h: 'the Dwarven bronze battleaxe', night2h: 'the ebony two-handed warhammer' };
 const LIFT = (w) => `${STYLE} A first-person video game view of the SAME player hands, gloves, bracers and ${w} as in the reference picture (exactly the same weapon design), but now the player has heaved it UP OVER THEIR HEAD to strike: both elbows bent sharply and out to the sides, both forearms raised and tilted back, the hands gripping the haft close together high up, and ${w} tipped BACK over the shoulders so it points up and away behind the player, foreshortened and turned a quarter so we see its back and its underside at an angle, the head of the weapon cropped by the top edge of the picture or leaning far back. Seen from behind and below, cropped at the elbows, centred, on a perfectly flat solid magenta (#FF00FF) background with no floor and no shadow, no text.`;

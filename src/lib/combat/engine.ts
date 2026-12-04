@@ -492,7 +492,7 @@ export class Game {
   private spawn(type: EnemyType, boss: boolean) {
     if (this.dragonSky && type.id === 'dragon') {
       const v = Math.max(0.12, Math.min(0.5, this.dragonSky.v * 0.5));
-      this.enemies.push({ id: this.nextId++, type, boss: true, u0: 0.5, v0: v, toU: 0.5, u: 0.5, v, p: 0.12, travel: 1, hp: Math.max(40, Math.round(type.hp * 1.4 * this.strength * this.easyBoss)), maxHp: Math.max(40, Math.round(type.hp * 1.4 * this.strength * this.easyBoss)), state: 'walking', t: 0, hurt: 0, phase: 0, exit: 1, chill: 0, gait: 0, lift: 0, hold: HOLD, run: 0, sky: { mode: 'circle', t: 0, next: 10 + this.random() * 6, baseV: v, hit: 0, attacking: false, bite: 0 } });
+      this.enemies.push({ id: this.nextId++, type, boss: true, u0: 0.5, v0: v, toU: 0.5, u: 0.5, v, p: 0.12, travel: 1, hp: Math.max(40, Math.round(type.hp * 1.4 * this.strength * this.easyBoss)), maxHp: Math.max(40, Math.round(type.hp * 1.4 * this.strength * this.easyBoss)), state: 'walking', t: 0, hurt: 0, phase: 0, exit: 1, chill: 0, gait: 0, lift: 0, hold: HOLD, run: 0, sky: { mode: 'circle', t: 0, next: 7 + this.random() * 4.5, baseV: v, hit: 0, attacking: false, bite: 0 } });
       return;
     }
     const pts = this.spawns.points;
@@ -523,9 +523,9 @@ export class Game {
     const depth = (dp: number, ph = 0) => Math.max(0.1, Math.min(0.54, 0.3 + 0.2 * Math.cos(ph) + 0.035 * Math.sin(dp) + 0.02 * Math.sin(2.3 * dp + 1)));
     const ring = (ph: number, dp: number) => { const p = depth(dp, ph), line = Math.max(0, (p - 0.12) / 0.74); return { u: 0.5 + amp * Math.sin(ph) * (1 - 0.25 * line), v: s.baseV + (0.84 - s.baseV) * line * 0.9 + 0.03 * Math.cos(ph), p }; };
     if (s.mode !== 'hover') {
-      const want = (s.dir ?? 1) * (0.34 + 0.2 * (0.5 + 0.5 * Math.sin(s.t * 0.37)));
+      const want = (s.dir ?? 1) * (0.5 + 0.22 * (0.5 + 0.5 * Math.sin(s.t * 0.37)));
       s.vel = (s.vel ?? 0.4) + (want - (s.vel ?? 0.4)) * Math.min(1, dt * 0.9);
-      s.ph += s.vel * dt; s.dp += dt * 0.31;
+      s.ph += s.vel * dt * (s.far ? 0.18 : 1); s.dp += dt * 0.31;   // (it all but stops on its path while it breathes)
     }
     if (s.mode === 'circle') {
       const r = ring(s.ph, s.dp);
@@ -535,7 +535,7 @@ export class Game {
       // now and then it breathes fire or frost down onto the city, for show
       if (s.far) { s.far.t += dt; if (s.far.t >= 2.8) { s.far = null; s.nextFar = s.t + 3 + this.random() * 4; } }
       else if (s.t >= (s.nextFar ?? 2.2) && s.next - s.t > 4 && Math.abs(Math.cos(s.ph)) > 0.6) s.far = { kind: this.random() < 0.5 ? 'fire' : 'ice', t: 0 };
-      if (s.t >= s.next && !s.far && (Math.cos(s.ph) < -0.15 || s.t >= s.next + 7)) { s.mode = 'swoop'; s.t = 0; s.far = null; s.p0 = e.p; s.dv = e.v - (s.baseV + (0.84 - s.baseV) * ((e.p - 0.12) / 0.74)); }
+      if (s.t >= s.next && !s.far && (Math.cos(s.ph) < -0.55 || s.t >= s.next + 5)) { s.mode = 'swoop'; s.t = 0; s.far = null; s.p0 = e.p; s.dv = e.v - (s.baseV + (0.84 - s.baseV) * ((e.p - 0.12) / 0.74)); }
     } else if (s.mode === 'swoop') {
       e.p = Math.min(0.86, e.p + dt / 2.4);
       e.u += (0.5 - e.u) * Math.min(1, dt * 2.2);
@@ -576,7 +576,7 @@ export class Game {
       const q = prog * prog * (3 - 2 * prog);
       const vLine = s.baseV + (0.84 - s.baseV) * ((e.p - 0.12) / 0.74);
       e.v = lerpN(vLine, r.v, q * q); e.u = lerpN(s.u0 ?? 0.5, r.u, q);
-      if (e.p <= r.p + 0.002) { s.mode = 'circle'; s.t = 0; s.next = 8 + this.random() * 6; }
+      if (e.p <= r.p + 0.002) { s.mode = 'circle'; s.t = 0; s.next = 5.5 + this.random() * 4.5; }
     }
   }
 

@@ -3,6 +3,7 @@
 
 import type { CombatAssets } from './art';
 import { ATTACK, type Enemy, type Game } from './engine';
+import { drawSkyFlight } from './skyFlight';
 
 const ease = (x: number): number => (x < 0 ? 0 : x > 1 ? 1 : x * x * (3 - 2 * x));
 const seg = (t: number, a: number, b: number): number => ease((t - a) / (b - a));
@@ -92,7 +93,7 @@ function stats(img: HTMLImageElement): { m: number[]; sd: number[] } | null {
   return { m, sd };
 }
 /** The frames of the dragon (every body and close-up picture) matched to their common average colour and contrast. */
-function evenOut(sets: HTMLImageElement[][]): HTMLImageElement[][] {
+export function evenOut(sets: HTMLImageElement[][]): HTMLImageElement[][] {
   const key = sets[0];
   const have = evened.get(key);
   if (have) { let o = 0; return sets.map((x) => { const r = have.slice(o, o + x.length); o += x.length; return r; }); }
@@ -288,7 +289,7 @@ export function farMouth(e: Enemy, g: Game, art: CombatAssets, W: number, H: num
   return { x: e.u * W + lx * Math.cos(tilt) - ly * Math.sin(tilt), y: (e.v - e.lift) * H + lx * Math.sin(tilt) + ly * Math.cos(tilt) };
 }
 
-const glideState = new WeakMap<object, { k: number; dir: number; last: number; /** Which way it faces (1: left, -1: right) when it is not turning. */ face: number; /** A turn about, 0 to 1: the profile narrows, the dragon shows its front, and the profile opens out the other way. */ turn?: { t: number; from: number; to: number } }>();
+export const glideState = new WeakMap<object, { k: number; dir: number; last: number; /** Which way it faces (1: left, -1: right) when it is not turning. */ face: number; /** A turn about, 0 to 1: the profile narrows, the dragon shows its front, and the profile opens out the other way. */ turn?: { t: number; from: number; to: number } }>();
 /** Which picture of the dragon is on show, and the change to another: the one on show folds in (the wings tuck, the body narrows and sinks), the next one is put in its place at the narrowest moment, and it opens out again. Two paintings are never seen over each other. */
 const director = new WeakMap<object, { pose: string; next: string | null; phase: 'idle' | 'close' | 'open'; q: number; t: number; /** Where the last picture stood on screen and how tall it was, and the carry-over that moves the next one from there to its own place. */ since?: number; lp?: [number, number]; lh?: number; carry?: { dx: number; dy: number; sc: number; t: number } | null }>();
 
@@ -296,6 +297,7 @@ const director = new WeakMap<object, { pose: string; next: string | null; phase:
 export function drawDragon(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, art: CombatAssets, W: number, H: number, time: number): boolean {
   const body0 = art.enemies.dragonb?.frames, big0 = art.enemies.dragonc?.frames, old = art.enemies.dragon?.frames, glide0 = art.enemies.dragong?.frames;
   const s = e.sky; if (!s || !body0 || body0.length < 4 || !big0 || big0.length < 4 || !old) return false;
+  if (!s.atk && drawSkyFlight(ctx, e, g, art, W, H, time)) return true;
   const qraw = art.enemies.dragonq?.frames;
   const [body, big, glidePic, qf] = evenOut([body0.slice(0, 4), big0.slice(0, Math.min(6, big0.length)), glide0 ? glide0.slice(0, 1) : [], qraw && qraw.length >= 8 ? qraw.slice(0, 8) : []]);
   const hgt = g.heightOf(e) * H;
