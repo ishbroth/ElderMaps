@@ -81,10 +81,11 @@ function define() {
     private dead = false;
     private at: { x: number; y: number; zoom: number; margin: number } | null = null;
     private tex: Partial<Record<Tex, HTMLImageElement>>;
-    private mask: HTMLCanvasElement | null = null;
 
-    constructor(map: google.maps.Map, private readonly metroId: string, style: string) {
+    private readonly metroId: string;
+    constructor(map: google.maps.Map, metroId: string, style: string) {
       super();
+      this.metroId = metroId;
       this.tex = texturesOf(style, () => this.soon());
       this.setMap(map);
     }
