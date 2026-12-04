@@ -4,6 +4,7 @@ import Proclaim from './Proclaim';
 import { STARTER } from './lib/starter';
 import Coin from './Coin';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import type { Spot } from './App';
 import { CHARACTER_TYPES, deleteAccount, type Account } from './lib/account';
 import { levelInfo } from './lib/points';
@@ -156,6 +157,7 @@ export default function Ledger({ mapSaveBlocked, onOpenPlaceId, mapCenter, accou
   const searchInput = useRef<HTMLInputElement>(null);
   /** Typing an address takes over the screen (the field at the top, the list under it); choosing one, or cancelling, gives the screen back. */
   const endSearch = () => { searchInput.current?.blur(); setFocused(false); };
+  useLayoutEffect(() => { if (focused) searchInput.current?.focus(); }, [focused]);
   const tipToken = useRef<google.maps.places.AutocompleteSessionToken | null>(null);
   useEffect(() => {
     const q = placeQuery.trim();
@@ -224,19 +226,30 @@ export default function Ledger({ mapSaveBlocked, onOpenPlaceId, mapCenter, accou
 
   return (
     <aside className="em-ledger" aria-label="The ledger">
-      <div className={'em-ledger-searchwrap' + (focused ? ' em-takeover' : '')}>
+      <div className="em-ledger-searchwrap">
         <form className="em-ledger-search" onSubmit={(e) => { setTips([]); endSearch(); onSearch(e); }}>
-          <input ref={searchInput} value={placeQuery} onChange={(e) => onQuery(e.target.value)} onFocus={() => setFocused(true)} onBlur={() => window.setTimeout(() => setFocused(false), 150)} placeholder="Seek a city, a keep, a waterfall…" aria-label="Search for a place" />
-          {focused && <button type="button" className="em-ledger-cancel" onMouseDown={(e) => e.preventDefault()} onClick={endSearch}>CANCEL</button>}
+          <input value={placeQuery} onChange={(e) => onQuery(e.target.value)} onFocus={() => setFocused(true)} placeholder="Seek a city, a keep, a waterfall…" aria-label="Search for a place" />
           {placeQuery.length > 0 && <button type="button" className="em-ledger-clear" aria-label="Clear the search" title="Clear" onMouseDown={(e) => e.preventDefault()} onClick={() => { onQuery(''); setTips([]); }}>×</button>}
           <button type="submit" aria-label="Search">⌕</button>
         </form>
-        {(shownTips.length > 0) && (
-          <ul className="em-ledger-tips" role="listbox" aria-label="Suggestions">
-            {shownTips.map((t, i) => <li key={t}><button type="button" role="option" aria-selected="false" className={homeTip && i === 0 ? 'home' : ''} onClick={() => { setTips([]); endSearch(); onPick(t); }}>{homeTip && i === 0 ? '⌂ ' : ''}{t}</button></li>)}
-          </ul>
-        )}
       </div>
+      {/* typing an address: the field and its list take over the whole screen from the top (in a layer of its own on the page, so the phone's keyboard and scrolling cannot carry it off the screen) */}
+      {focused && createPortal(
+        <div className="em-takeover-layer" role="dialog" aria-label="Search for a place">
+          <form className="em-ledger-search" onSubmit={(e) => { setTips([]); endSearch(); onSearch(e); }}>
+            <input ref={searchInput} autoFocus value={placeQuery} onChange={(e) => onQuery(e.target.value)} onBlur={() => window.setTimeout(() => setFocused(false), 200)} placeholder="Seek a city, a keep, a waterfall…" aria-label="Search for a place" />
+            <button type="button" className="em-ledger-cancel" onMouseDown={(e) => e.preventDefault()} onClick={endSearch}>CANCEL</button>
+            {placeQuery.length > 0 && <button type="button" className="em-ledger-clear" aria-label="Clear the search" title="Clear" onMouseDown={(e) => e.preventDefault()} onClick={() => { onQuery(''); setTips([]); }}>×</button>}
+            <button type="submit" aria-label="Search">⌕</button>
+          </form>
+          {(shownTips.length > 0) && (
+            <ul className="em-ledger-tips" role="listbox" aria-label="Suggestions">
+              {shownTips.map((t, i) => <li key={t}><button type="button" role="option" aria-selected="false" className={homeTip && i === 0 ? 'home' : ''} onClick={() => { setTips([]); endSearch(); onPick(t); }}>{homeTip && i === 0 ? '⌂ ' : ''}{t}</button></li>)}
+            </ul>
+          )}
+        </div>,
+        document.body,
+      )}
       <div className="em-ledger-switches">
         <button type="button" className={'em-switch-wide' + (following ? ' on' : '')} aria-pressed={following} onClick={onToggleFollow} title="Find places as you walk, drive or ride">{following ? '◉ AUTO-DISCOVER ON' : '○ AUTO-DISCOVER OFF'}</button>
         {voiceAvailable() && <button type="button" className={'em-switch' + (voiceOn ? ' on' : '')} aria-pressed={voiceOn} aria-label={voiceOn ? 'Mute the road\'s voice' : 'Unmute the road\'s voice'} title={voiceOn ? 'Mute the voice' : 'Unmute the voice'} onClick={onToggleVoice}>{voiceOn ? '♪' : '♪̸'}</button>}

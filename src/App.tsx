@@ -1,6 +1,6 @@
 import { levelInfo } from './lib/points';
 import House, { HouseTest } from './House';
-import { isNative, onAppUrl } from './lib/native';
+import { isNative, onAppUrl, openExternal } from './lib/native';
 import { keepScreenOn } from './lib/awake';
 import { Share as NativeShare } from '@capacitor/share';
 import { completeSignInFromUrl } from './lib/account';
@@ -14,7 +14,7 @@ import { crestSvg, loadCrests } from './lib/crests';
 import { KIND_TITLE, PROVINCES, isOutpost, SEAS, kindTitle, loreName, saintWords, placeLine, countryOf, readableInk, type ProvinceId } from './lib/lore';
 import XpPopups from './XpPop';
 import { showXp } from './lib/xp';
-import { distanceParts, estimateSeconds, flightsUrl, formatDistance, formatDistanceLong, formatMinutes, isOverseas, progressAlong, requestRoute, setUnits, snapToRoute, streetOf, unitsForCountry, type NavRoute } from './lib/navigation';
+import { distanceParts, estimateSeconds, ferryUrl, flightsUrl, isFerryByName, formatDistance, formatDistanceLong, formatMinutes, isOverseas, progressAlong, requestRoute, setUnits, snapToRoute, streetOf, unitsForCountry, type NavRoute } from './lib/navigation';
 import NavArrow from './NavArrow';
 import { setBuildingHeading } from './lib/buildings';
 import { LOCAL_STYLE, PALETTE, WORLD_STYLES, localStyleFor, roadKitFor, roadKitName, type LookId } from './lib/styles';
@@ -1246,15 +1246,20 @@ export default function App() {
     const here = await getFix({ timeout: 8000 }).then((f) => ({ lat: f.lat, lng: f.lng })).catch(() => null);
     const from = here ?? { lat: map.getCenter()?.lat() ?? to.lat, lng: map.getCenter()?.lng() ?? to.lng };
     const dest = { lat: to.lat, lng: to.lng };
+    // a place across the sea, or on an island: no road, so (as a joke, the same as in WastelandMaps) the search opens for flights or for ferries
+    const placeWords = [to.real, to.iso2 ? (() => { try { return new Intl.DisplayNames(['en'], { type: 'region' }).of(to.iso2 as string) ?? ''; } catch { return ''; } })() : ''].filter(Boolean).join(', ');
+    const byBoat = isFerryByName(to.real) || isFerryByName(to.name);
+    if (byBoat) { say(`NO ROAD: FERRIES TO ${to.real.toUpperCase()}`); void openExternal(ferryUrl(to.real)); return; }
     if (isOverseas(from, dest)) {
-      say('TOO FAR FOR ANY ROAD: A SEA VOYAGE');
-      window.open(flightsUrl(to.real), '_blank', 'noopener');
+      say(`TOO FAR FOR ANY ROAD: FLIGHTS TO ${to.real.toUpperCase()}`);
+      void openExternal(flightsUrl(placeWords));
       return;
     }
     arrived.current = false; offCount.current = 0; lastReroute.current = 0;
     { let near: { country: string } | null = null, gap = 200_000; for (const m of world?.metros ?? []) { const d = distanceMeters(from, { lat: m.lat, lng: m.lng }); if (d < gap) { gap = d; near = m; } } setUnits(unitsForCountry(near?.country)); }
     const answer = await requestRoute(from, dest);
-    if (answer.kind !== 'route') { say(answer.kind === 'no_route' ? 'NO ROAD LEADS THERE' : 'THE ROAD CANNOT BE DRAWN RIGHT NOW'); return; }
+    if (answer.kind === 'no_route') { say(`NO ROAD LEADS THERE: FLIGHTS TO ${to.real.toUpperCase()}`); void openExternal(flightsUrl(placeWords)); return; }   // (it is across the water)
+    if (answer.kind !== 'route') { say('THE ROAD CANNOT BE DRAWN RIGHT NOW'); return; }
     const route = answer.route;
     savedView.current = { center: { lat: map.getCenter()?.lat() ?? from.lat, lng: map.getCenter()?.lng() ?? from.lng }, zoom: map.getZoom() ?? 6 };
     pins.current.forEach((p) => p.handle.setMap(null));

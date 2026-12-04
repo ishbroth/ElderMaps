@@ -202,6 +202,12 @@ export function snapToRoute(route: NavRoute, pos: LatLng, within = 28): { point:
 /** The Google Maps address for driving directions: the fallback when Google's directions service cannot be used from here. */
 export const googleMapsUrl = (to: LatLng): string => `https://www.google.com/maps/dir/?api=1&destination=${to.lat},${to.lng}&travelmode=driving`;
 
+/** The famous places on islands, by name: always a ferry, whatever the road map says. */
+const FERRY_NAMES = /statue of liberty|liberty island|ellis island|alcatraz|fort sumter|governors island|angel island|catalina island|avalon, california|block island|mackinac island|fire island|martha'?s vineyard|nantucket|santa cruz island|channel islands|fort jefferson|dry tortugas|isle royale|mont[- ]saint[- ]michel/i;
+export const isFerryByName = (name: string): boolean => FERRY_NAMES.test(name);
+/** The search for ferries to a place with no road to it. */
+export const ferryUrl = (placeName: string): string => `https://www.google.com/search?q=${encodeURIComponent(`ferry to ${placeName}`)}`;
+
 /** The flight search for an overseas place. */
 export const flightsUrl = (placeName: string): string => `https://www.google.com/travel/flights?q=${encodeURIComponent(`Flights to ${placeName}`)}`;
 

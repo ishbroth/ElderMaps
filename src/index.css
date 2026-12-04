@@ -1191,3 +1191,10 @@ button { font: inherit; }
 /* the gallop: three of the four pictures (the fourth had a blotchy leg and mane), in the order 1 2 3 2, and slower */
 .em-rider-f { animation-duration: 0.96s !important; }
 .em-rider-f1 { animation-delay: -0.72s !important; } .em-rider-f2 { animation-delay: -0.48s !important; } .em-rider-f3 { animation-delay: -0.24s !important; }
+
+/* the search takes over the screen in a layer of its own */
+.em-takeover-layer { position: fixed; left: 0; right: 0; top: 0; height: 100dvh; z-index: 9000; background: #0c1014; color: var(--sky-ink, #f2f2ee); padding: calc(env(safe-area-inset-top, 0px) + 8px) 0 0; overflow-y: auto; overscroll-behavior: contain; }
+:root[data-look='oblivion'] .em-takeover-layer { background: #e6d6ac; }
+.em-takeover-layer .em-ledger-search { margin: 6px 10px 4px; }
+.em-takeover-layer .em-ledger-cancel { display: block; padding: 0 12px; font-size: 13px; letter-spacing: 0.12em; }
+.em-takeover-layer .em-ledger-tips { position: static; max-height: none; margin: 4px 10px; box-shadow: none; }
