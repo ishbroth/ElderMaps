@@ -38,7 +38,7 @@ import { metroForSpot } from './lib/townLegend';
 import { bearingBetween, riderSvg } from './lib/rider';
 import { createVivid, type Vivid } from './lib/vivid';
 import AccountModal from './Account';
-import { accountsEnabled, claimLevelRewards, db, loadFound, reportDiscovery, useAccount, welcomeBonus } from './lib/account';
+import { accountsEnabled, db, loadFound, reportDiscovery, useAccount, welcomeBonus } from './lib/account';
 import FaceIdOffer from './FaceIdOffer';
 import RatePrompt from './RatePrompt';
 import DragonCount from './DragonCount';
@@ -392,21 +392,13 @@ export default function App() {
     giftAsked.current = id;
     void welcomeBonus().then(async (r) => { if (r.granted) { await account.refresh(); say(`WELCOME, TRAVELLER: +${r.septims ?? 500} SEPTIMS`); } });
   }, [account.session]); // eslint-disable-line react-hooks/exhaustive-deps
-  // every level reached pays 100 septims (two levels' worth in a day): asked of the server whenever the points change
-  const levelClaimed = useRef<number | null>(null);
-  useEffect(() => {
-    if (!account.session || levelClaimed.current === account.points) return;
-    levelClaimed.current = account.points;
-    void claimLevelRewards().then((r) => { if (r && r.given > 0) { void account.refresh(); say(`LEVEL UP: LEVEL ${r.level}. ${r.given * 100} SEPTIMS EARNED`); } });
-  }, [account.points, account.session]); // eslint-disable-line react-hooks/exhaustive-deps
-
   const discover = useCallback((spot: Spot, here?: LatLng, metroId?: string) => {
     if (seenRef.current.has(spot.id)) return;
     setSeen((prev) => new Set(prev).add(spot.id));
     say(`DISCOVERED: ${spot.name.toUpperCase()}`); buzz('success');
     // signed in and on the spot: the server checks the position, keeps the place on the account and gives the points
     const who = accountRef.current?.session;
-    if (who && here) void reportDiscovery(who.user.id, spot, here, metroId).then((r) => { if (r && r.added > 0) { say(`DISCOVERED: ${spot.name.toUpperCase()}`); showXp(r.added); void accountRef.current?.refresh(); } });
+    if (who && here) void reportDiscovery(who.user.id, spot, here, metroId).then((r) => { if (r && r.added > 0) { say(`DISCOVERED: ${spot.name.toUpperCase()}${r.septims ? ` · FOUND ${r.septims} SEPTIMS!` : ''}`); showXp(r.added); void accountRef.current?.refresh(); } else if (r?.septims) { say(`FOUND ${r.septims} SEPTIMS!`); void accountRef.current?.refresh(); } });
   }, [say]);
 
   // ---- start: Google and the world's data ----

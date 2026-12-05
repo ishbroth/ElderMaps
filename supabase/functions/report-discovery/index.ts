@@ -5,6 +5,7 @@
 //   added: points this place added (0 if it was already on the record); loot: what a place cleared earlier paid now that it was reached
 // Deploy: supabase functions deploy report-discovery
 
+import { foundCaps } from '../_shared/foundCaps.ts';
 import { callerId, corsHeaders, reply, serviceClient } from '../_shared/common.ts';
 
 const REACH_M = 900; // a little more than the phone's own 500 m, for a slow or poor position
@@ -53,5 +54,8 @@ Deno.serve(async (req) => {
   const { data: held } = await db.rpc('claim_loot', { p_user: user, p_place: placeId });
   const { data: rows } = await db.from('discoveries').select('points').eq('user_id', user);
   const total = (rows ?? []).reduce((sum, r) => sum + (r.points as number), 0);
-  return reply(req, { added, total, loot: held ?? null });
+  // the loot that was waiting is delivered: now and then a few septims are found with it (the place's points stand for its worth)
+  const found = held ? foundCaps(points) : 0;
+  if (found > 0) await db.rpc('grant_found_caps', { p_user: user, p_caps: found });
+  return reply(req, { added, total, loot: held ?? null, ...(found > 0 ? { septims: found } : {}) });
 });

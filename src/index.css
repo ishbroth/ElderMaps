@@ -1235,3 +1235,5 @@ button { font: inherit; }
 .em-stars { display: flex; justify-content: center; gap: 6px; margin: 6px 0 12px; }
 .em-star { font-size: 46px; line-height: 1; padding: 2px 4px; background: transparent; border: 0; color: rgba(201, 194, 176, 0.45); cursor: pointer; }
 .em-star.on { color: #e9c46a; text-shadow: 0 0 10px rgba(233, 196, 106, 0.7); }
+
+.em-found { color: #8a5a00; font-weight: 700; display: flex; align-items: center; gap: 4px; justify-content: center; }

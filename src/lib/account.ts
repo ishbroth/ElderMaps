@@ -63,6 +63,8 @@ export function useAccount(): Account {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [home, setHome] = useState<Home | null>(null);
   const [balance, setBalance] = useState(0);
+  /** Septims found in loot that have not yet made a whole credit (under a hundred). */
+  const [loose, setLoose] = useState(0);
   const [points, setPoints] = useState(0);
   const [loot, setLoot] = useState<Record<string, number>>({});
   const [pack, setPack] = useState({ potions: 0, shouts: 0, dual: false });
@@ -82,7 +84,7 @@ export function useAccount(): Account {
 
       db().from('profiles').select('character_name,character_type,character_sex,sigil_city,sigil_iso').eq('user_id', s.user.id).maybeSingle(),
       db().from('user_home').select('place_id,address,lat,lng,hearth_number,skipped,home_metro,home_changes').eq('user_id', s.user.id).maybeSingle(),
-      db().from('credits').select('balance').eq('user_id', s.user.id).maybeSingle(),
+      db().from('credits').select('*').eq('user_id', s.user.id).maybeSingle(),
       db().from('loot_bag').select('loot_id,qty').eq('user_id', s.user.id),
       db().from('pack').select('potions,shouts,dual').eq('user_id', s.user.id).maybeSingle(),
       db().from('discoveries').select('points').eq('user_id', s.user.id),
@@ -96,6 +98,7 @@ export function useAccount(): Account {
     setProfile(p.data ? { characterName: p.data.character_name ?? null, characterType: p.data.character_type ?? null, characterSex: p.data.character_sex === 'f' ? 'f' : p.data.character_sex === 'm' ? 'm' : null, sigilCity: p.data.sigil_city ?? null, sigilIso: p.data.sigil_iso ?? null } : { characterName: null, characterType: null, characterSex: null, sigilCity: null, sigilIso: null });
     setHome(h.data ? { placeId: h.data.place_id ?? undefined, address: h.data.address ?? undefined, lat: h.data.lat ?? undefined, lng: h.data.lng ?? undefined, hearthNumber: h.data.hearth_number ?? undefined, skipped: !!h.data.skipped, metro: h.data.home_metro ?? null, changes: h.data.home_changes ?? 0, hearthName: ((hn.data as { hearth_name?: string | null } | null)?.hearth_name ?? null) } : null);
     setBalance((c.data?.balance as number | undefined) ?? 0);
+    setLoose((c.data as { loose?: number } | null)?.loose ?? 0);
     setPoints(Math.floor(((ds.data ?? []) as { points: number }[]).reduce((n, r) => n + (r.points ?? 0), 0) + ((cx.data as { tenths?: number } | null)?.tenths ?? 0) / 10));
     setLoaded(true);
   }, []);
@@ -104,7 +107,7 @@ export function useAccount(): Account {
 
   const signOut = useCallback(async () => { await db().auth.signOut(); setProfile(null); setHome(null); setBalance(0); }, []);
 
-  return { session, email: session?.user.email ?? null, loaded, profile, home, septims: septims(balance), points, loot, pack, refresh, signOut };
+  return { session, email: session?.user.email ?? null, loaded, profile, home, septims: septims(balance) + loose, points, loot, pack, refresh, signOut };
 }
 
 /** Sends the emailed sign-in link. Null when it went; else a message. */
@@ -162,7 +165,7 @@ export async function loadFound(userId: string): Promise<string[]> {
 }
 
 /** Tells the server a place was reached on foot: it checks the position, records the discovery and answers with the points it added. Null if it could not be recorded. */
-export async function reportDiscovery(userId: string, spot: { id: string; name: string; real: string; lat: number; lng: number; kind?: string }, here: { lat: number; lng: number }, metroId?: string): Promise<{ added: number; total: number; loot?: Record<string, number> | null } | null> {
+export async function reportDiscovery(userId: string, spot: { id: string; name: string; real: string; lat: number; lng: number; kind?: string }, here: { lat: number; lng: number }, metroId?: string): Promise<{ added: number; total: number; loot?: Record<string, number> | null; septims?: number } | null> {
   const kept = await db().from('found_places').upsert({ user_id: userId, place_id: spot.id, name: spot.name, old_name: spot.real !== spot.name ? spot.real : null, lat: spot.lat, lng: spot.lng }, { onConflict: 'user_id,place_id', ignoreDuplicates: true });
   void kept;
   const { data, error } = await db().functions.invoke('report-discovery', { body: { placeId: spot.id, lat: spot.lat, lng: spot.lng, userLat: here.lat, userLng: here.lng, ...(metroId ? { metroId, points: spot.kind === 'crest' ? 50 : 30 } : {}) } });
@@ -216,12 +219,4 @@ export async function welcomeBonus(): Promise<{ granted: boolean; waiting: boole
   if (error || !data) return { granted: false, waiting: false };
   if (action === 'claim') return { granted: data.granted === true, waiting: false, septims: data.septims as number | undefined };
   return { granted: false, waiting: data.claimed === false };
-}
-
-/** Asks the server to pay the levels reached and not yet paid (100 septims each, two levels' worth in any 24 hours). */
-export async function claimLevelRewards(): Promise<{ level: number; given: number } | null> {
-  const { data, error } = await db().rpc('claim_level_rewards');
-  if (error || !data) return null;
-  const r = data as { level?: number; given?: number };
-  return { level: r.level ?? 0, given: r.given ?? 0 };
 }

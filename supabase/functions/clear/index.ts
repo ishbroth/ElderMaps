@@ -6,6 +6,7 @@
 // POST { action: 'status', placeIds: [..] }                                 ->  { cleared: [placeId, ...] }
 // Deploy: supabase functions deploy clear
 
+import { foundCaps } from '../_shared/foundCaps.ts';
 import { callerId, corsHeaders, reply, serviceClient } from '../_shared/common.ts';
 import { rollLoot } from '../_shared/loot.ts';
 import { xpTenths } from '../_shared/combatXp.ts';
@@ -90,7 +91,10 @@ Deno.serve(async (req) => {
     const { data: paid } = await db.rpc('claim_loot', { p_user: user, p_place: run.place_id });
     const gained = xpTenths(kills, true, await worthOf(run.place_id as string, kind));
     if (gained > 0) await db.rpc('add_combat_xp', { p_user: user, p_tenths: gained });
-    return reply(req, { won: true, loot, paid: !!paid, xp: gained / 10 });
+    // now and then a few septims are found with the loot, once it is paid (a surprise: held loot rolls them when it is delivered)
+    const found = paid ? foundCaps(await worthOf(run.place_id as string, kind)) : 0;
+    if (found > 0) await db.rpc('grant_found_caps', { p_user: user, p_caps: found });
+    return reply(req, { won: true, loot, paid: !!paid, xp: gained / 10, ...(found > 0 ? { septims: found } : {}) });
   }
 
   return reply(req, { error: 'bad_action' }, 400);

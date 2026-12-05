@@ -95,6 +95,7 @@ export default function SceneView({ placeLineText = '', vacationOffer = false, o
   // clearing the place: the fight, and what it paid
   const [run, setRun] = useState<RunStart | null>(null);
   const [xpLine, setXpLine] = useState('');
+  const [foundSeptims, setFoundSeptims] = useState(0);
   const [paidLine, setPaidLine] = useState('');
   /** Opened by PURGE on a place already glimpsed: nothing of the card, the photograph or the opening is shown, only the loading bar, and then the fight; once the fight is over (or something went wrong) the card is shown as it is. */
   const [fought, setFought] = useState(false);
@@ -152,10 +153,12 @@ export default function SceneView({ placeLineText = '', vacationOffer = false, o
         {(state === 'working' || (hush && !run) || (!known && state === 'idle')) && <GlimpseProgress long={state === 'working' && (spot.kind === 'crest' || spot.kind === 'town')} fast={state !== 'working' && !hush} />}
         {paidLine && <p className="em-fine">{paidLine}</p>}
         {xpLine && <p className="em-fine">{xpLine}</p>}
+        {foundSeptims > 0 && <p className="em-fine em-found">Found <Coin size={15} /> {foundSeptims}!</p>}
         {run && glimpse && (
           <CombatScreen enchants={run.enchants as never} held={heldLoot || heldSpoils} title={spot.name} imageUrl={glimpse.url} plan={spot.pic === 'hearth' && easyHearth ? { worth, enemies: ['rathide'], boss: null, waves: [3], total: 3, exact: true } : planFor(spot.id, spot.kind, worth, province.id)} spawns={{ horizon: 0.56, points: [], buildingM: 20 }} tags={glimpse.spawns ?? null} arsenal={applyLoadout({ ...STARTING_ARSENAL, ...(run.arsenal as Arsenal) }).arsenal} spell={applyLoadout({ ...STARTING_ARSENAL, ...(run.arsenal as Arsenal) }).spell} dual={run.pack.dual} pair={!!run.pack.pair} level={level} homeCity={homeCity} potions={run.pack.potions} shouts={run.pack.shouts}
             onDone={async (res) => {
               const end = await finishRun(run.runId, res.won, province.id, spot.kind, res.potionsUsed, res.shoutsUsed, res.kills);
+              if (end?.septims) { setFoundSeptims(end.septims); onSpent(); }   // (septims found with the loot: a surprise, shown at the bottom of the spoils)
               if (res.potionsUsed || res.shoutsUsed) onSpent();   // (what was drunk or shouted is gone from the pack: the count shows it)
               if (end?.xp) showXp(end.xp);
               if (end && end.xp) setXpLine('+' + end.xp.toFixed(1) + ' XP FOR THE FIGHT');
