@@ -1,0 +1,19 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>dragon rig test</title>
+<body style="margin:0;background:#3a4a5a">
+<canvas id="c" width="1600" height="1000"></canvas>
+<script type="module">
+import { drawRig, RIG } from '/src/lib/combat/dragonRig.ts';
+const load = (src) => new Promise((r) => { const i = new Image(); i.onload = () => r(i); i.src = src; });
+const pics = { T: await load('/combat/enemies/dragonu-4.webp'), A: await load('/combat/enemies/dragonu-7.webp'), L: await load('/combat/enemies/dragonq-1.webp') };
+const c = document.getElementById('c'), g = c.getContext('2d');
+const phases = [0, 1.6, 3.14, 4.7];
+['T', 'A', 'L'].forEach((k, row) => phases.forEach((ph, col) => {
+  g.save(); g.translate(200 + col * 400, 300 + row * 330); g.scale(0.42, 0.42);
+  g.translate(0, 330);
+  drawRig(g, pics[k], RIG[k], ph, 1, 0);
+  g.restore();
+}));
+document.title = 'done';
+</script>

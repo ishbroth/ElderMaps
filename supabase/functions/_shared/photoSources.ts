@@ -220,10 +220,12 @@ async function cityPhoto(name: string, lat: number | undefined, lng: number | un
     } catch { /* the guessed names still stand */ }
   }
   let best: { page: CommonsPage; score: number } | null = null as { page: CommonsPage; score: number } | null;
+  const cands: { page: CommonsPage; score: number }[] = [];
   const consider = (page: CommonsPage, bonus: number) => {
     if (!hitFromPage(page, 'commons-category', 800)) return; // freely licensed, a JPEG or PNG
     if ((NOT_A_CITY.test((page.title ?? '').replace(/^File:/, '')) && !/skyline|cityscape|skyscraper|panorama/i.test(page.title ?? '')) || NOT_OUTSIDE.test(page.title ?? '') || /(nissan|gt-r|toyota|honda|bmw|airlines?|heron|bird|donation|rathaus|museum|station|division|prefecture|atlas|hand-?colou?red)/i.test(page.title ?? '')) return;
     const sc = skylineScore(page as never) + bonus;
+    cands.push({ page, score: sc });
     if (!best || sc > best.score) best = { page, score: sc };
   };
   const bestScore = () => (best ? (best as { score: number }).score : -1e9);
@@ -259,14 +261,72 @@ async function cityPhoto(name: string, lat: number | undefined, lng: number | un
       if (bestScore() > 6) break;
     }
   }
+  // the best few are LOOKED AT (not just read by their names): the one that really shows the city's skyline, towers or an aerial or panoramic view of it is taken
+  const seen = await visionPick(name, cands, headers);
+  if (seen) return seen;
   // only a picture that is a skyline or panorama by name (or a featured one) is taken at once; otherwise the city's own article pictures are tried first
   if (bestScore() >= 1.2) return hitFromPage((best as { page: CommonsPage }).page, 'commons-category', 800);
-  if (ent?.p18) { const hit = await commonsFile(ent.p18, 'wikidata', headers).catch(() => null); if (hit && !NOT_A_CITY.test(hit.title)) return hit; }
+  if (ent?.p18) { const hit = await commonsFile(ent.p18, 'wikidata', headers).catch(() => null); if (hit && !NOT_A_CITY.test(hit.title) && (await looksLikeCity(hit.imageUrl, name, headers)) !== false) return hit; }
   for (const [lang, title] of Object.entries(ent?.wikis ?? {}).sort((a, b) => (a[0] === 'en' ? -1 : b[0] === 'en' ? 1 : 0)).slice(0, 8)) {
     const hit = await wikiLeadIn(lang, title, headers).catch(() => null);
-    if (hit && !NOT_A_CITY.test(hit.title)) return hit;
+    if (hit && !NOT_A_CITY.test(hit.title) && (await looksLikeCity(hit.imageUrl, name, headers)) !== false) return hit;
   }
   return bestScore() > 0 ? hitFromPage((best as { page: CommonsPage }).page, 'commons-category', 800) : null;
+}
+
+/** A picture's bytes as base64 (a small thumbnail), for the model to look at. */
+async function pictureData(url: string, headers: Headers): Promise<string | null> {
+  try {
+    const r = await fetch(url, { headers });
+    if (!r.ok) return null;
+    const buf = new Uint8Array(await r.arrayBuffer());
+    if (buf.length > 3_000_000) return null;
+    let bin = '';
+    for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+    return btoa(bin);
+  } catch { return null; }
+}
+async function askVision(parts: unknown[]): Promise<string | null> {
+  const key = Deno.env.get('GEMINI_API_KEY');
+  if (!key) return null;
+  const model = Deno.env.get('GEMINI_VISION_MODEL') ?? 'gemini-2.5-flash';
+  try {
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${key}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ contents: [{ parts }], generationConfig: { temperature: 0, maxOutputTokens: 20 } }) });
+    if (!r.ok) return null;
+    const j = await r.json();
+    return ((j.candidates?.[0]?.content?.parts?.[0]?.text ?? '') as string).trim();
+  } catch { return null; }
+}
+/** Does this picture show the city itself (its skyline or towers, or an aerial or panoramic view of it)? null when it could not be asked. */
+async function looksLikeCity(url: string, name: string, headers: Headers): Promise<boolean | null> {
+  const data = await pictureData(url, headers);
+  if (!data) return null;
+  const a = await askVision([{ inlineData: { mimeType: 'image/jpeg', data } }, { text: `Is this a photograph of the city of ${name} as a whole: its skyline, its tall buildings or downtown, or a wide aerial or panoramic view of the city (NOT a person, a close-up, an object, an interior, a street scene of one building, a landscape or an animal)? Answer only YES or NO.` }]);
+  if (!a) return null;
+  return /^yes/i.test(a);
+}
+/** Of the best-scored candidates, the one the model says shows the city best (a skyline, towers, or a wide view of it); null when none is good enough or it could not be asked. */
+async function visionPick(name: string, cands: { page: CommonsPage; score: number }[], headers: Headers): Promise<PhotoHit | null> {
+  const seen = new Set<string>();
+  const list = [...cands].sort((a, b) => b.score - a.score).filter((c) => { const t = c.page.title ?? ''; if (seen.has(t)) return false; seen.add(t); return !!hitFromPage(c.page, 'commons-category', 800); }).slice(0, 6);
+  if (list.length === 0) return null;
+  const parts: unknown[] = [];
+  let n = 0;
+  const used: { page: CommonsPage; n: number }[] = [];
+  for (const c of list) {
+    const hit = hitFromPage(c.page, 'commons-category', 800);
+    const data = hit ? await pictureData(hit.imageUrl, headers) : null;
+    if (!data) continue;
+    n++; used.push({ page: c.page, n });
+    parts.push({ text: `Picture ${n}:` }, { inlineData: { mimeType: 'image/jpeg', data } });
+  }
+  if (used.length === 0) return null;
+  parts.push({ text: `These are photographs that may show the city of ${name}. Which ONE is the best picture of the city as a whole: its skyline, its tall buildings or downtown, or a wide aerial or panoramic view of it, clear and well lit, in daylight or at a handsome dusk (not a person, a close-up, a single building seen from the street, an interior, a landscape, an animal or a map)? Answer only with its number, or 0 if none of them show the city.` });
+  const a = await askVision(parts);
+  if (!a) return null;
+  const pick = Number((a.match(/\d+/) ?? ['0'])[0]);
+  const chosen = used.find((u) => u.n === pick);
+  return chosen ? hitFromPage(chosen.page, 'commons-category', 800) : null;
 }
 
 /** The lead picture of an article in any language's Wikipedia, if it lives on Commons. */

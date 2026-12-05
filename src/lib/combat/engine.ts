@@ -533,8 +533,8 @@ export class Game {
       const k = Math.min(1, dt * 3);
       e.p += (r.p - e.p) * k; e.u += (r.u - e.u) * k; e.v += (r.v - e.v) * k;
       // now and then it breathes fire or frost down onto the city, for show
-      if (s.far) { s.far.t += dt; if (s.far.t >= 2.8) { s.far = null; s.nextFar = s.t + 3 + this.random() * 4; } }
-      else if (s.t >= (s.nextFar ?? 2.2) && s.next - s.t > 4 && Math.abs(Math.cos(s.ph)) > 0.9) s.far = { kind: this.random() < 0.5 ? 'fire' : 'ice', t: 0 };
+      if (s.far) { s.far.t += dt; if (s.far.t >= 2.8) { s.far = null; s.nextFar = s.t + 1.5 + this.random() * 2; } }
+      else if (s.t >= (s.nextFar ?? 2.2) && s.next - s.t > 3 && Math.abs(Math.cos(s.ph)) > 0.88) s.far = { kind: this.random() < 0.5 ? 'fire' : 'ice', t: 0 };
       if (s.t >= s.next && !s.far && (Math.cos(s.ph) < -0.55 || s.t >= s.next + 5)) { s.mode = 'swoop'; s.t = 0; s.far = null; s.p0 = e.p; s.dv = e.v - (s.baseV + (0.84 - s.baseV) * ((e.p - 0.12) / 0.74)); }
     } else if (s.mode === 'swoop') {
       e.p = Math.min(0.86, e.p + dt / 2.4);
