@@ -2,7 +2,8 @@
 //   U: you come in at the open end on one lane, climb the first flight away from the open end to a landing at the far end (half way up), turn, and climb the second flight back along the other lane to the top
 //      of the walls at the open end: the next floor, on the same side you came in from.
 //   W: a single broad flight up the middle to a landing at the far end (half way up) which then splits into two flights, one down each side back to the open end at the top.
-//   node _tools/gen-u-stairs.mjs <style> [variant ...]      variants: u-back u-front w-back w-front   (GUIDE_ONLY=1 draws only the guides; the first picture is kept in _data/house/old-stairs)
+//   The same stairwell seen from the floor ABOVE (ud / wd: looking down into the opening, the two flights going down and round): variants ud-back ud-front wd-back wd-front.
+//   node _tools/gen-u-stairs.mjs <style> [variant ...]      variants: u-back u-front w-back w-front ud-back ud-front wd-back wd-front   (GUIDE_ONLY=1 draws only the guides; the first picture is kept in _data/house/old-stairs)
 import fs from 'node:fs';
 import path from 'node:path';
 import sharp from 'sharp';
@@ -23,7 +24,45 @@ const P = (x, y, z = 0) => `${(OX + (x - y) * KX * S).toFixed(1)},${(OY + (x + y
 const poly = (pts, fill) => `<polygon points="${pts.map((p) => P(...p)).join(' ')}" fill="${fill}" stroke="#333" stroke-width="2" stroke-linejoin="round"/>`;
 const TOP = '#d8d4cc', SIDE = '#8f8c86', FRONT = '#a8a49e';
 
+function guideDown(shape, open) {
+  const out = [];
+  const X = (x) => (open === 'front' ? CELL - x : x);
+  const pl = (pts, fill) => out.push(poly(pts.map(([x, y, z]) => [X(x), y, z]), fill));
+  out.push(poly([[0, 0, 0], [CELL, 0, 0], [CELL, 0, WALL], [0, 0, WALL]], '#b9bcc2'));
+  if (open === 'front') out.push(poly([[0, 0, 0], [0, CELL, 0], [0, CELL, WALL], [0, 0, WALL]], '#9a9da4'));
+  out.push(poly([[CELL, 0, 0], [CELL, CELL, 0], [CELL, CELL, -9], [CELL, 0, -9]], '#3a3530'));
+  out.push(poly([[0, CELL, 0], [CELL, CELL, 0], [CELL, CELL, -9], [0, CELL, -9]], '#4a4540'));
+  // the floor of the upper level, with the opening in it (the whole cell but a rim and the landing at the open end)
+  out.push(poly([[0, 0, 0], [CELL, 0, 0], [CELL, CELL, 0], [0, CELL, 0]], '#6b5b4a'));
+  const hx0 = LAND, hx1 = CELL - 2, hy0 = M, hy1 = CELL - M;
+  const hole = [[hx0, hy0, 0], [hx1, hy0, 0], [hx1, hy1, 0], [hx0, hy1, 0]].map(([x, y, z]) => [X(x), y, z]);
+  const inner = [];
+  const ip = (pts, fill) => inner.push(poly(pts.map(([x, y, z]) => [X(x), y, z]), fill));
+  ip([[hx0, hy0, 0], [hx1, hy0, 0], [hx1, hy1, 0], [hx0, hy1, 0]], '#1b1a18');
+  ip([[hx0, hy0, 0], [hx1, hy0, 0], [hx1, hy0, -WALL], [hx0, hy0, -WALL]], '#34312d');
+  const x0 = LAND, x1 = CELL - FAR, half = WALL / 2;
+  const lanes = shape === 'ud' ? { a: [M, CELL / 2 - 2], b: [CELL / 2 + 2, CELL - M] } : { a: [M, 50], mid: [56, CELL - 56], b: [CELL - 50, CELL - M] };
+  // a flight going down away from the open end (its risers face the viewer), and one coming back down toward the open end (only its treads show)
+  const downAway = (ya, yb, z0, z1) => { for (let i = 0; i < NF; i++) { const xa = x0 + ((x1 - x0) * i) / NF, xb = x0 + ((x1 - x0) * (i + 1)) / NF, zt = z0 + ((z1 - z0) * (i + 1)) / NF; ip([[xb, ya, zt], [xb, yb, zt], [xb, yb, zt - (half / NF)], [xb, ya, zt - (half / NF)]], FRONT); ip([[xa, ya, zt], [xb, ya, zt], [xb, yb, zt], [xa, yb, zt]], TOP); } };
+  const downBack = (ya, yb, z0, z1) => { for (let i = 0; i < NF; i++) { const xb = x1 - ((x1 - x0) * i) / NF, xa = x1 - ((x1 - x0) * (i + 1)) / NF, zt = z0 + ((z1 - z0) * (i + 1)) / NF; ip([[xa, ya, zt], [xb, ya, zt], [xb, yb, zt], [xa, yb, zt]], TOP); } };
+  const landing = (ya, yb) => ip([[x1, ya, -half], [CELL - 2, ya, -half], [CELL - 2, yb, -half], [x1, yb, -half]], TOP);
+  if (shape === 'ud') {
+    downBack(lanes.a[0], lanes.a[1], -half, -WALL);
+    landing(M, CELL - M);
+    downAway(lanes.b[0], lanes.b[1], 0, -half);
+  } else {
+    downAway(lanes.a[0], lanes.a[1], 0, -half);
+    landing(M, CELL - M);
+    downBack(lanes.mid[0], lanes.mid[1], -half, -WALL);
+    downAway(lanes.b[0], lanes.b[1], 0, -half);
+  }
+  out.push(`<clipPath id="hole"><polygon points="${hole.map((p) => P(...p)).join(' ')}"/></clipPath><g clip-path="url(#hole)">${inner.join('')}</g>`);
+  out.push(`<polygon points="${hole.map((p) => P(...p)).join(' ')}" fill="none" stroke="#333" stroke-width="2"/>`);
+  return Buffer.from(`<svg width="1024" height="820" xmlns="http://www.w3.org/2000/svg"><rect width="100%" height="100%" fill="#FF00FF"/>${out.join('')}</svg>`);
+}
+
 function guide(shape, open) {
+  if (shape === 'ud' || shape === 'wd') return guideDown(shape, open);
   const out = [];
   // mirror in x for the front variants: the open end is then at x = CELL, and the dead-end walls are at x = 0 and y = 0
   const X = (x) => (open === 'front' ? CELL - x : x);
@@ -64,6 +103,8 @@ function guide(shape, open) {
 }
 
 const WHAT = {
+  ud: (open) => `This is the same U-shaped stairwell as seen from the FLOOR ABOVE it, looking down into the stairwell opening, cut away, and the grey guide shows its EXACT shape: the floor of the upper level has a large opening, and inside it the stairs go DOWN and round: from the open end (${open === 'back' ? 'the upper-left edge' : 'the lower-right edge'}, no wall there) a first flight of steps goes down along one side of the opening, away from the open end, to a wide landing across the far end, half way down; there the stairs turn around and a second flight goes down along the other side, back toward the open end, to the floor below. Both flights go DOWN into the dark of the floor below. A stone rim and a handrail run round the opening.`,
+  wd: (open) => `This is the same grand W-shaped stairwell as seen from the FLOOR ABOVE it, looking down into the stairwell opening, cut away, and the grey guide shows its EXACT shape: the floor of the upper level has a large opening, and inside it the stairs go DOWN and round: from the open end (${open === 'back' ? 'the upper-left edge' : 'the lower-right edge'}, no wall there) TWO flights of steps go down, one along each side wall of the opening, away from the open end, to a wide landing across the far end, half way down; there they join and ONE broad central flight goes down back toward the open end, to the floor below. All flights go DOWN into the dark of the floor below. A stone rim and handrails run round the opening.`,
   u: (open) => `This is a U-shaped stairwell filling a square room, seen cut away, and the grey guide shows its EXACT shape: you come in at the open end (${open === 'back' ? 'the upper-left edge' : 'the lower-right edge'}, which has no wall) and climb the FIRST flight of steps along one side of the room, away from the open end, up to a wide landing across the far end of the room, half way up; there the stairs turn around, and the SECOND flight climbs back along the other side of the room, parallel to the first, up to the very top of the walls at the open end, where it goes on up out through the ceiling to the next floor. Both flights go UP: the second flight is higher than the landing, it does NOT go back down. The two flights are side by side, each about half the width of the room.`,
   w: (open) => `This is a grand W-shaped stairwell filling a square room, seen cut away, and the grey guide shows its EXACT shape: you come in at the open end (${open === 'back' ? 'the upper-left edge' : 'the lower-right edge'}, which has no wall) onto ONE broad central flight of steps that climbs away from the open end to a wide landing across the far end of the room, half way up; there it splits and TWO flights, one along each side wall of the room, climb back toward the open end, side by side with the central flight, up to the very top of the walls at the open end, where they go on up out through the ceiling to the next floor. All three flights go UP (the two side flights are higher than the landing, they do NOT go back down).`,
 };
@@ -86,8 +127,8 @@ async function cut(buf, tpl) {
   return sharp(data, { raw: info }).webp({ quality: 90, alphaQuality: 95 }).toBuffer();
 }
 
-const VARIANTS = { 'u-back': ['u', 'back'], 'u-front': ['u', 'front'], 'w-back': ['w', 'back'], 'w-front': ['w', 'front'] };
-for (const id of only.length ? only : Object.keys(VARIANTS)) {
+const VARIANTS = { 'u-back': ['u', 'back'], 'u-front': ['u', 'front'], 'w-back': ['w', 'back'], 'w-front': ['w', 'front'], 'ud-back': ['ud', 'back'], 'ud-front': ['ud', 'front'], 'wd-back': ['wd', 'back'], 'wd-front': ['wd', 'front'] };
+for (const id of only.length ? only : ['u-back', 'u-front', 'w-back', 'w-front']) {
   const [shape, open] = VARIANTS[id];
   const out = path.join(ROOT, 'public', 'house', style, `stair-${id}.webp`);
   const tpl = await sharp(guide(shape, open)).png().toBuffer();

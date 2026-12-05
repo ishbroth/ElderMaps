@@ -47,6 +47,8 @@ const TALL: Record<string, number> = { coatrack: 1.4, bookshelf: 1.28, chinacabi
 /** The styles whose stairwells are painted pictures (public/house/<style>/stair-*.webp, made by _tools/gen-stair-art.mjs); the others keep the drawn stairwell until theirs are painted. */
 const PAINTED_STAIRS = new Set<string>(['altmer', 'argonian', 'bosmer', 'breton', 'dwarven', 'hlaalu', 'imperial', 'khajiit', 'nordic', 'oblivion', 'orcish', 'redguard', 'redoran', 'telvanni', 'velothi']);
 /** The grand styles whose U-shaped stairwell is a W: a broad middle flight that splits into a flight down each side. */
+/** The styles whose U or W stairwell has a picture from above (for the upper end). */
+const TOP_VIEW = new Set(['telvanni', 'imperial', 'nordic']);
 const W_STYLES = new Set(['telvanni', 'altmer', 'imperial']);
 /** The scale the stair pictures were painted at (pixels to an engine unit) and where the floor's back corner is in each. */
 const STAIR_PIC = { corridor: { s: 4.3, A: [311, 232] }, u: { s: 400 / (KX * CELL), A: [512, 330] } } as const;
@@ -866,7 +868,8 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
   const stairPicture = (rs: string, rc: Rect, face: Face, shape: 'straight' | 'u', climbing: boolean, key: string): React.ReactElement => {
     const back = face === 'l' || face === 'b', mirror = face === 'b' || face === 'f';
     const kind = shape === 'u' ? 'u' : 'corridor', g = STAIR_PIC[kind], k = 1 / g.s;
-    const name = shape === 'u' ? (W_STYLES.has(rs) ? 'w' : 'u') : climbing ? 'su' : 'sd';
+    // (a U or W stairwell is seen from below on the lower level, and from above, looking down into it, on the upper one: where that picture is painted)
+    const name = shape === 'u' ? (W_STYLES.has(rs) ? 'w' : 'u') + (!climbing && TOP_VIEW.has(rs) ? 'd' : '') : climbing ? 'su' : 'sd';
     const [ax, ay] = S(rc.x, rc.y);
     return <img key={key} className="em-bldg-img" src={`${BASE}house/${rs}/stair-${name}-${back ? 'back' : 'front'}.webp`} alt="" draggable={false}
       style={{ left: ax - g.A[0], top: ay - g.A[1], transformOrigin: `${g.A[0]}px ${g.A[1]}px`, transform: `scale(${mirror ? -k : k}, ${k})` }} />;
