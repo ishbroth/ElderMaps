@@ -814,7 +814,9 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
     const leftClip = `polygon(${lx}px ${ly}px, ${bx}px ${by}px, ${bx}px ${by - kp}px, ${lx}px ${ly - kp}px)`;
     const rightClip = `polygon(${bx}px ${by}px, ${rx}px ${ry}px, ${rx}px ${ry - kp}px, ${bx}px ${by - kp}px)`;
     const img = (m: number[], clip: string, key: string) => <img key={key} className="em-bldg-img" src={src} onError={fallback} alt="" draggable={false} style={{ ...pos, transform: `${vertical ? 'scaleX(-1) ' : ''}matrix(${m.join(',')},0,0)`, clipPath: clip }} />;
-    return { fl, bx, by, u, kp, slab, fm, lm, rm, floorClip, leftClip, rightClip, img };
+    // the thickness of the floor slab, straight down on the screen: in the picture that is a shift that follows the stretch (a narrow hallway is stretched unevenly, and a plain downward shift would lean sideways)
+    const dyv = 0.1 * KY * 2 * CELL / (fm[3] - fm[1] * fm[2] / fm[0]), slabVec: [number, number] = [-fm[2] * dyv / fm[0], dyv];
+    return { fl, bx, by, u, kp, slab, slabVec, fm, lm, rm, floorClip, leftClip, rightClip, img };
   };
   const art = (type: string, rc: Rect, key: string, rs: string, vertical = false) => {
     const p = place(`${BASE}house/${rs}/${type}.webp`, rc, vertical);
@@ -875,7 +877,7 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
       const xs = L.poly.map((q) => q[0]), ys = L.poly.map((q) => q[1]);
       const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
       const toPic = (x: number, y: number): Pt => { const fr = (x - rc.x) / rc.w, fL = (y - rc.y) / rc.d; return [p.bx + fr * (p.fl.right[0] - p.bx) + fL * (p.fl.left[0] - p.bx), p.by + fr * (p.fl.right[1] - p.by) + fL * (p.fl.left[1] - p.by)]; };
-      const fp = hull(L.poly.flatMap((q) => { const c = toPic(q[0], q[1]); return [c, [c[0], c[1] + p.slab] as Pt]; }));
+      const fp = hull(L.poly.flatMap((q) => { const c = toPic(q[0], q[1]); return [c, [c[0] + p.slabVec[0], c[1] + p.slabVec[1]] as Pt]; }));
       out.push(p.img(p.fm, `path("M ${fp.map((c) => c.join(' ')).join(' L ')} Z")`, `${key}${i}f`));
       const seg = (a: number, b: number, base: (t: number) => Pt) => { const A = base(a), B = base(b); return `M ${A[0]} ${A[1]} L ${B[0]} ${B[1]} L ${B[0]} ${B[1] - p.kp} L ${A[0]} ${A[1] - p.kp} Z`; };
       const clipTo = (spans: [number, number][], lo: number, hi: number) => spans.map(([a, b]) => [Math.max(a, lo), Math.min(b, hi)] as [number, number]).filter(([a, b]) => b - a > 0.5);
