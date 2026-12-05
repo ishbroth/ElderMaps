@@ -504,6 +504,7 @@ const PHOTO_PICKS: Record<string, [string, number, number]> = {
   "wien": ['Palais Schwarzenberg Wien Sept 2020 1.jpg', 48.21, 16.37],
   "warsaw": ['Aleja Niepdleglosci Warsaw 2022 aerial (cropped).jpg', 52.23, 21.01],
   "warszawa": ['Aleja Niepdleglosci Warsaw 2022 aerial (cropped).jpg', 52.23, 21.01],
+  "antananarivo": ['Lake Anosy, Central Antananarivo, Capital of Madagascar, Photo by Sascha Grabow.jpg', -18.91, 47.52],
 };
 
 /** The best photo; for a city, one that is plainly not a view of a city (a station, a temple, a map, a person) is refused, so the picture falls to Street View instead of showing nonsense. */
