@@ -1283,3 +1283,10 @@ button { font: inherit; }
   .em-stage { min-width: 0; max-width: calc(100% - min(380px, 38%)); }
   .em-ledger { min-width: 0; flex-shrink: 0; }
 }
+
+/* the info card of a place, sizes only: the name is the largest, the line of realm and outpost and the old-tongue line are in the middle, and the status ([Glimpsed]), the gates and the spoils are the smallest */
+.em-card h2 { font-size: 24px; }
+.em-card h2 .em-status { font-size: 10px; }
+.em-card .em-card-kind { font-size: 12px !important; }
+.em-card .em-card-real { font-size: 12px; }
+.em-card .em-card-foes { font-size: 10px; text-transform: none; }

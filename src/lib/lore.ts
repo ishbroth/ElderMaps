@@ -169,7 +169,7 @@ const NAME_OVERRIDES: Record<string, string> = {
   'Montevideo|*': 'Montvidale',
   'Santiago|*': 'Sanctumago',
   'Lima|*': 'Leamist',
-  'Los Angeles|velothi': 'Lus Angelvec',
+  'Los Angeles|*': 'Maar Angeles',
   'San Antonio|hlaalu': 'Purta Antonio',
   'San Antonio|khajiit': 'Purta Antonio',
   'Montreal|*': 'Fortreal',

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Account } from './lib/account';
 import { db } from './lib/account';
 import {
@@ -47,8 +47,6 @@ const TALL: Record<string, number> = { coatrack: 1.4, bookshelf: 1.28, chinacabi
 /** The styles whose stairwells are painted pictures (public/house/<style>/stair-*.webp, made by _tools/gen-stair-art.mjs); the others keep the drawn stairwell until theirs are painted. */
 const PAINTED_STAIRS = new Set<string>(['altmer', 'argonian', 'bosmer', 'breton', 'dwarven', 'hlaalu', 'imperial', 'khajiit', 'nordic', 'oblivion', 'orcish', 'redguard', 'redoran', 'telvanni', 'velothi']);
 /** The grand styles whose U-shaped stairwell is a W: a broad middle flight that splits into a flight down each side. */
-/** The styles whose U or W stairwell has a picture from above (for the upper end). */
-const TOP_VIEW = new Set(['telvanni', 'imperial', 'nordic']);
 const W_STYLES = new Set(['telvanni', 'altmer', 'imperial']);
 /** The scale the stair pictures were painted at (pixels to an engine unit) and where the floor's back corner is in each. */
 const STAIR_PIC = { corridor: { s: 4.3, A: [311, 232] }, u: { s: 400 / (KX * CELL), A: [512, 330] } } as const;
@@ -204,7 +202,7 @@ export default function House({ account, onClose, local, vaultKey, title, vacati
   const [draft, setDraft] = useState('');
   /** The styles the district's name is drawn from: the district's own and the land round it (both, when they differ). */
   const [districtStyle, setDistrictStyle] = useState<string | null>(null);
-  const [level, setLevel] = useState(0);
+  const [level, setLevel] = useState(() => (typeof window !== 'undefined' ? Number(new URLSearchParams(window.location.search).get('level') || 0) || 0 : 0));
   const [style, setStyle] = useState<Style>(() => {
     const saved = (import.meta.env.DEV && new URLSearchParams(window.location.search).get('style')) || localStorage.getItem('eldermaps:housestyle');
     return STYLE_LIST.some(([id]) => id === saved) ? (saved as Style) : 'nordic'; // the northern style to begin with
@@ -898,9 +896,43 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
   /** A painted stairwell: the picture of its kind, put with its floor's back corner on the back corner of the stairwell's floor; a stairwell that opens to the back or the right is the mirror picture of one that opens to the left or front. */
   const stairPicture = (rs: string, rc: Rect, face: Face, shape: 'straight' | 'u', climbing: boolean, key: string): React.ReactElement => {
     const back = face === 'l' || face === 'b', mirror = face === 'b' || face === 'f';
+    if (shape === 'u' && !climbing) {
+      // A U or W stairwell seen from the floor ABOVE. It is the very same stairwell as the one seen from below (the same camera), so its picture is made from that one: the floor above (the style's own floor, as in
+      // the hallways) has a long opening in it, and what is seen through the opening is the picture of the stairwell from below, a floor lower and fading into the dark; the two walls are the style's own, and the
+      // end where the stairs come up is left open, with a flat landing across it level with the floor.
+      const g2 = STAIR_PIC.u, sg = g2.s, k2 = 1 / sg, WALLZ = 62, RIM = 6, LANDTOP = 28, FAR = 24;
+      const pic = (x: number, y: number, z = 0): [number, number] => [g2.A[0] + (x - y) * KX * sg, g2.A[1] + (x + y) * KY * sg - z * sg];
+      const x0 = back ? LANDTOP : RIM, x1 = back ? CELL - RIM : CELL - LANDTOP, y0 = RIM, y1 = CELL - RIM;
+      const hole = [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
+      const toWorld = ([x, y]: number[]): [number, number] => (mirror ? [rc.x + y, rc.y + x] : [rc.x + x, rc.y + y]);
+      const clip = 'polygon(' + hole.map(([x, y]) => pic(x, y, WALLZ).map((n) => n.toFixed(1) + 'px').join(' ')).join(', ') + ')';
+      // the dark grows with the way down: clearest at the end where the stairs come up, nearly black at the far end
+      const L = 1024 * Math.sin(Math.PI * 2 / 3) + 820 * Math.abs(Math.cos(Math.PI * 2 / 3));
+      const tAt = (x: number): number => { const [px, py] = pic(x, CELL / 2, WALLZ); return L / 2 + (px - 512) * KX + (py - 410) * KY; };
+      const nearX = back ? LANDTOP : CELL - LANDTOP, farX = back ? CELL - FAR : FAR;
+      const stops = [[tAt(nearX), 1], [tAt(farX), 0.1]].sort((p, q) => p[0] - q[0]).map(([t, o]) => 'rgba(0,0,0,' + o + ') ' + t.toFixed(0) + 'px').join(', ');
+      const mask = 'linear-gradient(120deg, ' + stops + ')';
+      const [ax, ay] = S(rc.x, rc.y);
+      const wp = hole.map((q) => toWorld(q));
+      const pts2 = wp.map(([x, y]) => S(x, y));
+      const bx = Math.min(...pts2.map((q) => q[0])) - 4, by = Math.min(...pts2.map((q) => q[1])) - 4;
+      const bw = Math.max(...pts2.map((q) => q[0])) - bx + 8, bh = Math.max(...pts2.map((q) => q[1])) - by + 8;
+      const hall = place(`${BASE}house/${rs}/hallway.webp`, { x: rc.x, y: rc.y, w: CELL, d: CELL }, false);
+      const wallL = !(face === 'l'), wallR = !(face === 'b');
+      return <Fragment key={key}>
+        {hall.img(hall.fm, hall.floorClip, key + 'f')}
+        <svg key={key + 'h'} className="em-bldg-deco" style={{ left: bx, top: by }} width={bw} height={bh} viewBox={`${bx} ${by} ${bw} ${bh}`} aria-hidden="true">
+          <polygon points={pts(pts2)} fill="#0a0908" />
+        </svg>
+        <img key={key + 's'} className="em-bldg-img" src={`${BASE}house/${rs}/stair-${W_STYLES.has(rs) ? 'w' : 'u'}-${back ? 'back' : 'front'}.webp`} alt="" draggable={false}
+          style={{ left: ax - g2.A[0], top: ay - g2.A[1] + WALLZ, transformOrigin: `${g2.A[0]}px ${g2.A[1]}px`, transform: `scale(${mirror ? -k2 : k2}, ${k2})`, clipPath: clip, WebkitMaskImage: mask, maskImage: mask }} />
+        {wallL && hall.img(hall.lm, hall.leftClip, key + 'l')}
+        {wallR && hall.img(hall.rm, hall.rightClip, key + 'r')}
+      </Fragment>;
+    }
     const kind = shape === 'u' ? 'u' : 'corridor', g = STAIR_PIC[kind], k = 1 / g.s;
     // (a U or W stairwell is seen from below on the lower level, and from above, looking down into it, on the upper one: where that picture is painted)
-    const name = shape === 'u' ? (W_STYLES.has(rs) ? 'w' : 'u') + (!climbing && TOP_VIEW.has(rs) ? 'd' : '') : climbing ? 'su' : 'sd';
+    const name = shape === 'u' ? (W_STYLES.has(rs) ? 'w' : 'u') : climbing ? 'su' : 'sd';
     const [ax, ay] = S(rc.x, rc.y);
     return <img key={key} className="em-bldg-img" src={`${BASE}house/${rs}/stair-${name}-${back ? 'back' : 'front'}.webp`} alt="" draggable={false}
       style={{ left: ax - g.A[0], top: ay - g.A[1], transformOrigin: `${g.A[0]}px ${g.A[1]}px`, transform: `scale(${mirror ? -k : k}, ${k})` }} />;
@@ -1352,6 +1384,14 @@ function seedHouse(now: number): VaultHome {
     b('living', ec + 2, er + 1); b('hallway', ec + 1, er); b('hallway', ec + 2, er); b('hallway', ec + 2, er);
     take(applyBuild(checkIn(v, now), 'stairs', 0, ec + 1, er + 1, now, 'down', 'straight', 'r'));
     take(applyBuild(checkIn(v, now), 'stairs', 0, ec + 3, er + 1, now, 'down', 'u', 'l'));
+    return v;
+  }
+  if (new URLSearchParams(window.location.search).get('seedhouse') === '6') {
+    // a U stairwell with rooms built beside its top on the floor above (to look at the top view with neighbours)
+    b('hallway', ec + 1, er); b('hallway', ec + 2, er); b('living', ec + 2, er + 1);
+    take(applyBuild(checkIn(v, now), 'stairs', 0, ec + 1, er + 1, now, 'down', 'u', 'r'));
+    const up = (type: RoomType, col: number, row: number) => take(applyBuild(checkIn(v, now), type, 1, col, row, now, 'down', 'straight', undefined));
+    up('hallway', ec + 2, er + 1); up('bedroom', ec + 2, er + 2); up('kitchen', ec + 3, er + 1); up('study', ec + 2, er);
     return v;
   }
   if (new URLSearchParams(window.location.search).get('seedhouse') === '4') {

@@ -10,12 +10,12 @@ const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 let tabs; for (let i = 0; i < 60; i++) { await wait(500); try { tabs = await (await fetch(`http://127.0.0.1:${port}/json`)).json(); if (tabs.some((t) => t.type === 'page')) break; } catch {} }
 const ws = new WebSocket(tabs.find((t) => t.type === 'page').webSocketDebuggerUrl); await new Promise((r) => (ws.onopen = r));
 let id = 0; const pending = new Map();
-ws.onmessage = (m) => { const d = JSON.parse(m.data); if (d.id && pending.has(d.id)) { pending.get(d.id)(d.result ?? d.error); pending.delete(d.id); } };
+ws.onmessage = (m) => { const d = JSON.parse(m.data); if (d.method === 'Runtime.exceptionThrown') console.log('EXC', (d.params.exceptionDetails.exception?.description || '').slice(0, 300)); if (d.id && pending.has(d.id)) { pending.get(d.id)(d.result ?? d.error); pending.delete(d.id); } };
 const send = (method, params = {}) => new Promise((res) => { const i = ++id; pending.set(i, res); ws.send(JSON.stringify({ id: i, method, params })); });
 await send('Page.enable'); await send('Runtime.enable');
 await send('Emulation.setDeviceMetricsOverride', { width: 900, height: 900, deviceScaleFactor: 1.5, mobile: false });
 await send('Page.addScriptToEvaluateOnNewDocument', { source: `localStorage.setItem('eldermaps:housestyle','${style}')` });
-await send('Page.navigate', { url: `http://localhost:5199/?housetest&seedhouse=${seed}` });
+await send('Page.navigate', { url: `http://localhost:5199/?housetest&seedhouse=${seed}${process.env.HQ || ""}` });
 await wait(14000);
 const run = async (code) => (await send('Runtime.evaluate', { expression: code, returnByValue: true, awaitPromise: true }))?.result?.value;
 await run(`(() => { const st = document.createElement('style'); st.textContent = '.em-ward-arrival{display:none!important}'; document.head.appendChild(st); })()`); await wait(1200);

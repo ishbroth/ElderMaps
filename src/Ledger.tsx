@@ -56,7 +56,7 @@ interface Props {
   legendSpots: Spot[] | null;
   legendName: string | null;
   /** A real city's name under the realm's name for it. */
-  invent: (name: string, iso: string) => string;
+  invent: (name: string, iso: string, at?: { lat: number; lng: number }) => string;
   /** The sigil city under its realm name (the real name is never shown). */
   originName: string | null;
   /** The home as it reads in the realm (its city under its realm's name). */
@@ -257,7 +257,7 @@ export default function Ledger({ mapSaveBlocked, onOpenPlaceId, mapCenter, accou
       </div>
       <div className="em-try">
         <button type="button" className="em-try-arrow" aria-label="Scroll the cities left" onClick={() => tryRow.current?.scrollBy({ left: -220, behavior: 'smooth' })}>‹</button>
-        <div className="em-try-row" ref={tryRow} translate="no">{TRY_CITIES.map((c) => <button key={c.name} type="button" onClick={() => onTryCity(c)}>{invent(c.name, c.iso)}</button>)}</div>
+        <div className="em-try-row" ref={tryRow} translate="no">{TRY_CITIES.map((c) => ({ c, n: invent(c.name, c.iso, c) })).filter((t) => t.n).map(({ c }) => <button key={c.name} type="button" onClick={() => onTryCity(c)}>{invent(c.name, c.iso, c)}</button>)}</div>
         <button type="button" className="em-try-arrow" aria-label="Scroll the cities right" onClick={() => tryRow.current?.scrollBy({ left: 220, behavior: 'smooth' })}>›</button>
       </div>
       <div className="em-ledger-tabs" role="tablist">
