@@ -15,8 +15,8 @@ import { WardArrival, WardBar, WardLayer } from './Wards';
 import Coin from './Coin';
 import { concoctHouseName } from './lib/houseName';
 import { loadStyleMap, styleOfSpot } from './lib/styleMap';
-import { HallShell, StairDefs, StairShell, UStairShell, doorLook, doorOutline, stairPal } from './StairArt';
-import { CELL, KX, KY, P, armsOf, doorsOf, type Rect } from './lib/houseLayout';
+import { StairDefs, StairShell, UStairShell, doorLook, doorOutline, stairPal } from './StairArt';
+import { CELL, HALL_W, KX, KY, P, armsOf, doorsOf, type Rect } from './lib/houseLayout';
 
 const BASE = import.meta.env.BASE_URL;
 /** A pickaxe and a shovel, crossed: the sign of a place where a room can be dug out (the same one WastelandMaps uses). */
@@ -74,6 +74,15 @@ const STYLE_LIST: [Style, string][] = [['nordic', 'NORDIC'], ['imperial', 'IMPER
 interface Floor { back: [number, number]; right: [number, number]; front: [number, number]; left: [number, number] }
 const GUIDE_FLOOR: Floor = { back: [512, 360], right: [912, 560], front: [512, 760], left: [112, 560] };
 const FLOORS = new Map<string, Floor>();
+/** The floors that cannot be read from the outline (the floor runs off the picture, or the edge is ragged), set by hand from the pictures: left corner x, right corner x, and the left and right corners' y. */
+const FLOOR_BY_HAND: Record<string, [number, number, number]> = {"argonian/kitchen":[111,917,579],"argonian/laundry":[83,937,572],"bosmer/living":[88,936,537],"bosmer/bathroom":[0,1023,579],"breton/study":[30,993,546],"dwarven/living":[39,970,515],"hlaalu/dining":[47,970,527],"hlaalu/bathroom":[109,915,527],"khajiit/living":[0,1023,551],"nordic/kitchen":[61,960,542],"nordic/bathroom":[96,927,553],"oblivion/dining":[69,954,552],"oblivion/laundry":[34,989,525],"redguard/bedroom":[87,936,542],"redguard/laundry":[80,943,559],"telvanni/kitchen":[60,960,560],"telvanni/laundry":[0,1023,551],"telvanni/study":[0,1023,522],"velothi/kitchen":[0,1023,579]};
+const fromHand = (src: string): Floor | null => {
+  const m = /house\/([a-z]+)\/([a-z]+)\.webp/.exec(src);
+  const h = m ? FLOOR_BY_HAND[`${m[1]}/${m[2]}`] : undefined;
+  if (!h) return null;
+  const [xl, xr, yl] = h, cx = (xl + xr) / 2, wp = xr - xl;
+  return { back: [cx, yl - wp / 4], right: [xr, yl], front: [cx, yl + wp / 4], left: [xl, yl] };
+};
 const floorAsked = new Set<string>();
 function floorOf(src: string, done: () => void): Floor {
   const have = FLOORS.get(src);
@@ -94,7 +103,7 @@ function floorOf(src: string, done: () => void): Floor {
         // the bottom corner is the lowest point of the outline in the middle of the picture; a picture whose floor runs off the bottom edge cannot be measured this way (the guide's diamond is used)
         let xm = Math.round(W / 2), yb = -1;
         for (let x = xm - 72; x <= xm + 72; x++) if (low[x] > yb) { yb = low[x]; xm = x; }
-        if (yb < 0 || yb >= H - 4) { FLOORS.set(src, GUIDE_FLOOR); return; }
+        if (yb < 0 || yb >= H - 4) { FLOORS.set(src, fromHand(src) ?? GUIDE_FLOOR); done(); return; }
         // walking out from the bottom corner along the outline while it keeps its two-to-one slope (a few columns of a ragged edge are forgiven): where it stops is the floor's corner
         const walk = (dir: number): number => {
           let x = xm, miss = 0;
@@ -108,14 +117,14 @@ function floorOf(src: string, done: () => void): Floor {
         };
         const xl = walk(-1), xr = walk(1);
         const wp = xr - xl;
-        if (wp < 640 || wp > 1000) { FLOORS.set(src, GUIDE_FLOOR); return; }
+        if (wp < 640 || wp > 1000) { FLOORS.set(src, fromHand(src) ?? GUIDE_FLOOR); done(); return; }
         const slab = 0.05 * wp;                       // (the slab under the floor, as thick as the guide drew it)
         const cx = (xl + xr) / 2, yf = yb - slab, yl = yf - wp / 4;
         FLOORS.set(src, { back: [cx, yl - wp / 4], right: [xr, yl], front: [cx, yf], left: [xl, yl] });
         done();
-      } catch { FLOORS.set(src, GUIDE_FLOOR); }
+      } catch { FLOORS.set(src, fromHand(src) ?? GUIDE_FLOOR); }
     };
-    im.onerror = () => FLOORS.set(src, GUIDE_FLOOR);
+    im.onerror = () => FLOORS.set(src, fromHand(src) ?? GUIDE_FLOOR);
     im.src = src;
   }
   return GUIDE_FLOOR;
@@ -732,6 +741,45 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
     const im = (m: number[], clip: string, k: string) => <img key={key + k} className="em-bldg-img" src={src} onError={fallback} alt="" draggable={false} style={{ ...pos, transform: `${vertical ? 'scaleX(-1) ' : ''}matrix(${m.join(',')},0,0)`, clipPath: clip }} />;
     return [im(fm, floorClip, 'f'), im(lm, leftClip, 'l'), im(rm, rightClip, 'r')];
   };
+  /**
+   * A hallway drawn the way the rooms are: the style's painted hallway picture (a plain corridor, a cutaway like any room), laid on each arm of the hallway with the same fit as a room, so a hallway looks
+   * exactly like the rooms, at the hallway's own standard width. An arm gets its floor, a wall along its back side and a wall at its dead end; where another arm joins, or a room does, that stretch of
+   * wall is left out (a path clip cuts the picture's wall into pieces), so the arms open into each other and into the rooms beside them.
+   */
+  const hallParts = (col: number, row: number, harms: Rect[], nbs: { l: boolean; r: boolean; b: boolean; f: boolean }, rs: string, key: string): React.ReactElement[] => {
+    const X0 = col * CELL, Y0 = row * CELL, cx = X0 + CELL / 2, cy = Y0 + CELL / 2, hw = HALL_W / 2;
+    const src = `${BASE}house/${rs}/hallway.webp`;
+    const horiz = harms.filter((a) => a.d === HALL_W && a.w >= HALL_W), vert = harms.filter((a) => a.w === HALL_W && a.d > HALL_W);
+    const out: React.ReactElement[] = [];
+    const arm = (rc: Rect, horizontal: boolean, i: number) => {
+      const w = rc.w, d = rc.d;
+      const [ox, oy] = S(rc.x, rc.y);
+      const pos = { left: ox - 512, top: oy - 360, transformOrigin: '512px 360px' };
+      const fm = [KX * (w + d) / 2 / 400, KY * (w - d) / 2 / 400, KX * (w - d) / 2 / 200, KY * (w + d) / 2 / 200];
+      const lm = [d * KX / 400, (200 * WS - d * KY) / 400, 0, WS];
+      const rm = [w * KX / 400, (w * KY - 200 * WS) / 400, 0, WS];
+      // the pieces of each wall that stand (in world measures along the wall), then as a clip in the picture's own measures
+      const left: [number, number][] = [], back: [number, number][] = [];
+      if (horizontal) {
+        if (rc.x === X0 && !nbs.l) left.push([rc.y, rc.y + d]);                                                   // the dead end at the left
+        const gap = vert.some((v) => v.y < rc.y);                                                                 // an arm going back from the middle: its opening in the back wall
+        if (gap) { if (cx - hw > rc.x) back.push([rc.x, cx - hw]); if (rc.x + w > cx + hw) back.push([cx + hw, rc.x + w]); } else back.push([rc.x, rc.x + w]);
+      } else {
+        const gap = horiz.some((h) => h.x < rc.x);                                                                // an arm going left from the middle: its opening in the left wall
+        if (gap) { if (cy - hw > rc.y) left.push([rc.y, cy - hw]); if (rc.y + d > cy + hw) left.push([cy + hw, rc.y + d]); } else left.push([rc.y, rc.y + d]);
+        if (rc.y === Y0 && !nbs.b) back.push([rc.x, rc.x + w]);                                                   // the dead end at the back
+      }
+      const lpath = left.map(([a, b]) => { const xa = 512 - 400 * (b - rc.y) / d, xb = 512 - 400 * (a - rc.y) / d, ya = 360 + (512 - xa) / 2, yb = 360 + (512 - xb) / 2; return `M ${xa} ${ya} L ${xb} ${yb} L ${xb} ${yb - keep} L ${xa} ${ya - keep} Z`; }).join(' ');
+      const rpath = back.map(([a, b]) => { const xa = 512 + 400 * (a - rc.x) / w, xb = 512 + 400 * (b - rc.x) / w, ya = 360 + (xa - 512) / 2, yb = 360 + (xb - 512) / 2; return `M ${xa} ${ya} L ${xb} ${yb} L ${xb} ${yb - keep} L ${xa} ${ya - keep} Z`; }).join(' ');
+      const im = (m: number[], clip: string, k: string) => <img key={`${key}${i}${k}`} className="em-bldg-img" src={src} onError={fallback} alt="" draggable={false} style={{ ...pos, transform: `matrix(${m.join(',')},0,0)`, clipPath: clip }} />;
+      out.push(im(fm, floorClip, 'f'));
+      if (lpath) out.push(im(lm, `path("${lpath}")`, 'l'));
+      if (rpath) out.push(im(rm, `path("${rpath}")`, 'r'));
+    };
+    // the far arm first
+    [...horiz.map((a) => [a, true] as const), ...vert.map((a) => [a, false] as const)].sort((p, q) => p[0].x + p[0].y - (q[0].x + q[0].y)).forEach(([a, h], i) => arm(a, h, i));
+    return out;
+  };
   /** A painted stairwell: the picture of its kind, put with its floor's back corner on the back corner of the stairwell's floor; a stairwell that opens to the back or the right is the mirror picture of one that opens to the left or front. */
   const stairPicture = (rs: string, rc: Rect, face: Face, shape: 'straight' | 'u', climbing: boolean, key: string): React.ReactElement => {
     const back = face === 'l' || face === 'b', mirror = face === 'b' || face === 'f';
@@ -783,11 +831,8 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
     }
     if (type === 'hallway') {
       // a hallway is a plain corridor in the style's own material: it has no doorway of its own, only the ones cut where a room joins it
-      const pal = stairPal(rs), lv = r.level, nb = { l: has2(lv, r.col - 1, r.row, r.col, r.row), r: has2(lv, r.col + 1, r.row, r.col, r.row), b: has2(lv, r.col, r.row - 1, r.col, r.row), f: has2(lv, r.col, r.row + 1, r.col, r.row) };
-      const cell = [[r.col * CELL, r.row * CELL], [(r.col + 1) * CELL, r.row * CELL], [(r.col + 1) * CELL, (r.row + 1) * CELL], [r.col * CELL, (r.row + 1) * CELL]];
-      const all = cell.flatMap(([x, y]) => [S(x, y, -12), S(x, y, keep + 12)]);
-      const bx = Math.min(...all.map((q) => q[0])) - 8, by = Math.min(...all.map((q) => q[1])) - 8, bw = Math.max(...all.map((q) => q[0])) - bx + 16, bh = Math.max(...all.map((q) => q[1])) - by + 16;
-      parts.push(<svg key={`hall${idx}`} className="em-bldg-deco" style={{ left: bx, top: by }} width={bw} height={bh} viewBox={`${bx} ${by} ${bw} ${bh}`} aria-hidden="true"><StairDefs style={rs} /><HallShell col={r.col} row={r.row} nb={nb} pal={pal} H={Math.min(keep * 0.55, 62)} /></svg>);
+      const lv = r.level, nb = { l: has2(lv, r.col - 1, r.row, r.col, r.row), r: has2(lv, r.col + 1, r.row, r.col, r.row), b: has2(lv, r.col, r.row - 1, r.col, r.row), f: has2(lv, r.col, r.row + 1, r.col, r.row) };
+      parts.push(...hallParts(r.col, r.row, armsOf(r, has2), nb, rs, `hall${idx}-`));
     } else arms.forEach((arm, i) => parts.push(...art(type, arm, `a${idx}-${i}`, rs, !!r.vertical)));
     // the doorways: an opening in the wall where this room joins the one beside it, framed and lit in the style of the room whose wall it is cut in
     const ds = doorState(vault, r), doorsL = ds.links.filter((l) => l.side === 'L' && l.free).map((l) => l.pos), doorsR = ds.links.filter((l) => l.side === 'R' && l.free).map((l) => l.pos);
@@ -888,10 +933,7 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
     const gl = ghost.level;
     const gnb = { l: has2(gl, ghost.col - 1, ghost.row, ghost.col, ghost.row), r: has2(gl, ghost.col + 1, ghost.row, ghost.col, ghost.row), b: has2(gl, ghost.col, ghost.row - 1, ghost.col, ghost.row), f: has2(gl, ghost.col, ghost.row + 1, ghost.col, ghost.row) };
     if (ghost.type === 'hallway') {
-      const pal = stairPal(style);
-      const all = [[ghost.col, ghost.row], [ghost.col + 1, ghost.row], [ghost.col + 1, ghost.row + 1], [ghost.col, ghost.row + 1]].flatMap(([c, r2]) => [S(c * CELL, r2 * CELL, -12), S(c * CELL, r2 * CELL, keep + 12)]);
-      const bx = Math.min(...all.map((q) => q[0])) - 8, by = Math.min(...all.map((q) => q[1])) - 8, bw = Math.max(...all.map((q) => q[0])) - bx + 16, bh = Math.max(...all.map((q) => q[1])) - by + 16;
-      scene.push(<div key="ghost" className="em-bldg-room-g em-bldg-ghost"><svg className="em-bldg-deco" style={{ left: bx, top: by }} width={bw} height={bh} viewBox={`${bx} ${by} ${bw} ${bh}`} aria-hidden="true"><StairDefs style={style} /><HallShell col={ghost.col} row={ghost.row} nb={gnb} pal={pal} H={Math.min(keep * 0.55, 62)} /></svg></div>);
+      scene.push(<div key="ghost" className="em-bldg-room-g em-bldg-ghost">{hallParts(ghost.col, ghost.row, ghostArms, gnb, style, 'gh-hall')}</div>);
     } else if (ghost.type === 'stairs') {
       const pal = stairPal(style), face = ghostFace ?? 'l', rc = ghostArms[0], up = gx?.dir !== 'up';   // (a flight that goes up a floor is seen climbing)
       if (PAINTED_STAIRS.has(style)) { scene.push(<div key="ghost" className="em-bldg-room-g em-bldg-ghost">{stairPicture(style, rc, face, gx?.shape === 'u' ? 'u' : 'straight', up, 'gh-stairs')}</div>); } else {
