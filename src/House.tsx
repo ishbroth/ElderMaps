@@ -64,6 +64,36 @@ const STYLE_LIST: [Style, string][] = [['nordic', 'NORDIC'], ['imperial', 'IMPER
  * Where the foot of a painted piece is in its picture: the middle of the base is a little above the lowest opaque row (the base is a diamond as seen from the corner: its middle is a quarter of the
  * picture's width above the bottom corner). Measured once for each picture. The piece is set down with THAT point on the spot of the floor, so it stands on the floor and never seems to float up the wall.
  */
+/**
+ * The painted floor of a room is a slab, and its lowest corner lies a little below the bottom corner of the floor diamond the guide drew (by 0 to 40 of the picture's pixels, according to the painting).
+ * The footprint that lights when a room is tapped, and the doorways, stand on that diamond, so they sat too high against the painted room. This measures, for each picture, how far down the painted
+ * bottom corner really is (the lowest opaque row in the middle of the picture), so the footprint and the doorways can be moved straight down to meet it.
+ */
+const SLAB = new Map<string, number>();
+const slabAsked = new Set<string>();
+function slabOf(src: string, done: () => void): number {
+  const have = SLAB.get(src);
+  if (have !== undefined) return have;
+  if (!slabAsked.has(src)) {
+    slabAsked.add(src);
+    const im = new Image();
+    im.onload = () => {
+      try {
+        const cv = document.createElement('canvas'); cv.width = im.naturalWidth; cv.height = im.naturalHeight;
+        const g = cv.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D;
+        g.drawImage(im, 0, 0);
+        const x0 = Math.round(im.naturalWidth / 2) - 10, px = g.getImageData(x0, 0, 20, im.naturalHeight).data;
+        let bottom = im.naturalHeight - 1;
+        for (; bottom > 0; bottom--) { let hit = false; for (let x = 0; x < 20 && !hit; x++) if (px[(bottom * 20 + x) * 4 + 3] > 128) hit = true; if (hit) break; }
+        SLAB.set(src, Math.max(0, Math.min(40, bottom - 760)));
+        done();
+      } catch { SLAB.set(src, 20); }
+    };
+    im.onerror = () => SLAB.set(src, 20);
+    im.src = src;
+  }
+  return 20;
+}
 const FOOT = new Map<string, number>();
 const footAsked = new Set<string>();
 function footOf(src: string, done: () => void): number {
@@ -634,6 +664,8 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
 
   // ---- the picture: the rooms from the back forward, each with its doorways and its furniture ----
   const S = (x: number, y: number, z = 0): [number, number] => P(x, y, z);
+  /** How far down (in screen pixels) a room's footprint and doorways must move to meet the painted floor's bottom edges. Hallways and stairwells are not painted rooms: none. */
+  const dropOf = (rm: VaultRoom, rc: Rect): number => (rm.type === 'hallway' || rm.type === 'stairs' ? 0 : slabOf(`${BASE}house/${rm.style ?? homeStyle}/${rm.type}.webp`, () => setFeet((n) => n + 1)) * ((KY * (rc.w + rc.d)) / 2 / 200));
   const pts = (list: [number, number][]) => list.map((q) => q.map((n) => Math.round(n * 10) / 10).join(',')).join(' ');
   const order = [...shaped].sort((a, b) => (a.arms[0].x + a.arms[0].y + (a.arms[0].w + a.arms[0].d) / 2) - (b.arms[0].x + b.arms[0].y + (b.arms[0].w + b.arms[0].d) / 2));
   const keep = 280 * WALL_KEEP;
@@ -716,8 +748,9 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
     const ds = doorState(vault, r), doorsL = ds.links.filter((l) => l.side === 'L' && l.free).map((l) => l.pos), doorsR = ds.links.filter((l) => l.side === 'R' && l.free).map((l) => l.pos);
     const look = doorLook(rs);
     const DH = 46, DW = 19;
+    const drop = dropOf(r, rc);
     const doorAt = (wall: 'L' | 'R', pos: number) => {
-      const to = (u: number, z: number): [number, number] => (wall === 'L' ? S(rc.x, pos + u, z) : S(pos + u, rc.y, z));
+      const to = (u: number, z: number): [number, number] => (wall === 'L' ? S(rc.x, pos + u, z - drop) : S(pos + u, rc.y, z - drop));
       return {
         outer: doorOutline(look.kind, DW + 3.5, DH + 4).map(([u, z]) => to(u, z)),
         inner: doorOutline(look.kind, DW - 1.2, DH - 2).map(([u, z]) => to(u, z + 0.5)),
@@ -765,10 +798,11 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
         {caps.map((cp, i) => <polyline key={`c${i}`} points={pts(cp)} fill="none" stroke="#3a3128" strokeWidth="4" strokeLinejoin="round" strokeLinecap="round" />)}
         {doors.map((d, i) => {
           // the style's own painted doorway, set flat in the wall where the rooms join (its foot on the floor line, its middle on the doorway's place); only the part inside the wall is shown
-          const [ox, oy] = d.wall === 'L' ? S(rc.x, d.pos) : S(d.pos, rc.y);
+          const [ox, oy0] = d.wall === 'L' ? S(rc.x, d.pos) : S(d.pos, rc.y);
+          const oy = oy0 + drop;
           const ux = d.wall === 'L' ? -KX : KX;
           const Wh = WS * keep, hw = DOOR_W / 2;
-          const wallPt = (u: number, z: number): [number, number] => (d.wall === 'L' ? S(rc.x, d.pos + u, z) : S(d.pos + u, rc.y, z));
+          const wallPt = (u: number, z: number): [number, number] => (d.wall === 'L' ? S(rc.x, d.pos + u, z - drop) : S(d.pos + u, rc.y, z - drop));
           const clipId = `dc${idx}-${i}`;
           return (
             <g key={`o${i}`}>
@@ -903,7 +937,7 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
           <WardLayer vault={vault} level={level} has={has} toPx={S} boxesOf={(rm) => { const rc = armsOf(rm, has)[0]; const small = SMALL.has(rm.type); return rm.type === 'hallway' || rm.type === 'stairs' ? [] : rm.furniture.map((item) => { const p = spotOf(rm, item); const sd = sideOf(item, small) / 2; return { id: slotOf(item), box: { x: rc.x + (p.u - sd) * rc.w, y: rc.y + (p.v - sd) * rc.d, w: 2 * sd * rc.w, d: 2 * sd * rc.d } }; }); }} />
           <svg className="em-bldg-hit" style={{ left: hb.x, top: hb.y }} width={hb.w} height={hb.h} viewBox={`${hb.x} ${hb.y} ${hb.w} ${hb.h}`}>
             {shaped.map(({ r, idx, arms }) => arms.map((rc, i) => (
-              <polygon key={`h${idx}-${i}`} className="em-bldg-room" points={pts([S(rc.x, rc.y), S(rc.x + rc.w, rc.y), S(rc.x + rc.w, rc.y + rc.d), S(rc.x, rc.y + rc.d)])} onClick={(e) => { e.stopPropagation(); tapRoom(idx); }}><title>{roomDef(r.type).name}</title></polygon>
+              <polygon key={`h${idx}-${i}`} className="em-bldg-room" points={pts([S(rc.x, rc.y), S(rc.x + rc.w, rc.y), S(rc.x + rc.w, rc.y + rc.d), S(rc.x, rc.y + rc.d)].map(([qx, qy]) => [qx, qy + dropOf(r, rc)] as [number, number]))} onClick={(e) => { e.stopPropagation(); tapRoom(idx); }}><title>{roomDef(r.type).name}</title></polygon>
             )))}
             {footprint}
           </svg>
