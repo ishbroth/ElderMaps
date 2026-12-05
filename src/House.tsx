@@ -1224,13 +1224,10 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
 const DOOR_W = 56, DOOR_H = 58;
 const BUILD_ORDER = ['stairs', 'hallway', 'bedroom', 'living', 'dining', 'kitchen', 'bathroom', 'laundry', 'study', 'garden', 'game', 'entertainment', 'workshop'];
 function BuildSheet({ styleNode, onPreview, vault, level, cell, loot, busy, done, toHearth }: { styleNode: React.ReactNode; onPreview: (type: RoomType, extra: Record<string, unknown>, at?: { col: number; row: number; vertical: boolean }) => void; style: string; ownsStyle: boolean; toHearth?: () => void; vault: VaultHome; level: number; cell: { col: number; row: number }; loot: Record<string, number>; busy: boolean; act: (b: Record<string, unknown>) => Promise<boolean>; done: () => void }) {
-  const [dir, setDir] = useState<StairDir>(level + 1 < LEVELS ? 'down' : 'up');
+  const [, setDir] = useState<StairDir>(level + 1 < LEVELS ? 'down' : 'up');
   const [shape, setShape] = useState<StairShape>('straight');
-  const [, setSide] = useState<Face | null>(null);
-  const faces = stairOptions(vault, level, cell.col, cell.row, dir, shape);
-  const SIDE_NAME: Record<Face, string> = { l: 'LEFT', r: 'RIGHT', b: 'BACK', f: 'FRONT' };
-  // a stairwell is asked for in steps, the way WastelandMaps asks: which kind (straight or U-shaped), which way it goes, and which side its open end is on
-  const [step, setStep] = useState<null | 'shape' | 'dir' | 'side'>(null);
+  // a stairwell is asked for in steps, the way WastelandMaps asks: which kind (straight or U-shaped) and which way it goes (the side its open end is on is turned to on the preview)
+  const [step, setStep] = useState<null | 'shape' | 'dir'>(null);
   const stairWhy = (d: StairDir, sh: StairShape): string | null => whyNotBuild(vault, 'stairs', level, cell.col, cell.row, d, sh);
   const goes = (d: StairDir, sh: StairShape, sd: Face | null) => onPreview('stairs', { dir: d, shape: sh, side: sd });
   if (step) {
@@ -1256,18 +1253,10 @@ function BuildSheet({ styleNode, onPreview, vault, level, cell, loot, busy, done
             <p className="em-fine">A STAIRWELL MAKES ITS OTHER END ON THE FLOOR IT GOES TO. TO CHANGE YOUR MIND LATER, YOU HAVE TO DEMOLISH IT.</p>
             <ul className="em-build-list">
               {([['down', 'UP A FLOOR', level + 1], ['up', 'DOWN A FLOOR', level - 1]] as const).map(([d, name, to]) => { const why = stairWhy(d, shape); return (
-                <li key={d}><div><b>{name}</b><small>{why ?? `TO FLOOR ${to + 1}`}</small></div><button type="button" className="em-btn" disabled={!!why} onClick={() => { setDir(d); const fs2 = stairOptions(vault, level, cell.col, cell.row, d, shape); if (fs2.length > 1) { setSide(null); setStep('side'); } else goes(d, shape, fs2[0] ?? null); }}>BUILD</button></li>
+                <li key={d}><div><b>{name}</b><small>{why ?? `TO FLOOR ${to + 1}`}</small></div><button type="button" className="em-btn" disabled={!!why} onClick={() => { setDir(d); const fs2 = stairOptions(vault, level, cell.col, cell.row, d, shape); goes(d, shape, fs2[0] ?? null); }}>BUILD</button></li>
               ); })}
             </ul>
             <div className="em-card-buttons"><button type="button" className="em-btn em-btn-ghost" onClick={() => setStep('shape')}>BACK</button></div>
-          </>
-        )}
-        {step === 'side' && (
-          <>
-            <h3>WHICH SIDE IS THE OPEN END ON?</h3>
-            <p className="em-fine">THE OPEN END OF A STAIRWELL JOINS THE ROOM BESIDE IT. EVERY OTHER SIDE IS WALL.</p>
-            <div className="em-seg">{faces.map((fc) => <button key={fc} type="button" onClick={() => goes(dir, shape, fc)}>{SIDE_NAME[fc]}</button>)}</div>
-            <div className="em-card-buttons"><button type="button" className="em-btn em-btn-ghost" onClick={() => setStep('dir')}>BACK</button></div>
           </>
         )}
       </div>

@@ -1273,3 +1273,6 @@ button { font: inherit; }
 .em-vac-list { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 6px; }
 .em-vac-list .em-btn { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 8px; text-align: left; }
 .em-vac-list .em-btn i { font-style: normal; opacity: 0.7; font-size: 12px; }
+
+/* the piece being tried (hovering before the tick) stays as sharp as the placed ones: no filter, which made the scaled picture soft */
+.em-bldg-ghost { opacity: 0.9; filter: none; }
