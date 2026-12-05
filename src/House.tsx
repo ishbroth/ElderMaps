@@ -131,6 +131,8 @@ function floorOf(src: string, done: () => void): Floor {
   }
   return GUIDE_FLOOR;
 }
+/** How far in the camera may go: on a computer (a mouse, a big window) the painted rooms go soft past this, so it stops sooner; on a phone the picture is dense enough for more. */
+const MAX_K = typeof window !== 'undefined' && window.matchMedia('(pointer: fine)').matches && !window.matchMedia('(pointer: coarse)').matches ? 3.6 : 5.4;
 const FOOT = new Map<string, number>();
 const footAsked = new Set<string>();
 function footOf(src: string, done: () => void): number {
@@ -593,7 +595,7 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
     const kMid = Math.min(size.w / (b.w + 2 * pad), usable / (b.h + 2 * pad), 3.2);
     // (a piece taken up or set down keeps the middle view: the camera does not come in closer)
     if (mode === 'mid') return { cx: b.cx, cy: b.cy, k: kMid, oy: -(size.h - usable) / 2 };
-    return { cx: b.cx, cy: b.cy, k: Math.min(kMid * 1.7, 5.4), oy: 0 };
+    return { cx: b.cx, cy: b.cy, k: Math.min(kMid * 1.7, MAX_K), oy: 0 };
   };
   const [settled, setSettled] = useState(0);
   const [, setFeet] = useState(0);   // (a picture's foot has been measured: the pieces are drawn again, standing on it)
@@ -637,7 +639,7 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
     const b = boxOf(allRects.length ? allRects : [{ x: ENTRY_AT.col * CELL, y: ENTRY_AT.row * CELL, w: CELL, d: CELL }]);
     const kMin = Math.min(size.w / (b.w + 32), size.h / (b.h + 32), 2.4) * 0.9;
     cancelAnimationFrame(flight.current);
-    apply({ ...c, k: Math.max(kMin, Math.min(5.4, k)) });
+    apply({ ...c, k: Math.max(kMin, Math.min(MAX_K, k)) });
   };
   const pieces = (room: VaultRoom | undefined) => (room ? furnitureOf(room.type) : []);
   const room = focus !== null ? vault.rooms[focus] : undefined;
