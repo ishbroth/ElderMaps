@@ -1241,3 +1241,9 @@ button { font: inherit; }
 /* the website's reminder of the gift waiting in the app: only the words, fading in, flashing once and fading away */
 .em-gift { position: fixed; left: 50%; top: calc(env(safe-area-inset-top) + 74px); transform: translateX(-50%); z-index: 60; width: max-content; max-width: calc(100% - 28px); text-align: center; font-family: var(--font-old); font-size: 20px; letter-spacing: 0.12em; color: #f2f2ee; text-shadow: 0 1px 6px #000, 0 0 12px rgba(0, 0, 0, 0.8); text-decoration: none; animation: em-gift-once 5.6s ease forwards; }
 @keyframes em-gift-once { 0% { opacity: 0; } 14% { opacity: 1; } 30% { opacity: 0.2; } 44% { opacity: 1; } 82% { opacity: 1; } 100% { opacity: 0; } }
+
+/* holding a finger on a picture or a piece of furniture must never bring up the phone's own copy / save-image menu or select things that cannot be seen: no callout, no selection on the game's surfaces (text fields still select) */
+.em-app, .em-app * { -webkit-touch-callout: none; }
+.em-bldg, .em-bldg *, .em-house-body, .em-house-body *, .em-stage, .em-stage *, .em-roomstage, .em-roomstage *, .em-scene-body, .em-scene-body img { -webkit-user-select: none; user-select: none; }
+.em-app img, .em-app canvas, .em-app svg { -webkit-user-drag: none; }
+.em-app input, .em-app textarea { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }

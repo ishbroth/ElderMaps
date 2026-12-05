@@ -916,7 +916,7 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
           {canUp ? <button type="button" className="em-lv" onClick={() => setLevel(level + 1)} aria-label="Up one floor">▲</button> : <span className="em-lv-gap" />}
         </div>
       )}
-      <div className="em-bldg" ref={wrap} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onClick={blank} onWheel={(e) => { if (freeZoom() && cam.current) zoomTo(cam.current.k * Math.exp(-e.deltaY * 0.0015)); }}>
+      <div className="em-bldg" ref={wrap} onContextMenu={(e) => e.preventDefault()} onPointerDown={onDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp} onClick={blank} onWheel={(e) => { if (freeZoom() && cam.current) zoomTo(cam.current.k * Math.exp(-e.deltaY * 0.0015)); }}>
         <div className="em-bldg-in" ref={layer}>
           {showCells && (
             <svg className="em-bldg-hit em-bldg-cells" style={{ left: hb.x, top: hb.y }} width={hb.w} height={hb.h} viewBox={`${hb.x} ${hb.y} ${hb.w} ${hb.h}`}>
