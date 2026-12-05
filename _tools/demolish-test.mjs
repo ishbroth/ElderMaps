@@ -1,0 +1,30 @@
+// Clicks through tearing a room down in the local house (?housetest&seedhouse) and reports what happens.   node _tools/demolish-test.mjs   (dev server on :5199)
+import { spawn } from 'node:child_process';
+import fs from 'node:fs';
+import path from 'node:path';
+const CH = 'C:/Program Files/Google/Chrome/Application/chrome.exe'; const port = 9731;
+const profile = path.join(process.env.TEMP, 'em-demo'); fs.rmSync(profile, { recursive: true, force: true });
+const chrome = spawn(CH, ['--headless=new', '--disable-gpu', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+let tabs; for (let i = 0; i < 40; i++) { await wait(500); try { tabs = await (await fetch(`http://127.0.0.1:${port}/json`)).json(); if (tabs.some((t) => t.type === 'page')) break; } catch {} }
+const ws = new WebSocket(tabs.find((t) => t.type === 'page').webSocketDebuggerUrl); await new Promise((r) => (ws.onopen = r));
+let id = 0; const pending = new Map();
+ws.onmessage = (m) => { const d = JSON.parse(m.data); if (d.method === 'Runtime.exceptionThrown') console.log('EXC', JSON.stringify(d.params.exceptionDetails.exception?.description ?? d.params.exceptionDetails.text).slice(0, 300)); if (d.id && pending.has(d.id)) { pending.get(d.id)(d.result ?? d.error); pending.delete(d.id); } };
+const send = (method, params = {}) => new Promise((res) => { const i = ++id; pending.set(i, res); ws.send(JSON.stringify({ id: i, method, params })); });
+await send('Page.enable'); await send('Runtime.enable');
+await send('Emulation.setDeviceMetricsOverride', { width: 1100, height: 800, deviceScaleFactor: 1, mobile: false });
+await send('Page.navigate', { url: 'http://localhost:5199/?housetest&seedhouse' });
+await wait(35000);
+const run = async (code) => (await send('Runtime.evaluate', { expression: code, returnByValue: true, awaitPromise: true }))?.result?.value;
+const click = (sel, text, idx = 0) => run('(() => { const els = [...document.querySelectorAll(' + JSON.stringify(sel) + ')].filter((e) => !' + JSON.stringify(text) + ' || (e.textContent || "").toUpperCase().includes(' + JSON.stringify(text) + ')); const e = els[' + idx + ']; if (!e) return "none"; e.dispatchEvent(new MouseEvent("click", { bubbles: true })); return "clicked " + els.length; })()');
+console.log('rooms before', await run(`document.querySelectorAll('.em-bldg-room').length`));
+console.log(await click('.em-bldg-room', '', Number(process.env.IDX || 0)));
+await wait(2500);
+console.log('tear btn', await click('button', 'TEAR THIS ROOM DOWN'));
+await wait(1500);
+console.log('confirm shown', await run(`!!document.querySelector('.em-bldg-confirm')`));
+console.log('confirm', await click('.em-bldg-confirm button', 'TEAR IT DOWN'));
+await wait(2500);
+console.log('rooms after', await run(`document.querySelectorAll('.em-bldg-room').length`), 'confirm still', await run(`!!document.querySelector('.em-bldg-confirm')`), 'note', await run(`document.querySelector('.em-house-note')?.textContent ?? ''`));
+const s = await send('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(process.env.TEMP + '/demolish.png', Buffer.from(s.data, 'base64'));
+ws.close(); chrome.kill();

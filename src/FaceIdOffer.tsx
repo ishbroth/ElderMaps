@@ -9,7 +9,7 @@ export default function FaceIdOffer() {
   const asked = useRef(new Set<string>());
   useEffect(() => onFaceIdOffer((o) => {
     const who = o.email.trim().toLowerCase();
-    if (savedFaceIds().includes(who) || asked.current.has(who)) return;
+    if (savedFaceIds().includes(who) || (asked.current.has(who) && !o.again)) return;
     asked.current.add(who);
     void faceIdName().then((name) => { if (name) setOffer({ ...o, name }); });
   }), []);

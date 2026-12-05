@@ -2,7 +2,7 @@
 
 import { deviceId } from './device';
 import { APP_SCHEME, NATIVE_AUTH_REDIRECT, isNative , platform} from './native';
-import { forgetFaceId, offerFaceId, readFaceId } from './faceid';
+import { clearSignedOut, forgetFaceId, markSignedOut, offerAtSignOut, offerFaceId, readFaceId } from './faceid';
 import { useCallback, useEffect, useState } from 'react';
 import { createClient, type Session, type SupabaseClient } from '@supabase/supabase-js';
 
@@ -71,9 +71,13 @@ export function useAccount(): Account {
 
   useEffect(() => {
     if (!accountsEnabled) return;
-    const { data } = db().auth.onAuthStateChange((_event, s) => setSession(s));
+    const { data } = db().auth.onAuthStateChange((event, s) => { if (event === 'SIGNED_IN') clearSignedOut(); setSession(s); });
     void db().auth.getSession().then(({ data: d }) => setSession(d.session));
-    return () => data.subscription.unsubscribe();
+    // one device at a time: a sign-in elsewhere ends this session on the server; it is looked for every minute while the app is in front, and whenever it comes back
+    const look = () => { if (document.visibilityState === 'visible') void checkSessionAlive(); };
+    const timer = window.setInterval(look, 60_000);
+    document.addEventListener('visibilitychange', look);
+    return () => { data.subscription.unsubscribe(); window.clearInterval(timer); document.removeEventListener('visibilitychange', look); };
   }, []);
 
   const refresh = useCallback(async () => {
@@ -105,7 +109,7 @@ export function useAccount(): Account {
 
   useEffect(() => { if (accountsEnabled) void refresh(); }, [session?.user.id, refresh]);
 
-  const signOut = useCallback(async () => { await db().auth.signOut(); setProfile(null); setHome(null); setBalance(0); }, []);
+  const signOut = useCallback(async () => { markSignedOut(); await db().auth.signOut(); setProfile(null); setHome(null); setBalance(0); setLoose(0); setPoints(0); setLoot({}); offerAtSignOut(); }, []);
 
   return { session, email: session?.user.email ?? null, loaded, profile, home, septims: septims(balance) + loose, points, loot, pack, refresh, signOut };
 }
@@ -126,6 +130,7 @@ export async function signInWithHearth(email: string, digits: string): Promise<s
       const { error } = await db().auth.setSession({ access_token: body.access_token, refresh_token: body.refresh_token });
       if (error) return 'Signing in did not go through. Try again.';
       offerFaceId(email, `serf-${digits}`); // in the app, asks whether to use Face ID next time
+      void claimSession();
       return null;
     }
     if (body.error === 'locked') return 'Too many wrong tries: this account is locked. Write to support@eldermaps.com and we will unlock it.';
@@ -191,11 +196,13 @@ export async function completeSignInFromUrl(url: string): Promise<boolean> {
   const refresh = hash.get('refresh_token');
   if (access && refresh) {
     const { error } = await db().auth.setSession({ access_token: access, refresh_token: refresh });
+    if (!error) void claimSession();
     return !error;
   }
   const code = query.get('code');
   if (code) {
     const { error } = await db().auth.exchangeCodeForSession(code);
+    if (!error) void claimSession();
     return !error;
   }
   return false;
@@ -219,4 +226,25 @@ export async function welcomeBonus(): Promise<{ granted: boolean; waiting: boole
   if (error || !data) return { granted: false, waiting: false };
   if (action === 'claim') return { granted: data.granted === true, waiting: false, septims: data.septims as number | undefined };
   return { granted: false, waiting: data.claimed === false };
+}
+
+/** One device at a time: signing in here signs every other device of this account out (their sessions end on the server; they notice within a minute, or when they are opened). */
+export async function claimSession(): Promise<void> {
+  try {
+    // the account the reviewers use may be signed in on several devices at once
+    const { data } = await db().auth.getSession();
+    if (data.session?.user.email?.toLowerCase() === 'welpcustomer@yahoo.com') return;
+    await db().auth.signOut({ scope: 'others' });
+  } catch { /* the other devices are signed out the next time they are checked */ }
+}
+/** Is this device's session still alive on the server? Only a refusal from the server ends it here (no connection is not a sign-out); it says so with an 'em-session-ended' event. */
+export async function checkSessionAlive(): Promise<void> {
+  const { data } = await db().auth.getSession();
+  if (!data.session) return;
+  const { error } = await db().auth.getUser();
+  const status = (error as { status?: number } | null)?.status;
+  if (error && (status === 401 || status === 403 || /session.*(not found|missing|invalid)|invalid.*(jwt|token)/i.test(error.message))) {
+    await db().auth.signOut({ scope: 'local' });
+    window.dispatchEvent(new CustomEvent('em-session-ended'));
+  }
 }

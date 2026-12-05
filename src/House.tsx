@@ -282,7 +282,8 @@ export default function House({ account, onClose, local, vaultKey, title, vacati
       return true;
     }
     if (a.reason === 'stale') void call({ action: 'visit' }).then((r) => { if (r.vault) setVault(normalize(r.vault)); });
-    setNote(REASONS[a.reason ?? ''] ?? a.reason ?? 'That did not work.');
+    const why = REASONS[a.reason ?? ''] ?? a.reason ?? 'That did not work.';
+    setNote(why); tell(why.toUpperCase());   // (said where it cannot be missed, and fading away)
     return false;
   }, [account, call]);
   useEffect(() => { void call({ action: 'visit' }).then((a) => { if (!apply(a)) setVault(null); }); }, []); // eslint-disable-line react-hooks/exhaustive-deps

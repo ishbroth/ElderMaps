@@ -308,24 +308,6 @@ export default function Ledger({ mapSaveBlocked, onOpenPlaceId, mapCenter, accou
                 ))}
                 {false && <p className="em-fine">.</p>}
                 {shownNear.length === 0 && <p className="em-fine">{legendSpots ? 'Nothing is mapped inside this city yet.' : 'Nothing is shown at this distance. Come in on the map and the places about will be listed here, with the foes that hold them and the spoils they pay.'}</p>}
-                <ul className="em-ledger-list" hidden>
-                  {shownNear.map((s) => {
-                    const q = questOf(s);
-                    return (
-                      <li key={s.id}>
-                        <button type="button" onClick={() => onOpenSpot(s)}>
-                          <span className="em-ledger-ico" dangerouslySetInnerHTML={{ __html: iconOf(s) }} />
-                          <span className="em-ledger-name">
-                            <b translate="no">{s.name}</b>
-                            <small>{kindTitle(s.kind, s.province, s.real)}{cleared.has(s.id) ? ` · ${purgedTag(s.kind)}` : ''}</small>
-                            {!cleared.has(s.id) && <small className="em-quest-line">{s.kind === 'crest' || s.kind === 'town' ? '[GATES UNDER SIEGE]' : `FOES: ${q.foes}`}</small>}
-                            {!cleared.has(s.id) && <small className="em-quest-line">SPOILS: {q.spoils}</small>}
-                          </span>
-                        </button>
-                      </li>
-                    );
-                  })}
-                </ul>
               </>
             ) : (
               <>

@@ -67,11 +67,23 @@ export async function forgetFaceId(email?: string): Promise<void> {
 
 const OFFER = 'eldermaps:faceid-offer';
 /** Called after a sign-in with a password worked: if the phone can do it, the app asks whether to use it next time. */
+let lastOffer: { email: string; password: string } | null = null;   // (kept in memory only, for as long as the app is open)
 export function offerFaceId(email: string, password: string): void {
+  lastOffer = { email, password };
   if (isNative()) window.dispatchEvent(new CustomEvent(OFFER, { detail: { email, password } }));
 }
-export function onFaceIdOffer(callback: (offer: { email: string; password: string }) => void): () => void {
-  const handler = (e: Event) => callback((e as CustomEvent<{ email: string; password: string }>).detail);
+/** At sign-out: if Face ID was declined at the sign-in (and this account is not saved), it is asked again. */
+export function offerAtSignOut(): void {
+  const o = lastOffer; lastOffer = null;
+  if (o && isNative() && !savedFaceIds().includes(o.email.trim().toLowerCase())) window.dispatchEvent(new CustomEvent(OFFER, { detail: { ...o, again: true } }));
+}
+const OUT = 'eldermaps:signed-out';
+/** Signed out on purpose: until the person signs in again, the app does not start the Face ID check by itself. */
+export const markSignedOut = (): void => { try { localStorage.setItem(OUT, '1'); } catch { /* fine */ } };
+export const clearSignedOut = (): void => { try { localStorage.removeItem(OUT); } catch { /* fine */ } };
+export const signedOutByChoice = (): boolean => { try { return localStorage.getItem(OUT) === '1'; } catch { return false; } };
+export function onFaceIdOffer(callback: (offer: { email: string; password: string; again?: boolean }) => void): () => void {
+  const handler = (e: Event) => callback((e as CustomEvent<{ email: string; password: string; again?: boolean }>).detail);
   window.addEventListener(OFFER, handler);
   return () => window.removeEventListener(OFFER, handler);
 }

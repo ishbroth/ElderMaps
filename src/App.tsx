@@ -1,5 +1,6 @@
 import { levelInfo } from './lib/points';
 import House, { HouseTest, type VacationApi } from './House';
+import { signedOutByChoice } from './lib/faceid';
 import { isNative, onAppUrl, openExternal, storeUrl } from './lib/native';
 import { keepScreenOn } from './lib/awake';
 import { Share as NativeShare } from '@capacitor/share';
@@ -328,10 +329,16 @@ export default function App() {
   const [accountAuto, setAccountAuto] = useState(false);
   const autoFaceTried = useRef(false);
   useEffect(() => {
+    if (account.session) autoFaceTried.current = true;   // (signed in at the start, or signed in since: the check is for opening the app signed out)
     if (autoFaceTried.current || !isNative() || !accountsEnabled || !account.loaded || account.session) return;
     autoFaceTried.current = true;
-    if (savedFaceIds().length > 0) { setAccountAuto(true); setAccountOpen(true); }
+    if (savedFaceIds().length > 0 && !signedOutByChoice()) { setAccountAuto(true); setAccountOpen(true); }   // (not after signing out on purpose: then the check waits for the button)
   }, [account.loaded, account.session]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const ended = () => say('SIGNED OUT: YOU SIGNED IN ON ANOTHER DEVICE');
+    window.addEventListener('em-session-ended', ended);
+    return () => window.removeEventListener('em-session-ended', ended);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   const [shopOpen, setShopOpen] = useState(false);
   const [buyOpen, setBuyOpen] = useState(false);
   // coming back from Stripe: the septims arrive a moment after the payment, so the balance is looked at a few times
@@ -393,6 +400,14 @@ export default function App() {
     void loadFound(id).then((ids) => { if (ids.length) setSeen((prev) => new Set([...prev, ...ids])); });
   }, [account.session?.user.id]);
   useEffect(() => { clearedRef.current = cleared; }, [cleared]);
+  // signing out: the Town Atlas leaves the city map (back to the plain PLAT map, with no ATLAS button), and the lists of quests go back to what anyone sees: only the places available
+  const hadUser = useRef(false);
+  useEffect(() => {
+    if (signedInUser) { hadUser.current = true; return; }
+    if (!hadUser.current) return;   // (a guest who never signed in keeps what was found on this phone)
+    hadUser.current = false;
+    setLegendsOwned(new Set()); setLegendSkin(false); setGlimpsed(new Set()); setSeen(new Set());
+  }, [signedInUser]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     const id = account.session?.user.id;
     if (!id) { setCleared(new Set()); setLedgerReady(true); return; }
