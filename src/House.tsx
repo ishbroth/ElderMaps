@@ -1,3 +1,4 @@
+import { HOUSE_FLOORS } from './lib/houseFloors';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { Account } from './lib/account';
 import { db } from './lib/account';
@@ -74,61 +75,46 @@ const STYLE_LIST: [Style, string][] = [['nordic', 'NORDIC'], ['imperial', 'IMPER
 interface Floor { back: [number, number]; right: [number, number]; front: [number, number]; left: [number, number] }
 const GUIDE_FLOOR: Floor = { back: [512, 360], right: [912, 560], front: [512, 760], left: [112, 560] };
 const FLOORS = new Map<string, Floor>();
-/** The floors that cannot be read from the outline (the floor runs off the picture, or the edge is ragged), set by hand from the pictures: left corner x, right corner x, and the left and right corners' y. */
-const FLOOR_BY_HAND: Record<string, [number, number, number]> = {"argonian/kitchen":[111,917,579],"argonian/laundry":[83,937,572],"bosmer/living":[88,936,537],"bosmer/bathroom":[0,1023,579],"breton/study":[30,993,546],"dwarven/living":[39,970,515],"hlaalu/dining":[47,970,527],"hlaalu/bathroom":[109,915,527],"khajiit/living":[0,1023,551],"nordic/kitchen":[61,960,542],"nordic/bathroom":[96,927,553],"oblivion/dining":[69,954,552],"oblivion/laundry":[34,989,525],"redguard/bedroom":[87,936,542],"redguard/laundry":[80,943,559],"telvanni/kitchen":[60,960,560],"telvanni/laundry":[0,1023,551],"telvanni/study":[0,1023,522],"velothi/kitchen":[0,1023,579]};
-const fromHand = (src: string): Floor | null => {
-  const m = /house\/([a-z]+)\/([a-z]+)\.webp/.exec(src);
-  const h = m ? FLOOR_BY_HAND[`${m[1]}/${m[2]}`] : undefined;
-  if (!h) return null;
-  const [xl, xr, yl] = h, cx = (xl + xr) / 2, wp = xr - xl;
-  return { back: [cx, yl - wp / 4], right: [xr, yl], front: [cx, yl + wp / 4], left: [xl, yl] };
-};
-const floorAsked = new Set<string>();
-function floorOf(src: string, done: () => void): Floor {
+function floorOf(src: string): Floor {
   const have = FLOORS.get(src);
   if (have) return have;
-  if (!floorAsked.has(src)) {
-    floorAsked.add(src);
-    const im = new Image();
-    im.onload = () => {
-      try {
-        const W = im.naturalWidth, H = im.naturalHeight;
-        const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
-        const g = cv.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D;
-        g.drawImage(im, 0, 0);
-        const px = g.getImageData(0, 0, W, H).data;
-        // the lowest opaque row of each column: the bottom outline
-        const low = new Int16Array(W).fill(-1);
-        for (let x = 0; x < W; x++) for (let y = H - 1; y >= 0; y--) if (px[(y * W + x) * 4 + 3] > 128) { low[x] = y; break; }
-        // the bottom corner is the lowest point of the outline in the middle of the picture; a picture whose floor runs off the bottom edge cannot be measured this way (the guide's diamond is used)
-        let xm = Math.round(W / 2), yb = -1;
-        for (let x = xm - 72; x <= xm + 72; x++) if (low[x] > yb) { yb = low[x]; xm = x; }
-        if (yb < 0 || yb >= H - 4) { FLOORS.set(src, fromHand(src) ?? GUIDE_FLOOR); done(); return; }
-        // walking out from the bottom corner along the outline while it keeps its two-to-one slope (a few columns of a ragged edge are forgiven): where it stops is the floor's corner
-        const walk = (dir: number): number => {
-          let x = xm, miss = 0;
-          for (;;) {
-            const nx = x + dir;
-            if (nx < 0 || nx >= W) break;
-            const ok = low[nx] >= 0 && Math.abs(low[nx] - (yb - Math.abs(nx - xm) / 2)) < 7;
-            if (ok) { x = nx; miss = 0; } else { miss++; if (miss > 6) break; x = nx; }
-          }
-          return x - dir * miss;
-        };
-        const xl = walk(-1), xr = walk(1);
-        const wp = xr - xl;
-        if (wp < 640 || wp > 1000) { FLOORS.set(src, fromHand(src) ?? GUIDE_FLOOR); done(); return; }
-        const slab = 0.05 * wp;                       // (the slab under the floor, as thick as the guide drew it)
-        const cx = (xl + xr) / 2, yf = yb - slab, yl = yf - wp / 4;
-        FLOORS.set(src, { back: [cx, yl - wp / 4], right: [xr, yl], front: [cx, yf], left: [xl, yl] });
-        done();
-      } catch { FLOORS.set(src, fromHand(src) ?? GUIDE_FLOOR); }
-    };
-    im.onerror = () => FLOORS.set(src, fromHand(src) ?? GUIDE_FLOOR);
-    im.src = src;
-  }
-  return GUIDE_FLOOR;
+  const m = /house\/([a-z]+)\/([a-z]+)\.webp/.exec(src);
+  const t = m ? HOUSE_FLOORS[`${m[1]}/${m[2]}`] : undefined;
+  let fl = GUIDE_FLOOR;
+  if (t) { const [xl, xr, yl, yk] = t, cx = (xl + xr) / 2, wp = xr - xl; fl = { back: [cx, yk], right: [xr, yl], front: [cx, yl + wp / 4], left: [xl, yl] }; }
+  FLOORS.set(src, fl);
+  return fl;
 }
+type Pt = [number, number];
+/** The perspective map that carries four spots of a picture to four spots of the screen (the picture's painted floor onto its footprint): [h11 h12 h13 h21 h22 h23 h31 h32]. */
+function homography(src: Pt[], dst: Pt[]): number[] {
+  const A: number[][] = [], b: number[] = [];
+  for (let i = 0; i < 4; i++) {
+    const [x, y] = src[i], [u, v] = dst[i];
+    A.push([x, y, 1, 0, 0, 0, -u * x, -u * y]); b.push(u);
+    A.push([0, 0, 0, x, y, 1, -v * x, -v * y]); b.push(v);
+  }
+  for (let c = 0; c < 8; c++) {
+    let p = c;
+    for (let r = c + 1; r < 8; r++) if (Math.abs(A[r][c]) > Math.abs(A[p][c])) p = r;
+    [A[c], A[p]] = [A[p], A[c]]; [b[c], b[p]] = [b[p], b[c]];
+    for (let r = 0; r < 8; r++) { if (r === c) continue; const q = A[r][c] / A[c][c]; for (let k = c; k < 8; k++) A[r][k] -= q * A[c][k]; b[r] -= q * b[c]; }
+  }
+  return b.map((v, i) => v / A[i][i]);
+}
+const applyH = (h: number[], [x, y]: Pt): Pt => { const w = h[6] * x + h[7] * y + 1; return [(h[0] * x + h[1] * y + h[2]) / w, (h[3] * x + h[4] * y + h[5]) / w]; };
+const matrix3d = (h: number[]): string => `matrix3d(${h[0]},${h[3]},0,${h[6]},${h[1]},${h[4]},0,${h[7]},0,0,1,0,${h[2]},${h[5]},0,1)`;
+/** The convex hull of some points. */
+function hull(q: Pt[]): Pt[] {
+  const p = [...q].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const cr = (o: Pt, a: Pt, b: Pt) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lo: Pt[] = [], up: Pt[] = [];
+  for (const t of p) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], t) <= 0) lo.pop(); lo.push(t); }
+  for (const t of [...p].reverse()) { while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], t) <= 0) up.pop(); up.push(t); }
+  return [...lo.slice(0, -1), ...up.slice(0, -1)];
+}
+/** How thick the slab under a floor looks on the screen. */
+const SLAB = 0.1 * 0.5 * 2 * CELL;
 /** How far in the camera may go: on a computer (a mouse, a big window) the painted rooms go soft past this, so it stops sooner; on a phone the picture is dense enough for more. */
 const MAX_K = typeof window !== 'undefined' && window.matchMedia('(pointer: fine)').matches && !window.matchMedia('(pointer: coarse)').matches ? 3.6 : 5.4;
 const FOOT = new Map<string, number>();
@@ -212,7 +198,7 @@ export default function House({ account, onClose, local, vaultKey, title, vacati
   const call = useCallback(async (body: Record<string, unknown>): Promise<Answer> => {
     if (local) {
       const now = Date.now();
-      const cur = (mine.current ??= (import.meta.env.DEV && new URLSearchParams(window.location.search).has('seedhouse') ? seedHouse(now) : null) ?? newVault(now, 424242));
+      const cur = (mine.current ??= (import.meta.env.DEV && new URLSearchParams(window.location.search).has('seedhouse') ? (() => { const sv = seedHouse(now); const st = new URLSearchParams(window.location.search).get('style'); if (st) sv.rooms.forEach((r) => { r.style = st; }); return sv; })() : null) ?? newVault(now, 424242));
       let r: { ok: boolean; vault?: VaultHome; reason?: string } = { ok: false, reason: 'bad_action' };
       if (body.action === 'visit') r = { ok: true, vault: checkIn(cur, now) };
       else if (body.action === 'build') r = applyBuild(checkIn(cur, now), String(body.type) as RoomType, Number(body.level), Number(body.col), Number(body.row), now, body.dir === 'up' ? 'up' : 'down', body.shape === 'u' ? 'u' : 'straight', typeof body.side === 'string' ? (body.side as Face) : undefined);
@@ -794,52 +780,50 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
   const keep = 280 * WALL_KEEP;
   const WS = 0.42; // how tall a painted pixel of wall stands in the picture: the same for every room
   /**
-   * A painted picture laid on a footprint: the picture's own MEASURED floor (its four corners) is stretched to the footprint exactly, so the bottom edges of every picture line up with the bottom edges of
-   * the footprint, and the two back walls rise from the footprint's back edges the same height in every room. A room turned to lie down its column is the same painted room mirrored.
+   * A painted picture laid on a footprint. The picture's own painted floor (found in the table: its four corners) is carried onto the footprint corner for corner by a perspective map, so the floor lines up with the
+   * footprint exactly and the floor line where the walls meet it is the footprint's back edge; each wall then hangs from its own painted floor edge and rises the same height in every room. A room turned to lie down
+   * its column is the same painted room mirrored.
    */
   const place = (src: string, rc: Rect, vertical: boolean) => {
-    const fl = floorOf(src, () => setFeet((n) => n + 1));
-    const [bx, by] = fl.back, u = (fl.right[0] - fl.left[0]) / 2, k = u / 400;
-    const w = vertical ? rc.d : rc.w, d = vertical ? rc.w : rc.d;
-    const [ox, oy] = S(rc.x, rc.y);
-    const WSp = WS / k, kp = keep * k, slab = 0.1 * u;
-    const pos = { left: ox - bx, top: oy - by, transformOrigin: `${bx}px ${by}px` };
-    const fm = [KX * (w + d) / 2 / u, KY * (w - d) / 2 / u, KX * (w - d) / u, KY * (w + d) / u];
-    const lm = [d * KX / u, (WSp * u / 2 - d * KY) / u, 0, WSp];
-    const rm = [w * KX / u, (w * KY - WSp * u / 2) / u, 0, WSp];
-    const [lx, ly] = fl.left, [rx, ry] = fl.right, [fx, fy] = fl.front;
-    const floorClip = `polygon(${lx}px ${ly}px, ${bx}px ${by}px, ${rx}px ${ry}px, ${rx}px ${ry + slab}px, ${fx}px ${fy + slab}px, ${lx}px ${ly + slab}px)`;
-    const leftClip = `polygon(${lx}px ${ly}px, ${bx}px ${by}px, ${bx}px ${by - kp}px, ${lx}px ${ly - kp}px)`;
-    const rightClip = `polygon(${bx}px ${by}px, ${rx}px ${ry}px, ${rx}px ${ry - kp}px, ${bx}px ${by - kp}px)`;
-    const img = (m: number[], clip: string, key: string) => <img key={key} className="em-bldg-img" src={src} onError={fallback} alt="" draggable={false} style={{ ...pos, transform: `${vertical ? 'scaleX(-1) ' : ''}matrix(${m.join(',')},0,0)`, clipPath: clip }} />;
-    // the thickness of the floor slab, straight down on the screen: in the picture that is a shift that follows the stretch (a narrow hallway is stretched unevenly, and a plain downward shift would lean sideways)
-    const dyv = 0.1 * KY * 2 * CELL / (fm[3] - fm[1] * fm[2] / fm[0]), slabVec: [number, number] = [-fm[2] * dyv / fm[0], dyv];
-    return { fl, bx, by, u, kp, slab, slabVec, fm, lm, rm, floorClip, leftClip, rightClip, img };
+    const fl = floorOf(src);
+    const pB = fl.back, pR = fl.right, pF = fl.front, pL = fl.left;
+    const u = (pR[0] - pL[0]) / 2, k = u / 400;
+    const B = S(rc.x, rc.y), R = S(rc.x + rc.w, rc.y), L = S(rc.x, rc.y + rc.d), Fr = S(rc.x + rc.w, rc.y + rc.d);
+    const scrR = vertical ? L : R, scrL = vertical ? R : L;
+    const H = homography([pB, pR, pF, pL], [B, scrR, Fr, scrL]), Hi = homography([B, scrR, Fr, scrL], [pB, pR, pF, pL]);
+    const WSp = WS / k, kp = keep * k;
+    const style = (t: string, clip: string) => ({ left: 0, top: 0, transformOrigin: '0 0', transform: t, clipPath: clip });
+    const img = (t: string, clip: string, key: string) => <img key={key} className="em-bldg-img" src={src} onError={fallback} alt="" draggable={false} style={style(t, clip)} />;
+    const wallM = (pEnd: Pt, sEnd: Pt): string => { const ex = pEnd[0] - pB[0], ey = pEnd[1] - pB[1], a = (sEnd[0] - B[0]) / ex, b = ((sEnd[1] - B[1]) - WSp * ey) / ex; return `matrix(${a},${b},0,${WSp},${B[0] - a * pB[0]},${B[1] - b * pB[0] - WSp * pB[1]})`; };
+    const wallClip = (pEnd: Pt, spans: [number, number][]): string => spans.map(([t0, t1]) => { const A: Pt = [pB[0] + t0 * (pEnd[0] - pB[0]), pB[1] + t0 * (pEnd[1] - pB[1])], C: Pt = [pB[0] + t1 * (pEnd[0] - pB[0]), pB[1] + t1 * (pEnd[1] - pB[1])]; return `M ${A[0]} ${A[1]} L ${C[0]} ${C[1]} L ${C[0]} ${C[1] - kp} L ${A[0]} ${A[1] - kp} Z`; }).join(' ');
+    const whole = [[rc.x, rc.y], [rc.x + rc.w, rc.y], [rc.x + rc.w, rc.y + rc.d], [rc.x, rc.y + rc.d]] as Pt[];
+    /** The floor, or a piece of it (a polygon in world measures), with the slab under its front edges straight down on the screen. */
+    const floorImg = (key: string, poly: Pt[] = whole) => { const sc = poly.map(([x, y]) => S(x, y)); const h = hull([...sc, ...sc.map(([a, b]) => [a, b + SLAB] as Pt)]); return img(matrix3d(H), `path("M ${h.map((q) => applyH(Hi, q).map((n) => n.toFixed(1)).join(' ')).join(' L ')} Z")`, key); };
+    /** The wall at the picture's left (its spans as fractions of the edge), and the one at its right. */
+    const leftImg = (key: string, spans: [number, number][] = [[0, 1]]) => spans.length ? img(wallM(pL, scrL), `path("${wallClip(pL, spans)}")`, key) : null;
+    const rightImg = (key: string, spans: [number, number][] = [[0, 1]]) => spans.length ? img(wallM(pR, scrR), `path("${wallClip(pR, spans)}")`, key) : null;
+    return { floorImg, leftImg, rightImg };
   };
   const art = (type: string, rc: Rect, key: string, rs: string, vertical = false) => {
     const p = place(`${BASE}house/${rs}/${type}.webp`, rc, vertical);
-    return [p.img(p.fm, p.floorClip, key + 'f'), p.img(p.lm, p.leftClip, key + 'l'), p.img(p.rm, p.rightClip, key + 'r')];
+    return [p.floorImg(key + 'f'), p.leftImg(key + 'l'), p.rightImg(key + 'r')].filter((e): e is React.ReactElement => !!e);
   };
   /**
-   * A hallway drawn the way the rooms are: the style's painted hallway picture (a plain corridor, a cutaway like any room), laid on each arm of the hallway with the same fit as a room, so a hallway looks
-   * exactly like the rooms, at the hallway's own standard width. An arm gets its floor, a wall along its back side and a wall at its dead end; where another arm joins, or a room does, that stretch of
-   * wall is left out (a path clip cuts the picture's wall into pieces), so the arms open into each other and into the rooms beside them.
+   * A hallway drawn the way the rooms are: the style's painted hallway picture, laid on two full-length corridors in each hallway cell (one along x, one along y), each painted the same way wherever it is used. The floor
+   * and the walls shown are pieces cut from them: a straight hallway keeps its floor through a T, a side hallway's floor begins where its side wall stood, a corner is mitred like the corner of a picture frame, and
+   * the walls are left out where another arm or a room joins.
    */
   const hallParts = (col: number, row: number, harms: Rect[], nbs: { l: boolean; r: boolean; b: boolean; f: boolean }, rs: string, key: string): React.ReactElement[] => {
     const X0 = col * CELL, Y0 = row * CELL, cx = X0 + CELL / 2, cy = Y0 + CELL / 2, hw = HALL_W / 2;
     const src = `${BASE}house/${rs}/hallway.webp`;
     const horiz = harms.find((a) => a.d === HALL_W && a.w >= HALL_W), vert = harms.find((a) => a.w === HALL_W && a.d > HALL_W);
-    // Every hallway cell has two full-length "virtual" corridors, one along x and one along y, each painted from the same picture stretched the same way wherever it is used. The floor and the walls shown are
-    // pieces cut from them, so the floor and the wall of a hallway never change look where an arm joins or turns; and the pieces are cut where the walls of the old hallway stood.
     const HR: Rect = { x: X0, y: cy - hw, w: CELL, d: HALL_W }, VR: Rect = { x: cx - hw, y: Y0, w: HALL_W, d: CELL };
-    type Pt = [number, number];
     const rect = (x0: number, y0: number, x1: number, y1: number): Pt[] => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
     interface Layer { h: boolean; poly: Pt[] }
     const layers: Layer[] = [];
     const hl = !!horiz && horiz.x === X0, hr = !!horiz && horiz.x + horiz.w === X0 + CELL, vb = !!vert && vert.y === Y0, vf = !!vert && vert.y + vert.d === Y0 + CELL;
     if (horiz && vert) {
       if (hl && hr) {
-        // the straight hallway keeps its floor; a side hallway's floor begins where its side wall stood
         layers.push({ h: true, poly: rect(X0, cy - hw, X0 + CELL, cy + hw) });
         if (vb) layers.push({ h: false, poly: rect(cx - hw, Y0, cx + hw, cy - hw) });
         if (vf) layers.push({ h: false, poly: rect(cx - hw, cy + hw, cx + hw, Y0 + CELL) });
@@ -848,7 +832,6 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
         if (hl) layers.push({ h: true, poly: rect(X0, cy - hw, cx - hw, cy + hw) });
         if (hr) layers.push({ h: true, poly: rect(cx + hw, cy - hw, X0 + CELL, cy + hw) });
       } else {
-        // a corner: the two floors are cut at 45 degrees and fitted together like the corner of a picture frame
         const sx = hl ? -1 : 1, sy = vb ? -1 : 1, I: Pt = [cx + sx * hw, cy + sy * hw], O: Pt = [cx - sx * hw, cy - sy * hw], end = hl ? X0 : X0 + CELL, vend = vb ? Y0 : Y0 + CELL;
         layers.push({ h: true, poly: [[end, I[1]], I, O, [end, O[1]]] });
         layers.push({ h: false, poly: [[I[0], vend], I, O, [O[0], vend]] });
@@ -857,39 +840,27 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
     else if (vert) layers.push({ h: false, poly: rect(vert.x, vert.y, vert.x + vert.w, vert.y + vert.d) });
     const depth = (l: Layer) => l.poly.reduce((a, q) => a + q[0] + q[1], 0) / l.poly.length;
     layers.sort((a, b) => depth(a) - depth(b));
-    // the stretches of wall that stand (world measures along each wall)
     const hBack: [number, number][] = [], vLeft: [number, number][] = [];
     if (horiz) { const a = horiz.x, b = horiz.x + horiz.w; if (vert && vb) { if (cx - hw > a) hBack.push([a, cx - hw]); if (b > cx + hw) hBack.push([cx + hw, b]); } else hBack.push([a, b]); }
     if (vert) { const a = vert.y, b = vert.y + vert.d; if (horiz && hl) { if (cy - hw > a) vLeft.push([a, cy - hw]); if (b > cy + hw) vLeft.push([cy + hw, b]); } else vLeft.push([a, b]); }
-    const hull = (q: Pt[]): Pt[] => {
-      const p = [...q].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-      const cr = (o: Pt, a: Pt, b: Pt) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
-      const lo: Pt[] = [], up: Pt[] = [];
-      for (const t of p) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], t) <= 0) lo.pop(); lo.push(t); }
-      for (const t of [...p].reverse()) { while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], t) <= 0) up.pop(); up.push(t); }
-      return [...lo.slice(0, -1), ...up.slice(0, -1)];
-    };
     const out: React.ReactElement[] = [];
     layers.forEach((L, i) => {
       const rc = L.h ? HR : VR, p = place(src, rc, false);
       const xs = L.poly.map((q) => q[0]), ys = L.poly.map((q) => q[1]);
       const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
-      const toPic = (x: number, y: number): Pt => { const fr = (x - rc.x) / rc.w, fL = (y - rc.y) / rc.d; return [p.bx + fr * (p.fl.right[0] - p.bx) + fL * (p.fl.left[0] - p.bx), p.by + fr * (p.fl.right[1] - p.by) + fL * (p.fl.left[1] - p.by)]; };
-      const fp = hull(L.poly.flatMap((q) => { const c = toPic(q[0], q[1]); return [c, [c[0] + p.slabVec[0], c[1] + p.slabVec[1]] as Pt]; }));
-      out.push(p.img(p.fm, `path("M ${fp.map((c) => c.join(' ')).join(' L ')} Z")`, `${key}${i}f`));
-      const seg = (a: number, b: number, base: (t: number) => Pt) => { const A = base(a), B = base(b); return `M ${A[0]} ${A[1]} L ${B[0]} ${B[1]} L ${B[0]} ${B[1] - p.kp} L ${A[0]} ${A[1] - p.kp} Z`; };
-      const clipTo = (spans: [number, number][], lo: number, hi: number) => spans.map(([a, b]) => [Math.max(a, lo), Math.min(b, hi)] as [number, number]).filter(([a, b]) => b - a > 0.5);
-      let lpath = '', rpath = '';
+      const clipTo = (spans: [number, number][], lo: number, hi: number, start: number, len: number) => spans.map(([a, b]) => [Math.max(a, lo), Math.min(b, hi)] as [number, number]).filter(([a, b]) => b - a > 0.5).map(([a, b]) => [(a - start) / len, (b - start) / len] as [number, number]);
+      out.push(p.floorImg(`${key}${i}f`, L.poly));
+      let lw: [number, number][] = [], rw: [number, number][] = [];
       if (L.h) {
-        // (its back wall; and the end wall at the left, where it runs to a dead end)
-        rpath = clipTo(hBack, x0, x1).map(([a, b]) => seg(a, b, (x) => toPic(x, rc.y))).join(' ');
-        if (x0 === X0 && hl && !nbs.l) lpath = seg(cy - hw, cy + hw, (y) => toPic(rc.x, y));
+        rw = clipTo(hBack, x0, x1, rc.x, rc.w);
+        if (x0 === X0 && hl && !nbs.l) lw = [[0, 1]];
       } else {
-        lpath = clipTo(vLeft, y0, y1).map(([a, b]) => seg(a, b, (y) => toPic(rc.x, y))).join(' ');
-        if (y0 === Y0 && vb && !nbs.b) rpath = seg(cx - hw, cx + hw, (x) => toPic(x, rc.y));
+        lw = clipTo(vLeft, y0, y1, rc.y, rc.d);
+        if (y0 === Y0 && vb && !nbs.b) rw = [[(cx - hw - rc.x) / rc.w, (cx + hw - rc.x) / rc.w]];
       }
-      if (lpath) out.push(p.img(p.lm, `path("${lpath}")`, `${key}${i}l`));
-      if (rpath) out.push(p.img(p.rm, `path("${rpath}")`, `${key}${i}r`));
+      const l = p.leftImg(`${key}${i}l`, lw), r = p.rightImg(`${key}${i}r`, rw);
+      if (l) out.push(l);
+      if (r) out.push(r);
     });
     return out;
   };
@@ -920,14 +891,14 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
       const hall = place(`${BASE}house/${rs}/hallway.webp`, { x: rc.x, y: rc.y, w: CELL, d: CELL }, false);
       const wallL = !(face === 'l'), wallR = !(face === 'b');
       return <Fragment key={key}>
-        {hall.img(hall.fm, hall.floorClip, key + 'f')}
+        {hall.floorImg(key + 'f')}
         <svg key={key + 'h'} className="em-bldg-deco" style={{ left: bx, top: by }} width={bw} height={bh} viewBox={`${bx} ${by} ${bw} ${bh}`} aria-hidden="true">
           <polygon points={pts(pts2)} fill="#0a0908" />
         </svg>
         <img key={key + 's'} className="em-bldg-img" src={`${BASE}house/${rs}/stair-${W_STYLES.has(rs) ? 'w' : 'u'}-${back ? 'back' : 'front'}.webp`} alt="" draggable={false}
           style={{ left: ax - g2.A[0], top: ay - g2.A[1] + WALLZ, transformOrigin: `${g2.A[0]}px ${g2.A[1]}px`, transform: `scale(${mirror ? -k2 : k2}, ${k2})`, clipPath: clip, WebkitMaskImage: mask, maskImage: mask }} />
-        {wallL && hall.img(hall.lm, hall.leftClip, key + 'l')}
-        {wallR && hall.img(hall.rm, hall.rightClip, key + 'r')}
+        {wallL && hall.leftImg(key + 'l')}
+        {wallR && hall.rightImg(key + 'r')}
       </Fragment>;
     }
     const kind = shape === 'u' ? 'u' : 'corridor', g = STAIR_PIC[kind], k = 1 / g.s;
