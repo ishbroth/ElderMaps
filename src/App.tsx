@@ -38,8 +38,9 @@ import { metroForSpot } from './lib/townLegend';
 import { bearingBetween, riderSvg } from './lib/rider';
 import { createVivid, type Vivid } from './lib/vivid';
 import AccountModal from './Account';
-import { accountsEnabled, db, loadFound, reportDiscovery, useAccount } from './lib/account';
+import { accountsEnabled, claimLevelRewards, db, loadFound, reportDiscovery, useAccount, welcomeBonus } from './lib/account';
 import FaceIdOffer from './FaceIdOffer';
+import RatePrompt from './RatePrompt';
 import DragonCount from './DragonCount';
 import { createWorldLayer, hasWorld } from './lib/worldLayer';
 import { createBuildingLayer, type BuildingLayer } from './lib/buildings';
@@ -382,6 +383,22 @@ export default function App() {
     window.clearTimeout(toastTimer.current);
     toastTimer.current = window.setTimeout(() => setToast(''), 4200);
   }, []);
+
+  // the welcome gift: in the app, 500 septims the first time they are signed in (once per email and per phone; the server decides)
+  const giftAsked = useRef<string | null>(null);
+  useEffect(() => {
+    const id = account.session?.user.id;
+    if (!id || giftAsked.current === id) return;
+    giftAsked.current = id;
+    void welcomeBonus().then(async (r) => { if (r.granted) { await account.refresh(); say(`WELCOME, TRAVELLER: +${r.septims ?? 500} SEPTIMS`); } });
+  }, [account.session]); // eslint-disable-line react-hooks/exhaustive-deps
+  // every level reached pays 100 septims (two levels' worth in a day): asked of the server whenever the points change
+  const levelClaimed = useRef<number | null>(null);
+  useEffect(() => {
+    if (!account.session || levelClaimed.current === account.points) return;
+    levelClaimed.current = account.points;
+    void claimLevelRewards().then((r) => { if (r && r.given > 0) { void account.refresh(); say(`LEVEL UP: LEVEL ${r.level}. ${r.given * 100} SEPTIMS EARNED`); } });
+  }, [account.points, account.session]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const discover = useCallback((spot: Spot, here?: LatLng, metroId?: string) => {
     if (seenRef.current.has(spot.id)) return;
@@ -1665,6 +1682,7 @@ export default function App() {
 
         {accountOpen && !trip && <AccountModal account={account} auto={accountAuto} onClose={() => { setAccountOpen(false); setAccountAuto(false); }} />}
         <FaceIdOffer />
+        <RatePrompt quiet={!!trip || accountOpen || houseOpen || shopOpen || buyOpen || !!viewing} />
         <XpPopups />
         {typeof window !== 'undefined' && window.location.search.includes('housetest') && <HouseTest onClose={() => { window.location.href = window.location.pathname; }} />}
         {houseOpen && !trip && account.session && <House key={houseKey ?? 'home'} account={account} vaultKey={houseKey ?? undefined} title={houseKey ? vacations.find((v) => v.placeId === houseKey)?.name : undefined} onClose={() => setHouseOpen(false)} />}

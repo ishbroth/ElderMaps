@@ -1224,3 +1224,14 @@ button { font: inherit; }
 @keyframes em-man-off { 0%, 10% { opacity: 0; transform: none; } 18% { opacity: 1; transform: none; } 46%, 66% { opacity: 1; transform: translate(32px, 2px); } 100% { opacity: 1; transform: none; } }
 @keyframes em-horse-in { 0% { opacity: 0; transform: translate(-36px, 10px); } 35% { opacity: 1; transform: translate(-36px, 10px); } 80%, 100% { opacity: 1; transform: none; } }
 @keyframes em-man-on { 0%, 35% { opacity: 1; transform: none; } 55% { opacity: 1; transform: translate(-6px, 0); } 80% { opacity: 1; transform: translate(0, 0); } 100% { opacity: 0; transform: none; } }
+
+/* the full-screen picture: the whole screen, no border at any edge (nothing pushes it up in landscape), sized to fit whichever way the phone is held, pinched larger with two fingers */
+.em-lightbox { position: fixed !important; inset: 0 !important; width: 100vw; height: 100vh; height: 100dvh; padding: 0 !important; margin: 0; background: #000 !important; display: block !important; z-index: 450; cursor: default; }
+.em-pz { position: absolute; inset: 0; display: grid; place-items: center; overflow: hidden; }
+.em-pz img { max-width: 100%; max-height: 100%; width: auto; height: auto; object-fit: contain; display: block; user-select: none; -webkit-user-drag: none; will-change: transform; }
+.em-lightbox-bar, .em-lightbox-x { z-index: 2; }
+
+/* the rate-the-app stars */
+.em-stars { display: flex; justify-content: center; gap: 6px; margin: 6px 0 12px; }
+.em-star { font-size: 46px; line-height: 1; padding: 2px 4px; background: transparent; border: 0; color: rgba(201, 194, 176, 0.45); cursor: pointer; }
+.em-star.on { color: #e9c46a; text-shadow: 0 0 10px rgba(233, 196, 106, 0.7); }

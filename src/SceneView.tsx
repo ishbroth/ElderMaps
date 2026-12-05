@@ -1,4 +1,5 @@
 import { createPortal } from 'react-dom';
+import PinchZoom from './PinchZoom';
 import { createFire } from './lib/portalFx';
 import { downloadImage, printBlob, saveBlob, shareBlob, shareImage } from './lib/save';
 import { framed } from './lib/frame';
@@ -375,8 +376,8 @@ export function Reveal({ glimpse: glimpse0, name, instant = false, caption, stre
         {glimpse.discovered && <span className="em-discovered-by">FIRST GLIMPSED BY {(by ?? 'A TRAVELLER').toUpperCase()}</span>}
       </div>
       {big && createPortal(
-        <div className="em-lightbox" role="dialog" aria-label={`${name}, full size`} onClick={() => setBig(false)}>
-          <img src={glimpse.url} alt={`${name}, as it might stand in the realm`} />
+        <div className="em-lightbox" role="dialog" aria-label={`${name}, full size`}>
+          <PinchZoom src={glimpse.url} alt={`${name}, as it might stand in the realm`} onTap={() => setBig(false)} />
           <div className="em-lightbox-bar" onClick={(e) => e.stopPropagation()}>
             <button type="button" aria-label="Share this picture" title="Share" onClick={() => void shareImage(glimpse.url, fileName, name)}><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5" /><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" /></svg></button>
             <button type="button" aria-label="Close" onClick={() => setBig(false)}>×</button>

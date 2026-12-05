@@ -20,6 +20,8 @@ Deno.serve(async (req) => {
   if (home?.hearth_number !== null && home?.hearth_number !== undefined) {
     if (!/^\d{4}$/.test(String(body.serf ?? '')) || Number(body.serf) !== home.hearth_number) return reply(req, { error: 'wrong_serf' }, 403);
   }
+  // the welcome gift (500 septims) goes back with the account if it was never touched: its email and device are released so a new account can have it again
+  try { await db.rpc('release_welcome_bonus_if_untouched', { p_user: user, p_amount: 5 }); } catch (e) { console.error('welcome release failed', e); }
   const { error } = await db.auth.admin.deleteUser(user);
   if (error) { console.error('delete account failed', error.message); return reply(req, { error: 'server' }, 500); }
   return reply(req, { ok: true });

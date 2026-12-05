@@ -1,6 +1,7 @@
 // Accounts: signing in (an emailed link, then the serf number), the character, the home and the septims. The twin of WastelandMaps' account.ts, cut down to what step 1 needs.
 
-import { APP_SCHEME, NATIVE_AUTH_REDIRECT, isNative } from './native';
+import { deviceId } from './device';
+import { APP_SCHEME, NATIVE_AUTH_REDIRECT, isNative , platform} from './native';
 import { forgetFaceId, offerFaceId, readFaceId } from './faceid';
 import { useCallback, useEffect, useState } from 'react';
 import { createClient, type Session, type SupabaseClient } from '@supabase/supabase-js';
@@ -205,4 +206,22 @@ export async function setHearth(placeId: string): Promise<string | null> {
   const response = (error as { context?: Response } | null)?.context;
   if (response) { try { reason = ((await response.json()) as { error?: string }).error ?? 'failed'; } catch { /* no body */ } }
   return reason === 'not_glimpsed' ? 'GLIMPSE THE ADDRESS FIRST.' : 'THE HEARTH COULD NOT BE SET. TRY AGAIN IN A MOMENT.';
+}
+
+/** The welcome gift of 500 septims for being signed in from the phone app: in the app it is claimed (once per person, the server checks); on the website it only asks whether it is still waiting. */
+export async function welcomeBonus(): Promise<{ granted: boolean; waiting: boolean; septims?: number }> {
+  const action = isNative() ? 'claim' : 'status';
+  const device = action === 'claim' ? await deviceId() : null;
+  const { data, error } = await db().functions.invoke('welcome-bonus', { body: { action, device }, headers: isNative() ? { 'x-client-info': `eldermaps-app-${platform()}` } : undefined });
+  if (error || !data) return { granted: false, waiting: false };
+  if (action === 'claim') return { granted: data.granted === true, waiting: false, septims: data.septims as number | undefined };
+  return { granted: false, waiting: data.claimed === false };
+}
+
+/** Asks the server to pay the levels reached and not yet paid (100 septims each, two levels' worth in any 24 hours). */
+export async function claimLevelRewards(): Promise<{ level: number; given: number } | null> {
+  const { data, error } = await db().rpc('claim_level_rewards');
+  if (error || !data) return null;
+  const r = data as { level?: number; given?: number };
+  return { level: r.level ?? 0, given: r.given ?? 0 };
 }

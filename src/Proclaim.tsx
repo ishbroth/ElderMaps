@@ -1,6 +1,8 @@
 // The Proclaim tab (the twin of WastelandMaps' Share tab): the link to the view of the map, to copy, print or save; the anthology of every picture this traveller has paid to see (whether they or
 // another traveller had it made first); the leaderboard of characters; the progress of each realm; and the top contributors of pictures.
 
+import { createPortal } from 'react-dom';
+import PinchZoom from './PinchZoom';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 
 import { db, type Account } from './lib/account';
@@ -283,7 +285,7 @@ export default function Proclaim({ mapSaveBlocked, onOpenPlace, account, mapCent
         <button type="button" className="em-btn" disabled={working} onClick={() => void save()}>{working ? 'WORKING…' : 'SAVE MAP'}</button>
       </div>
       {note && <p className="em-fine" role="status">{note}</p>}
-      {bigUrl && <div className="em-lightbox" role="dialog" aria-label={bigUrl.name} onClick={() => setBigUrl(null)}><img src={bigUrl.url} alt={bigUrl.name} /><button type="button" className="em-lightbox-x" aria-label="Close" onClick={() => setBigUrl(null)}>×</button></div>}
+      {bigUrl && createPortal(<div className="em-lightbox" role="dialog" aria-label={bigUrl.name}><PinchZoom src={bigUrl.url} alt={bigUrl.name} onTap={() => setBigUrl(null)} /><button type="button" className="em-lightbox-x" aria-label="Close" onClick={() => setBigUrl(null)}>×</button></div>, document.body)}
 
       <section className="em-anthology" aria-label="Anthology">
         <button type="button" className="em-anthology-head" aria-expanded={open} onClick={() => setOpen((o) => !o)}><h3>ANTHOLOGY</h3><span aria-hidden="true">{open ? '▲' : '▼'}</span></button>
