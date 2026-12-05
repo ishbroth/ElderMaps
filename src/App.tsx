@@ -1641,7 +1641,7 @@ export default function App() {
             {cardFix && (() => { const m = distanceMeters(cardFix, { lat: selected.lat, lng: selected.lng }); return <p className="em-card-trip">{formatDistance(m)} from you · {formatMinutes(estimateSeconds(m))}</p>; })()}
             {(!cleared.has(selected.id) || !seen.has(selected.id)) && (() => { const q = questOf(selected); const done = cleared.has(selected.id); return <>{!done && <p className="em-card-blurb em-card-foes">{selected.kind === 'crest' || selected.kind === 'town' ? '[GATES UNDER SIEGE]' : `FOES: ${q.foes}`}</p>}<p className="em-card-blurb em-card-foes">{done ? 'HELD' : 'SPOILS'}: {q.spoils}</p></>; })()}
             {account.session && !ledgerReady ? <GlimpseProgress long={false} fast /> : <div className="em-card-buttons em-card-buttons-one">
-              <button type="button" className="em-btn em-embark" onClick={() => void startTravel(selected)} aria-label="Embark: ride there" title="Embark: ride to this place"><HorseRider className="em-embark-icon" /></button>
+              <button type="button" className="em-btn em-embark" onClick={() => void startTravel(selected)} aria-label="Embark: ride there" title="Embark: ride to this place"><HorseRider className="em-embark-icon" sex={account.profile?.characterSex ?? "m"} /></button>
               <button type="button" className="em-btn em-btn-ghost" onClick={() => { setPurgeNow(false); setViewing(selected); }}>LEGEND</button>
               {selected.pic === 'hearth' && (cleared.has(selected.id) || vacations.some((v) => v.placeId === selected.id))
                 ? <button type="button" className="em-btn" onClick={() => openHouse(vacations.some((v) => v.placeId === selected.id) ? selected.id : null)}>ENTER</button>

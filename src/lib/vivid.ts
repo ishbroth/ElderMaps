@@ -255,7 +255,8 @@ async function paintRelief(canvas: HTMLCanvasElement, x: number, y: number, z: n
 }
 
 /** Paints one cloud tile from yesterday's true-colour picture of the Earth: white, colourless parts become soft clouds, the rest is clear. */
-async function paintClouds(canvas: HTMLCanvasElement, x: number, y: number, z: number, date: string) {
+async function paintClouds(canvas: HTMLCanvasElement, x: number, y: number, z: number, whichDay: Promise<string>) {
+  const date = await whichDay;
   const zg = Math.min(z, 9), shift = z - zg;
   const img = await loadImage(`${GIBS}/${date}/GoogleMapsCompatible_Level9/${zg}/${y >> shift}/${x >> shift}.jpg`);
   if (!img) return;
@@ -270,7 +271,7 @@ async function paintClouds(canvas: HTMLCanvasElement, x: number, y: number, z: n
   for (let i = 0; i < 65536; i++) {
     const r = px[i * 4], gr = px[i * 4 + 1], b = px[i * 4 + 2];
     const min = Math.min(r, gr, b), max = Math.max(r, gr, b);
-    alpha[i] = smooth(198, 248, min) * (1 - smooth(26, 60, max - min)) * 150 * polar;
+    alpha[i] = smooth(182, 238, min) * (1 - smooth(30, 70, max - min)) * 225 * polar;
   }
   // the satellite picture is stitched from orbit passes taken at different times, so clouds change abruptly along straight seams: a soft blur turns each seam from a ruled line into a gentle fade
   const rad = z < 6 ? 5 : z < 8 ? 3 : 2;
@@ -293,7 +294,24 @@ async function paintClouds(canvas: HTMLCanvasElement, x: number, y: number, z: n
 export interface Vivid { base: google.maps.MapType; clouds: google.maps.MapType }
 
 // (the satellite picture of a day is only whole a day or two later: a nearer date came back blank, and no clouds showed)
-const yesterday = (): string => { const d = new Date(Date.now() - 56 * 3600 * 1000); return d.toISOString().slice(0, 10); };
+const dayBefore = (back: number): string => new Date(Date.now() - 56 * 3600 * 1000 - back * 86400000).toISOString().slice(0, 10);
+/**
+ * The newest day whose satellite picture is really there. The service hands out a blank (all black) tile, with no error, for a day it has not finished (it was two days ago, then three: it moves),
+ * and then no clouds showed at all. A few tiles of the world are asked for each day, newest first, and the first day with any picture in them is the one used.
+ */
+async function findCloudDay(): Promise<string> {
+  const probes = ['3/2/2', '3/5/3', '3/3/3', '3/6/6'];
+  for (let back = 0; back < 8; back++) {
+    const day = dayBefore(back);
+    for (const p of probes) {
+      try {
+        const r = await fetch(`${GIBS}/${day}/GoogleMapsCompatible_Level9/${p}.jpg`);
+        if (r.ok && (await r.blob()).size > 2200) return day;   // (a blank tile is about 1.6 kilobytes)
+      } catch { /* the next */ }
+    }
+  }
+  return dayBefore(3);
+}
 
 /** The two layers of the vivid map. (Call it only after Google Maps has loaded.) */
 export function createVivid(provinceAt: (lat: number, lng: number) => ProvinceId): Vivid {
@@ -306,7 +324,7 @@ export function createVivid(provinceAt: (lat: number, lng: number) => ProvinceId
     if (coord.y >= 0 && coord.y < n) void paint(c, ((coord.x % n) + n) % n, coord.y, zoom);
     return c;
   };
-  const date = yesterday();
+  const date = findCloudDay();
   const base: google.maps.MapType = { tileSize: size, maxZoom: 11, minZoom: 2, radius: 6378137, name: 'Vivid', alt: 'Vivid relief', getTile: tile((c, x, y, z) => paintRelief(c, x, y, z, provinceAt)), releaseTile: () => undefined, projection: null };
   const clouds: google.maps.MapType = { tileSize: size, maxZoom: 11, minZoom: 2, radius: 6378137, name: 'Clouds', alt: 'Clouds', getTile: tile((c, x, y, z) => paintClouds(c, x, y, z, date)), releaseTile: () => undefined, projection: null };
   return { base, clouds };

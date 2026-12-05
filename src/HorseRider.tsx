@@ -1,29 +1,47 @@
-/** A horse and rider seen from the side, galloping to the right: the picture on the EMBARK button. An original vector drawing in one colour (the button's own). */
-export default function HorseRider({ className }: { className?: string }) {
+/**
+ * A horse and rider in one solid silhouette, trotting to the right: the picture on the EMBARK button. A man in a riding cap sits upright; a woman has her hair tied back and a long skirt. The
+ * button shows the one that matches the character (chosen at signup and in the character edit). Original drawings, one colour (the button's own), the rider blending into the horse.
+ */
+const HORSE = [
+  // the barrel, the back and the rump
+  'M74 96 C74 86 84 82 96 84 C110 88 124 84 138 84 C150 84 156 98 152 110 C148 120 138 122 128 120 C116 118 104 120 92 118 C80 116 72 108 74 96 Z',
+  // the neck, arched, and the head carried low and forward, with a small ear
+  'M84 86 C80 72 72 58 62 50 C58 48 54 50 52 54 L34 74 C32 77 34 80 38 80 L46 78 C50 76 52 72 56 72 C62 78 66 92 74 104 L82 98 Z',
+  'M58 53 L58 41 L67 52 Z',
+  // the tail, streaming back and down
+  'M150 88 C164 86 178 98 184 124 C178 112 170 108 158 108 C154 104 150 98 150 92 Z',
+].map((d) => `<path d="${d}"/>`).join('');
+const LEGS = [
+  // trotting: the near fore lifted and reaching, the far fore planted, the near hind pushing off, the far hind lifted and folded
+  'M80 112 L66 128 L56 134',
+  'M90 116 L91 136 L89 150',
+  'M136 116 L143 134 L137 150',
+  'M126 118 L118 132 L106 138',
+].map((d) => `<path d="${d}" fill="none" stroke="currentColor" stroke-width="6.4" stroke-linecap="round" stroke-linejoin="round"/>`).join('');
+const HOOVES = [[56, 134], [89, 150], [137, 150], [106, 138]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="4.2"/>`).join('');
+
+const MAN = [
+  // the body sitting upright in the saddle, an arm to the reins, a leg down the horse's side, the head and a riding cap with its peak to the front
+  '<path d="M95 90 L95 64 C96 55 109 55 111 64 L113 90 Z"/>',
+  '<path d="M100 68 L86 82" fill="none" stroke="currentColor" stroke-width="6.4" stroke-linecap="round"/>',
+  '<path d="M102 90 L98 108 L100 124" fill="none" stroke="currentColor" stroke-width="8.4" stroke-linecap="round" stroke-linejoin="round"/>',
+  '<circle cx="103" cy="47" r="7.6"/>',
+  '<path d="M93 46 C94 37 112 37 112 46 L96 48 Z"/><path d="M90 47 L97 44 L97 49 Z"/>',
+].join('');
+const WOMAN = [
+  // the body, an arm to the reins, a long skirt flowing down over the horse's side, the head with the hair tied back into a tail
+  '<path d="M95 90 L95 64 C96 55 109 55 111 64 L113 90 Z"/>',
+  '<path d="M100 68 L86 82" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round"/>',
+  '<path d="M95 88 C88 100 86 116 90 130 L113 128 C116 112 112 98 109 88 Z"/>',
+  '<circle cx="103" cy="48" r="7.2"/>',
+  '<path d="M104 41 C116 38 124 46 122 58 C120 51 116 48 110 49 Z"/>',
+].join('');
+
+export default function HorseRider({ className, sex = 'm' }: { className?: string; sex?: 'm' | 'f' }) {
+  const rider = sex === 'f' ? WOMAN : MAN;
+  // drawn facing left and turned over, so it faces right (the way the rider rides)
   return (
-    <svg className={className} viewBox="0 -6 72 46" aria-hidden="true" fill="currentColor" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round">
-      {/* the banner on its lance */}
-      <path d="M40 9 L62 -4" fill="none" strokeWidth="1.4" />
-      <path d="M58 -3.4 L70 -5 L66 0.4 L69 4.5 L56.5 3 Z" strokeWidth="0.6" />
-      {/* tail and the back legs */}
-      <path d="M12 15 C6 14 3 18 1.5 26 C5 22.5 8.5 21.5 13 21.5 Z" strokeWidth="0.8" />
-      <path d="M17 24 L11 29.5 L5 28.5 M23 25 L23.5 32 L27.5 37.5" fill="none" strokeWidth="2.6" />
-      {/* the body, the neck and the head */}
-      <path d="M12 17 C12 12 20 11.5 30 12 C38 12.4 43 14 45.5 17 C45.5 22.5 41 25 35 25 L21 25 C15 25 12 22 12 17 Z" strokeWidth="0.8" />
-      <path d="M41.5 15 L47.5 6.5 L49 4 L51.5 4.4 L57.5 8.8 C59.2 10 59 12.4 57 12.8 L54.5 13 L52 15 L47.5 21.5 Z" strokeWidth="0.8" />
-      <path d="M49.2 4.2 L50 0.8 L52.2 4.2 Z" strokeWidth="0.6" />
-      <path d="M43 11 C41.5 8 40 6.5 38 6" fill="none" strokeWidth="1.5" />
-      {/* the front legs */}
-      <path d="M41 23.5 L48 27.5 L53.5 25.5 M37 25 L40.5 31 L36.5 36.5" fill="none" strokeWidth="2.6" />
-      {/* the rider: leaning forward, a cloak streaming behind, a helm with a plume, an arm on the lance (each set off from the horse by a thin dark edge) */}
-      <path d="M30 13 L33 21 L36 29" fill="none" stroke="#1b2026" strokeWidth="4.2" />
-      <path d="M30 13 L33 21 L36 29" fill="none" strokeWidth="2.2" />
-      <path d="M30 12.5 C25 11.5 20 14 17.5 18.5 L29 15.5 Z" stroke="#1b2026" strokeWidth="1.1" opacity="0.8" />
-      <path d="M29.5 12.5 L33.5 3.8 L38.2 5.2 L36.8 13 Z" stroke="#1b2026" strokeWidth="1.1" />
-      <path d="M36 6.5 L41 10.5" fill="none" stroke="#1b2026" strokeWidth="4" />
-      <path d="M36 6.5 L41 10.5" fill="none" strokeWidth="2" />
-      <circle cx="37" cy="1.6" r="2.8" stroke="#1b2026" strokeWidth="1.1" />
-      <path d="M34.5 -0.4 C31.5 -3.6 29 -3 27.5 -1 C30 -1.5 32 -0.4 33.5 1.6 Z" stroke="#1b2026" strokeWidth="0.8" />
-    </svg>
+    <svg className={className} viewBox="30 20 160 138" aria-hidden="true" fill="currentColor" stroke="none"
+      dangerouslySetInnerHTML={{ __html: `<g transform="translate(220 0) scale(-1 1)">${HORSE}${LEGS}${HOOVES}<g transform="translate(103 90) scale(1.16) translate(-103 -90)">${rider}</g></g>` }} />
   );
 }
