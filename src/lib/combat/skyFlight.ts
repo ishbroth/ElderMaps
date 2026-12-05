@@ -52,8 +52,8 @@ export function drawSkyFlight(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, 
   const fl = flights.get(e) ?? { code: want, from: null, q: 1, last: time };
   fl.last = time;
   // the picture changes only once the heading is clearly nearer the next (well past the half way mark), and the change is one soft blend
-  if (want !== fl.code && fl.q >= 1 && (retreating || angDist(alpha, CENTRE[fl.code]) > 52)) { fl.from = fl.code; fl.code = want; fl.q = 0; }
-  if (fl.q < 1) fl.q = Math.min(1, fl.q + dt / 0.34);
+  if (want !== fl.code && fl.q >= 1 && (retreating || angDist(alpha, CENTRE[fl.code]) > 45)) { fl.from = fl.code; fl.code = want; fl.q = 0; }
+  if (fl.q < 1) fl.q = Math.min(1, fl.q + dt / 0.12);   // (only a hair of a blend, to hide the change of picture: the turning itself is done by pivoting, below)
 
   // ---- the wings: a few beats, then a glide with a faint sway
   const cycle = 5.2, ph = t % cycle;
@@ -65,6 +65,8 @@ export function drawSkyFlight(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, 
 
   // ---- the place and size of it
   const tilt = (fl.code === 'L' || fl.code === 'R') ? -Math.sin(s.ph) * sgn * 0.06 : 0;
+  /** Round a corner the picture is turned on a pivot, like a compass needle, toward where it is going (nose down as it comes round toward you, up as it goes away), until it is nearer the next picture. */
+  const pivot = (code: Code): number => { const d = ((alpha - CENTRE[code]) % 360 + 540) % 360 - 180; return (Math.max(-50, Math.min(50, d)) * Math.PI) / 180 * (code === 'L' || code === 'R' ? 0.5 : 0.3); };
   const draw = (code: Code, a: number) => {
     if (a <= 0.01) return;
     const key = RIGOF[code], img = pic[key];
@@ -72,7 +74,7 @@ export function drawSkyFlight(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, 
     ctx.save();
     ctx.globalAlpha *= a;
     ctx.translate(x, base + h2 * 0.04);
-    ctx.rotate(tilt);
+    ctx.rotate(tilt + (retreating && joined < 0.5 ? 0 : pivot(code)));
     ctx.scale(code === 'R' ? -sc : sc, sc);
     drawRig(ctx, img, RIG[key], phase, power, lift);
     ctx.restore();

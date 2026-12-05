@@ -75,10 +75,13 @@ function pickVoice(rv: RoadVoice): SpeechSynthesisVoice | undefined {
 }
 
 export function stopSpeaking(): void {
+  speakGen++;
   if (voiceAvailable()) window.speechSynthesis.cancel();
 }
 
 let lastSaid = { text: '', at: 0 };
+/** Which line is the current one: a late fallback for an earlier line must not speak over (or after) a newer one. */
+let speakGen = 0;
 /** Says a line in the chosen land's voice; `onEnd` is called when it has been said (or could not be). */
 export function speak(raw: string, onEnd?: () => void): void {
   const text = inRoadUnits(raw);
@@ -89,6 +92,7 @@ export function speak(raw: string, onEnd?: () => void): void {
   if (text === lastSaid.text && (synth.speaking || synth.pending || now - lastSaid.at < 6000)) { onEnd?.(); return; }
   lastSaid = { text, at: now };
   const rv = roadVoice();
+  const mine = ++speakGen;
   synth.cancel();
   const u = new SpeechSynthesisUtterance(text);
   u.pitch = rv.pitch; u.volume = 1;
@@ -102,7 +106,7 @@ export function speak(raw: string, onEnd?: () => void): void {
   u.onend = done; u.onerror = done;
   synth.speak(u);
   window.setTimeout(() => {
-    if (started || synth.speaking) return;
+    if (mine !== speakGen || ended || started || synth.speaking || synth.pending) return;
     synth.cancel();
     const plain = new SpeechSynthesisUtterance(text);
     plain.pitch = rv.pitch; plain.volume = 1; plain.rate = rv.rate; plain.lang = 'en-US';

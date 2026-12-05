@@ -202,6 +202,8 @@ export class Game {
   private easy = 1;
   /** A dragon's breath coming at the screen (fire or ice), 0 to 1.4 seconds. */
   breath: { t: number; kind: 'fire' | 'ice' } | null = null;
+  /** The breath has already struck (it does so just after it starts). */
+  breathLanded = false;
   private easyBoss = 1;
   private pending: { t: number; run: () => void }[] = [];
   private finalBoss: BossId | null;
@@ -534,7 +536,7 @@ export class Game {
       e.p += (r.p - e.p) * k; e.u += (r.u - e.u) * k; e.v += (r.v - e.v) * k;
       // now and then it breathes fire or frost down onto the city, for show
       if (s.far) { s.far.t += dt; if (s.far.t >= 2.8) { s.far = null; s.nextFar = s.t + 1.5 + this.random() * 2; } }
-      else if (s.t >= (s.nextFar ?? 2.2) && s.next - s.t > 3 && Math.abs(Math.cos(s.ph)) > 0.88) s.far = { kind: this.random() < 0.5 ? 'fire' : 'ice', t: 0 };
+      else if (s.t >= (s.nextFar ?? 1.2) && s.next - s.t > 2.6 && Math.abs(Math.cos(s.ph)) > 0.76) s.far = { kind: this.random() < 0.5 ? 'fire' : 'ice', t: 0 };
       if (s.t >= s.next && !s.far && (Math.cos(s.ph) < -0.55 || s.t >= s.next + 5)) { s.mode = 'swoop'; s.t = 0; s.far = null; s.p0 = e.p; s.dv = e.v - (s.baseV + (0.84 - s.baseV) * ((e.p - 0.12) / 0.74)); }
     } else if (s.mode === 'swoop') {
       e.p = Math.min(0.86, e.p + dt / 2.4);
@@ -576,7 +578,7 @@ export class Game {
       const q = prog * prog * (3 - 2 * prog);
       const vLine = s.baseV + (0.84 - s.baseV) * ((e.p - 0.12) / 0.74);
       e.v = lerpN(vLine, r.v, q * q); e.u = lerpN(s.u0 ?? 0.5, r.u, q);
-      if (e.p <= r.p + 0.002) { s.mode = 'circle'; s.t = 0; s.next = 5.5 + this.random() * 4.5; }
+      if (e.p <= r.p + 0.002) { s.mode = 'circle'; s.t = 0; s.next = 9 + this.random() * 5; }
     }
   }
 
@@ -589,7 +591,12 @@ export class Game {
     this.hitFlash = Math.max(0, this.hitFlash - dt * 2.4);
     this.shoutT = Math.max(0, this.shoutT - dt);
     this.slowLeft = Math.max(0, this.slowLeft - dt);
-    if (this.breath) { this.breath.t += dt; if (this.breath.t >= 1.4) { const bk = this.breath.kind; this.breath = null; this.hurt(STRIKE_SHARE.strong, 1, 'breathhit-' + bk); this.afflict = { kind: bk, left: 3.2, tick: 0.4 }; } }
+    // the breath hurts less than half a second after it starts to leave the mouth (the crackle and the shaking with it), and the burning or the cold lasts about a second after the breath has stopped
+    if (this.breath) {
+      this.breath.t += dt;
+      if (!this.breathLanded && this.breath.t >= 0.4) { this.breathLanded = true; this.hurt(STRIKE_SHARE.strong, 1, 'breathhit-' + this.breath.kind); this.afflict = { kind: this.breath.kind, left: 2.0, tick: 0.25 }; }
+      if (this.breath.t >= 1.4) { this.breath = null; this.breathLanded = false; }
+    }
     if (this.afflict && this.outcome === 'fighting' && !this.downed) {
       this.afflict.left -= dt; this.afflict.tick -= dt;
       if (this.afflict.tick <= 0) {

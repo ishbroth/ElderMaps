@@ -4,6 +4,7 @@
 import type { CombatAssets } from './art';
 import { ATTACK, type Enemy, type Game } from './engine';
 import { drawSkyFlight } from './skyFlight';
+import { drawRig, RIG } from './dragonRig';
 
 const ease = (x: number): number => (x < 0 ? 0 : x > 1 ? 1 : x * x * (3 - 2 * x));
 const seg = (t: number, a: number, b: number): number => ease((t - a) / (b - a));
@@ -410,7 +411,17 @@ export function drawDragon(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, art
   if (launchW) parts.push({ key: 'launch', w: 1, draw: (al) => placeT(tf[0], al, 0.8, 0) });
   if (profW) parts.push({ key: 'prof', w: 1, draw: (al) => placeT(tf[5], al, 0.95, 0.6) });
   if (bankW) parts.push({ key: 'bank', w: 1, draw: (al) => placeT(tf[3], al, 0.9, 0.5) });
-  parts.push({ key: 'flap', w: a0 * (1 - farK) * rw * (1 - gs.k) * nk, draw: (al) => place(body[0], al, true) });
+  // close up, waiting to strike, the wings beat on the jointed wing rig (see dragonRig.ts: the wing is cut in strips that bend like a real wing, so it no longer clips and shreds)
+  const uAll = art.enemies.dragonu?.frames;
+  const drawCloseFlap = (al: number) => {
+    const img = uAll && uAll.length >= 8 ? uAll[4] : null;
+    if (!img || mode !== 'hover') { place(body[0], al, true); return; }
+    const sc = (body[0].naturalWidth * k * boost * 1.02) / img.naturalWidth;
+    ctx.save(); ctx.globalAlpha *= al; ctx.translate(cx, cy); ctx.rotate(tilt); ctx.scale(sc * sx, sc);
+    drawRig(ctx, img, RIG.T, phase, Math.max(0.35, burst), 0.06);
+    ctx.restore();
+  };
+  parts.push({ key: 'flap', w: a0 * (1 - farK) * rw * (1 - gs.k) * nk, draw: drawCloseFlap });
   parts.push({ key: 'far', w: a0 * farK * rw * (1 - gs.k) * nk, draw: (al) => place(body[1], al, true) });
   parts.push({ key: 'side', w: a2, draw: (al) => place(body[2], al, false) });
   parts.push({ key: 'whip', w: a3, draw: (al) => place(body[3], al, false) });

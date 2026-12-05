@@ -788,18 +788,21 @@ export default function App() {
       const t = tripRef.current;
       if (t) {
         // off the plotted road for a few fixes running (a different turn was taken): the road is found again from where the rider is
-        if (!snapToRoute(t.route, here, 70)) offCount.current += 1; else offCount.current = 0;
-        if (offCount.current >= 3 && !rerouting.current && Date.now() - lastReroute.current > 8000) { void rerouteFrom(here); }
+        // (a clear miss: two fixes running; a road running beside the plotted one, a service road next to a highway, sits only a few lanes off: it is told by staying that far off for several fixes while really moving)
+        const onFar = snapToRoute(t.route, here, 34), onNear = snapToRoute(t.route, here, 16);
+        if (!onFar) offCount.current += 1; else offCount.current = 0;
+        if (onFar && !onNear && speedRef.current > 3) nearOff.current += 1; else nearOff.current = 0;
+        if ((offCount.current >= 2 || nearOff.current >= 5) && !rerouting.current && Date.now() - lastReroute.current > 6000) { nearOff.current = 0; void rerouteFrom(here); }
         const p = progressAlong(t.route, here);
         { const now = Date.now(), lf = lastFixAt.current; if (lf && now - lf.t > 400) { const v = distanceMeters(lf.pos, here) / ((now - lf.t) / 1000); speedRef.current = speedRef.current ? speedRef.current * 0.6 + v * 0.4 : v; lastFixAt.current = { pos: here, t: now }; } else if (!lf) lastFixAt.current = { pos: here, t: now }; }
         setTrip({ ...t, step: p.step, toTurn: p.toTurn, remaining: p.remaining, gps: true });
         // the rider is drawn ON the road: a reading a few metres to one side is put on the road itself
         const onRoad = snapToRoute(t.route, here, 30)?.point ?? here;
         roadLayers.current.me?.setPosition(onRoad);
-        aimRef.current(onRoad);
+        aimRef.current(onRoad, !snapToRoute(t.route, here, 30) && moveBearing.current !== null ? moveBearing.current : undefined);
         if (followCam.current) mapRef.current?.panTo(onRoad);
-        if (lastHere.current && distanceMeters(lastHere.current, here) > 4) { faceRider(bearingBetween(lastHere.current, here)); lastHere.current = here; } else if (!lastHere.current) lastHere.current = here;
-        if (p.remaining < Math.max(28, Math.min(48, speedRef.current * 2.5))) arrive(t.to);
+        if (lastHere.current && distanceMeters(lastHere.current, here) > 4) { moveBearing.current = bearingBetween(lastHere.current, here); faceRider(moveBearing.current); lastHere.current = here; } else if (!lastHere.current) lastHere.current = here;
+        if (p.remaining < Math.max(18, Math.min(32, speedRef.current * 1.5))) arrive(t.to);
       }
     },
     // only a refusal turns it off: a moment without a signal (a tunnel, a bad fix) must not end a journey
@@ -1235,11 +1238,21 @@ export default function App() {
     }
   };
   /** The map turns so the way ahead is straight up the screen, and the fog's clear path is cut along the road ahead of the rider. */
-  const aimMap = (pos: LatLng) => {
+  const aimMap = (pos: LatLng, goingTo?: number) => {
     riderPos.current = pos;
     const t = tripRef.current, box = rotBox.current;
     if (!t || !box || Date.now() < overviewUntil.current) return;
     const path = t.route.path;
+    if (goingTo !== undefined) {
+      // off the plotted road: the map turns by the way the rider is really going, so ahead stays straight up
+      faceRider(goingTo);
+      let dlt = ((goingTo - (heading.current % 360)) % 360 + 540) % 360 - 180;
+      if (Math.abs(dlt) < 1.5) dlt = 0;
+      heading.current += dlt * 0.5;
+      box.style.setProperty('--nav-rot', `${(-heading.current).toFixed(1)}deg`);
+      box.style.setProperty('--nav-unrot', `${heading.current.toFixed(1)}deg`);
+      return;
+    }
     const ky = 110_540, kx = 111_320 * Math.cos((pos.lat * Math.PI) / 180);
     let from = 0, bestD = Infinity;
     for (let j = 0; j + 1 < path.length; j++) {
@@ -1272,7 +1285,7 @@ export default function App() {
     box.style.setProperty('--nav-rot', `${(-heading.current).toFixed(1)}deg`);
     box.style.setProperty('--nav-unrot', `${heading.current.toFixed(1)}deg`);
   };
-  const aimRef = useRef(aimMap);
+  const aimRef = useRef<(pos: LatLng, goingTo?: number) => void>(aimMap);
   aimRef.current = aimMap;
   const faceRider = (deg: number) => { riderEl.current?.style.setProperty('--turn', `${deg.toFixed(0)}deg`); };
   const clearRoad = useCallback(() => {
@@ -1329,6 +1342,9 @@ export default function App() {
   useEffect(() => { void keepScreenOn(!!trip); return () => { if (trip) void keepScreenOn(false); }; }, [!!trip]); // eslint-disable-line react-hooks/exhaustive-deps
   const arrived = useRef(false);
   const offCount = useRef(0);
+  const nearOff = useRef(0);
+  /** The way the rider is really going (from the last fixes), for turning the map while the plotted road is not the one being followed. */
+  const moveBearing = useRef<number | null>(null);
   const lastReroute = useRef(0);
   const rerouting = useRef(false);
   /** The rider has left the way: a new road to the same place from here; the line, the steps and the voice start over on it. */
@@ -1346,7 +1362,7 @@ export default function App() {
       roadLayers.current.casing?.setPath(route.path); roadLayers.current.halo?.setPath(route.path);
       { const cum = [0]; for (let i = 1; i < route.path.length; i++) cum.push(cum[i - 1] + distanceMeters(route.path[i - 1], route.path[i])); routeCum.current = cum; }
       fogRoute.current = thin(route.path, 1500);
-      offCount.current = 0;
+      offCount.current = 0; nearOff.current = 0; overviewUntil.current = 0;
       const nt = { ...cur, route, step: 0, toTurn: route.steps[0]?.meters ?? 0, remaining: route.meters, walking: onFoot };
       tripRef.current = nt; setTrip(nt);
       stage.current = { step: -1, n: 0 };
@@ -1504,7 +1520,9 @@ export default function App() {
     if (stage.current.step !== trip.step) {
       const first = stage.current.step === -1, missed = stage.current.step === trip.step - 1 && stage.current.n < 3;
       stage.current = { step: trip.step, n: 0 };
-      if (first) speak(`${nordify(step.text)}. Then ${distanceSaid(step.meters)}.`);
+      const endStep = /destination|^arrive|you have arrived/i.test(step.text);   // (the last step's words are not said as it begins: 'ahead' is said as the end nears, and 'arrived' only on arriving)
+      if (endStep) { /* nothing yet */ }
+      else if (first) speak(`${nordify(step.text)}. Then ${distanceSaid(step.meters)}.`);
       else if (missed || !trip.gps) speak(nordify(step.text));
       else if (step.meters > 600) speak(`Continue for ${distanceSaid(step.meters)}.`);
       return;
@@ -1512,7 +1530,7 @@ export default function App() {
     if (!trip.gps || !next) return;
     if (arrived.current) return;
     const v = Math.max(4, speedRef.current), d = trip.toTurn, n = stage.current.n;
-    const far = clamp(v * 30, 250, 1500), near = clamp(v * 11, 90, 450), now = clamp(v * 3.5, 28, 80);
+    const far = clamp(v * 30, 250, 1500), near = clamp(v * 11, 90, 450), now = clamp(v * 1.7, 14, 36);
     const last = /destination|^arrive/i.test(next.text) || trip.step + 1 >= trip.route.steps.length;   // (the end of the road is said as 'ahead', and 'arrived' only when it is)
     if (last) { if (d < near && n < 2) { stage.current.n = 2; speak(aheadLine(d)); } return; }
     if (d < now && n < 3) { stage.current.n = 3; speak(nordify(next.text)); }
