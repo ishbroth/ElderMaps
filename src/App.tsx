@@ -1,5 +1,5 @@
 import { levelInfo } from './lib/points';
-import House, { HouseTest } from './House';
+import House, { HouseTest, type VacationApi } from './House';
 import { isNative, onAppUrl, openExternal, storeUrl } from './lib/native';
 import { keepScreenOn } from './lib/awake';
 import { Share as NativeShare } from '@capacitor/share';
@@ -276,6 +276,38 @@ export default function App() {
     if (!cleared.has(sp.id) || !seen.has(sp.id)) return false;
     if (distanceMeters({ lat: h.lat, lng: h.lng }, { lat: sp.lat, lng: sp.lng }) / 1000 < 80) return false;
     return !vacations.some((v) => distanceMeters(v, sp) / 1000 < 60);
+  };
+  /** The places that can take a vacation hearth now (or take over `replace`): discovered and purged, at least 80 km (50 miles) from home, no other house of theirs within 60 km, nearest first. */
+  const vacationChoicesFor = (replace?: string): { placeId: string; name: string; miles: number }[] => {
+    const h = account.home;
+    if (!account.session || !h?.placeId || h.lat === undefined || h.lng === undefined) return [];
+    const home = { lat: h.lat, lng: h.lng };
+    return foundSpots
+      .filter((sp) => sp.pic !== 'hearth' && sp.kind !== 'house' && cleared.has(sp.id) && seen.has(sp.id) && !vacations.some((v) => v.placeId === sp.id)
+        && distanceMeters(home, { lat: sp.lat, lng: sp.lng }) / 1000 >= 80 && !vacations.some((v) => v.placeId !== replace && distanceMeters(v, sp) / 1000 < 60))
+      .map((sp) => ({ placeId: sp.id, name: sp.name, miles: Math.round((distanceMeters(home, { lat: sp.lat, lng: sp.lng }) / 1609.34)) }))
+      .sort((p, q) => p.miles - q.miles);
+  };
+  const vacationApi: VacationApi = {
+    mine: vacations.map((v) => ({ placeId: v.placeId, name: v.name })),
+    count: vacations.length,
+    ready: homeRooms >= 12,
+    choicesFor: vacationChoicesFor,
+    mix: async () => { const { data } = await db().functions.invoke('vacation-hearth', { body: { action: 'recipe' } }); const d = data as { recipe?: Record<string, number>; window?: number } | null; return d?.recipe && typeof d.window === 'number' ? { recipe: d.recipe, window: d.window } : null; },
+    unlock: async (placeId, replace, window) => {
+      const { data, error } = await db().functions.invoke('vacation-hearth', { body: { action: 'unlock', placeId, replace, window } });
+      const d = data as { ok?: boolean } | null;
+      if (error || !d?.ok) {
+        let reason = 'failed';
+        const response = (error as { context?: Response } | null)?.context;
+        if (response) { try { reason = ((await response.json()) as { error?: string }).error ?? 'failed'; } catch { /* no body */ } }
+        const says: Record<string, string> = { loot: 'NOT ENOUGH LOOT', too_few_rooms: 'YOUR HOUSE NEEDS TWELVE ROOMS FIRST', full: 'YOU HAVE ALL FOUR VACATION HEARTHS', metro_taken: 'A HOUSE OF YOURS STANDS IN THIS CITY ALREADY', too_close: 'THIS PLACE IS TOO CLOSE TO HOME', not_cleared: 'PURGE THIS PLACE FIRST', not_found_by_you: 'DISCOVER IT IN PERSON FIRST', not_yours: 'THAT HEARTH IS NOT YOURS TO MOVE' };
+        return says[reason] ?? 'THE HEARTH COULD NOT BE ESTABLISHED: NOTHING WAS TAKEN';
+      }
+      await loadVacations(); void account.refresh();
+      openHouse(placeId);
+      return null;
+    },
   };
   const establishVacation = async (sp: Spot) => {
     const { data, error } = await db().functions.invoke('vacation-hearth', { body: { action: 'unlock', placeId: sp.id } });
@@ -1683,7 +1715,7 @@ export default function App() {
         <RatePrompt quiet={!!trip || accountOpen || houseOpen || shopOpen || buyOpen || !!viewing} />
         <XpPopups />
         {typeof window !== 'undefined' && window.location.search.includes('housetest') && <HouseTest onClose={() => { window.location.href = window.location.pathname; }} />}
-        {houseOpen && !trip && account.session && <House key={houseKey ?? 'home'} account={account} vaultKey={houseKey ?? undefined} title={houseKey ? vacations.find((v) => v.placeId === houseKey)?.name : undefined} onClose={() => setHouseOpen(false)} />}
+        {houseOpen && !trip && account.session && <House key={houseKey ?? 'home'} account={account} vaultKey={houseKey ?? undefined} vacation={vacationApi} onSwitch={(key) => { setHouseKey(key); }} title={houseKey ? vacations.find((v) => v.placeId === houseKey)?.name : undefined} onClose={() => setHouseOpen(false)} />}
         {(buyOpen || (import.meta.env.DEV && new URLSearchParams(window.location.search).has('buytest'))) && !trip && <BuySeptims onBought={() => void account.refresh()} onClose={() => setBuyOpen(false)} />}
         {import.meta.env.DEV && new URLSearchParams(window.location.search).has('forgetest') && <div className="em-scene-back"><article className="em-scene em-shop"><ShopBody region={new URLSearchParams(window.location.search).get('forgetest') || 'skyrim'} onBought={() => undefined} preview={FORGE_PREVIEW} /></article></div>}
         {shopOpen && !trip && <Shop onClose={() => setShopOpen(false)} onBought={() => void account.refresh()} />}

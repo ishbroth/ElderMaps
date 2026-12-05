@@ -317,7 +317,7 @@ export function WardBar({ vault, mood, onRename }: { vault: VaultHome; mood: { s
   if (!wards.length) return null;
   return (
     <div className="em-ward-bar">
-      {mood && <div className="em-ward-mood" title={`Lowest it can fall: ${mood.floor}`}><span>HAPPINESS</span><div className="em-ward-meter"><div style={{ width: `${Math.max(2, Math.min(100, mood.shown))}%` }} /></div><b>{Math.round(mood.shown)}</b>{mood.trend && <i aria-label={mood.trend === 'up' ? 'rising' : 'falling'}>{mood.trend === 'up' ? '▲' : '▼'}</i>}<em>{mood.word}</em></div>}
+      {mood && <div className="em-ward-mood" title={`Lowest it can fall: ${mood.floor}`}><span>HAPPINESS</span><div className="em-ward-meter"><div style={{ width: `${Math.max(2, Math.min(100, mood.shown))}%` }} /></div><b>{Math.round(mood.shown)}</b>{mood.trend && <i className={`em-trend ${mood.trend}`} role="img" aria-label={mood.trend === 'up' ? 'rising' : 'falling'}><svg viewBox="0 0 12 12" width="13" height="13" aria-hidden="true"><path d={mood.trend === 'up' ? 'M6 1.5 L11 10.5 H1 Z' : 'M6 10.5 L11 1.5 H1 Z'} fill="currentColor" /></svg></i>}<em>{mood.word}</em></div>}
       <div className="em-ward-roster"><span>WARDS:</span>{list.map(({ w, label }) => <button key={w.id} type="button" onClick={() => onRename(w)}>{label}</button>)}</div>
     </div>
   );

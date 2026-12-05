@@ -2,7 +2,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import type { Account } from './lib/account';
 import { db } from './lib/account';
 import {
-  COLS, ENTRY_AT, LEVELS, ROOM_DEFS, reachable, twinsOf, ROWS, openCell, stairDir, applyBuild, applyDemolish, applyFurnish, applyPlace, buildRecipe, checkIn, hasWayDown, hasWayUp, newVault, slotOf, INSTRUMENTS, INSTRUMENT_NAMES, furnishRecipe, furnitureOf, hasDecon, isDoorCell, normalize, roomAt, roomDef, stairOptions, whyNotBuild, whyNotDemolish,
+  MAX_VACATIONS, COLS, ENTRY_AT, LEVELS, ROOM_DEFS, reachable, twinsOf, ROWS, openCell, stairDir, applyBuild, applyDemolish, applyFurnish, applyPlace, buildRecipe, checkIn, hasWayDown, hasWayUp, newVault, slotOf, INSTRUMENTS, INSTRUMENT_NAMES, furnishRecipe, furnitureOf, hasDecon, isDoorCell, normalize, roomAt, roomDef, stairOptions, whyNotBuild, whyNotDemolish,
   applySettler, applyRename, moodAt, settlersWaiting,
   type Face, type LootBag, type RoomType, type StairDir, type StairShape, type VaultHome, type VaultRoom,
 } from './lib/house';
@@ -160,7 +160,22 @@ const fallback = (e: React.SyntheticEvent<HTMLImageElement>): void => { const im
 interface Answer { ok?: boolean; /** Experience this paid (a room or a piece made for the first time). */ xp?: number; reason?: string; vault?: VaultHome; version?: number; refund?: LootBag; error?: string; /** Wards who have left, and loot that went missing, while the house was left alone. */ left?: { kind: string; name?: string }[]; stolen?: string[] }
 
 /** The house: each level seen whole (the rooms side by side, the way WastelandMaps lays out its vault), the rooms (painted, with their furniture placed by dragging), and building more of both out of loot. */
-export default function House({ account, onClose, local, vaultKey, title }: { account: Account; onClose: () => void; local?: boolean; /** A vacation hearth's house: the id of its place (the home house when it is not given). */ vaultKey?: string; title?: string }) {
+/** The way to make and move vacation hearths, from the top of a house (the twin of WastelandMaps' vacation vault flow). */
+export interface VacationApi {
+  /** The vacation hearths now. */
+  mine: { placeId: string; name: string }[];
+  count: number;
+  /** Twelve rooms are built in the home house. */
+  ready: boolean;
+  /** The places that can take a new hearth (or take over `replace`), nearest first. */
+  choicesFor: (replace?: string) => { placeId: string; name: string; miles: number }[];
+  /** The one mix of loot that makes a hearth anywhere, as the server has it now. */
+  mix: () => Promise<{ recipe: LootBag; window: number } | null>;
+  /** Makes the hearth at a place (taking over `replace` with its house); answers with a message if it did not work. */
+  unlock: (placeId: string, replace: string | undefined, window: number | undefined) => Promise<string | null>;
+}
+export default function House({ account, onClose, local, vaultKey, title, vacation, onSwitch }: {
+  vacation?: VacationApi; onSwitch?: (key: string | null) => void; account: Account; onClose: () => void; local?: boolean; /** A vacation hearth's house: the id of its place (the home house when it is not given). */ vaultKey?: string; title?: string }) {
   const [vault, setVault] = useState<VaultHome | null>(null);
   /** A house kept in the page alone, with the same rules and no loot needed (the ?housetest page, for trying the screen without an account). */
   const mine = useRef<VaultHome | null>(null);
@@ -170,6 +185,15 @@ export default function House({ account, onClose, local, vaultKey, title }: { ac
   const [styles, setStyles] = useState<{ owned: string[]; home: string; needsChoice: boolean; cost: number }>({ owned: ['imperial'], home: 'imperial', needsChoice: false, cost: 4 });
   const [offer, setOffer] = useState<Style | null>(null);
   const [naming, setNaming] = useState(false);
+  /** Past the last hearth, the way to make another shows (the arrows flip through the houses). */
+  const [slotNew, setSlotNew] = useState(false);
+  /** The list of places for a new hearth (or, with `replace`, for the one that takes over a hearth's house). */
+  const [choose, setChoose] = useState<{ replace?: string } | null>(null);
+  const [mix, setMix] = useState<{ recipe: LootBag; window: number } | null>(null);
+  const [chooseNote, setChooseNote] = useState('');
+  const [flash, setFlash] = useState('');
+  const flashTimer = useRef<number | undefined>(undefined);
+  const tell = (text: string) => { setFlash(text); window.clearTimeout(flashTimer.current); flashTimer.current = window.setTimeout(() => setFlash(''), 4600); };
   const [renameWard, setRenameWard] = useState<{ id: number; name: string } | null>(null);
   const [moodTick, setMoodTick] = useState(0);
   useEffect(() => { const t = window.setInterval(() => setMoodTick((c) => c + 1), 30000); return () => window.clearInterval(t); }, []);
@@ -214,6 +238,20 @@ export default function House({ account, onClose, local, vaultKey, title }: { ac
   const owns = (id: string): boolean => styles.owned.includes(id);
   const stepStyle = (d: number) => { const i = STYLE_LIST.findIndex(([id]) => id === style); tapStyle(STYLE_LIST[(i + d + STYLE_LIST.length) % STYLE_LIST.length][0]); };
   const shownName = vaultKey ? (title ? title.toUpperCase() : 'YOUR HOUSE') : (account.home?.hearthName || 'Hearthstile').toUpperCase();
+  // the houses are flipped through with the arrows (the home first; the up arrow is dimmed on it, the down arrow on the last, where the way to make another is offered)
+  const houses = [null as string | null, ...(vacation?.mine ?? []).map((v) => v.placeId)];
+  const hereAt = Math.max(0, houses.findIndex((k) => k === (vaultKey ?? null)));
+  const canMore = !!vacation && vacation.count < MAX_VACATIONS;
+  const canMake = !!vacation && vacation.ready && vacation.choicesFor().length > 0;
+  const upOff = !slotNew && hereAt === 0;
+  const downOff = slotNew || (hereAt === houses.length - 1 && !canMore);
+  const goUp = () => { if (slotNew) { setSlotNew(false); return; } if (hereAt > 0) onSwitch?.(houses[hereAt - 1]); };
+  const goDown = () => { if (slotNew) return; if (hereAt < houses.length - 1) onSwitch?.(houses[hereAt + 1]); else if (canMore) setSlotNew(true); };
+  const askNew = () => {
+    if (!canMake) { tell(vacation && !vacation.ready ? 'BUILD TWELVE ROOMS IN YOUR HOME HOUSE FIRST.' : 'DISCOVER AND PURGE A PLACE FAR FROM YOUR HOME REALM IN ORDER TO ESTABLISH A VACATION HEARTH.'); return; }
+    setChooseNote(''); setChoose({});
+  };
+  useEffect(() => { if (choose && vacation) void vacation.mix().then(setMix); }, [choose]); // eslint-disable-line react-hooks/exhaustive-deps
   const nameStyles = [...new Set([styles.home, districtStyle].filter((x): x is string => !!x))];
   useEffect(() => { const h = account.home; if (!h || h.lat === undefined || h.lng === undefined) return; void loadStyleMap().then((sm) => { const st = styleOfSpot(sm, { id: '', lat: h.lat as number, lng: h.lng as number }); if (st) setDistrictStyle(st); }); }, [account.home?.lat, account.home?.lng]); // eslint-disable-line react-hooks/exhaustive-deps
   const inscribe = async () => {
@@ -270,12 +308,55 @@ export default function House({ account, onClose, local, vaultKey, title }: { ac
   return (
     <div className="em-house" role="dialog" aria-modal="true" aria-label="Your house">
       <header className="em-house-head">
-        <div className="em-house-title">
-          <h2>{shownName}</h2>
-        </div>
-        {!vaultKey && !local && <button type="button" className="em-quill" aria-label="Rename your hearthstile" title="Name your hearthstile" onClick={() => { setDraft(account.home?.hearthName ?? ''); setNaming(true); }}><Quill size={18} /></button>}
+        {slotNew
+          ? <div className="em-house-title"><button type="button" className={'em-btn em-vac-btn' + (canMake ? '' : ' em-subdued')} aria-disabled={!canMake} onClick={askNew}>VACATION HEARTH</button></div>
+          : (
+            <div className="em-house-title">
+              <h2>{shownName}</h2>
+              <span className="em-house-addr">
+                {!local && (vaultKey ? !!vacation : true) && <button type="button" className="em-quill em-quill-small" aria-label={vaultKey ? 'Give this hearth to a different place' : 'Rename your hearthstile'} title={vaultKey ? 'Give this hearth to a different place' : 'Name your hearthstile'} onClick={() => { if (vaultKey) { setChooseNote(''); setChoose({ replace: vaultKey }); } else { setDraft(account.home?.hearthName ?? ''); setNaming(true); } }}><Quill size={13} /></button>}
+                <em>{vaultKey ? 'A VACATION HEARTH' : (account.home?.address ?? '')}</em>
+              </span>
+            </div>
+          )}
+        {onSwitch && vacation && !local && (
+          <div className="em-vault-arrows" role="group" aria-label="Switch house">
+            <button type="button" className={upOff ? 'em-subdued' : undefined} aria-disabled={upOff} aria-label="Previous house" onClick={goUp}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" /></svg></button>
+            <button type="button" className={downOff ? 'em-subdued' : undefined} aria-disabled={downOff} aria-label="Next house" onClick={goDown}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" /></svg></button>
+          </div>
+        )}
         <button type="button" className="em-depart" onClick={onClose} title="Leave your hearth">DEPART</button>
       </header>
+      {flash && <p className="em-house-flash" role="status">{flash}</p>}
+      {choose && vacation && (() => {
+        const list = vacation.choicesFor(choose.replace);
+        const can = !!mix && Object.entries(mix.recipe).every(([k, n]) => (account.loot[k] ?? 0) >= (n ?? 0));
+        const close = () => { setChoose(null); setChooseNote(''); };
+        return (
+          <div className="em-namer em-vac" role="dialog" aria-label="Vacation hearth" onClick={close}>
+            <div className="em-namer-card em-vac-card" onClick={(e) => e.stopPropagation()}>
+              <p>{choose.replace ? 'GIVE THIS HEARTH TO WHICH PLACE?' : 'ESTABLISH A VACATION HEARTH'}</p>
+              <div className={'em-mix' + (can ? ' can' : '')} aria-label={mix ? 'What a vacation hearth costs: ' + describe(mix.recipe) : 'Looking up the cost'}>{mix ? describe(mix.recipe).toUpperCase() : '…'}</div>
+              {list.length === 0
+                ? <p className="em-fine">NOTHING YET: DISCOVER AND PURGE PLACES AT LEAST 50 MILES FROM HOME, IN A CITY WHERE YOU HAVE NO HOUSE.</p>
+                : (
+                  <ul className="em-vac-list">
+                    {list.map((c) => (
+                      <li key={c.placeId}><button type="button" className="em-btn em-btn-ghost" disabled={busy || !can} onClick={async () => {
+                        setBusy(true); setChooseNote('');
+                        const msg = await vacation.unlock(c.placeId, choose.replace, mix?.window);
+                        setBusy(false);
+                        if (msg) setChooseNote(msg); else close();
+                      }}><span>{c.name.toUpperCase()}</span><i>{c.miles} MI</i></button></li>
+                    ))}
+                  </ul>
+                )}
+              {chooseNote && <p className="em-note">{chooseNote}</p>}
+              <div className="em-namer-row"><button type="button" className="em-btn em-btn-ghost" onClick={close}>CLOSE</button></div>
+            </div>
+          </div>
+        );
+      })()}
       {vault && <WardBar vault={vault} mood={moodNow} onRename={(w) => setRenameWard({ id: w.id, name: w.name ?? '' })} />}
       {vault && settlersWaiting(vault) > 0 && <WardArrival busy={busy} taken={vault.settlers.map((w) => w.name)} onWelcome={(race, sex, nm) => void act({ action: 'settler', kind: sex, race, name: nm })} />}
       {renameWard && (

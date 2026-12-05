@@ -1247,3 +1247,29 @@ button { font: inherit; }
 .em-bldg, .em-bldg *, .em-house-body, .em-house-body *, .em-stage, .em-stage *, .em-roomstage, .em-roomstage *, .em-scene-body, .em-scene-body img { -webkit-user-select: none; user-select: none; }
 .em-app img, .em-app canvas, .em-app svg { -webkit-user-drag: none; }
 .em-app input, .em-app textarea { -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; }
+
+/* the arrow beside the happiness: a plain upright triangle (it was an italic letter, which leaned) */
+.em-ward-mood i.em-trend { font-style: normal; display: inline-flex; align-items: center; margin: 0 4px; line-height: 1; }
+.em-ward-mood i.em-trend.up { color: #6fbf73; }
+.em-ward-mood i.em-trend.down { color: #d46a5a; }
+
+/* the top of the house: the name, the address under it with a small quill before it, and the arrows through the houses beside DEPART */
+.em-house-title { align-items: flex-start; text-align: left; }
+.em-house-title h2 { text-align: left; }
+.em-house-addr { display: flex; align-items: center; gap: 4px; min-width: 0; max-width: 100%; }
+.em-house-addr em { font-style: normal; font-size: 11px; letter-spacing: 0.08em; color: var(--sky-dim, #c9c2b0); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.em-quill.em-quill-small { padding: 0 2px; flex: 0 0 auto; }
+.em-vault-arrows { display: flex; flex-direction: column; gap: 2px; flex: 0 0 auto; }
+.em-vault-arrows button { width: 34px; height: 22px; padding: 0; display: grid; place-items: center; background: rgba(12, 16, 20, 0.85); color: var(--sky, #e8e4d8); border: 1px solid var(--sky-line, rgba(201, 194, 176, 0.6)); cursor: pointer; }
+.em-vault-arrows button svg { width: 17px; height: 17px; }
+.em-subdued { opacity: 0.38; filter: saturate(0.5); }
+.em-vault-arrows button.em-subdued { cursor: default; }
+.em-vac-btn { letter-spacing: 0.14em; }
+.em-house-flash { margin: 6px 12px 0; padding: 6px 10px; background: rgba(233, 220, 184, 0.95); color: #2a2418; font-size: 12px; letter-spacing: 0.1em; text-align: center; animation: em-flash-out 4.6s ease forwards; }
+@keyframes em-flash-out { 0%, 80% { opacity: 1; } 100% { opacity: 0; } }
+.em-vac-card { max-height: 80dvh; overflow-y: auto; }
+.em-mix { margin: 8px 0 10px; padding: 8px 10px; border: 1px solid rgba(201, 194, 176, 0.45); text-align: center; letter-spacing: 0.1em; font-size: 14px; color: var(--sky-dim, #c9c2b0); opacity: 0.55; }
+.em-mix.can { opacity: 1; color: var(--sky, #e8e4d8); border-color: var(--sky, #e8e4d8); }
+.em-vac-list { list-style: none; margin: 8px 0; padding: 0; display: grid; gap: 6px; }
+.em-vac-list .em-btn { width: 100%; display: flex; justify-content: space-between; align-items: center; gap: 8px; text-align: left; }
+.em-vac-list .em-btn i { font-style: normal; opacity: 0.7; font-size: 12px; }
