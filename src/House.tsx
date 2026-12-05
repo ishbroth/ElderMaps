@@ -472,8 +472,8 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
     const pad = 22;
     // (asking 'tear it down?' sends the view back to the middle of the room, above the menu that stays open, and the question is put over the room)
     const kMid = Math.min(size.w / (b.w + 2 * pad), usable / (b.h + 2 * pad), 3.2);
-    // (with a piece in hand there is no menu, so the camera comes in on the room to give the piece room to be dragged)
-    if (mode === 'mid' && !placing) return { cx: b.cx, cy: b.cy, k: kMid, oy: -(size.h - usable) / 2 };
+    // (a piece taken up or set down keeps the middle view: the camera does not come in closer)
+    if (mode === 'mid') return { cx: b.cx, cy: b.cy, k: kMid, oy: -(size.h - usable) / 2 };
     return { cx: b.cx, cy: b.cy, k: Math.min(kMid * 1.7, 5.4), oy: 0 };
   };
   const [settled, setSettled] = useState(0);
