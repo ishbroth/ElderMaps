@@ -8,9 +8,9 @@ import { db } from './account';
 const BASE = import.meta.env.BASE_URL;
 const Z = 16;                      // the tile zoom
 const MIN_ZOOM = 15;               // buildings are drawn from here in
-const STYLES = ['nordic', 'breton', 'imperial', 'argonian', 'redguard', 'khajiit', 'hlaalu', 'telvanni', 'redoran', 'velothi', 'bosmer', 'altmer', 'oblivion', 'orcish'];
+const STYLES = ['nordic', 'breton', 'imperial', 'argonian', 'redguard', 'khajiit', 'hlaalu', 'telvanni', 'redoran', 'velothi', 'bosmer', 'altmer', 'oblivion', 'orcish', 'dwarven'];
 /** The colour of a style's roof when its picture has not loaded (and under it). */
-const ROOF_COLOR = ['#6b5f52', '#6f6a78', '#a2603f', '#4f6a4a', '#c9a368', '#c79a4a', '#c8a77a', '#9aa3b8', '#7e4636', '#8a826c', '#5d7a43', '#e4d9a8', '#b07a2a', '#5a5248'];
+const ROOF_COLOR = ['#6b5f52', '#6f6a78', '#a2603f', '#4f6a4a', '#c9a368', '#c79a4a', '#c8a77a', '#9aa3b8', '#7e4636', '#8a826c', '#5d7a43', '#e4d9a8', '#b07a2a', '#5a5248', '#7a6a3c'];
 
 interface Tile { o: [number, number]; b: number[][] }
 interface Districts { styles: string[]; m: Record<string, number[][]> }

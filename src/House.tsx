@@ -59,7 +59,7 @@ const canPay = (bag: LootBag, loot: Record<string, number>): boolean => Object.e
 const REASONS: Record<string, string> = { no_home: 'Finish making your character first: the house stands in your home city.', stale: 'The house changed somewhere else: it has been reloaded.', loot: 'You do not have the loot for that.' };
 
 type Style = 'dwarven' | 'nordic' | 'imperial' | 'hlaalu' | 'redoran' | 'telvanni' | 'velothi' | 'breton' | 'argonian' | 'redguard' | 'altmer' | 'oblivion' | 'orcish' | 'khajiit' | 'bosmer';
-const STYLE_LIST: [Style, string][] = [['nordic', 'NORDIC'], ['imperial', 'IMPERIAL'], ['breton', 'BRETON'], ['hlaalu', 'HLAALU'], ['redoran', 'REDORAN'], ['telvanni', 'TELVANNI'], ['velothi', 'VELOTHI'], ['argonian', 'ARGONIAN'], ['redguard', 'REDGUARD'], ['altmer', 'ALTMER'], ['khajiit', 'KHAJIIT'], ['bosmer', 'BOSMER'], ['oblivion', 'OBLIVION'], ['orcish', 'ORCISH']];
+const STYLE_LIST: [Style, string][] = [['nordic', 'NORDIC'], ['imperial', 'IMPERIAL'], ['breton', 'BRETON'], ['hlaalu', 'HLAALU'], ['redoran', 'REDORAN'], ['telvanni', 'TELVANNI'], ['velothi', 'VELOTHI'], ['argonian', 'ARGONIAN'], ['redguard', 'REDGUARD'], ['altmer', 'ALTMER'], ['khajiit', 'KHAJIIT'], ['bosmer', 'BOSMER'], ['oblivion', 'OBLIVION'], ['orcish', 'ORCISH'], ['dwarven', 'DWEMER']];
 /** A picture that is not painted yet in a style shows the northern one in its place. */
 /**
  * Where the foot of a painted piece is in its picture: the middle of the base is a little above the lowest opaque row (the base is a diamond as seen from the corner: its middle is a quarter of the

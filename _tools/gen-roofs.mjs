@@ -19,6 +19,7 @@ const ROOFS = {
   bosmer: 'a Bosmer tree-home roof: layered green leaf thatch and woven bark with vines, bright and dark greens and warm bark browns, living and organic',
   altmer: 'an Altmer roof: pale gold-white glazed curved tiles with fine gold filigree edges and a soft shine, elegant',
   oblivion: 'a Shivering Isles roof: a mad mix of amber-gold glass-like shingles and crimson-black thorny plates, twisted and uneven, half bright and half dark',
+  dwarven: 'a Dwemer roof: overlapping plates of aged bronze and brass gone green with verdigris, riveted seams, gear and cog relief, flat-topped geometric segments, dark metal between the plates',
   orcish: 'an Orcish stronghold roof: rough black iron plates riveted over heavy timber with stretched animal hide patches, soot-stained, crude and strong',
 };
 const STYLE = 'Realistic high-fantasy video game texture in the visual style of a modern open-world fantasy RPG: rich detailed painterly realism, natural soft light, no outline, an original design.';

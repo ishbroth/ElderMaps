@@ -84,6 +84,7 @@ const WALLS: Record<string, { c: [number, number, number]; tex: Tex; band?: stri
   altmer: { c: [238, 230, 200], tex: 'plaza', band: 'rgba(200,164,70,0.7)' },
   oblivion: { c: [150, 104, 158], tex: 'earth', band: 'rgba(230,170,40,0.55)' },
   orcish: { c: [90, 84, 78], tex: 'plaza', band: 'rgba(160,50,24,0.55)' },
+  dwarven: { c: [128, 112, 70], tex: 'plaza', band: 'rgba(40,70,52,0.6)' },
 };
 const mpp = (lat: number, zoom: number): number => (156543.03392 * Math.cos((lat * Math.PI) / 180)) / 2 ** zoom;
 const worldX = (lng: number, zoom: number): number => ((lng + 180) / 360) * 256 * 2 ** zoom;

@@ -28,6 +28,7 @@ const PALETTE = {
   bosmer: 'forest colours: living wood brown, rich leaf greens, moss, woven branch tan, dappled dark green',
   altmer: 'Summerset colours: pale gold-white marble, ivory, soft sea-green, gilded highlights, light sky blue',
   oblivion: 'Shivering Isles colours: twisted gnarled bark and melted-wax shapes, split between bright amber-gold and deep violet-purple, uncanny greens',
+  dwarven: 'ancient Dwemer ruin colours: weathered bronze and brass, verdigris green patina, dark basalt-grey stone, soot and steam stains, a little amber glow, everything geometric, old and worn',
   orcish: 'stronghold colours: heavy rough dark stone, black iron, bone-white, dull brown hide, ember-red glow',
 };
 const WHAT = {

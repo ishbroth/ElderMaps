@@ -46,7 +46,9 @@ const gridAt = (lat, lng) => {
 const hash = (s) => { let h = 2166136261; for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619) >>> 0; return h >>> 0; };
 const rng = (seed) => () => { seed = (Math.imul(seed ^ (seed >>> 15), 2246822519) + 0x9e3779b9) >>> 0; return (seed >>> 0) / 4294967296; };
 
-const out = { v: 1, styles: STYLES, m: {} };
+// a fifteenth style, the Dwemer (not a land's style: only an old district of every city, close to its downtown); its number is 15
+const ALL = [...STYLES, 'dwarven'];
+const out = { v: 2, styles: ALL, m: {} };
 let missing = 0;
 for (const metro of metros) {
   const home = homeOf(metro);
@@ -68,7 +70,11 @@ for (const metro of metros) {
     }
     placed.push({ s, x: best.x, y: best.y, r });
   }
-  out.m[metro.id] = [home, ...placed.map((p) => [p.s, Math.round(p.x * 10), Math.round(p.y * 10), Math.round(p.r * 10)])];
+  // the old Dwemer district: close to the middle of the city (its own random stream, so the other districts stay where they were), listed first so it wins where districts overlap
+  const rd = rng(hash(metro.id + ':dwemer'));
+  const da = rd() * Math.PI * 2, dd = R * (0.07 + rd() * 0.08), dr = Math.max(3.5, R * 0.075);
+  const dwemer = [15, Math.round(Math.cos(da) * dd * 10), Math.round(Math.sin(da) * dd * 10), Math.round(dr * 10)];
+  out.m[metro.id] = [home, dwemer, ...placed.map((p) => [p.s, Math.round(p.x * 10), Math.round(p.y * 10), Math.round(p.r * 10)])];
 }
 fs.writeFileSync(path.join(DATA, 'districts.json'), JSON.stringify(out));
 console.log('metros', metros.length, 'home style guessed for', missing, 'bytes', fs.statSync(path.join(DATA, 'districts.json')).size);

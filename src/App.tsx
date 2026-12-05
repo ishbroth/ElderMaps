@@ -18,6 +18,7 @@ import { showXp } from './lib/xp';
 import { distanceParts, estimateSeconds, ferryUrl, flightsUrl, isFerryByName, formatDistance, formatDistanceLong, formatMinutes, isOverseas, progressAlong, requestRoute, setUnits, snapToRoute, streetOf, unitsForCountry, type NavRoute } from './lib/navigation';
 import NavArrow from './NavArrow';
 import { setBuildingHeading } from './lib/buildings';
+import { districtLabels } from './lib/districtNames';
 import { LOCAL_STYLE, PALETTE, WORLD_STYLES, localStyleFor, roadKitFor, roadKitName, type LookId } from './lib/styles';
 import { createStreetLayer, type StreetLayer } from './lib/streets';
 import { lazy, Suspense } from 'react';
@@ -1062,6 +1063,24 @@ export default function App() {
     return () => { homeLocal.current?.setMap(null); homeLocal.current = null; };
   }, [local, account.home?.lat, account.home?.lng, account.home?.placeId, account.profile?.sigilCity, world]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // the names of the city's districts, floated over its map (the Old Dwarven District near downtown, a Dunmer Slums, an Altmer Terrace, a Little Orsinium...): while the city's own map is open, in a middle range of zoom
+  useEffect(() => {
+    const map = mapRef.current; const m = fogMetro.current;
+    if (!local || !map || !m) return;
+    let dead = false; const made: HtmlMarkerHandle[] = []; const els: HTMLElement[] = [];
+    const show = () => { const z = map.getZoom() ?? 0; const on = z >= 13 && z <= 16.5; els.forEach((e) => { e.style.display = on ? '' : 'none'; }); };
+    void districtLabels(m).then((list) => {
+      if (dead) return;
+      for (const d of list) {
+        const el = document.createElement('div'); el.className = 'em-district'; el.textContent = d.name; el.setAttribute('translate', 'no');
+        const h = createHtmlMarker({ position: { lat: d.lat, lng: d.lng }, element: el, zIndex: 3 });
+        h.setMap(map); made.push(h); els.push(el);
+      }
+      show();
+    });
+    const zl = map.addListener('zoom_changed', show);
+    return () => { dead = true; zl.remove(); made.forEach((h) => h.setMap(null)); };
+  }, [local, world, fogMetro.current?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (local && look === 'vivid') setLook('skyrim'); else if (!local && look === 'skyrim') setLook('vivid'); }, [local]); // eslint-disable-line react-hooks/exhaustive-deps
   // the famous buildings of the city (its own quests), on the city's map only: large marks so they are seen well even when zoomed out, and in the Quests lists while in the city
   const [cityQuests, setCityQuests] = useState<Spot[]>([]);
