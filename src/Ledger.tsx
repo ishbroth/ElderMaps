@@ -154,10 +154,13 @@ export default function Ledger({ mapSaveBlocked, onOpenPlaceId, mapCenter, accou
   // the addresses and places Google suggests as you type, a short wait after the last key
   const [tips, setTips] = useState<string[]>([]);
   const [focused, setFocused] = useState(false);
+  // only a phone (a touch screen, or a narrow window) gives the whole screen to the typing; on a computer the list drops down right under the field
+  const [phone, setPhone] = useState(() => typeof window !== 'undefined' && window.matchMedia('(pointer: coarse), (max-width: 760px)').matches);
+  useEffect(() => { const m = window.matchMedia('(pointer: coarse), (max-width: 760px)'); const f = () => setPhone(m.matches); m.addEventListener('change', f); return () => m.removeEventListener('change', f); }, []);
   const searchInput = useRef<HTMLInputElement>(null);
   /** Typing an address takes over the screen (the field at the top, the list under it); choosing one, or cancelling, gives the screen back. */
   const endSearch = () => { searchInput.current?.blur(); setFocused(false); };
-  useLayoutEffect(() => { if (focused) searchInput.current?.focus(); }, [focused]);
+  useLayoutEffect(() => { if (focused && phone) searchInput.current?.focus(); }, [focused, phone]);
   const tipToken = useRef<google.maps.places.AutocompleteSessionToken | null>(null);
   useEffect(() => {
     const q = placeQuery.trim();
@@ -228,13 +231,18 @@ export default function Ledger({ mapSaveBlocked, onOpenPlaceId, mapCenter, accou
     <aside className="em-ledger" aria-label="The ledger">
       <div className="em-ledger-searchwrap">
         <form className="em-ledger-search" onSubmit={(e) => { setTips([]); endSearch(); onSearch(e); }}>
-          <input value={placeQuery} onChange={(e) => onQuery(e.target.value)} onFocus={() => setFocused(true)} placeholder="Seek a city, a keep, a waterfall…" aria-label="Search for a place" />
+          <input value={placeQuery} onChange={(e) => onQuery(e.target.value)} onFocus={() => setFocused(true)} onBlur={() => { if (!phone) window.setTimeout(() => setFocused(false), 200); }} placeholder="Seek a city, a keep, a waterfall…" aria-label="Search for a place" />
           {placeQuery.length > 0 && <button type="button" className="em-ledger-clear" aria-label="Clear the search" title="Clear" onMouseDown={(e) => e.preventDefault()} onClick={() => { onQuery(''); setTips([]); }}>×</button>}
           <button type="submit" aria-label="Search">⌕</button>
         </form>
+        {!phone && focused && shownTips.length > 0 && (
+          <ul className="em-ledger-tips em-tips-drop" role="listbox" aria-label="Suggestions">
+            {shownTips.map((t, i) => <li key={t}><button type="button" role="option" aria-selected="false" className={homeTip && i === 0 ? 'home' : ''} onMouseDown={(e) => e.preventDefault()} onClick={() => { setTips([]); endSearch(); onPick(t); }}>{homeTip && i === 0 ? '⌂ ' : ''}{t}</button></li>)}
+          </ul>
+        )}
       </div>
       {/* typing an address: the field and its list take over the whole screen from the top (in a layer of its own on the page, so the phone's keyboard and scrolling cannot carry it off the screen) */}
-      {focused && createPortal(
+      {focused && phone && createPortal(
         <div className="em-takeover-layer" role="dialog" aria-label="Search for a place">
           <form className="em-ledger-search" onSubmit={(e) => { setTips([]); endSearch(); onSearch(e); }}>
             <input ref={searchInput} autoFocus value={placeQuery} onChange={(e) => onQuery(e.target.value)} onBlur={() => window.setTimeout(() => setFocused(false), 200)} placeholder="Seek a city, a keep, a waterfall…" aria-label="Search for a place" />

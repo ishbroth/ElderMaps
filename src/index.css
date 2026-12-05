@@ -1317,3 +1317,7 @@ button { font: inherit; }
 .em-gun { position: relative; }
 .em-enchant-pick.em-enchant-over { position: absolute; inset: 0; z-index: 12; margin: 0; display: flex; flex-direction: column; justify-content: center; background: rgba(14, 18, 22, 0.97); }
 .em-enchant-pick.em-enchant-over > div { margin-top: 6px; }
+
+/* on a computer the suggestions drop down right under the field (no taking over of the screen) */
+.em-ledger-searchwrap { position: relative; }
+.em-ledger-tips.em-tips-drop { position: absolute; left: 10px; right: 10px; top: calc(100% - 2px); z-index: 60; margin: 0; max-height: 50vh; overflow-y: auto; }
