@@ -1,10 +1,8 @@
-// What may be in each hand in a fight, and what the weapon wheel offers a hand once the other has been chosen.
+// What may be in each hand in a fight, and what the weapon wheel offers a hand.
 //
-// Without Dual Agony only one hand comes up: a one-handed weapon or a school of magic (whichever is picked, on whichever side). With it both come up, and:
-//   - the one-handed weapon on offer is the one equipped in the forge (its best), and each school of magic on offer is at its latest level;
-//   - two one-handed weapons: the second hand is offered the next lower one (with the Ebony Pair made, and ebony the one equipped, both hands hold ebony);
-//   - two schools of magic: the second hand is offered the schools that are not already in the first;
-//   - only what is really available is offered (not everything with the rest dimmed).
+// Without Dual Agony only one hand comes up: a one-handed weapon or a school of magic (whichever is picked, on whichever side). With it both come up, and each hand's wheel offers everything: the one-handed weapon
+// equipped in the forge and each school of magic at its latest level. Picking for one hand sets the other: a weapon in one hand means magic in the other and a spell means the weapon in the other (a weapon picked for
+// the hand the other holds it in moves across, and the hand it left goes to magic). With Balanced Force, both hands may hold the same weapon, or any two spells (the same one twice, or two different).
 
 import type { Arsenal, ItemCls } from './combat/data';
 import { SPELL_ORDER, getLoadout, setLoadout } from './loadout';
@@ -15,16 +13,25 @@ export const sameItem = (a: HandItem | null | undefined, b: HandItem | null | un
 /** The schools of magic known, each at its latest level. */
 export const spellsKnown = (arsenal: Arsenal): HandItem[] => SPELL_ORDER.filter((c) => arsenal[c] > 0).map((c) => ({ cls: c, tier: arsenal[c] as number }));
 
-/** What a hand may hold, given what is in the other hand (null if nothing is chosen there yet or Dual Agony is not owned). */
-export function optionsFor(arsenal: Arsenal, dual: boolean, pair: boolean, other: HandItem | null): HandItem[] {
-  const best: HandItem = { cls: 'onehand', tier: arsenal.onehand || 1 };
-  const spells = spellsKnown(arsenal);
-  if (!dual || !other) return [best, ...spells];
-  if (other.cls === 'onehand') {
-    const second: HandItem[] = pair && best.tier >= 4 && other.tier >= 4 ? [{ cls: 'onehand', tier: 4 }] : other.tier > 1 ? [{ cls: 'onehand', tier: other.tier - 1 }] : [];
-    return [...second, ...spells];
-  }
-  return [best, ...spells.filter((sp) => sp.cls !== other.cls)];
+/** What a hand may hold: with Dual Agony and without it, the equipped one-handed weapon and each school of magic known (what is then done with the other hand is decided where it is picked, see pickPair). */
+export function optionsFor(arsenal: Arsenal, _dual: boolean, _pair: boolean, _other: HandItem | null): HandItem[] {
+  return [{ cls: 'onehand', tier: arsenal.onehand || 1 }, ...spellsKnown(arsenal)];
+}
+/** The school of magic a hand goes to when it is not chosen: the lowest known (fire, then frost, then shock, then life drain when their levels are the same). */
+export const defaultSpell = (arsenal: Arsenal): HandItem | null => spellsKnown(arsenal).sort((a, b) => a.tier - b.tier || SPELL_ORDER.indexOf(a.cls) - SPELL_ORDER.indexOf(b.cls))[0] ?? null;
+/**
+ * The two hands after one is picked (Dual Agony owned). Without Balanced Force: a weapon picked for one hand leaves magic in the other (the one it held if that was magic, else the default), and a spell picked
+ * leaves the weapon in the other. With it, the other hand keeps what it holds (two weapons, or two spells, may stand together).
+ */
+export function pickPair(arsenal: Arsenal, pair: boolean, held: { left: HandItem | null; right: HandItem | null }, side: 'left' | 'right', it: HandItem): { left: HandItem | null; right: HandItem | null } {
+  const other = side === 'left' ? 'right' : 'left';
+  const weapon: HandItem = { cls: 'onehand', tier: arsenal.onehand || 1 };
+  const o = held[other];
+  let rest: HandItem | null;
+  if (pair) rest = o && valid(o, arsenal) ? o : it.cls === 'onehand' ? defaultSpell(arsenal) : weapon;
+  else if (it.cls === 'onehand') rest = o && o.cls !== 'onehand' && valid(o, arsenal) ? o : defaultSpell(arsenal);
+  else rest = weapon;
+  return { [side]: it, [other]: rest } as { left: HandItem | null; right: HandItem | null };
 }
 
 /** The hands a fight begins with: the equipped one-handed weapon in the right, and (with Dual Agony) the LOWEST school of magic in the left (fire, then frost, then shock, then life drain when their levels are the same), or a second one-handed weapon when no magic is known. */
@@ -44,8 +51,6 @@ export const startHands = (arsenal: Arsenal, dual: boolean, pair: boolean) => sa
 export function defaultHands(arsenal: Arsenal, dual: boolean, pair: boolean): { left: HandItem | null; right: HandItem | null } {
   const right: HandItem = { cls: 'onehand', tier: arsenal.onehand || 1 };
   if (!dual) return { left: null, right };
-  const spells = spellsKnown(arsenal).sort((a, b) => a.tier - b.tier || SPELL_ORDER.indexOf(a.cls) - SPELL_ORDER.indexOf(b.cls));
-  if (spells.length) return { left: spells[0], right };
-  const left = optionsFor(arsenal, true, pair, right)[0] ?? null;
-  return { left, right };
+  const sp = defaultSpell(arsenal);
+  return { left: sp ?? (pair ? right : null), right };
 }

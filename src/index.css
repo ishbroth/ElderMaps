@@ -1307,3 +1307,13 @@ button { font: inherit; }
 @keyframes em-promo-in { from { opacity: 0; } to { opacity: 1; } }
 .em-district.em-hood { font-size: 11px; font-weight: 400; letter-spacing: 0.12em; opacity: 0.85; }
 @media (max-width: 640px) { .em-district.em-hood { font-size: 10px; letter-spacing: 0.08em; } }
+
+/* Balanced Force: two pairs of arms side by side (the two spells, then the two weapons), each a little smaller than the Dual Agony arms */
+.em-gun-pic.em-bal-ico { display: flex; gap: 6px; width: 150px; height: 84px; }
+.em-bal-set { display: flex; flex: 1 1 0; gap: 0; align-items: flex-end; justify-content: center; }
+.em-bal-set i { width: 50%; height: 100%; background-size: contain; background-position: center bottom; background-repeat: no-repeat; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.6)); }
+
+/* the pick of an enchantment comes over the weapon's own box in the forge */
+.em-gun { position: relative; }
+.em-enchant-pick.em-enchant-over { position: absolute; inset: 0; z-index: 12; margin: 0; display: flex; flex-direction: column; justify-content: center; background: rgba(14, 18, 22, 0.97); }
+.em-enchant-pick.em-enchant-over > div { margin-top: 6px; }

@@ -15,10 +15,10 @@ interface Recipe { id: string; name: string; kind: 'weapon' | 'potion' | 'shout'
 const W = (cls: string, tier: number, name: string, cost: Record<string, number>): Recipe => ({ id: `${cls}${tier}`, name, kind: 'weapon', cls, tier, cost, herbs: 0 });
 const RECIPES: Recipe[] = [
   // the one-handed weapon is where everyone begins (tier 1 is free)
-  W('onehand', 2, 'Steel Sword', { iron: 6, leather: 2 }), W('onehand', 3, 'Dwarven Blade', { gold: 5, iron: 4 }), W('onehand', 4, 'Ebony Blade', { ebony: 5, gold: 3 }),
+  W('onehand', 2, 'Steel Shortsword', { iron: 6, leather: 2 }), W('onehand', 3, 'Dwarven War Axe', { gold: 5, iron: 4 }), W('onehand', 4, 'Ebony Mace', { ebony: 5, gold: 3 }),
   W('twohand', 1, 'Iron Halberd', { iron: 8, wood: 4, leather: 2 }), W('twohand', 2, 'Steel Greatsword', { iron: 10, dwarven: 2, leather: 3 }), W('twohand', 3, 'Dwarven Battleaxe', { gold: 8, iron: 6 }), W('twohand', 4, 'Ebony Warhammer', { ebony: 7, gold: 4 }),
   // the Enchanted fifth tier (the same weapon as the top one, with an enchantment to pick): more pieces than the top weapon asks
-  W('onehand', 5, 'Enchanted Ebony Blade', { ebony: 8, gold: 4, dwarven: 2 }), W('twohand', 5, 'Enchanted Ebony Warhammer', { ebony: 10, gold: 5, dwarven: 3 }), W('bow', 5, 'Enchanted Ebony Bow', { ebony: 9, wood: 4, gold: 3 }),
+  W('onehand', 5, 'Enchanted Ebony Mace', { ebony: 8, gold: 4, dwarven: 2 }), W('twohand', 5, 'Enchanted Ebony Warhammer', { ebony: 10, gold: 5, dwarven: 3 }), W('bow', 5, 'Enchanted Ebony Bow', { ebony: 9, wood: 4, gold: 3 }),
   W('bow', 1, 'Hunting Bow', { wood: 6, leather: 3 }), W('bow', 2, 'Longbow', { wood: 8, iron: 3, leather: 2 }), W('bow', 3, 'Dwarven Bow', { gold: 4, wood: 6 }), W('bow', 4, 'Ebony Bow', { ebony: 4, wood: 6 }),
   W('shock', 1, 'Sparks', { stone: 4, gold: 1 }), W('shock', 2, 'Lightning', { stone: 6, gold: 2 }), W('shock', 3, 'Chain Lightning', { stone: 8, gold: 4, dwarven: 1 }), W('shock', 4, 'Thunderstorm', { stone: 10, gold: 6, ebony: 2 }),
   W('frost', 1, 'Ice Spike', { stone: 4, gold: 1 }), W('frost', 2, 'Ice Lance', { stone: 6, gold: 2 }), W('frost', 3, 'Glacier Spear', { stone: 8, gold: 4, dwarven: 1 }), W('frost', 4, "Winter's Fang", { stone: 10, gold: 6, ebony: 2 }),
@@ -28,7 +28,7 @@ const RECIPES: Recipe[] = [
   { id: 'potion', name: 'Health Potion', kind: 'potion', cost: {}, herbs: 0, mats: 0, herbPieces: 3 },
   { id: 'shout', name: 'Shout', kind: 'shout', cost: {}, herbs: 0, mats: 0, herbPieces: 3 },
   { id: 'dual', name: 'Dual Agony', kind: 'dual', cost: {}, herbs: 0, mats: 3, herbPieces: 3 },
-  { id: 'pair', name: 'Ebony Pair', kind: 'pair', cost: {}, herbs: 0, mats: 8, herbPieces: 0 },
+  { id: 'pair', name: 'Balanced Force', kind: 'pair', cost: {}, herbs: 0, mats: 8, herbPieces: 0 },
 ];
 
 const KINDS = ['wood', 'stone', 'leather', 'iron', 'dwarven', 'gold', 'ebony'];
@@ -86,7 +86,7 @@ Deno.serve(async (req) => {
     const items = RECIPES.map((r0) => {
       const r: Recipe = { ...r0, cost: mixCost(user, r0, windowNo) };
       const owned = r.kind === 'weapon' ? (s.arsenal[r.cls as string] ?? 0) >= (r.tier as number) : r.kind === 'dual' ? s.pack.dual : r.kind === 'pair' ? s.pack.pair : false;
-      const previous = r.kind === 'pair' ? s.pack.dual && (s.arsenal.onehand ?? 1) >= 4 : r.kind === 'dual' ? hasMagic(s.arsenal) : r.kind !== 'weapon' || (r.tier as number) <= 1 || (s.arsenal[r.cls as string] ?? 0) >= (r.tier as number) - 1;
+      const previous = r.kind === 'pair' ? s.pack.dual && (s.arsenal.onehand ?? 1) >= 2 : r.kind === 'dual' ? hasMagic(s.arsenal) : r.kind !== 'weapon' || (r.tier as number) <= 1 || (s.arsenal[r.cls as string] ?? 0) >= (r.tier as number) - 1;
       return { id: r.id, name: r.name, kind: r.kind, cls: r.cls, tier: r.tier, cost: r.cost, herbs: r.herbs, owned, locked: !previous, canBuy: !owned && previous && canPay(r, s.loot) };
     });
     // the board: three ways to pay for each potion and shout, and which of them have been bought in this window
@@ -122,7 +122,7 @@ Deno.serve(async (req) => {
     if (r.kind === 'dual' && s.pack.dual) return reply(req, { error: 'owned' }, 409);
     if (r.kind === 'dual' && !hasMagic(s.arsenal)) return reply(req, { error: 'need_magic' }, 409);
     if (r.kind === 'pair' && s.pack.pair) return reply(req, { error: 'owned' }, 409);
-    if (r.kind === 'pair' && !(s.pack.dual && (s.arsenal.onehand ?? 1) >= 4)) return reply(req, { error: 'need_previous' }, 409);
+    if (r.kind === 'pair' && !(s.pack.dual && (s.arsenal.onehand ?? 1) >= 2)) return reply(req, { error: 'need_previous' }, 409);
     const { data: paid } = await db.rpc('spend_loot', { p_user: user, p_cost: r.cost, p_herbs: 0, p_herb_ids: HERBS, p_pay_short: b.payShort === true });
     if (!paid) return reply(req, { error: 'cannot_pay' }, 402);
     let xp = 0;

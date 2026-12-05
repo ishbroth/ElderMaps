@@ -91,7 +91,7 @@ function Hint({ text }: { text: string }) {
 }
 
 /** One kind of weapon (or one school of magic): one picture at a time, with an arrow up to the next and one down to the one before. A tier already made is equipped as soon as it is shown; the next to make shows its cost and a CRAFT button, and the ones beyond wait for it. */
-function GunCard({ cls, state, region, busy, onCraft, label, noBack }: { cls: ItemCls; state: ShopState; region: string | null | undefined; busy: string; onCraft: (item: ShopItem) => void; label?: string; /** Magic: once a tier is made the ones before it are gone (there is no going back down). */ noBack?: boolean }) {
+function GunCard({ cls, state, region, busy, onCraft, label, noBack, ask }: { cls: ItemCls; state: ShopState; region: string | null | undefined; busy: string; onCraft: (item: ShopItem) => void; label?: string; /** Magic: once a tier is made the ones before it are gone (there is no going back down). */ noBack?: boolean; /** Asked when this weapon is Enchanted and still has no enchantment: the pick comes over the weapon's own box. */ ask?: ((e: 'fire' | 'frost' | 'shock') => void) | null }) {
   const owned = Number(state.arsenal[cls]) || (cls === 'onehand' ? 1 : 0);
   const [, tick] = useState(0);
   const mine = equippedTier(state.arsenal, cls);
@@ -119,6 +119,7 @@ function GunCard({ cls, state, region, busy, onCraft, label, noBack }: { cls: It
   const art = `${BASE}combat/weapons/${w.art}-solo.webp`;
   return (
     <div className="em-gun" role="group" aria-label={`${label ?? CLASS_NAME[cls]}: ${w.name}`}>
+      {ask && owned >= 5 && !enchant && <EnchantPick name={weaponAt(cls, 5).name} onPick={ask} over />}
       <div className={`em-gun-card${have ? ' have' : affordable && next ? ' can' : ' dim'}`}
         onPointerDown={(e) => { swipe.current = e.clientY; }}
         onPointerUp={(e) => { const y0 = swipe.current; swipe.current = null; if (y0 === null) return; const d = e.clientY - y0; if (Math.abs(d) > 28) go(shown + (d < 0 ? 1 : -1)); }}>
@@ -142,10 +143,10 @@ function GunCard({ cls, state, region, busy, onCraft, label, noBack }: { cls: It
 }
 
 /** The pick of an enchantment, asked when an Enchanted weapon is made (and again if it has been owned without one). */
-function EnchantPick({ name, onPick }: { name: string; onPick: (e: 'fire' | 'frost' | 'shock') => void }) {
+function EnchantPick({ name, onPick, over }: { name: string; onPick: (e: 'fire' | 'frost' | 'shock') => void; /** Over the weapon's box (not at the top of the forge). */ over?: boolean }) {
   const opts: ['fire' | 'frost' | 'shock', string, string][] = [['fire', 'FIRE', 'A lick of flame and a burn on the foe it strikes.'], ['frost', 'FROST', 'Crystals of ice and a cold blue chill on the foe.'], ['shock', 'SHOCK', 'Crackling sparks on the foe it strikes.']];
   return (
-    <div className="em-enchant-pick" role="dialog" aria-label="Choose the enchantment">
+    <div className={`em-enchant-pick${over ? ' em-enchant-over' : ''}`} role="dialog" aria-label="Choose the enchantment">
       <p><b>{name.toUpperCase()}</b></p>
       <small>Choose its enchantment. It is made once and cannot be changed.</small>
       <div>{opts.map(([id, label, text]) => <button key={id} type="button" className="em-btn" onClick={() => onPick(id)}><b>{label}</b><small>{text}</small></button>)}</div>
@@ -229,7 +230,6 @@ export function ShopBody({ onBought, region, preview, septims = 0 }: { onBought:
   return (
     <div className="em-forge">
       {note && <p className="em-note">{note}</p>}
-      {needsEnchant && !preview && <EnchantPick name={weaponAt(needsEnchant, 5).name} onPick={(e) => void pickEnchant(e)} />}
       {exchange && <Exchange item={exchange} loot={state.loot} septims={septims} region={region} busy={!!busy} onYes={() => (pendingTrade ? void doTrade(pendingTrade.item, pendingTrade.trade, true) : void doCraft(exchange, true))} onNo={() => { setExchange(null); setPendingTrade(null); }} />}
       <h2 className="em-forge-title">VITALITY</h2>
       <section>
@@ -243,7 +243,7 @@ export function ShopBody({ onBought, region, preview, septims = 0 }: { onBought:
       <h2 className="em-forge-title">FORGE</h2>
       <section>
         <h3><ItemIcon kind="onehand" size={20} /> ONE-HANDED</h3>
-        <GunCard cls="onehand" state={state} region={region} busy={busy} onCraft={craft} />
+        <GunCard cls="onehand" state={state} region={region} busy={busy} onCraft={craft} ask={needsEnchant === 'onehand' && !preview ? (e) => void pickEnchant(e) : null} />
         <div className={`em-gun-card em-dual ${state.pack.dual ? 'have' : dualCan ? 'can' : 'dim'}`}>
           <div className="em-gun-main">
             <div className="em-gun-name"><b>DUAL AGONY</b>{state.pack.dual ? <span>UNLOCKED</span> : <Hint text="Dual Agony brings up both hands at once: magic in the left, your weapon in the right, each answering its own thumb. You must know a school of magic first (the left hand holds it). Its price changes with the board, every few hours." />}</div>
@@ -258,21 +258,27 @@ export function ShopBody({ onBought, region, preview, septims = 0 }: { onBought:
           </div>
           <div className="em-gun-pic"><i style={{ backgroundImage: `url(${BASE}combat/weapons/dualagony.webp)` }} aria-hidden="true" /></div>
         </div>
-        {state.pack.dual && (Number(state.arsenal.onehand) || 1) >= 4 && (() => {
+        {state.pack.dual && (Number(state.arsenal.onehand) || 1) >= 2 && (() => {
           const pair = itemOf('pair'); const can = !!pair && !state.pack.pair && canPay(pair.cost, state.loot);
+          const wp = weaponAt('onehand', Math.max(1, Number(state.arsenal.onehand) || 1) as 1 | 2 | 3 | 4);
+          const wurl = `url(${BASE}combat/weapons/${wp.art}.webp)`, furl = `url(${BASE}combat/weapons/firehand.webp)`;
           return (
             <div className={`em-gun-card em-dual ${state.pack.pair ? 'have' : can ? 'can' : 'dim'}`}>
               <div className="em-gun-main">
-                <div className="em-gun-name"><b>EBONY PAIR</b>{state.pack.pair ? <span>UNLOCKED</span> : <Hint text="The last craft of the one-handed weapon: both hands may hold the ebony weapon (it must be the one equipped above). Its price changes with the board." />}</div>
-                {state.pack.pair ? <small>BOTH HANDS MAY HOLD EBONY</small> : pair && <><CostLine cost={pair.cost} loot={state.loot} region={region} /><button type="button" className="em-btn" disabled={busy === 'pair'} onClick={() => craft(pair)}>{busy === 'pair' ? '…' : 'CRAFT'}</button></>}
+                <div className="em-gun-name"><b>BALANCED FORCE</b>{state.pack.pair ? <span>UNLOCKED</span> : <Hint text="With Dual Agony, both hands may hold the same one-handed weapon (the one equipped above), or any two spells, the same one twice or two different. Its price changes with the board." />}</div>
+                <small>{`TWO ${wp.name.toUpperCase()}S, OR TWO SPELLS`}</small>
+                {!state.pack.pair && pair && <><CostLine cost={pair.cost} loot={state.loot} region={region} /><button type="button" className="em-btn" disabled={busy === 'pair'} onClick={() => craft(pair)}>{busy === 'pair' ? '…' : 'CRAFT'}</button></>}
               </div>
-              <div className="em-gun-pic em-dual-ico"><i className="em-dual-sword" style={{ backgroundImage: `url(${BASE}combat/weapons/${weaponAt('onehand', 4).art}.webp)` }} aria-hidden="true" /><i className="em-dual-sword" style={{ backgroundImage: `url(${BASE}combat/weapons/${weaponAt('onehand', 4).art}.webp)`, transform: 'scaleX(-1)' }} aria-hidden="true" /></div>
+              <div className="em-gun-pic em-bal-ico">
+                <span className="em-bal-set"><i style={{ backgroundImage: furl }} aria-hidden="true" /><i style={{ backgroundImage: furl, transform: 'scaleX(-1)' }} aria-hidden="true" /></span>
+                <span className="em-bal-set"><i style={{ backgroundImage: wurl, transform: 'scaleX(-1)' }} aria-hidden="true" /><i style={{ backgroundImage: wurl }} aria-hidden="true" /></span>
+              </div>
             </div>
           );
         })()}
       </section>
-      <section><h3><ItemIcon kind="twohand" size={20} /> TWO-HANDED</h3><GunCard cls="twohand" state={state} region={region} busy={busy} onCraft={craft} /></section>
-      <section><h3><ItemIcon kind="bow" size={20} /> BOW</h3><GunCard cls="bow" state={state} region={region} busy={busy} onCraft={craft} /></section>
+      <section><h3><ItemIcon kind="twohand" size={20} /> TWO-HANDED</h3><GunCard cls="twohand" state={state} region={region} busy={busy} onCraft={craft} ask={needsEnchant === 'twohand' && !preview ? (e) => void pickEnchant(e) : null} /></section>
+      <section><h3><ItemIcon kind="bow" size={20} /> BOW</h3><GunCard cls="bow" state={state} region={region} busy={busy} onCraft={craft} ask={needsEnchant === 'bow' && !preview ? (e) => void pickEnchant(e) : null} /></section>
       <h2 className="em-forge-title">DARK ARTS</h2>
       {SPELL_ORDER.map((c) => (
         <section key={c}><h3><SpellIcon school={c} size={20} /> {MAGIC_NAMES[c]}</h3><GunCard cls={c} state={state} region={region} busy={busy} onCraft={craft} label={MAGIC_NAMES[c]} noBack /></section>

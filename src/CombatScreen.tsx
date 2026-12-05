@@ -10,7 +10,7 @@ import ItemIcon from './ItemIcon';
 import { SpellIcon } from './Shop';
 import { sfx, sfxOn, setSfxOn } from './lib/combat/sfx';
 import { drawDrainBeam, drawFireball, drawIceShard, drawLightning, drawOrb } from './lib/combat/magicFx';
-import { optionsFor, saveHands, startHands, type HandItem } from './lib/hands';
+import { optionsFor, pickPair, saveHands, startHands, type HandItem } from './lib/hands';
 import { DEFAULT_SPAWNS, Game, type Effect, type Enemy, type Spawns } from './lib/combat/engine';
 
 export interface CombatResult { won: boolean; kills: Record<string, number>; killed: number; escaped: number; potionsUsed: number; shoutsUsed: number }
@@ -216,10 +216,10 @@ export default function CombatScreen({ enchants, held = '', title, imageUrl, pla
     if (!g) return;
     const other = sd === 'left' ? 'right' : 'left';
     // with both hands up, choosing one side starts the other afresh (it is offered only what is left for it); the side not yet chosen shows what it held
-    const next = { ...pend, [sd]: it };
+    if (!dual) { setPend({ ...pend, [sd]: it }); g.arm({ [sd]: it }); saveHands(sd === 'left' ? { left: it, right: null } : { left: null, right: it }); setHands(g.slots.map((x) => x.weapon.cls)); closeWheel(); return; }
+    void other;
+    const next = pickPair(arsenal, pair, pend, sd, it);                      // (the other hand follows: weapon and magic, or with Balanced Force whatever it holds)
     setPend(next);
-    if (!dual) { g.arm({ [sd]: it }); saveHands(sd === 'left' ? { left: it, right: null } : { left: null, right: it }); setHands(g.slots.map((x) => x.weapon.cls)); closeWheel(); return; }
-    if (!next[other]) { setSide(other); setFrom(0); return; }              // (the other hand is chosen now, from what is left for it)
     g.arm({ left: next.left, right: next.right }); saveHands({ left: next.left, right: next.right }); setHands(g.slots.map((x) => x.weapon.cls)); closeWheel();
   };
   const handSlot = (sd: 'left' | 'right') => {
