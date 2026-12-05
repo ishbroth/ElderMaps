@@ -75,3 +75,11 @@ export async function startNative(): Promise<void> {
   } catch { /* a status bar this device cannot change */ }
   try { await SplashScreen.hide({ fadeOutDuration: 250 }); } catch { /* already hidden */ }
 }
+
+// ---- the store pages of the app ----
+/** The App Store page of ElderMaps. */
+export const APP_STORE_URL = 'https://apps.apple.com/app/id6838120488';
+/** The Google Play page of the app (its package name). */
+export const PLAY_STORE_URL = 'https://play.google.com/store/apps/details?id=com.eldermaps.app';
+/** The store page for this browser: Google Play on an Android phone or tablet, the App Store for everything else. */
+export const storeUrl = (): string => (/android/i.test(navigator.userAgent) ? PLAY_STORE_URL : APP_STORE_URL);

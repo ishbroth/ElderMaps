@@ -1,6 +1,6 @@
 import { levelInfo } from './lib/points';
 import House, { HouseTest } from './House';
-import { isNative, onAppUrl, openExternal } from './lib/native';
+import { isNative, onAppUrl, openExternal, storeUrl } from './lib/native';
 import { keepScreenOn } from './lib/awake';
 import { Share as NativeShare } from '@capacitor/share';
 import { completeSignInFromUrl } from './lib/account';
@@ -386,11 +386,16 @@ export default function App() {
 
   // the welcome gift: in the app, 500 septims the first time they are signed in (once per email and per phone; the server decides)
   const giftAsked = useRef<string | null>(null);
+  /** The website's reminder that the gift waits in the app: only the words, fading in, flashing once and away. */
+  const [giftNote, setGiftNote] = useState(false);
   useEffect(() => {
     const id = account.session?.user.id;
     if (!id || giftAsked.current === id) return;
     giftAsked.current = id;
-    void welcomeBonus().then(async (r) => { if (r.granted) { await account.refresh(); say(`WELCOME, TRAVELLER: +${r.septims ?? 500} SEPTIMS`); } });
+    void welcomeBonus().then(async (r) => {
+      if (r.granted) { await account.refresh(); say(`WELCOME, TRAVELLER: +${r.septims ?? 500} SEPTIMS`); }
+      else if (r.waiting) { setGiftNote(true); window.setTimeout(() => setGiftNote(false), 6000); }   // (on the website: the gift is waiting in the app)
+    });
   }, [account.session]); // eslint-disable-line react-hooks/exhaustive-deps
   const discover = useCallback((spot: Spot, here?: LatLng, metroId?: string) => {
     if (seenRef.current.has(spot.id)) return;
@@ -1674,6 +1679,7 @@ export default function App() {
 
         {accountOpen && !trip && <AccountModal account={account} auto={accountAuto} onClose={() => { setAccountOpen(false); setAccountAuto(false); }} />}
         <FaceIdOffer />
+        {giftNote && <a className="em-gift" href={storeUrl()} target="_blank" rel="noreferrer">DOWNLOAD THE APP AND GET 500 FREE SEPTIMS</a>}
         <RatePrompt quiet={!!trip || accountOpen || houseOpen || shopOpen || buyOpen || !!viewing} />
         <XpPopups />
         {typeof window !== 'undefined' && window.location.search.includes('housetest') && <HouseTest onClose={() => { window.location.href = window.location.pathname; }} />}

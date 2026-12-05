@@ -278,7 +278,7 @@ button { font: inherit; }
 
 /* the ledger: under the map (upright) or beside it (sideways). Upright, the map fills the screen but for the top of the ledger (the search and the tabs); scroll the page to bring the rest up. */
 .em-app { display: flex; flex-direction: column; overflow-y: auto; overflow-x: hidden; overscroll-behavior-y: contain; -webkit-overflow-scrolling: touch; }
-.em-stage { position: relative; flex: 0 0 calc(100dvh - 194px - env(safe-area-inset-top)); min-height: 330px; inset: auto; }
+.em-stage { position: relative; flex: 0 0 calc(100dvh - 210px - env(safe-area-inset-top)); min-height: 330px; inset: auto; }
 .em-ledger { flex: 0 0 auto; height: calc(100dvh - env(safe-area-inset-top)); display: flex; flex-direction: column; background: var(--sky-panel, rgba(12, 16, 20, 0.96)); color: var(--sky-ink, #f2f2ee); border-top: 1px solid var(--sky-line, rgba(201, 194, 176, 0.45)); padding-bottom: env(safe-area-inset-bottom); }
 @media (orientation: landscape) and (min-width: 700px) {
   .em-app { flex-direction: row; overflow: hidden; }
@@ -1237,3 +1237,7 @@ button { font: inherit; }
 .em-star.on { color: #e9c46a; text-shadow: 0 0 10px rgba(233, 196, 106, 0.7); }
 
 .em-found { color: #8a5a00; font-weight: 700; display: flex; align-items: center; gap: 4px; justify-content: center; }
+
+/* the website's reminder of the gift waiting in the app: only the words, fading in, flashing once and fading away */
+.em-gift { position: fixed; left: 50%; top: calc(env(safe-area-inset-top) + 74px); transform: translateX(-50%); z-index: 60; width: max-content; max-width: calc(100% - 28px); text-align: center; font-family: var(--font-old); font-size: 20px; letter-spacing: 0.12em; color: #f2f2ee; text-shadow: 0 1px 6px #000, 0 0 12px rgba(0, 0, 0, 0.8); text-decoration: none; animation: em-gift-once 5.6s ease forwards; }
+@keyframes em-gift-once { 0% { opacity: 0; } 14% { opacity: 1; } 30% { opacity: 0.2; } 44% { opacity: 1; } 82% { opacity: 1; } 100% { opacity: 0; } }
