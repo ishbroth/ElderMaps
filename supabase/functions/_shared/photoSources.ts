@@ -504,6 +504,10 @@ const PHOTO_PICKS: Record<string, [string, number, number]> = {
   "wien": ['Palais Schwarzenberg Wien Sept 2020 1.jpg', 48.21, 16.37],
   "warsaw": ['Aleja Niepdleglosci Warsaw 2022 aerial (cropped).jpg', 52.23, 21.01],
   "warszawa": ['Aleja Niepdleglosci Warsaw 2022 aerial (cropped).jpg', 52.23, 21.01],
+  "moscow": ['Moscow International Business Center7.jpg', 55.75, 37.6],
+  "saint petersburg": ['Spb 06-2017 img20 StMichael Castle (cropped).jpg', 59.94, 30.31],
+  "st petersburg": ['Spb 06-2017 img20 StMichael Castle (cropped).jpg', 59.94, 30.31],
+  "st. petersburg": ['Spb 06-2017 img20 StMichael Castle (cropped).jpg', 59.94, 30.31],
   "san juan": ['The Capitol of Puerto Rico (5420915649).jpg', 18.46, -66.1],
   "antananarivo": ['Lake Anosy, Central Antananarivo, Capital of Madagascar, Photo by Sascha Grabow.jpg', -18.91, 47.52],
 };

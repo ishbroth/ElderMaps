@@ -170,6 +170,10 @@ const NAME_OVERRIDES: Record<string, string> = {
   'Santiago|*': 'Sanctumago',
   'Lima|*': 'Leamist',
   'Los Angeles|*': 'Maar Angeles',
+  'Moscow|*': 'Tel Moscora',
+  'Saint Petersburg|*': 'Skar Petersburrow',
+  'St. Petersburg|*': 'Skar Petersburrow',
+  'St Petersburg|*': 'Skar Petersburrow',
   'San Antonio|hlaalu': 'Purta Antonio',
   'San Antonio|khajiit': 'Purta Antonio',
   'Montreal|*': 'Fortreal',
@@ -232,7 +236,7 @@ const GREAT_CITY_AT: Record<string, At | At[]> = {
   'Oklahoma City': { lat: 35.47, lng: -97.52, within: 0.6 }, 'Kansas City': { lat: 39.1, lng: -94.58, within: 0.6 }, Chicago: { lat: 41.85, lng: -87.65, within: 0.6 }, Detroit: { lat: 42.33, lng: -83.05, within: 0.6 },
   Cleveland: { lat: 41.5, lng: -81.69, within: 0.5 }, Cincinnati: { lat: 39.13, lng: -84.51, within: 0.5 }, Columbus: { lat: 39.96, lng: -83, within: 0.5 }, Indianapolis: { lat: 39.77, lng: -86.16, within: 0.5 },
   Milwaukee: { lat: 43.04, lng: -87.91, within: 0.5 }, Pittsburgh: { lat: 40.44, lng: -80, within: 0.5 }, Washington: { lat: 38.9, lng: -77.04, within: 0.5 }, Philadelphia: { lat: 39.95, lng: -75.16, within: 0.5 },
-  'St. Louis': { lat: 38.63, lng: -90.2, within: 0.5 }, 'Saint Louis': { lat: 38.63, lng: -90.2, within: 0.5 }, 'San Diego': { lat: 32.72, lng: -117.16, within: 0.6 },
+  'St. Louis': { lat: 38.63, lng: -90.2, within: 0.5 }, Moscow: { lat: 55.75, lng: 37.62, within: 0.6 }, 'Saint Petersburg': { lat: 59.94, lng: 30.31, within: 0.6 }, 'St. Petersburg': { lat: 59.94, lng: 30.31, within: 0.6 }, 'St Petersburg': { lat: 59.94, lng: 30.31, within: 0.6 }, 'Saint Louis': { lat: 38.63, lng: -90.2, within: 0.5 }, 'San Diego': { lat: 32.72, lng: -117.16, within: 0.6 },
 };
 
 /** The word that stands for Saint / San in each land, and for New in the four lands that say Old. */
@@ -374,7 +378,7 @@ const PEOPLE: Partial<Record<ProvinceId, string>> = { skyrim: 'Nord', highrock: 
 /** The English name of a country from its code, and the name the realm it physically lies in gives it. */
 const COUNTRY_SHORT: Record<string, string> = { 'United States': 'America', 'United Kingdom': 'Britain', 'United Arab Emirates': 'Emirates', 'Bosnia & Herzegovina': 'Bosnia', 'Congo - Kinshasa': 'Congo', 'Congo - Brazzaville': 'Congo', 'Myanmar (Burma)': 'Burma', 'Hong Kong SAR China': 'Hong Kong', 'Macao SAR China': 'Macao', 'Côte d’Ivoire': 'Ivory', 'Trinidad & Tobago': 'Trinidad', 'Antigua & Barbuda': 'Antigua', 'St. Kitts & Nevis': 'Kitts', 'St. Lucia': 'Lucia', 'South Korea': 'Korea', 'North Korea': 'Korea', 'South Africa': 'Africa', 'South Sudan': 'Sudan', 'Saudi Arabia': 'Arabia', 'Sri Lanka': 'Lanka', 'Costa Rica': 'Rica', 'Puerto Rico': 'Rico', 'El Salvador': 'Salvador', 'Sierra Leone': 'Leone', 'Czechia': 'Czechia' };
 /** Countries with a name of their own, whatever the realm's naming would make of them. */
-const COUNTRY_FIXED: Record<string, string> = { America: 'the Imperial Heartland', Canada: 'The Canadus Dependancy', Mexico: 'Mexingdom' };
+const COUNTRY_FIXED: Record<string, string> = { America: 'the Imperial Heartland', Canada: 'The Canadus Dependancy', Mexico: 'Mexingdom', Chile: 'Shhile' };
 export function countryOf(code: string | undefined | null): string | null {
   if (!code) return null;
   try {
