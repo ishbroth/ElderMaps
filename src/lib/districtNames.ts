@@ -22,7 +22,7 @@ const NAMES: Record<number, string[]> = {
   15: ['Old Dwarven District', 'Old Dwarven District', 'Old Dwarven District', 'The Old Dwemer Quarter', 'Dwemer Works', 'The Brass Warrens'],
 };
 
-export interface DistrictLabel { name: string; lat: number; lng: number; style: number }
+export interface DistrictLabel { name: string; lat: number; lng: number; style: number; kind?: 'district' | 'hood' }
 interface Districts { styles: string[]; m: Record<string, number[][]> }
 
 let loading: Promise<Districts | null> | null = null;
@@ -46,7 +46,37 @@ export async function districtLabels(metro: { id: string; lat: number; lng: numb
     used.add(name);
     // x and y are in hundreds of metres, east and north of the middle of the city
     const lat = metro.lat + (y * 100) / 111320, lng = metro.lng + (x * 100) / (111320 * Math.cos((metro.lat * Math.PI) / 180));
-    out.push({ name, lat, lng, style });
+    out.push({ name, lat, lng, style, kind: 'district' });
+  }
+  return out;
+}
+
+interface Hoods { m: Record<string, [string, number, number][]> }
+let hoodLoading: Promise<Hoods | null> | null = null;
+const loadHoods = (): Promise<Hoods | null> => (hoodLoading ??= fetch(`${BASE}data/hoods.json`).then((r) => (r.ok ? (r.json() as Promise<Hoods>) : null)).catch(() => null));
+
+/**
+ * The real neighbourhoods of a city (read from OpenStreetMap for the biggest cities), each named by `twist` from its own name and the style of the district it stands in (a Dunmer-style district turns it Dunmer,
+ * a Nord one Nord, and so on); the ones that would sit on the name of a made-up district are left out.
+ */
+export async function hoodLabels(metro: { id: string; name: string; lat: number; lng: number }, twist: (real: string, styleName: string) => string, fixed: DistrictLabel[]): Promise<DistrictLabel[]> {
+  const [h, d] = await Promise.all([loadHoods(), load()]);
+  const list = h?.m[metro.id], row = d?.m[metro.id];
+  if (!list || !row || !d) return [];
+  const cosLat = Math.cos((metro.lat * Math.PI) / 180);
+  const out: DistrictLabel[] = [];
+  for (const [real, la, ln] of list) {
+    const lat = la / 1e4, lng = ln / 1e4;
+    if (real === metro.name) continue;
+    const dx = ((lng - metro.lng) * 111.32 * cosLat) * 10, dy = (lat - metro.lat) * 111.32 * 10;   // (hundreds of metres)
+    let style = row[0] as unknown as number;
+    for (let i = 1; i < row.length; i++) { const [s, x, y, r] = row[i]; if (Math.hypot(dx - x, dy - y) <= r) { style = s; break; } }
+    if (style > 14) style = row[0] as unknown as number;
+    if (fixed.some((f) => Math.hypot((f.lat - lat) * 111.32, (f.lng - lng) * 111.32 * cosLat) < 0.7)) continue;
+    const name = twist(real, d.styles[style - 1] ?? 'imperial');
+    if (!name) continue;
+    out.push({ name, lat, lng, style, kind: 'hood' });
+    if (out.length >= 16) break;
   }
   return out;
 }

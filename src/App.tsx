@@ -1,4 +1,5 @@
 import { levelInfo } from './lib/points';
+import CrossPromo, { PROMO_KEY } from './CrossPromo';
 import House, { HouseTest, type VacationApi } from './House';
 import { signedOutByChoice } from './lib/faceid';
 import { isNative, onAppUrl, openExternal, storeUrl } from './lib/native';
@@ -18,7 +19,7 @@ import { showXp } from './lib/xp';
 import { distanceParts, estimateSeconds, ferryUrl, flightsUrl, isFerryByName, formatDistance, formatDistanceLong, formatMinutes, isOverseas, progressAlong, requestRoute, setUnits, snapToRoute, streetOf, unitsForCountry, type NavRoute } from './lib/navigation';
 import NavArrow from './NavArrow';
 import { setBuildingHeading } from './lib/buildings';
-import { districtLabels } from './lib/districtNames';
+import { districtLabels, hoodLabels } from './lib/districtNames';
 import { LOCAL_STYLE, PALETTE, WORLD_STYLES, localStyleFor, roadKitFor, roadKitName, type LookId } from './lib/styles';
 import { createStreetLayer, type StreetLayer } from './lib/streets';
 import { lazy, Suspense } from 'react';
@@ -58,7 +59,7 @@ import { aheadLine, distanceSaid, nordify, recalcLine, setVoiceEnabled, speak, s
 import { loadWorld, type Metro, type World } from './lib/world';
 import TornFrame from './TornFrame';
 import TintLayer from './TintLayer';
-import { loadStyleMap, styleOfSpot, type StyleMap } from './lib/styleMap';
+import { loadStyleMap, PROVINCE_OF_STYLE, styleOfSpot, type StyleMap } from './lib/styleMap';
 
 /** One thing on the map that can be picked. */
 export interface Spot {
@@ -970,6 +971,15 @@ export default function App() {
   const fogCtx = useRef<{ canPan: boolean; lock: { lat: number; lng: number } | null; mode: 'me' | 'lookup' | 'card'; lastNote: number }>({ canPan: false, lock: null, mode: 'me', lastNote: 0 });
   const fogBar = !!local && !!fogMetro.current && !fogOpen;
   /** The Town Atlas is offered on the city map once the gates are cleared (the dragon slain) and it is not yet owned. */
+  // after the first level, once: an invitation to the other world (back on the map first, where nothing else is open)
+  const [promo, setPromo] = useState(false);
+  const promoLevel = levelInfo(account.points).level;
+  useEffect(() => {
+    if (promo || promoLevel < 1 || viewing || houseOpen || accountOpen || trip) return;
+    try { if (localStorage.getItem(PROMO_KEY)) return; } catch { return; }
+    const t = window.setTimeout(() => { try { localStorage.setItem(PROMO_KEY, '1'); } catch { /* fine */ } showMap(); setPromo(true); }, 2200);
+    return () => window.clearTimeout(t);
+  }, [promo, promoLevel, viewing, houseOpen, accountOpen, trip]); // eslint-disable-line react-hooks/exhaustive-deps
   // on a trip the zoom buttons and the shield rise above the arrival bubble, however tall it is
   const [navLift, setNavLift] = useState(92);
   useEffect(() => {
@@ -1068,11 +1078,13 @@ export default function App() {
     const map = mapRef.current; const m = fogMetro.current;
     if (!local || !map || !m) return;
     let dead = false; const made: HtmlMarkerHandle[] = []; const els: HTMLElement[] = [];
-    const show = () => { const z = map.getZoom() ?? 0; const on = z >= 13 && z <= 16.5; els.forEach((e) => { e.style.display = on ? '' : 'none'; }); };
-    void districtLabels(m).then((list) => {
+    const show = () => { const z = map.getZoom() ?? 0; els.forEach((e) => { const hood = e.classList.contains('em-hood'); const on = hood ? z >= 14.5 && z <= 17.5 : z >= 13 && z <= 16.5; e.style.display = on ? '' : 'none'; }); };
+    void districtLabels(m).then(async (fixed) => {
+      const hoods = world ? await hoodLabels(m, (real, styleName) => loreName(real, PROVINCE_OF_STYLE[styleName as keyof typeof PROVINCE_OF_STYLE] ?? 'cyrodiil'), fixed) : [];
+      const list = [...fixed, ...hoods];
       if (dead) return;
       for (const d of list) {
-        const el = document.createElement('div'); el.className = 'em-district'; el.textContent = d.name; el.setAttribute('translate', 'no');
+        const el = document.createElement('div'); el.className = d.kind === 'hood' ? 'em-district em-hood' : 'em-district'; el.textContent = d.name; el.setAttribute('translate', 'no');
         const h = createHtmlMarker({ position: { lat: d.lat, lng: d.lng }, element: el, zIndex: 3 });
         h.setMap(map); made.push(h); els.push(el);
       }
@@ -1760,6 +1772,7 @@ export default function App() {
 
         {accountOpen && !trip && <AccountModal account={account} auto={accountAuto} onClose={() => { setAccountOpen(false); setAccountAuto(false); }} />}
         <FaceIdOffer />
+        {promo && <CrossPromo onClose={() => setPromo(false)} />}
         {giftNote && <a className="em-gift" href={storeUrl()} target="_blank" rel="noreferrer">DOWNLOAD THE APP AND GET 500 FREE SEPTIMS</a>}
         <RatePrompt quiet={!!trip || accountOpen || houseOpen || shopOpen || buyOpen || !!viewing} />
         <XpPopups />
