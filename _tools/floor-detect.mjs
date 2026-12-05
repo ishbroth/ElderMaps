@@ -18,10 +18,11 @@ export async function detect(style, r) {
   let xm = Math.round(W / 2), yb = -1;
   for (let x = xm - 72; x <= xm + 72; x++) if (low[x] > yb) { yb = low[x]; xm = x; }
   let xl, xr, yl, cx, wp, how = 'auto';
-  const walk = (dir) => { let x = xm, miss = 0; for (;;) { const nx = x + dir; if (nx < 0 || nx >= W) break; const ok = low[nx] >= 0 && Math.abs(low[nx] - (yb - Math.abs(nx - xm) / 2)) < 7; if (ok) { x = nx; miss = 0; } else { miss++; if (miss > 6) break; x = nx; } } return x - dir * miss; };
+  let TOL = 7, MISS = 6;
+  const walk = (dir) => { let x = xm, miss = 0; for (;;) { const nx = x + dir; if (nx < 0 || nx >= W) break; const ok = low[nx] >= 0 && Math.abs(low[nx] - (yb - Math.abs(nx - xm) / 2)) < TOL; if (ok) { x = nx; miss = 0; } else { miss++; if (miss > MISS) break; x = nx; } } return x - dir * miss; };
   const hand = HAND[`${style}/${r}`];
   if (hand) { [xl, xr, yl] = hand; how = 'hand'; wp = xr - xl; cx = (xl + xr) / 2; }
-  else { xl = walk(-1); xr = walk(1); wp = xr - xl; if (yb < 0 || yb >= H - 4 || wp < 640 || wp > 1000) return { r, bad: true }; const yf = yb - 0.05 * wp; yl = yf - wp / 4; cx = (xl + xr) / 2; }
+  else { xl = walk(-1); xr = walk(1); wp = xr - xl; if (yb >= 0 && yb < H - 4 && (wp < 640 || wp > 1000)) { TOL = 16; MISS = 24; xl = walk(-1); xr = walk(1); wp = xr - xl; } if (yb < 0 || yb >= H - 4 || wp < 600 || wp > 1040) return { r, bad: true }; const yf = yb - 0.05 * wp; yl = yf - wp / 4; cx = (xl + xr) / 2; }
   const lum = (x, y) => { x = Math.max(0, Math.min(W - 1, Math.round(x))); y = Math.max(0, Math.min(H - 1, Math.round(y))); const i = (y * W + x) * 4; return [data[i], data[i + 1], data[i + 2]]; };
   const avg = (x, y, dy) => { let a = [0, 0, 0]; for (let k = 3; k <= 9; k++) { const p = lum(x, y + dy * k); a[0] += p[0]; a[1] += p[1]; a[2] += p[2]; } return a.map((v) => v / 7); };
   const nominal = yl - wp / 4;

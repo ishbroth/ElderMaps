@@ -457,6 +457,7 @@ const PHOTO_PICKS: Record<string, [string, number, number]> = {
   "tokyo": ['Skyscrapers of Shinjuku 2009 January.jpg', 35.69, 139.69],
   "shanghai": ['Huangpu Park 20124-Shanghai (32208802494).jpg', 31.23, 121.49],
   "osaka": ['Skyline view of Osaka.jpg', 34.7, 135.5],
+  "casablanca": ['Casa finance city 6 (cropped).jpg', 33.57, -7.59],
   "moscow": ["Saint Basil's Cathedral and the Red Square.jpg", 55.75, 37.62],
   "mexico city": ['Sobrevuelos CDMX HJ2A4913 (25514321687) (cropped).jpg', 19.4, -99.1],
   "paris": ['Paris skyline from the Centre Georges-Pompidou 2010.jpg', 48.9, 2.3],

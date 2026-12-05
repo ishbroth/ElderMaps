@@ -243,7 +243,6 @@ export function Reveal({ glimpse: glimpse0, name, instant = false, caption, stre
     const cx = W * 0.5, cy = H * 0.52;
     const N = 90;
     const jag = Array.from({ length: N }, () => 0.94 + 0.12 * Math.random());
-    const bubbles: { u: number; v: number; born: number; life: number; r: number }[] = [];
     let raf = 0;
     const t0 = performance.now();
     /** One frame of the whole thing drawn on the recording canvas (when one is being made): the photograph, the new picture where it has been revealed, and the fire over both. */
@@ -273,23 +272,6 @@ export function Reveal({ glimpse: glimpse0, name, instant = false, caption, stre
       g.save(); trace(pts); g.clip();
       fx.interior(g, cx, cy, A, B, t, fade);
       g.globalCompositeOperation = 'lighter';
-      // bubbles rising in it: each swells, thins to a bright skin, and bursts
-      if (Math.random() < 0.12 && bubbles.length < 9) { const u = Math.random() * Math.PI * 2, v = Math.sqrt(Math.random()) * 0.85; bubbles.push({ u, v, born: t, life: 900 + Math.random() * 900, r: Math.min(A, B) * (0.04 + Math.random() * 0.07) }); }
-      for (let i = bubbles.length - 1; i >= 0; i--) {
-        const b = bubbles[i], p = (t - b.born) / b.life;
-        if (p >= 1.25) { bubbles.splice(i, 1); continue; }
-        const x = cx + Math.cos(b.u) * A * b.v, y = cy + Math.sin(b.u) * B * b.v - p * B * 0.08;
-        if (p < 1) {
-          const rr = b.r * (0.25 + 0.75 * ease(p));
-          const bg = g.createRadialGradient(x, y, rr * 0.2, x, y, rr);
-          bg.addColorStop(0, 'rgba(255,120,20,0.04)'); bg.addColorStop(0.75, `rgba(255,150,40,${0.14 * (1 - p * 0.4)})`); bg.addColorStop(1, `rgba(255,210,120,${0.45 * (1 - p * 0.3)})`);
-          g.fillStyle = bg; g.beginPath(); g.arc(x, y, rr, 0, Math.PI * 2); g.fill();
-          g.strokeStyle = `rgba(255,200,110,${0.3 * (1 - p * 0.5)})`; g.lineWidth = 1; g.stroke();
-        } else {
-          const q = (p - 1) / 0.25, rr = b.r * (1 + q * 0.9);
-          g.strokeStyle = `rgba(255,200,110,${0.4 * (1 - q)})`; g.lineWidth = 1.4 * (1 - q) + 0.4; g.beginPath(); g.arc(x, y, rr, 0, Math.PI * 2); g.stroke();
-        }
-      }
       g.restore();
       // the rim burns, and flames leap from it
       trace(pts); g.shadowColor = '#ff5a00'; g.shadowBlur = 22; g.strokeStyle = `rgba(255,226,150,${0.9 * fade})`; g.lineWidth = 2.6; g.stroke(); g.shadowBlur = 0;
