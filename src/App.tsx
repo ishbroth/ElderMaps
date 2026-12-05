@@ -950,12 +950,13 @@ export default function App() {
   /** The rules of the fogged city for this person: the Town Atlas bought; the city's own glimpse paid and its guard (the dragon or foes it gave) cleared; and the bubbles of what they have paid to have pictured. */
   const gateOf = async (metro: Metro) => {
     const cityId = anchorOf(metro);
-    let owned = import.meta.env.DEV && new URLSearchParams(window.location.search).has('legendtest'); // (while developing, ?legendtest owns every legend)
+    let owned = (import.meta.env.DEV && new URLSearchParams(window.location.search).has('legendtest')) || legendsRef.current.has(metro.id); // (while developing, ?legendtest owns every legend)
     const bubbles: { lat: number; lng: number; r: number }[] = [];
     if (account.session) {
       const uid = account.session.user.id;
       const [mu, un] = await Promise.all([db().from('metro_unlocks').select('metro_id').eq('user_id', uid), db().from('unlocks').select('place_id').eq('user_id', uid)]);
-      owned = ((mu.data ?? []) as { metro_id: string }[]).some((r) => r.metro_id === metro.id);
+      // (an atlas already known to be owned stays owned: a lookup that fails or comes back empty on the way back in from the large map must not take it away)
+      owned = owned || legendsRef.current.has(metro.id) || (!mu.error && ((mu.data ?? []) as { metro_id: string }[]).some((r) => r.metro_id === metro.id));
       for (const r of (un.data ?? []) as { place_id: string }[]) {
         if (r.place_id === cityId) continue; // the city's own picture does not light up its streets
         const sp = spotById(world!, r.place_id);
