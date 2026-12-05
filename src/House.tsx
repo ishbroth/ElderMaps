@@ -795,9 +795,6 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
   const order = [...shaped].sort((a, b) => (a.arms[0].x + a.arms[0].y + (a.arms[0].w + a.arms[0].d) / 2) - (b.arms[0].x + b.arms[0].y + (b.arms[0].w + b.arms[0].d) / 2));
   const keep = 280 * WALL_KEEP;
   const WS = 0.42; // how tall a painted pixel of wall stands in the picture: the same for every room
-  const floorClip = 'polygon(112px 560px, 512px 360px, 912px 560px, 912px 600px, 512px 800px, 112px 600px)';
-  const leftClip = `polygon(112px 560px, 512px 360px, 512px ${360 - keep}px, 112px ${560 - keep}px)`;
-  const rightClip = `polygon(512px 360px, 912px 560px, 912px ${560 - keep}px, 512px ${360 - keep}px)`;
   /**
    * A painted picture laid on a footprint: the picture's own MEASURED floor (its four corners) is stretched to the footprint exactly, so the bottom edges of every picture line up with the bottom edges of
    * the footprint, and the two back walls rise from the footprint's back edges the same height in every room. A room turned to lie down its column is the same painted room mirrored.
