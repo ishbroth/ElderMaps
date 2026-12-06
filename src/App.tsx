@@ -1334,8 +1334,8 @@ export default function App() {
     say(`YOU HAVE ARRIVED AT ${to.name.toUpperCase()}`);
     // the line is said to its end before the road is closed (closing the road stops all speech); if it cannot be said, or never ends, the road closes anyway
     let closed = false;
-    const close = () => { if (!closed) { closed = true; window.setTimeout(endTrip, 4500); } }; // (the road stays open a few seconds after the arrival, with END still there, so the voice is never cut off by the map snapping back)
-    if (voiceEnabled()) { speak(nordify('Arrive at your destination'), close); window.setTimeout(close, 14000); } else window.setTimeout(close, 2600);
+    const close = () => { if (!closed) { closed = true; window.setTimeout(endTrip, 2200); } }; // (the road stays open a few seconds after the arrival, with END still there, so the voice is never cut off by the map snapping back)
+    if (voiceEnabled()) { speak(nordify('Arrive at your destination'), close); window.setTimeout(close, 6500); } else window.setTimeout(close, 1500);
   }
 
   // the screen stays awake while a road is being followed (and is let go again at the end)
