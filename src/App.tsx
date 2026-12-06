@@ -1529,20 +1529,20 @@ export default function App() {
       stage.current = { step: trip.step, n: 0 };
       const endStep = /destination|^arrive|you have arrived/i.test(step.text);   // (the last step's words are not said as it begins: 'ahead' is said as the end nears, and 'arrived' only on arriving)
       if (endStep) { /* nothing yet */ }
-      else if (first) speak(`${nordify(step.text)}. Then ${distanceSaid(step.meters)}.`);
+      else if (first) speak(`${nordify(step.text)}.`);
       else if (missed || !trip.gps) speak(nordify(step.text));
-      else if (step.meters > 600) speak(`Continue for ${distanceSaid(step.meters)}.`);
       return;
     }
     if (!trip.gps || !next) return;
     if (arrived.current) return;
     const v = Math.max(4, speedRef.current), d = trip.toTurn, n = stage.current.n;
-    const far = clamp(v * 30, 250, 1500), near = clamp(v * 11, 90, 450), now = clamp(v * 1.7, 14, 36);
+    // one warning ahead (half a mile, for a highway exit only) and one instruction about 150 feet before the turn: no running count down
+    const big = /exit|ramp|merge|highway|freeway|interstate|I-d|US-d|turnpike/i.test(next.text);
+    const far = big ? 805 : 0, near = big ? 150 : clamp(v * 3.5, 40, 60);
     const last = /destination|^arrive/i.test(next.text) || trip.step + 1 >= trip.route.steps.length;   // (the end of the road is said as 'ahead', and 'arrived' only when it is)
     if (last) { if (d < near && n < 2) { stage.current.n = 2; speak(aheadLine(d)); } return; }
-    if (d < now && n < 3) { stage.current.n = 3; speak(nordify(next.text)); }
-    else if (d < near && n < 2 && far > near * 1.5) { stage.current.n = 2; speak(`${nordify(next.text)}, in ${distanceSaid(d)}.`); }
-    else if (d < far && n < 1) { stage.current.n = 1; speak(`In ${distanceSaid(d)}, ${nordify(next.text)}`); }
+    if (d < near && n < 2) { stage.current.n = 3; speak(`In ${big ? 'five hundred feet' : '150 feet'}, ${nordify(next.text)}.`); }
+    else if (big && d < far && d > near + 80 && n < 1) { stage.current.n = 1; speak(`In half a mile, ${nordify(next.text)}`); }
   }, [trip]);
 
   // the pulse: a shout of pale blue light goes out from the rider down the road ahead, fading as it goes, and goes out again
