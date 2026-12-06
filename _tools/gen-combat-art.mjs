@@ -125,6 +125,9 @@ const FLYS = {
   q10: SIDE + 'both wings swept down and a little forward below its body at the bottom of a wing beat, membranes cupped.',
 };
 for (const [k, v] of Object.entries(FLYS)) { WEAPONS['dragon' + k] = FLYPIC(v); REFS['dragon' + k] = ['dragong', 'dragonc0']; }
+// the level side picture again, said more strictly (the first one drew one wing up and the other down): candidates q11 to q13
+const LEVEL = SIDE + 'both wings held in a shallow V, each angled UP and slightly back at about thirty degrees above level, the near wing and the far wing pointing the same way and nearly parallel to each other, like an eagle soaring, with NO wing hanging down and NO wing held higher than the other.';
+for (const k of ['q11', 'q12', 'q13']) { WEAPONS['dragon' + k] = FLYPIC(LEVEL); REFS['dragon' + k] = ['dragong', 'dragonc0']; }
 // the headings between the side picture and the front and rear pictures: every one has three wing positions. The side picture facing left is dragonq0/3/4; these are the rest (the right-facing ones are the same turned about).
 //   1: front-left three-quarter (flying toward the viewer and to the viewer's left)   2: straight toward the viewer   6: straight away (from behind)   7: rear-left three-quarter (flying away to the viewer's left)
 const HEAD = {

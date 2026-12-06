@@ -29,10 +29,10 @@ const MOUTH = { x: 0.04, y: 0.465 };
 
 export function drawSkyFlight(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, art: CombatAssets, W: number, H: number, time: number): boolean {
   const s = e.sky, old = art.enemies.dragon?.frames, qraw = art.enemies.dragonq?.frames, uraw = art.enemies.dragonu?.frames, body0 = art.enemies.dragonb?.frames;
-  if (!s || !old || !body0 || body0.length < 1 || !qraw || qraw.length < 11 || !uraw || uraw.length < 8 || s.ph === undefined) return false;
+  if (!s || !old || !body0 || body0.length < 1 || !qraw || qraw.length < 12 || !uraw || uraw.length < 8 || s.ph === undefined) return false;
   const mode = s.mode;
   if (mode !== 'circle' && mode !== 'retreat') return false;
-  const side = [qraw[8], qraw[9], qraw[10]];            // (wings raised, level, swept down: each shows both wings the same way, so there is no wing up while another hangs)
+  const side = [qraw[8], qraw[11], qraw[10]];            // (wings raised, level, swept down: each shows both wings the same way, so there is no wing up while another hangs)
   const pic: Record<'L' | 'T' | 'A', HTMLImageElement> = { L: side[1], T: uraw[4], A: uraw[7] };
   const t = time + e.id * 1.37;
   const hgt = g.heightOf(e) * H;
