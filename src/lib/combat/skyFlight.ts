@@ -25,14 +25,15 @@ const flights = new WeakMap<object, Flight>();
 const angDist = (a: number, b: number): number => { let d = Math.abs(a - b) % 360; if (d > 180) d = 360 - d; return d; };
 
 /** Where the mouth is in the side picture (as a share of its width and height, the dragon facing left). */
-const MOUTH = { x: 0.012, y: 0.37 };
+const MOUTH = { x: 0.04, y: 0.465 };
 
 export function drawSkyFlight(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, art: CombatAssets, W: number, H: number, time: number): boolean {
   const s = e.sky, old = art.enemies.dragon?.frames, qraw = art.enemies.dragonq?.frames, uraw = art.enemies.dragonu?.frames, body0 = art.enemies.dragonb?.frames;
-  if (!s || !old || !body0 || body0.length < 1 || !qraw || qraw.length < 2 || !uraw || uraw.length < 8 || s.ph === undefined) return false;
+  if (!s || !old || !body0 || body0.length < 1 || !qraw || qraw.length < 11 || !uraw || uraw.length < 8 || s.ph === undefined) return false;
   const mode = s.mode;
   if (mode !== 'circle' && mode !== 'retreat') return false;
-  const pic: Record<'L' | 'T' | 'A', HTMLImageElement> = { L: qraw[1], T: uraw[4], A: uraw[7] };
+  const side = [qraw[8], qraw[9], qraw[10]];            // (wings raised, level, swept down: each shows both wings the same way, so there is no wing up while another hangs)
+  const pic: Record<'L' | 'T' | 'A', HTMLImageElement> = { L: side[1], T: uraw[4], A: uraw[7] };
   const t = time + e.id * 1.37;
   const hgt = g.heightOf(e) * H;
   const k = (hgt / old[0].naturalHeight) * 1.1;
@@ -48,12 +49,11 @@ export function drawSkyFlight(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, 
   const alpha = (Math.atan2(z, c) * 180) / Math.PI;
   let want: Code = CODES.reduce((best, cd) => (angDist(alpha, CENTRE[cd]) < angDist(alpha, CENTRE[best]) ? cd : best), 'L' as Code);
   if (retreating && joined < 0.5) want = 'T';   // (leaving an attack it climbs away facing you, and turns to the ring's way as it joins it)
-  const dt = Math.min(0.1, Math.max(0, time - (flights.get(e)?.last ?? time)));
   const fl = flights.get(e) ?? { code: want, from: null, q: 1, last: time };
   fl.last = time;
   // the picture changes only once the heading is clearly nearer the next (well past the half way mark), and the change is one soft blend
   if (want !== fl.code && fl.q >= 1 && (retreating || angDist(alpha, CENTRE[fl.code]) > 45)) { fl.from = fl.code; fl.code = want; fl.q = 0; }
-  if (fl.q < 1) fl.q = Math.min(1, fl.q + dt / 0.12);   // (only a hair of a blend, to hide the change of picture: the turning itself is done by pivoting, below)
+  fl.q = 1; fl.from = null;   // (no blend: the change of picture is instant; the turning itself is done by pivoting, below)
 
   // ---- the wings: a few beats, then a glide with a faint sway
   const cycle = 5.2, ph = t % cycle;
@@ -61,7 +61,10 @@ export function drawSkyFlight(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, 
   const breath = s.far ? seg(s.far.t, 0, 0.5) * (1 - seg(s.far.t, 2.3, 2.8)) : 0;
   const phase = t * (retreating ? 7.2 : 6.0);
   const power = Math.max(0.1, beating) * (1 - breath);
-  const lift = 0.5 * breath + 0.06;              // (rearing back to breathe, the wings are held up)
+  const lift = 0.5 * breath + 0.06;
+  // the side flip-book: up, level, down, level (a glide, or while it breathes, holds level)
+  const bt = (t * (retreating ? 1.15 : 0.95)) % 1;
+  const sideStep = breath > 0.05 || beating < 0.5 ? 1 : bt < 0.25 ? 0 : bt < 0.5 ? 1 : bt < 0.75 ? 2 : 1;              // (rearing back to breathe, the wings are held up)
 
   // ---- the place and size of it
   const tilt = (fl.code === 'L' || fl.code === 'R') ? -Math.sin(s.ph) * sgn * 0.06 : 0;
@@ -69,14 +72,16 @@ export function drawSkyFlight(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, 
   const pivot = (code: Code): number => { const d = ((alpha - CENTRE[code]) % 360 + 540) % 360 - 180; return (Math.max(-50, Math.min(50, d)) * Math.PI) / 180 * (code === 'L' || code === 'R' ? 0.5 : 0.3); };
   const draw = (code: Code, a: number) => {
     if (a <= 0.01) return;
-    const key = RIGOF[code], img = pic[key];
+    const key = RIGOF[code];
+    const isSide = key === 'L';
+    const img = isSide ? side[sideStep] : pic[key];
     const sc = (gw * WIDE[code]) / img.naturalWidth, h2 = img.naturalHeight * sc;
     ctx.save();
     ctx.globalAlpha *= a;
     ctx.translate(x, base + h2 * 0.04);
     ctx.rotate(tilt + (retreating && joined < 0.5 ? 0 : pivot(code)));
     ctx.scale(code === 'R' ? -sc : sc, sc);
-    drawRig(ctx, img, RIG[key], phase, power, lift);
+    if (isSide) ctx.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight, img.naturalWidth, img.naturalHeight); else drawRig(ctx, img, RIG[key], phase, power, lift);
     ctx.restore();
   };
   ctx.save();
@@ -95,7 +100,7 @@ export function drawSkyFlight(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, 
   // ---- breathing fire or frost down onto the city, from the mouth of the rearing dragon (side-on to you)
   const sideOn = fl.code === 'L' || fl.code === 'R';
   if (s.far && breath > 0.02 && sideOn && !(e as { noJet?: boolean }).noJet) {
-    const img = pic.L, sc = (gw * WIDE[fl.code]) / img.naturalWidth, w2 = img.naturalWidth * sc, h2 = img.naturalHeight * sc;
+    const img = side[1], sc = (gw * WIDE[fl.code]) / img.naturalWidth, w2 = img.naturalWidth * sc, h2 = img.naturalHeight * sc;
     const dir = fl.code === 'R' ? -1 : 1;
     const mx = x + (MOUTH.x - 0.5) * w2 * dir, my = base + h2 * 0.04 - h2 + MOUTH.y * h2;
     drawJet(ctx, mx, my, mx - W * 0.12 * dir, Math.min(H * 0.97, base + H * 0.3), s.far.kind, time, breath, Math.max(18, H * 0.03));

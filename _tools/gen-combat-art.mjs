@@ -117,6 +117,14 @@ const FLYQ = {
   q7: 'Braking in mid-air to hover, seen from the front: the wings flared wide and swept upward, the belly and talons thrust forward, the head raised, the tail low.',
 };
 for (const [k, v] of Object.entries(FLYQ)) { WEAPONS['dragonq' + k.slice(1)] = FLYPIC(v); REFS['dragonq' + k.slice(1)] = ['dragong', 'dragonc0']; }
+// the side pictures of the circling flight, made so each shows ONE state of the wings (both wings, the near one and the far one, held the same way: no wing up while the other hangs), for the beat as a flip-book of three
+const SIDE = 'Seen exactly from the SIDE, facing LEFT, FLYING IN MID-AIR (no ground, the legs tucked up under the belly), the neck stretched forward and the tail trailing straight behind. BOTH wings, the near one and the far one behind it, are in exactly the SAME position as each other: ';
+const FLYS = {
+  q8: SIDE + 'both wings raised high above its back at the top of a wing beat, membranes stretched, the wing tips pointing up and back.',
+  q9: SIDE + 'both wings spread wide and held level, out to the sides and slightly back, gliding like an eagle.',
+  q10: SIDE + 'both wings swept down and a little forward below its body at the bottom of a wing beat, membranes cupped.',
+};
+for (const [k, v] of Object.entries(FLYS)) { WEAPONS['dragon' + k] = FLYPIC(v); REFS['dragon' + k] = ['dragong', 'dragonc0']; }
 // the headings between the side picture and the front and rear pictures: every one has three wing positions. The side picture facing left is dragonq0/3/4; these are the rest (the right-facing ones are the same turned about).
 //   1: front-left three-quarter (flying toward the viewer and to the viewer's left)   2: straight toward the viewer   6: straight away (from behind)   7: rear-left three-quarter (flying away to the viewer's left)
 const HEAD = {

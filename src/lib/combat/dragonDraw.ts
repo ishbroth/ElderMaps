@@ -389,7 +389,7 @@ export function drawDragon(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, art
   // They are all drawn facing left; flying to the right shows them turned about (through edge-on, like the glide).
   const tf = art.enemies.dragont?.frames ?? [];
   const atkNow = !!atk;
-  const qSwoop = haveQ && (mode === 'swoop' || (mode === 'hover' && (s.hit ?? 0) === 0));
+  const qSwoop = haveQ && mode === 'swoop';   // (hovering in front of the player, between attacks, it is always the bobbing front pose with its wings gently beating)
   const qOff = qCircle || qSwoop;   // (the painted flight takes the place of the old poses)
   const diveW = !qOff && tf[1] && mode === 'swoop' && e.p < 0.74 ? 1 : 0;
   // (the wings stay flared the whole wait before its first attack, so the pose is cut once, into the attack, not flare then flap then rear back)
@@ -451,8 +451,8 @@ export function drawDragon(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, art
   }
   if (qSwoop) {
     // the swoop in: it stoops out of the sky (the glide, nose down), dives straight at you, comes in close with its claws out, and brakes in the air in front of you
-    const p0 = s.p0 ?? 0.12, prog = mode === 'swoop' ? Math.min(1, Math.max(0, (e.p - p0) / (0.86 - p0))) : 2;
-    const key = mode === 'hover' ? 'qs7' : prog < 0.22 ? 'qs1' : prog < 0.58 ? 'qs5' : 'qs6';
+    const p0 = s.p0 ?? 0.12, prog = Math.min(1, Math.max(0, (e.p - p0) / (0.86 - p0)));
+    const key = prog < 0.22 ? 'qs1' : prog < 0.58 ? 'qs5' : 'qs6';
     const idx = key === 'qs1' ? 1 : key === 'qs5' ? 5 : key === 'qs6' ? 6 : 7;
     parts.push({ key, w: 1, draw: (al) => placeQ(qf[idx], al, key === 'qs1' ? 0.98 : 0.92, key === 'qs1') });
   }
@@ -479,7 +479,8 @@ export function drawDragon(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, art
       if (top) { const punch = top.key === 'whip' ? 1 + 0.05 * (1 - seg(at, 0.95, 1.2)) : 1; ctx.save(); ctx.translate(cx, cy); ctx.scale(punch, punch); ctx.translate(-cx, -cy); top.draw(1); ctx.restore(); }
     } else {
       const close = (a: string, b2: string) => a.startsWith('c') && b2.startsWith('c');
-      const dur = (a: string, b2: string) => (close(a, b2) ? 0.075 : 0.16);
+      const dur = (_a: string, _b: string) => 0.001;   // (a change of pose is instant, like a frame of a film: no squeezing, no fading)
+      void close;
       const may = time - (ds.since ?? 0) > 0.6 || ds.pose.startsWith('c') || want.startsWith('c') || want.startsWith('q') || ds.pose.startsWith('q') || want === 'dive' || want === 'flare' || want === 'launch';
       if (ds.phase === 'idle' && want !== ds.pose && may) { ds.phase = 'close'; ds.next = want; ds.q = 0; }
       else if (ds.phase === 'open' && want !== ds.pose && may) { ds.phase = 'close'; ds.next = want; }
@@ -489,7 +490,7 @@ export function drawDragon(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, art
           ds.q = 1; ds.pose = ds.next ?? want; ds.next = null; ds.phase = 'open'; ds.since = time;
           // the new picture starts where the old one stood, as big as it was, and flies to its own place: a rearing dragon that is done breathing wheels up and away, not cut to a small one somewhere else
           const np = pivotOf(ds.pose);
-          if (ds.lp && ds.lh) ds.carry = { dx: ds.lp[0] - np.x, dy: ds.lp[1] - np.y, sc: Math.min(2.6, Math.max(0.4, ds.lh / np.h)), t: 0 };
+          void np;
         }
       } else if (ds.phase === 'open') {
         ds.q -= dtd / dur(ds.pose, want);

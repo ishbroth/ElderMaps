@@ -56,7 +56,7 @@ for (const name of names) {
   if (!fs.existsSync(file)) { console.log(name, 'missing'); continue; }
   const meta = await sharp(file).metadata();
   const W = meta.width, H = meta.height;
-  if (/^dragonc[0-9]$/.test(name) || /^dragont[0-9]$/.test(name) || /^dragonq[0-9]$/.test(name) || /^dragonr[0-9]$/.test(name) || /^dragonf[0-9]$/.test(name) || /^dragonu[0-9]{2}$/.test(name) || name === 'dragong') {
+  if (/^dragonc[0-9]$/.test(name) || /^dragont[0-9]$/.test(name) || /^dragonq[0-9]{1,2}$/.test(name) || /^dragonr[0-9]$/.test(name) || /^dragonf[0-9]$/.test(name) || /^dragonu[0-9]{2}$/.test(name) || name === 'dragong') {
     // one whole dragon in one picture (head, neck, body and wings together): kept whole, up to 760 px on its longer side
     const k = await keyed(file);
     for (let i = 0; i < k.data.length; i += 4) { const g = k.data[i + 1]; if (k.data[i + 2] > g + 12) k.data[i + 2] = g + 12; if (k.data[i] > g + 90 && k.data[i + 2] > 120) k.data[i] = g + 90; }
