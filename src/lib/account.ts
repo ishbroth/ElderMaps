@@ -59,7 +59,9 @@ export interface Account {
 
 export function useAccount(): Account {
   const [session, setSession] = useState<Session | null>(null);
-  const [loaded, setLoaded] = useState(!accountsEnabled);
+  // which account the record has been read for ('none' for nobody): the record counts as loaded only for the account that is signed in now, so right after a sign-in it is not taken for an empty one
+  const [loadedFor, setLoadedFor] = useState<string | null>(accountsEnabled ? null : 'none');
+  const loaded = !accountsEnabled || loadedFor === (session?.user.id ?? 'none');
   const [profile, setProfile] = useState<Profile | null>(null);
   const [home, setHome] = useState<Home | null>(null);
   const [balance, setBalance] = useState(0);
@@ -83,7 +85,7 @@ export function useAccount(): Account {
   const refresh = useCallback(async () => {
     if (!accountsEnabled) return;
     const s = (await db().auth.getSession()).data.session;
-    if (!s) { setProfile(null); setHome(null); setBalance(0); setLoot({}); setPack({ potions: 0, shouts: 0, dual: false }); setLoaded(true); return; }
+    if (!s) { setProfile(null); setHome(null); setBalance(0); setLoot({}); setPack({ potions: 0, shouts: 0, dual: false }); setLoadedFor('none'); return; }
     const [p, h, c, lb, pk, ds, cx, hn] = await Promise.all([
 
       db().from('profiles').select('character_name,character_type,character_sex,sigil_city,sigil_iso').eq('user_id', s.user.id).maybeSingle(),
@@ -104,7 +106,7 @@ export function useAccount(): Account {
     setBalance((c.data?.balance as number | undefined) ?? 0);
     setLoose((c.data as { loose?: number } | null)?.loose ?? 0);
     setPoints(Math.floor(((ds.data ?? []) as { points: number }[]).reduce((n, r) => n + (r.points ?? 0), 0) + ((cx.data as { tenths?: number } | null)?.tenths ?? 0) / 10));
-    setLoaded(true);
+    setLoadedFor(s.user.id);
   }, []);
 
   useEffect(() => { if (accountsEnabled) void refresh(); }, [session?.user.id, refresh]);

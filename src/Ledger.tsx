@@ -176,10 +176,10 @@ export default function Ledger({ mapSaveBlocked, onOpenPlaceId, mapCenter, accou
     }, 300);
     return () => { cancelled = true; window.clearTimeout(t); };
   }, [placeQuery]);
-  const [view, setView] = useState<'near' | 'found'>('near');
+  const [view] = useState<'near' | 'found'>('near');
   /** The completed list: the newest first, or the nearest first. */
   const [doneSort, setDoneSort] = useState<'time' | 'dist'>('time');
-  const [query, setQuery] = useState('');
+  const [query] = useState('');
   const list = useMemo(() => {
     const q = query.trim().toLowerCase();
     return [...found].reverse().filter((s) => (!q || s.name.toLowerCase().includes(q) || s.real.toLowerCase().includes(q)));
@@ -276,13 +276,9 @@ export default function Ledger({ mapSaveBlocked, onOpenPlaceId, mapCenter, accou
       <div className="em-ledger-body">
         {tab === 'quests' && (
           <>
-            <div className="em-ledger-tools">
-              <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={view === 'near' ? (legendName ? 'Find in ' + legendName : 'Find among the places about') : 'Find among your places'} aria-label="Find a place" />
-              <button type="button" className={view === 'found' ? 'on' : ''} onClick={() => setView(view === 'near' ? 'found' : 'near')}>{view === 'near' ? 'ABOUT' : 'FOUND'}</button>
-            </div>
             {view === 'near' ? (
               <>
-                <p className="em-fine em-quest-head">{legendName ? 'INSIDE ' + legendName.toUpperCase() : 'ABOUT YOU ON THE MAP'}</p>
+                {legendName && <p className="em-fine em-quest-head">{'INSIDE ' + legendName.toUpperCase()}</p>}
                 {sections.map((sec) => (
                   sec.rows.length > 0 && (
                     <div key={sec.id} className="em-quest-sec">
