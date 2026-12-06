@@ -1304,7 +1304,9 @@ export default function App() {
     roadLayers.current = {};
   }, []);
 
+  const [arrivedUi, setArrivedUi] = useState(false);
   const endTrip = useCallback(() => {
+    setArrivedUi(false);
     stopSpeaking();
     setBuildingHeading(null); if (!localRef.current) { skinLayer.current?.detach(); skinLayer.current = null; }
     clearRoad();
@@ -1336,6 +1338,7 @@ export default function App() {
   function arrive(to: Spot) {
     if (arrived.current) return; // (every position fix near the end came here, and the line was started over each time)
     arrived.current = true;
+    setArrivedUi(true);
     buzz('success');
     discover(to);
     say(`YOU HAVE ARRIVED AT ${to.name.toUpperCase()}`);
@@ -1833,7 +1836,7 @@ export default function App() {
                 <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="13.5" cy="4.2" r="1.9" fill="currentColor" /><path d="M12.6 8.6 11 14.2M12.6 9.6 9.2 12.4M12.8 9.6l3.6 2.4M11 14.2l-3 7M11 14.2l3.4 3.2.8 4" /></svg>
               </button>
               {!trip.gps && <button type="button" className="em-btn em-btn-ghost" onClick={nextStep}>NEXT</button>}
-              <button type="button" className="em-btn" onClick={endEarly}>END</button>
+              <button type="button" className={'em-btn' + (arrivedUi ? ' em-nav-arrived' : '')} onClick={endEarly}>{arrivedUi ? 'ARRIVED' : 'END'}</button>
             </div>
           </div>
           );
