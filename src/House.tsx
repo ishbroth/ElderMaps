@@ -81,29 +81,21 @@ function floorOf(src: string): Floor {
   const m = /house\/([a-z]+)\/([a-z]+)\.webp/.exec(src);
   const t = m ? HOUSE_FLOORS[`${m[1]}/${m[2]}`] : undefined;
   let fl = GUIDE_FLOOR;
-  if (t) { const [xl, xr, yl, yk] = t, cx = (xl + xr) / 2, wp = xr - xl; fl = { back: [cx, yk], right: [xr, yl], front: [cx, yl + wp / 4], left: [xl, yl] }; }
+  if (t) { const [xl, xr, yl, yk0] = t, cx = (xl + xr) / 2, wp = xr - xl, yk = Math.max(yl - wp / 4 - 30, Math.min(yl - wp / 4 + 70, yk0)); fl = { back: [cx, yk], right: [xr, yl], front: [cx, yl + wp / 4], left: [xl, yl] }; }
   FLOORS.set(src, fl);
   return fl;
 }
 type Pt = [number, number];
-/** The perspective map that carries four spots of a picture to four spots of the screen (the picture's painted floor onto its footprint): [h11 h12 h13 h21 h22 h23 h31 h32]. */
-function homography(src: Pt[], dst: Pt[]): number[] {
-  const A: number[][] = [], b: number[] = [];
-  for (let i = 0; i < 4; i++) {
-    const [x, y] = src[i], [u, v] = dst[i];
-    A.push([x, y, 1, 0, 0, 0, -u * x, -u * y]); b.push(u);
-    A.push([0, 0, 0, x, y, 1, -v * x, -v * y]); b.push(v);
-  }
-  for (let c = 0; c < 8; c++) {
-    let p = c;
-    for (let r = c + 1; r < 8; r++) if (Math.abs(A[r][c]) > Math.abs(A[p][c])) p = r;
-    [A[c], A[p]] = [A[p], A[c]]; [b[c], b[p]] = [b[p], b[c]];
-    for (let r = 0; r < 8; r++) { if (r === c) continue; const q = A[r][c] / A[c][c]; for (let k = c; k < 8; k++) A[r][k] -= q * A[c][k]; b[r] -= q * b[c]; }
-  }
-  return b.map((v, i) => v / A[i][i]);
+const det3 = (m: number[][]): number => m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
+/** The flat map (CSS matrix a b c d e f) that carries three spots of a picture to three spots of the screen. */
+function affineOf(p: Pt[], t: Pt[]): number[] {
+  const M = [[p[0][0], p[0][1], 1], [p[1][0], p[1][1], 1], [p[2][0], p[2][1], 1]], d = det3(M);
+  const solve = (v: number[]): number[] => [0, 1, 2].map((i) => det3(M.map((r, j) => r.map((c, k) => (k === i ? v[j] : c)))) / d);
+  const [a, c, e] = solve([t[0][0], t[1][0], t[2][0]]), [b, dd, ff] = solve([t[0][1], t[1][1], t[2][1]]);
+  return [a, b, c, dd, e, ff];
 }
-const applyH = (h: number[], [x, y]: Pt): Pt => { const w = h[6] * x + h[7] * y + 1; return [(h[0] * x + h[1] * y + h[2]) / w, (h[3] * x + h[4] * y + h[5]) / w]; };
-const matrix3d = (h: number[]): string => `matrix3d(${h[0]},${h[3]},0,${h[6]},${h[1]},${h[4]},0,${h[7]},0,0,1,0,${h[2]},${h[5]},0,1)`;
+const applyA = (m: number[], [x, y]: Pt): Pt => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
+const invertA = (m: number[]): number[] => { const det = m[0] * m[3] - m[1] * m[2], a = m[3] / det, b = -m[1] / det, c = -m[2] / det, d = m[0] / det; return [a, b, c, d, -(a * m[4] + c * m[5]), -(b * m[4] + d * m[5])]; };
 /** The convex hull of some points. */
 function hull(q: Pt[]): Pt[] {
   const p = [...q].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
@@ -790,7 +782,7 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
     const u = (pR[0] - pL[0]) / 2, k = u / 400;
     const B = S(rc.x, rc.y), R = S(rc.x + rc.w, rc.y), L = S(rc.x, rc.y + rc.d), Fr = S(rc.x + rc.w, rc.y + rc.d);
     const scrR = vertical ? L : R, scrL = vertical ? R : L;
-    const H = homography([pB, pR, pF, pL], [B, scrR, Fr, scrL]), Hi = homography([B, scrR, Fr, scrL], [pB, pR, pF, pL]);
+    const mA = affineOf([pB, pR, pL], [B, scrR, scrL]), mF = affineOf([pF, pR, pL], [Fr, scrR, scrL]), iA = invertA(mA), iF = invertA(mF);
     const WSp = WS / k, kp = keep * k;
     const style = (t: string, clip: string) => ({ left: 0, top: 0, transformOrigin: '0 0', transform: t, clipPath: clip });
     const img = (t: string, clip: string, key: string) => <img key={key} className="em-bldg-img" src={src} onError={fallback} alt="" draggable={false} style={style(t, clip)} />;
@@ -798,7 +790,16 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
     const wallClip = (pEnd: Pt, spans: [number, number][]): string => spans.map(([t0, t1]) => { const A: Pt = [pB[0] + t0 * (pEnd[0] - pB[0]), pB[1] + t0 * (pEnd[1] - pB[1])], C: Pt = [pB[0] + t1 * (pEnd[0] - pB[0]), pB[1] + t1 * (pEnd[1] - pB[1])]; return `M ${A[0]} ${A[1]} L ${C[0]} ${C[1]} L ${C[0]} ${C[1] - kp} L ${A[0]} ${A[1] - kp} Z`; }).join(' ');
     const whole = [[rc.x, rc.y], [rc.x + rc.w, rc.y], [rc.x + rc.w, rc.y + rc.d], [rc.x, rc.y + rc.d]] as Pt[];
     /** The floor, or a piece of it (a polygon in world measures), with the slab under its front edges straight down on the screen. */
-    const floorImg = (key: string, poly: Pt[] = whole) => { const sc = poly.map(([x, y]) => S(x, y)); const h = hull([...sc, ...sc.map(([a, b]) => [a, b + SLAB] as Pt)]); return img(matrix3d(H), `path("M ${h.map((q) => applyH(Hi, q).map((n) => n.toFixed(1)).join(' ')).join(' L ')} Z")`, key); };
+    const polyCss = (pts: Pt[]): string => `polygon(${pts.map((q) => `${q[0].toFixed(1)}px ${q[1].toFixed(1)}px`).join(', ')})`;
+    const floorImg = (key: string, poly: Pt[] = whole) => {
+      const sc = poly.map(([x, y]) => S(x, y)); const h = hull([...sc, ...sc.map(([a, b]) => [a, b + SLAB] as Pt)]);
+      const pathIn = (inv: number[]) => `path("M ${h.map((q) => applyA(inv, q).map((n) => n.toFixed(1)).join(' ')).join(' L ')} Z")`;
+      const mat = (m: number[]) => `matrix(${m.join(',')})`;
+      const back: Pt[] = [B, [scrR[0], scrR[1] + 1.5], [scrL[0], scrL[1] + 1.5]];                       // (the back triangle of the floor)
+      const front: Pt[] = [scrL, scrR, [scrR[0], scrR[1] + SLAB], [Fr[0], Fr[1] + SLAB], [scrL[0], scrL[1] + SLAB]];   // (the front triangle, with the slab under it)
+      const one = (k: string, area: Pt[], m: number[], inv: number[]) => <div key={k} style={{ position: 'absolute', left: 0, top: 0, width: 0, height: 0, clipPath: polyCss(area) }}>{img(mat(m), pathIn(inv), k + 'i')}</div>;
+      return <Fragment key={key}>{one(key + 'a', back, mA, iA)}{one(key + 'b', front, mF, iF)}</Fragment>;
+    };
     /** The wall at the picture's left (its spans as fractions of the edge), and the one at its right. */
     const leftImg = (key: string, spans: [number, number][] = [[0, 1]]) => spans.length ? img(wallM(pL, scrL), `path("${wallClip(pL, spans)}")`, key) : null;
     const rightImg = (key: string, spans: [number, number][] = [[0, 1]]) => spans.length ? img(wallM(pR, scrR), `path("${wallClip(pR, spans)}")`, key) : null;
