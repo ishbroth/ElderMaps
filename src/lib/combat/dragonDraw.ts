@@ -265,11 +265,11 @@ function attackPose(kind: 'bite' | 'breath', t: number): AttackPose {
     // it rears back, then the whole body comes forward at you, the face turned to you and tilting as the jaws open, and bites. Every picture melts into the next quickly (two different poses shown together look like a ghost, so it is only a moment)
     // and the movement (how big, how near, how tilted) runs along one smooth curve, so nothing starts or stops between the stances.
     // reared back (c0) -> the neck going forward, the jaws beginning to open (c4) -> the lunge, jaws wide (c1) -> the jaws closing (c5) -> the bite (c2) -> back
-    const into = seg(t, 0, 0.3), a4 = seg(t, 0.7, 0.84), a1 = seg(t, 0.84, 0.97), a5 = seg(t, 1.04, 1.11), a2 = seg(t, 1.11, 1.18), out = seg(t, 1.45, 1.63), home = seg(t, 1.8, 1.96);
+    const into = seg(t, 0, 0.3), a4 = seg(t, 0.8, 0.86), a1 = seg(t, 0.86, 0.97), a5 = seg(t, 1.04, 1.11), a2 = seg(t, 1.11, 1.18), out = seg(t, 1.45, 1.63), home = seg(t, 1.8, 1.96);
     w.r = (1 - into) + home; w.c0 = into * (1 - a4) + out * (1 - home); w.c4 = a4 * (1 - a1); w.c1 = a1 * (1 - a5); w.c5 = a5 * (1 - a2); w.c2 = a2 * (1 - out);
-    scale = curve([[0, 1], [0.3, 0.95], [0.75, 0.92], [0.98, 1.5], [1.12, 1.6], [1.3, 1.45], [1.6, 1.12], [2, 1.05]], t);
-    toward = curve([[0, 0], [0.7, 0], [0.98, 1], [1.2, 1], [1.62, 0.05], [2, 0]], t);
-    rot = curve([[0, 0], [0.75, 0], [0.92, -0.1], [1.12, 0.16], [1.6, 0.02], [2, 0]], t);
+    scale = curve([[0, 1], [0.3, 0.95], [0.86, 0.95], [0.98, 1.5], [1.12, 1.6], [1.3, 1.45], [1.6, 1.12], [2, 1.05]], t);
+    toward = curve([[0, 0], [0.86, 0], [0.98, 1], [1.2, 1], [1.62, 0.05], [2, 0]], t);
+    rot = curve([[0, 0], [0.86, 0], [0.95, -0.1], [1.12, 0.16], [1.6, 0.02], [2, 0]], t);
   } else {
     // it stays reared back, and only the head comes forward a little and drops as the mouth opens to breathe
     const into = seg(t, 0, 0.3), open = seg(t, 0.45, 0.75), close = seg(t, 2.3, 2.55), home = seg(t, 2.65, 2.9);
@@ -376,7 +376,8 @@ export function drawDragon(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, art
     gs.turn = undefined;
   } else {
     // otherwise turning about is a turn, not a flip: the profile narrows, the dragon shows its front for a moment, and the profile opens out facing the other way (a second, never a frame)
-    if (!gs.turn && !s.far && !ap && !atk && faceDir !== gs.face) gs.turn = { t: 0, from: gs.face, to: faceDir };
+    if (mode === 'hover' || mode === 'swoop') gs.turn = undefined;
+    if (!gs.turn && mode !== 'hover' && mode !== 'swoop' && !s.far && !ap && !atk && faceDir !== gs.face) gs.turn = { t: 0, from: gs.face, to: faceDir };
     if (gs.turn) { gs.turn.t += dtG / 1.0; if (gs.turn.t >= 1 || s.far || ap || atk) { gs.face = gs.turn.to; gs.turn = undefined; } }
   }
   const tt = gs.turn ? gs.turn.t : 0;

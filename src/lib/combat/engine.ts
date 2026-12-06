@@ -567,13 +567,13 @@ export class Game {
       }
       s.attacking = !!s.atk; s.bite = s.atk === 'bite' ? Math.min(1, (s.atkT ?? 0) / 1.2) : 0;
       // it leaves when it has had its few attacks (never half way through one)
-      if (!s.atk && s.t >= 8.5) { s.mode = 'retreat'; s.t = 0; s.attacking = false; s.bite = 0; s.u0 = e.u; s.p0 = e.p; s.ph = Math.asin(Math.max(-1, Math.min(1, (e.u - 0.5) / amp))); s.vel = 0.4 * (s.dir ?? 1); }
+      if (!s.atk && s.t >= 8.5) { s.mode = 'retreat'; s.t = 0; s.attacking = false; s.bite = 0; s.u0 = e.u; s.p0 = e.p; { const left = e.u < 0.5; s.dir = left ? 1 : -1; s.ph = left ? -1.3 : 1.3; s.vel = 0.4 * s.dir; } }
     } else {
       // it climbs away along a curve that ends on the ring, at the point of the ring it would be at: the same path, so there is nothing to jump when it joins the circle
       const r = ring(s.ph, s.dp);
       // with each beat of its wings it surges upward and between beats it hangs: a few powerful flaps carry it back up
-      const surge = 0.35 + 1.3 * Math.max(0, Math.sin(s.t * Math.PI * 2 * 0.95 - 0.6));
-      e.p = Math.max(r.p, e.p - (dt / 2.4) * surge);
+      const surge = 0.6 + 0.7 * Math.max(0, Math.sin(s.t * Math.PI * 2 * 0.95 - 0.6));   // (a steady, rowing climb: not a vacuum)
+      e.p = Math.max(r.p, e.p - (dt / 6.5) * surge);
       const prog = Math.min(1, Math.max(0, ((s.p0 ?? 0.86) - e.p) / Math.max(0.01, (s.p0 ?? 0.86) - r.p)));
       const q = prog * prog * (3 - 2 * prog);
       const vLine = s.baseV + (0.84 - s.baseV) * ((e.p - 0.12) / 0.74);

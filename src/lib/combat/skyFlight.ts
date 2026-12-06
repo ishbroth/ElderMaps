@@ -20,7 +20,7 @@ const WIDE: Record<Code, number> = { L: 0.98, R: 0.98, T: 0.84, A: 0.88 };
 /** Which picture, and which rig, each heading uses (R is L turned about). */
 const RIGOF: Record<Code, 'L' | 'T' | 'A'> = { L: 'L', R: 'L', T: 'T', A: 'A' };
 
-interface Flight { code: Code; from: Code | null; q: number; last: number }
+interface Flight { code: Code; from: Code | null; q: number; last: number; rot?: number }
 const flights = new WeakMap<object, Flight>();
 const angDist = (a: number, b: number): number => { let d = Math.abs(a - b) % 360; if (d > 180) d = 360 - d; return d; };
 
@@ -50,6 +50,7 @@ export function drawSkyFlight(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, 
   let want: Code = CODES.reduce((best, cd) => (angDist(alpha, CENTRE[cd]) < angDist(alpha, CENTRE[best]) ? cd : best), 'L' as Code);
   if (retreating && joined < 0.5) want = 'T';   // (leaving an attack it climbs away facing you, and turns to the ring's way as it joins it)
   const fl = flights.get(e) ?? { code: want, from: null, q: 1, last: time };
+  const lastAt = fl.last;
   fl.last = time;
   // the picture changes only once the heading is clearly nearer the next (well past the half way mark), and the change is one soft blend
   if (want !== fl.code && fl.q >= 1 && (retreating || angDist(alpha, CENTRE[fl.code]) > 45)) { fl.from = fl.code; fl.code = want; fl.q = 0; }
@@ -69,19 +70,23 @@ export function drawSkyFlight(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, 
   // ---- the place and size of it
   const tilt = (fl.code === 'L' || fl.code === 'R') ? -Math.sin(s.ph) * sgn * 0.06 : 0;
   /** Round a corner the picture is turned on a pivot, like a compass needle, toward where it is going (nose down as it comes round toward you, up as it goes away), until it is nearer the next picture. */
-  const pivot = (code: Code): number => { const d = ((alpha - CENTRE[code]) % 360 + 540) % 360 - 180; return (Math.max(-50, Math.min(50, d)) * Math.PI) / 180 * (code === 'L' || code === 'R' ? 0.28 : 0.3); };
+  const pivot = (code: Code): number => { const d = ((alpha - CENTRE[code]) % 360 + 540) % 360 - 180; return (Math.max(-50, Math.min(50, d)) * Math.PI) / 180 * (code === 'L' || code === 'R' ? 0.34 : 0.3); };
+  // the lean it has now is eased toward the lean the heading asks for (so a change of picture never jumps in angle), and is turned about the middle of the body so the head leads into the curve
+  const wantRot = (fl.code === 'T' && !retreating) ? Math.max(-0.7, Math.min(0.7, c * 0.75)) : tilt + (retreating && joined < 0.5 ? 0 : pivot(fl.code));
+  const dtR = Math.min(0.1, Math.max(0.001, time - lastAt));
+  fl.rot = (fl.rot ?? wantRot) + (wantRot - (fl.rot ?? wantRot)) * Math.min(1, dtR * 9);
   const draw = (code: Code, a: number) => {
     if (a <= 0.01) return;
     const key = RIGOF[code];
     const isSide = key === 'L';
     // coming round toward you it is the swooping dive pose (the wings swept back, the head down toward you), banked into the turn; going away it is seen from behind
-    const dive = key === 'T';
+    const dive = key === 'T' && !retreating;
     const img = isSide ? side[sideStep] : dive ? qraw[5] : pic[key];
     const sc = (gw * WIDE[code]) / img.naturalWidth, h2 = img.naturalHeight * sc;
     ctx.save();
     ctx.globalAlpha *= a;
     ctx.translate(x, base + h2 * 0.04);
-    if (dive) { ctx.translate(0, -h2 * 0.5); ctx.rotate(Math.max(-0.7, Math.min(0.7, c * 0.75))); ctx.translate(0, h2 * 0.5); } else ctx.rotate(tilt + (retreating && joined < 0.5 ? 0 : pivot(code)));
+    ctx.translate(0, -h2 * 0.5); ctx.rotate(fl.rot ?? 0); ctx.translate(0, h2 * 0.5);
     ctx.scale(code === 'R' ? -sc : sc, sc);
     if (dive) ctx.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight, img.naturalWidth, img.naturalHeight); else if (isSide) ctx.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight, img.naturalWidth, img.naturalHeight); else drawRig(ctx, img, RIG[key], phase, power, lift);
     ctx.restore();

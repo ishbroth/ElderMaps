@@ -791,11 +791,13 @@ export default function App() {
         // (a clear miss: two fixes running; a road running beside the plotted one, a service road next to a highway, sits only a few lanes off: it is told by staying that far off for several fixes while really moving)
         // (the phone's own accuracy reading sets how much a miss counts for: a poor reading (a block or more off) is not taken for leaving the road, and a good one is held to a tighter line)
         const acc = Number.isFinite(fix.accuracy) && fix.accuracy > 0 ? fix.accuracy : 15, poor = acc > 120;
-        const onFar = snapToRoute(t.route, here, Math.max(34, Math.min(75, acc * 1.8))), onNear = snapToRoute(t.route, here, Math.max(16, Math.min(32, acc)));
+        // (riding: a clear miss, or a road beside the plotted one told by staying a few lanes off for several readings; walking: held to a tight line, since a walker's path is exact)
+        const foot = !!t.walking;
+        const onFar = snapToRoute(t.route, here, foot ? Math.max(12, Math.min(30, acc * 1.2)) : Math.max(30, Math.min(75, acc * 1.8))), onNear = foot ? onFar : snapToRoute(t.route, here, Math.max(12, Math.min(26, acc)));
         if (poor) { /* a reading this loose says little about the road */ }
         else if (!onFar) offCount.current += 1; else offCount.current = 0;
-        if (!poor && onFar && !onNear && speedRef.current > 3) nearOff.current += 1; else if (!poor) nearOff.current = 0;
-        if ((offCount.current >= 2 || nearOff.current >= 5) && !rerouting.current && Date.now() - lastReroute.current > 6000) { nearOff.current = 0; void rerouteFrom(here); }
+        if (!poor && !foot && onFar && !onNear && speedRef.current > 3) nearOff.current += 1; else if (!poor) nearOff.current = 0;
+        if ((offCount.current >= (foot ? 3 : 2) || nearOff.current >= 5) && !rerouting.current && Date.now() - lastReroute.current > (foot ? 8000 : 6000)) { nearOff.current = 0; void rerouteFrom(here); }
         const p = progressAlong(t.route, here);
         { const now = Date.now(), lf = lastFixAt.current; if (lf && now - lf.t > 400) { const v = distanceMeters(lf.pos, here) / ((now - lf.t) / 1000); speedRef.current = speedRef.current ? speedRef.current * 0.6 + v * 0.4 : v; lastFixAt.current = { pos: here, t: now }; } else if (!lf) lastFixAt.current = { pos: here, t: now }; }
         setTrip({ ...t, step: p.step, toTurn: p.toTurn, remaining: p.remaining, gps: true });
