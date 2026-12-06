@@ -789,17 +789,22 @@ export default function App() {
       if (t) {
         // off the plotted road for a few fixes running (a different turn was taken): the road is found again from where the rider is
         // (a clear miss: two fixes running; a road running beside the plotted one, a service road next to a highway, sits only a few lanes off: it is told by staying that far off for several fixes while really moving)
-        const onFar = snapToRoute(t.route, here, 34), onNear = snapToRoute(t.route, here, 16);
-        if (!onFar) offCount.current += 1; else offCount.current = 0;
-        if (onFar && !onNear && speedRef.current > 3) nearOff.current += 1; else nearOff.current = 0;
+        // (the phone's own accuracy reading sets how much a miss counts for: a poor reading (a block or more off) is not taken for leaving the road, and a good one is held to a tighter line)
+        const acc = Number.isFinite(fix.accuracy) && fix.accuracy > 0 ? fix.accuracy : 15, poor = acc > 120;
+        const onFar = snapToRoute(t.route, here, Math.max(34, Math.min(75, acc * 1.8))), onNear = snapToRoute(t.route, here, Math.max(16, Math.min(32, acc)));
+        if (poor) { /* a reading this loose says little about the road */ }
+        else if (!onFar) offCount.current += 1; else offCount.current = 0;
+        if (!poor && onFar && !onNear && speedRef.current > 3) nearOff.current += 1; else if (!poor) nearOff.current = 0;
         if ((offCount.current >= 2 || nearOff.current >= 5) && !rerouting.current && Date.now() - lastReroute.current > 6000) { nearOff.current = 0; void rerouteFrom(here); }
         const p = progressAlong(t.route, here);
         { const now = Date.now(), lf = lastFixAt.current; if (lf && now - lf.t > 400) { const v = distanceMeters(lf.pos, here) / ((now - lf.t) / 1000); speedRef.current = speedRef.current ? speedRef.current * 0.6 + v * 0.4 : v; lastFixAt.current = { pos: here, t: now }; } else if (!lf) lastFixAt.current = { pos: here, t: now }; }
         setTrip({ ...t, step: p.step, toTurn: p.toTurn, remaining: p.remaining, gps: true });
         // the rider is drawn ON the road: a reading a few metres to one side is put on the road itself
-        const onRoad = snapToRoute(t.route, here, 30)?.point ?? here;
+        // (riding, the mark is put on the road within what the reading's accuracy allows; walking it stays where the phone says, since a walker is as often on the pavement beside the road as on it)
+        const snapR = t.walking ? 0 : Math.max(22, Math.min(45, acc * 1.5)), onTheRoad = snapR > 0 ? snapToRoute(t.route, here, snapR) : null;
+        const onRoad = onTheRoad?.point ?? here;
         roadLayers.current.me?.setPosition(onRoad);
-        aimRef.current(onRoad, !snapToRoute(t.route, here, 30) && moveBearing.current !== null ? moveBearing.current : undefined);
+        aimRef.current(onRoad, !snapToRoute(t.route, here, Math.max(30, snapR)) && moveBearing.current !== null ? moveBearing.current : undefined);
         if (followCam.current) mapRef.current?.panTo(onRoad);
         if (lastHere.current && distanceMeters(lastHere.current, here) > 4) { moveBearing.current = bearingBetween(lastHere.current, here); faceRider(moveBearing.current); lastHere.current = here; } else if (!lastHere.current) lastHere.current = here;
         if (p.remaining < Math.max(18, Math.min(32, speedRef.current * 1.5))) arrive(t.to);
