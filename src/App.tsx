@@ -55,7 +55,7 @@ import { savedFaceIds } from './lib/faceid';
 import { buzz, hapticsEnabled, setHapticsEnabled } from './lib/haptics';
 import VoiceButton from './VoiceButton';
 import HorseRider from './HorseRider';
-import { aheadLine, nordify, recalcLine, setVoiceEnabled, speak, stopSpeaking, voiceAvailable, voiceEnabled } from './lib/voice';
+import { aheadLine, distanceSaid, nordify, recalcLine, setVoiceEnabled, speak, stopSpeaking, voiceAvailable, voiceEnabled } from './lib/voice';
 import { loadWorld, type Metro, type World } from './lib/world';
 import TornFrame from './TornFrame';
 import TintLayer from './TintLayer';
@@ -1527,13 +1527,14 @@ export default function App() {
     if (!step) return;
     const next = trip.route.steps[trip.step + 1];
     const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x));
+    const TRIV = /^(continue( straight| on| onto)?|keep (straight|going)|head (out|straight))/i;   // (a 'continue on' is never said: there is no other way to go)
     if (stage.current.step !== trip.step) {
       const first = stage.current.step === -1, missed = stage.current.step === trip.step - 1 && stage.current.n < 3;
       stage.current = { step: trip.step, n: 0 };
       const endStep = /destination|^arrive|you have arrived/i.test(step.text);   // (the last step's words are not said as it begins: 'ahead' is said as the end nears, and 'arrived' only on arriving)
       if (endStep) { /* nothing yet */ }
-      else if (first) speak(`${nordify(step.text)}.`);
-      else if (missed || !trip.gps) speak(nordify(step.text));
+      else if (first) speak(`${nordify(step.text)}.${TRIV.test(step.text) ? '' : ` Then ${distanceSaid(step.meters)}.`}`);
+      else if ((missed || !trip.gps) && !TRIV.test(step.text)) speak(nordify(step.text));
       return;
     }
     if (!trip.gps || !next) return;
@@ -1544,6 +1545,7 @@ export default function App() {
     const far = big ? 805 : 0, near = big ? 150 : clamp(v * 3.5, 40, 60);
     const last = /destination|^arrive/i.test(next.text) || trip.step + 1 >= trip.route.steps.length;   // (the end of the road is said as 'ahead', and 'arrived' only when it is)
     if (last) { if (d < near && n < 2) { stage.current.n = 2; speak(aheadLine(d)); } return; }
+    if (TRIV.test(next.text)) return;
     if (d < near && n < 2) { stage.current.n = 3; speak(`In ${big ? 'five hundred feet' : '150 feet'}, ${nordify(next.text)}.`); }
     else if (big && d < far && d > near + 80 && n < 1) { stage.current.n = 1; speak(`In half a mile, ${nordify(next.text)}`); }
   }, [trip]);
