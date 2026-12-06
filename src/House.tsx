@@ -4,7 +4,7 @@ import type { Account } from './lib/account';
 import { db } from './lib/account';
 import {
   MAX_VACATIONS, COLS, ENTRY_AT, LEVELS, ROOM_DEFS, reachable, twinsOf, ROWS, openCell, stairDir, applyBuild, applyDemolish, applyFurnish, applyPlace, buildRecipe, checkIn, hasWayDown, hasWayUp, newVault, slotOf, INSTRUMENTS, INSTRUMENT_NAMES, furnishRecipe, furnitureOf, hasDecon, isDoorCell, normalize, roomAt, roomDef, stairOptions, whyNotBuild, whyNotDemolish,
-  applySettler, applyRename, moodAt, settlersWaiting,
+  applySettler, applyRename, applyEntryStyle, entryStyleRecipe, moodAt, settlersWaiting,
   type Face, type LootBag, type RoomType, type StairDir, type StairShape, type VaultHome, type VaultRoom,
 } from './lib/house';
 import { LOOT } from './lib/loot';
@@ -79,23 +79,90 @@ function floorOf(src: string): Floor {
   const have = FLOORS.get(src);
   if (have) return have;
   const m = /house\/([a-z]+)\/([a-z]+)\.webp/.exec(src);
-  const t = m ? HOUSE_FLOORS[`${m[1]}/${m[2]}`] : undefined;
+  const t = m ? HOUSE_FLOORS[`${m[1]}/${m[2]}`] ?? (m[1] !== 'nordic' ? HOUSE_FLOORS[`nordic/${m[2]}`] : undefined) : undefined;
   let fl = GUIDE_FLOOR;
-  if (t) { const [xl, xr, yl, yk0] = t, cx = (xl + xr) / 2, wp = xr - xl, yk = Math.max(yl - wp / 4 - 30, Math.min(yl - wp / 4 + 70, yk0)); fl = { back: [cx, yk], right: [xr, yl], front: [cx, yl + wp / 4], left: [xl, yl] }; }
+  if (t) { const [xl, xr, yl, yk0] = t, cx = (xl + xr) / 2, wp = xr - xl, yk = Math.max(yl - wp / 4 - 40, Math.min(yl - wp / 4 + 130, yk0)); fl = { back: [cx, yk], right: [xr, yl], front: [cx, yl + wp / 4], left: [xl, yl] }; }
   FLOORS.set(src, fl);
   return fl;
 }
 type Pt = [number, number];
-const det3 = (m: number[][]): number => m[0][0] * (m[1][1] * m[2][2] - m[1][2] * m[2][1]) - m[0][1] * (m[1][0] * m[2][2] - m[1][2] * m[2][0]) + m[0][2] * (m[1][0] * m[2][1] - m[1][1] * m[2][0]);
-/** The flat map (CSS matrix a b c d e f) that carries three spots of a picture to three spots of the screen. */
-function affineOf(p: Pt[], t: Pt[]): number[] {
-  const M = [[p[0][0], p[0][1], 1], [p[1][0], p[1][1], 1], [p[2][0], p[2][1], 1]], d = det3(M);
-  const solve = (v: number[]): number[] => [0, 1, 2].map((i) => det3(M.map((r, j) => r.map((c, k) => (k === i ? v[j] : c)))) / d);
-  const [a, c, e] = solve([t[0][0], t[1][0], t[2][0]]), [b, dd, ff] = solve([t[0][1], t[1][1], t[2][1]]);
-  return [a, b, c, dd, e, ff];
+/** The perspective map that carries four spots of one flat picture to four spots of another: [h11 h12 h13 h21 h22 h23 h31 h32]. */
+function homography(src: Pt[], dst: Pt[]): number[] {
+  const A: number[][] = [], b: number[] = [];
+  for (let i = 0; i < 4; i++) {
+    const [x, y] = src[i], [u, v] = dst[i];
+    A.push([x, y, 1, 0, 0, 0, -u * x, -u * y]); b.push(u);
+    A.push([0, 0, 0, x, y, 1, -v * x, -v * y]); b.push(v);
+  }
+  for (let c = 0; c < 8; c++) {
+    let p = c;
+    for (let r = c + 1; r < 8; r++) if (Math.abs(A[r][c]) > Math.abs(A[p][c])) p = r;
+    [A[c], A[p]] = [A[p], A[c]]; [b[c], b[p]] = [b[p], b[c]];
+    for (let r = 0; r < 8; r++) { if (r === c) continue; const q = A[r][c] / A[c][c]; for (let k = c; k < 8; k++) A[r][k] -= q * A[c][k]; b[r] -= q * b[c]; }
+  }
+  return b.map((v, i) => v / A[i][i]);
 }
-const applyA = (m: number[], [x, y]: Pt): Pt => [m[0] * x + m[2] * y + m[4], m[1] * x + m[3] * y + m[5]];
-const invertA = (m: number[]): number[] => { const det = m[0] * m[3] - m[1] * m[2], a = m[3] / det, b = -m[1] / det, c = -m[2] / det, d = m[0] / det; return [a, b, c, d, -(a * m[4] + c * m[5]), -(b * m[4] + d * m[5])]; };
+
+/** The loaded pictures of the rooms (read once, so a floor can be worked out from their pixels). A picture a style does not have yet is the northern one. */
+const PICS = new Map<string, HTMLImageElement | null>();
+const picAsked = new Set<string>();
+function picOf(src: string, done: () => void): HTMLImageElement | null {
+  if (PICS.has(src)) return PICS.get(src) ?? null;
+  if (!picAsked.has(src)) {
+    picAsked.add(src);
+    const im = new Image();
+    im.onload = () => { PICS.set(src, im); done(); };
+    im.onerror = () => { if (/house\/nordic\//.test(src)) { PICS.set(src, null); return; } const fb = new Image(); fb.onload = () => { PICS.set(src, fb); done(); }; fb.onerror = () => PICS.set(src, null); fb.src = src.replace(/house\/[a-z]+\//, 'house/nordic/'); };
+    im.src = src;
+  }
+  return null;
+}
+/**
+ * A floor made ready: the painted picture is carried onto the footprint pixel by pixel, by the true perspective map from the painted floor's four corners to the footprint's four corners (so the bottom edges
+ * fit exactly and the back edges are where every room's are, with no seam and nothing that changes as the screen is zoomed). Made once for each picture and footprint; the slab under the front edges is carried too.
+ */
+interface Baked { url: string; ox: number; oy: number; w: number; h: number }
+const BAKED = new Map<string, Baked>();
+const BAKE_SC = 3;
+function bakeFloor(key: string, img: HTMLImageElement, fl: Floor, dst: { B: Pt; R: Pt; F: Pt; L: Pt }, slab: number): Baked | null {
+  const have = BAKED.get(key);
+  if (have) return have;
+  const xs = [dst.B[0], dst.R[0], dst.F[0], dst.L[0]], ys = [dst.B[1], dst.R[1], dst.F[1], dst.L[1]];
+  const ox = Math.floor(Math.min(...xs)) - 2, oy = Math.floor(Math.min(...ys)) - 2, w = Math.ceil(Math.max(...xs)) + 2 - ox, h = Math.ceil(Math.max(...ys) + slab) + 2 - oy;
+  const W = Math.round(w * BAKE_SC), H = Math.round(h * BAKE_SC);
+  const cv = document.createElement('canvas'); cv.width = img.naturalWidth; cv.height = img.naturalHeight;
+  const g0 = cv.getContext('2d', { willReadFrequently: true });
+  if (!g0) return null;
+  g0.drawImage(img, 0, 0);
+  const sw = img.naturalWidth, sh = img.naturalHeight, sp = g0.getImageData(0, 0, sw, sh).data;
+  // destination (footprint) to picture
+  const Hi = homography([dst.B, dst.R, dst.F, dst.L], [fl.back, fl.right, fl.front, fl.left]);
+  const out = document.createElement('canvas'); out.width = W; out.height = H;
+  const g = out.getContext('2d');
+  if (!g) return null;
+  const od = g.createImageData(W, H), o = od.data;
+  for (let y = 0; y < H; y++) {
+    for (let x = 0; x < W; x++) {
+      const px = ox + (x + 0.5) / BAKE_SC, py = oy + (y + 0.5) / BAKE_SC;
+      const wq = Hi[6] * px + Hi[7] * py + 1;
+      const sx = (Hi[0] * px + Hi[1] * py + Hi[2]) / wq - 0.5, sy = (Hi[3] * px + Hi[4] * py + Hi[5]) / wq - 0.5;
+      if (sx < 0 || sy < 0 || sx >= sw - 1 || sy >= sh - 1) continue;
+      const x0 = sx | 0, y0 = sy | 0, fx = sx - x0, fy = sy - y0, i00 = (y0 * sw + x0) * 4, i10 = i00 + 4, i01 = i00 + sw * 4, i11 = i01 + 4;
+      const w00 = (1 - fx) * (1 - fy), w10 = fx * (1 - fy), w01 = (1 - fx) * fy, w11 = fx * fy;
+      const a00 = sp[i00 + 3] * w00, a10 = sp[i10 + 3] * w10, a01 = sp[i01 + 3] * w01, a11 = sp[i11 + 3] * w11, a = a00 + a10 + a01 + a11;
+      if (a < 1) continue;
+      const k = (y * W + x) * 4;
+      o[k] = (sp[i00] * a00 + sp[i10] * a10 + sp[i01] * a01 + sp[i11] * a11) / a;
+      o[k + 1] = (sp[i00 + 1] * a00 + sp[i10 + 1] * a10 + sp[i01 + 1] * a01 + sp[i11 + 1] * a11) / a;
+      o[k + 2] = (sp[i00 + 2] * a00 + sp[i10 + 2] * a10 + sp[i01 + 2] * a01 + sp[i11 + 2] * a11) / a;
+      o[k + 3] = a;
+    }
+  }
+  g.putImageData(od, 0, 0);
+  const res = { url: out.toDataURL('image/webp', 0.92), ox, oy, w, h };
+  BAKED.set(key, res);
+  return res;
+}
 /** The convex hull of some points. */
 function hull(q: Pt[]): Pt[] {
   const p = [...q].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
@@ -199,6 +266,7 @@ export default function House({ account, onClose, local, vaultKey, title, vacati
       else if (body.action === 'demolish') r = applyDemolish(checkIn(cur, now), Number(body.room), now);
       else if (body.action === 'settler') r = applySettler(cur, String(body.kind), body.name, body.race);
       else if (body.action === 'rename') r = applyRename(cur, Number(body.id), body.name);
+      else if (body.action === 'entry_style') r = applyEntryStyle(cur, String(body.style));
       if (r.ok && r.vault) mine.current = r.vault;
       return r as Answer;
     }
@@ -210,10 +278,10 @@ export default function House({ account, onClose, local, vaultKey, title, vacati
   }, [local, vaultKey]);
   const loadStyles = useCallback(async () => {
     if (local) { setStyles({ owned: STYLE_LIST.map(([id]) => id), home: 'nordic', needsChoice: false, cost: 4 }); return; }
-    const { data } = await db().functions.invoke('house', { body: { action: 'styles' } });
+    const { data } = await db().functions.invoke('house', { body: vaultKey ? { action: 'styles', vault: vaultKey } : { action: 'styles' } });
     const d = data as { ok?: boolean; owned?: string[]; home?: string; needsChoice?: boolean; cost?: number } | null;
     if (d?.ok && d.owned) { setStyles({ owned: d.owned, home: d.home ?? 'imperial', needsChoice: !!d.needsChoice, cost: d.cost ?? 4 }); }
-  }, [local]);
+  }, [local, vaultKey]);
   useEffect(() => { void loadStyles(); }, [loadStyles]);
   const owns = (id: string): boolean => styles.owned.includes(id);
   const stepStyle = (d: number) => { const i = STYLE_LIST.findIndex(([id]) => id === style); tapStyle(STYLE_LIST[(i + d + STYLE_LIST.length) % STYLE_LIST.length][0]); };
@@ -374,7 +442,7 @@ export default function House({ account, onClose, local, vaultKey, title, vacati
         </div>
       )}
 
-      <Scene reload={async () => { const r = await call({ action: 'visit' }); if (!r.vault) return null; const v = normalize(r.vault); setVault(v); return v; }} styleNode={<div className="em-stylebar" role="group" aria-label="Style for the next room"><span className="em-stylelabel">STYLE:</span><button type="button" className={'em-stylebox' + (owns(style) ? '' : ' locked')} onClick={() => tapStyle(style)} title="The style of the next room">{STYLE_LIST.find(([id]) => id === style)?.[1] ?? ''}{owns(style) ? '' : <small>🔒 400</small>}</button><div className="em-stylemenu-arrows"><button type="button" aria-label="Previous style" onClick={() => stepStyle(-1)}>▲</button><button type="button" aria-label="Next style" onClick={() => stepStyle(1)}>▼</button></div></div>} style={style} homeStyle={styles.home as Style} ownsStyle={owns(style)} septims={account.septims} onBuyStyle={async (id) => { await buyStyle(id as Style, false); return owns(id) || true; }} vault={vault} level={level} setLevel={setLevel} loot={account.loot} busy={busy} act={act} />
+      <Scene reload={async () => { const r = await call({ action: 'visit' }); if (!r.vault) return null; const v = normalize(r.vault); setVault(v); return v; }} styleNode={<div className="em-stylebar" role="group" aria-label="Style for the next room"><span className="em-stylelabel">STYLE:</span><button type="button" className={'em-stylebox' + (owns(style) ? '' : ' locked')} onClick={() => tapStyle(style)} title="The style of the next room">{STYLE_LIST.find(([id]) => id === style)?.[1] ?? ''}{owns(style) ? '' : <small>🔒 400</small>}</button><div className="em-stylemenu-arrows"><button type="button" aria-label="Previous style" onClick={() => stepStyle(-1)}>▲</button><button type="button" aria-label="Next style" onClick={() => stepStyle(1)}>▼</button></div></div>} style={style} homeStyle={styles.home as Style} ownsStyle={owns(style)} owns={owns} septims={account.septims} onBuyStyle={async (id) => { await buyStyle(id as Style, false); return owns(id) || true; }} vault={vault} level={level} setLevel={setLevel} loot={account.loot} busy={busy} act={act} />
     </div>
   );
 }
@@ -467,10 +535,12 @@ type Cam = { cx: number; cy: number; k: number; oy: number };
  *   - close the menu (or tap empty space): the camera comes in on the room, close up, and the whole picture can be dragged about;
  *   - tap another room: the camera recentres on it, pulls back to the middle view and its menu opens; tap empty space: back out to the whole floor.
  */
-function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, vault, level, setLevel, loot, busy, act, reload }: {
-  styleNode: React.ReactNode; style: Style; homeStyle: Style; ownsStyle: boolean; septims: number; onBuyStyle: (id: string) => Promise<boolean>; vault: VaultHome; level: number; setLevel: (l: number) => void; loot: Record<string, number>; busy: boolean; act: (b: Record<string, unknown>) => Promise<boolean>; /** Asks the house again what it holds now (and shows it). */ reload: () => Promise<VaultHome | null>;
+function Scene({ styleNode, style, homeStyle, ownsStyle, owns, septims, onBuyStyle, vault, level, setLevel, loot, busy, act, reload }: {
+  styleNode: React.ReactNode; style: Style; homeStyle: Style; ownsStyle: boolean; /** Is this style open for this house? */ owns: (id: string) => boolean; septims: number; onBuyStyle: (id: string) => Promise<boolean>; vault: VaultHome; level: number; setLevel: (l: number) => void; loot: Record<string, number>; busy: boolean; act: (b: Record<string, unknown>) => Promise<boolean>; /** Asks the house again what it holds now (and shows it). */ reload: () => Promise<VaultHome | null>;
 }) {
   const decon = hasDecon(vault);
+  /** The style picked in the entrance hall's own menu (null: its present one). */
+  const [entryPick, setEntryPick] = useState<string | null>(null);
   const canUp = hasWayDown(vault, level);
   const canDown = level > 0 && hasWayUp(vault, level);
   const entryIdx = vault.rooms.findIndex((r) => r.type === 'entry');
@@ -778,11 +848,10 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
    */
   const place = (src: string, rc: Rect, vertical: boolean) => {
     const fl = floorOf(src);
-    const pB = fl.back, pR = fl.right, pF = fl.front, pL = fl.left;
+    const pB = fl.back, pR = fl.right, pL = fl.left;
     const u = (pR[0] - pL[0]) / 2, k = u / 400;
     const B = S(rc.x, rc.y), R = S(rc.x + rc.w, rc.y), L = S(rc.x, rc.y + rc.d), Fr = S(rc.x + rc.w, rc.y + rc.d);
     const scrR = vertical ? L : R, scrL = vertical ? R : L;
-    const mA = affineOf([pB, pR, pL], [B, scrR, scrL]), mF = affineOf([pF, pR, pL], [Fr, scrR, scrL]), iA = invertA(mA), iF = invertA(mF);
     const WSp = WS / k, kp = keep * k;
     const style = (t: string, clip: string) => ({ left: 0, top: 0, transformOrigin: '0 0', transform: t, clipPath: clip });
     const img = (t: string, clip: string, key: string) => <img key={key} className="em-bldg-img" src={src} onError={fallback} alt="" draggable={false} style={style(t, clip)} />;
@@ -790,15 +859,16 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
     const wallClip = (pEnd: Pt, spans: [number, number][]): string => spans.map(([t0, t1]) => { const A: Pt = [pB[0] + t0 * (pEnd[0] - pB[0]), pB[1] + t0 * (pEnd[1] - pB[1])], C: Pt = [pB[0] + t1 * (pEnd[0] - pB[0]), pB[1] + t1 * (pEnd[1] - pB[1])]; return `M ${A[0]} ${A[1]} L ${C[0]} ${C[1]} L ${C[0]} ${C[1] - kp} L ${A[0]} ${A[1] - kp} Z`; }).join(' ');
     const whole = [[rc.x, rc.y], [rc.x + rc.w, rc.y], [rc.x + rc.w, rc.y + rc.d], [rc.x, rc.y + rc.d]] as Pt[];
     /** The floor, or a piece of it (a polygon in world measures), with the slab under its front edges straight down on the screen. */
-    const polyCss = (pts: Pt[]): string => `polygon(${pts.map((q) => `${q[0].toFixed(1)}px ${q[1].toFixed(1)}px`).join(', ')})`;
+    /** The floor, or a piece of it (a polygon in world measures), carried onto the footprint (see bakeFloor), with the slab under its front edges straight down on the screen. */
     const floorImg = (key: string, poly: Pt[] = whole) => {
-      const sc = poly.map(([x, y]) => S(x, y)); const h = hull([...sc, ...sc.map(([a, b]) => [a, b + SLAB] as Pt)]);
-      const pathIn = (inv: number[]) => `path("M ${h.map((q) => applyA(inv, q).map((n) => n.toFixed(1)).join(' ')).join(' L ')} Z")`;
-      const mat = (m: number[]) => `matrix(${m.join(',')})`;
-      const back: Pt[] = [B, [scrR[0], scrR[1] + 1.5], [scrL[0], scrL[1] + 1.5]];                       // (the back triangle of the floor)
-      const front: Pt[] = [scrL, scrR, [scrR[0], scrR[1] + SLAB], [Fr[0], Fr[1] + SLAB], [scrL[0], scrL[1] + SLAB]];   // (the front triangle, with the slab under it)
-      const one = (k: string, area: Pt[], m: number[], inv: number[]) => <div key={k} style={{ position: 'absolute', left: 0, top: 0, width: 0, height: 0, clipPath: polyCss(area) }}>{img(mat(m), pathIn(inv), k + 'i')}</div>;
-      return <Fragment key={key}>{one(key + 'a', back, mA, iA)}{one(key + 'b', front, mF, iF)}</Fragment>;
+      const pic = picOf(src, () => setFeet((n) => n + 1));
+      if (!pic) return null;
+      const rel = (q: Pt): Pt => [q[0] - B[0], q[1] - B[1]];   // (the floor is made in the footprint's own measures, from its back corner, and set down wherever that corner is)
+      const baked = bakeFloor(`${src}|${rc.w}x${rc.d}|${vertical ? 1 : 0}`, pic, fl, { B: [0, 0], R: rel(scrR), F: rel(Fr), L: rel(scrL) }, SLAB);
+      if (!baked) return null;
+      const sc = poly.map(([x, y]) => S(x, y)), h = hull([...sc, ...sc.map(([a2, b2]) => [a2, b2 + SLAB] as Pt)]);
+      const clip = `polygon(${h.map((q) => `${(q[0] - B[0] - baked.ox).toFixed(1)}px ${(q[1] - B[1] - baked.oy).toFixed(1)}px`).join(', ')})`;
+      return <img key={key} className="em-bldg-img" src={baked.url} alt="" draggable={false} style={{ left: B[0] + baked.ox, top: B[1] + baked.oy, width: baked.w, height: baked.h, maxWidth: 'none', clipPath: clip }} />;
     };
     /** The wall at the picture's left (its spans as fractions of the edge), and the one at its right. */
     const leftImg = (key: string, spans: [number, number][] = [[0, 1]]) => spans.length ? img(wallM(pL, scrL), `path("${wallClip(pL, spans)}")`, key) : null;
@@ -850,7 +920,7 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
       const xs = L.poly.map((q) => q[0]), ys = L.poly.map((q) => q[1]);
       const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
       const clipTo = (spans: [number, number][], lo: number, hi: number, start: number, len: number) => spans.map(([a, b]) => [Math.max(a, lo), Math.min(b, hi)] as [number, number]).filter(([a, b]) => b - a > 0.5).map(([a, b]) => [(a - start) / len, (b - start) / len] as [number, number]);
-      out.push(p.floorImg(`${key}${i}f`, L.poly));
+      { const fi = p.floorImg(`${key}${i}f`, L.poly); if (fi) out.push(fi); }
       let lw: [number, number][] = [], rw: [number, number][] = [];
       if (L.h) {
         rw = clipTo(hBack, x0, x1, rc.x, rc.w);
@@ -1000,12 +1070,16 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
         );
       });
     }
-    const allPts = [...caps.flat(), ...doors.flatMap((d) => d.outer), ...(caps.length ? [] : [S(rc.x, rc.y), S(rc.x + rc.w, rc.y + rc.d)])];
+    // the grand door of the house: in the middle of the entrance hall's lower-left side (the side with no wall, where the house is entered from), standing on the floor line
+    const entryDoor = type === 'entry' ? { at: [rc.x + rc.w / 2, rc.y + rc.d] as [number, number], w: ENTRY_DOOR_W, h: ENTRY_DOOR_H } : null;
+    const entryPts: [number, number][] = entryDoor ? [S(entryDoor.at[0] - entryDoor.w / 2, entryDoor.at[1], -4), S(entryDoor.at[0] + entryDoor.w / 2, entryDoor.at[1], entryDoor.h)] : [];
+    const allPts = [...caps.flat(), ...doors.flatMap((d) => d.outer), ...entryPts, ...(caps.length ? [] : [S(rc.x, rc.y), S(rc.x + rc.w, rc.y + rc.d)])];
     const bx = Math.min(...allPts.map((q) => q[0])) - 8, by = Math.min(...allPts.map((q) => q[1])) - 8;
     const bw = Math.max(...allPts.map((q) => q[0])) - bx + 16, bh = Math.max(...allPts.map((q) => q[1])) - by + 16;
     parts.push(
       <svg key={`d${idx}`} className="em-bldg-deco" style={{ left: bx, top: by }} width={bw} height={bh} viewBox={`${bx} ${by} ${bw} ${bh}`} aria-hidden="true">
         {caps.map((cp, i) => <polyline key={`c${i}`} points={pts(cp)} fill="none" stroke="#3a3128" strokeWidth="4" strokeLinejoin="round" strokeLinecap="round" />)}
+        {entryDoor && (() => { const [ox, oy] = S(entryDoor.at[0], entryDoor.at[1]); return <image href={`${BASE}house/${rs}/entrydoor.webp`} onError={(e) => { const im = e.currentTarget; if (!im.dataset.fb) { im.dataset.fb = '1'; im.setAttribute('href', `${BASE}house/nordic/entrydoor.webp`); } }} x={-entryDoor.w / 2} y={-entryDoor.h} width={entryDoor.w} height={entryDoor.h} preserveAspectRatio="xMidYMax meet" transform={`matrix(${KX} ${KY} 0 1 ${ox} ${oy})`} />; })()}
         {doors.map((d, i) => {
           // the style's own painted doorway, set flat in the wall where the rooms join (its foot on the floor line, its middle on the doorway's place); only the part inside the wall is shown
           const [ox, oy] = d.wall === 'L' ? F(rc.x, d.pos) : F(d.pos, rc.y);
@@ -1229,6 +1303,23 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
                   );
                 })}
               </ul>
+              {room.type === 'entry' && (() => {
+                const cur = (room.style ?? homeStyle) as Style, pick = (entryPick ?? cur) as Style, same = pick === cur, rec = entryStyleRecipe(vault, pick);
+                const stepEntry = (d: number) => { const i = STYLE_LIST.findIndex(([id]) => id === pick); setEntryPick(STYLE_LIST[(i + d + STYLE_LIST.length) % STYLE_LIST.length][0]); };
+                const change = async () => {
+                  if (!owns(pick)) { if (septims < 400) return; if (!(await onBuyStyle(pick))) return; }
+                  void ask(rec, async (pay) => { const ok = await act({ action: 'entry_style', style: pick, ...(pay ? { payShort: true } : {}) }); if (ok) setEntryPick(null); return ok; });
+                };
+                return (
+                  <div className="em-entrystyle">
+                    <div className="em-stylebar" role="group" aria-label="Style of the entrance hall"><span className="em-stylelabel">STYLE:</span><button type="button" className={'em-stylebox' + (owns(pick) ? '' : ' locked')} onClick={() => setEntryPick(pick)} title="The style of the entrance hall">{STYLE_LIST.find(([id]) => id === pick)?.[1] ?? ''}{owns(pick) ? '' : <small>🔒 400</small>}</button><div className="em-stylemenu-arrows"><button type="button" aria-label="Previous style" onClick={() => stepEntry(-1)}>▲</button><button type="button" aria-label="Next style" onClick={() => stepEntry(1)}>▼</button></div></div>
+                    {same ? <small className="em-fine">THE ENTRANCE HALL IS IN THIS STYLE.</small> : <>
+                      <small className="em-fine">CHANGE ENTRANCE HALL STYLE? {describe(rec)}. THE LOOT IS NOT GIVEN BACK.</small>
+                      <button type="button" className="em-btn" disabled={busy} onClick={() => void change()}>{owns(pick) ? 'CHANGE THE STYLE' : 'BUY THE STYLE (400) AND CHANGE'}</button>
+                    </>}
+                  </div>
+                );
+              })()}
               </div>
               {room.type !== 'entry' && (
                 <div className="em-house-demolish">
@@ -1261,6 +1352,8 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, septims, onBuyStyle, va
 /** The order the rooms are offered in: the ways through first, then the rooms of a home, the two-slot halls last. */
 /** The painted doorway in the wall, in world units: the most it may fill (its own shape is kept). */
 const DOOR_W = 56, DOOR_H = 58;
+/** The grand entrance door of the house: a little bigger than a doorway between rooms. */
+const ENTRY_DOOR_W = 70, ENTRY_DOOR_H = 70;
 const BUILD_ORDER = ['stairs', 'hallway', 'bedroom', 'living', 'dining', 'kitchen', 'bathroom', 'laundry', 'study', 'garden', 'game', 'entertainment', 'workshop'];
 function BuildSheet({ styleNode, onPreview, vault, level, cell, loot, busy, done, toHearth }: { styleNode: React.ReactNode; onPreview: (type: RoomType, extra: Record<string, unknown>, at?: { col: number; row: number; vertical: boolean }) => void; style: string; ownsStyle: boolean; toHearth?: () => void; vault: VaultHome; level: number; cell: { col: number; row: number }; loot: Record<string, number>; busy: boolean; act: (b: Record<string, unknown>) => Promise<boolean>; done: () => void }) {
   const [, setDir] = useState<StairDir>(level + 1 < LEVELS ? 'down' : 'up');

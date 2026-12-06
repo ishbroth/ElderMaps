@@ -1321,3 +1321,7 @@ button { font: inherit; }
 /* on a computer the suggestions drop down right under the field (no taking over of the screen) */
 .em-ledger-searchwrap { position: relative; }
 .em-ledger-tips.em-tips-drop { position: absolute; left: 10px; right: 10px; top: calc(100% - 2px); z-index: 60; margin: 0; max-height: 50vh; overflow-y: auto; }
+
+/* the style of the entrance hall, in its furnishing menu */
+.em-entrystyle { display: flex; flex-direction: column; gap: 8px; align-items: stretch; padding: 10px 12px 14px; border-top: 1px solid var(--sky-line, rgba(201, 194, 176, 0.35)); }
+.em-entrystyle .em-btn { align-self: flex-start; }

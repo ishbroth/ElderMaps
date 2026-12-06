@@ -15,7 +15,7 @@
 
 import { callerId, corsHeaders, reply, serviceClient } from '../_shared/common.ts';
 import { HOUSE_STYLES, STYLE_COST, styleNear, styleStatus } from '../_shared/houseStyles.ts';
-import { applyBuild, applyDemolish, applyFurnish, applyInstrument, applyPlace, applyRename, applySettler, checkIn, neglectAt, newVault, normalize, type LootBag, type VaultHome } from '../_shared/houseRules.ts';
+import { applyBuild, applyDemolish, applyFurnish, applyInstrument, applyPlace, applyRename, applyEntryStyle, applySettler, checkIn, neglectAt, newVault, normalize, type LootBag, type VaultHome } from '../_shared/houseRules.ts';
 
 const newSeed = (): number => Math.floor(Math.random() * 2147483646) + 1;
 
@@ -41,7 +41,10 @@ Deno.serve(async (req) => {
   }
 
   // the styles a house may be built in: which are open to this traveller, buying one, and the one free choice
-  if (b.action === 'styles') return reply(req, { ok: true, ...(await styleStatus(db, user)) });
+  // (a vacation hearth is first made in the style of its own district, and that style is open for that hearth's house alone, whether or not it is owned)
+  const vacStyle = vacation ? await styleNear(vacation.lat, vacation.lng, 40) : null;
+  const opened = async () => { const st = await styleStatus(db, user); return { st, owned: vacStyle && !st.owned.includes(vacStyle) ? [...st.owned, vacStyle] : st.owned }; };
+  if (b.action === 'styles') { const o = await opened(); return reply(req, { ok: true, ...o.st, owned: o.owned, ...(vacStyle ? { home: vacStyle } : {}) }); }
   if (b.action === 'style_buy' || b.action === 'style_choose') {
     const id = String(b.style ?? '');
     if (!HOUSE_STYLES.includes(id)) return reply(req, { ok: false, reason: 'bad_style' });
@@ -90,9 +93,9 @@ Deno.serve(async (req) => {
       const r = applyBuild(checkIn(base, now), String(b.type) as never, Number(b.level ?? 0), Number(b.col), Number(b.row), now, b.dir === 'up' ? 'up' : 'down', b.shape === 'u' ? 'u' : 'straight', b.side === 'l' || b.side === 'r' || b.side === 'b' || b.side === 'f' ? b.side : undefined, b.vertical === true);
       if (!r.ok) return reply(req, { ok: false, reason: r.reason });
       // the style of the new room: one this traveller may use (it is the style of the district for the entryway, imperial, or one bought)
-      const st = await styleStatus(db, user);
-      const want = typeof b.style === 'string' && HOUSE_STYLES.includes(b.style) ? b.style : st.home;
-      if (!st.owned.includes(want)) return reply(req, { ok: false, reason: 'style_locked' });
+      const o = await opened(), st = o.st;
+      const want = typeof b.style === 'string' && HOUSE_STYLES.includes(b.style) ? b.style : (vacStyle ?? st.home);
+      if (!o.owned.includes(want)) return reply(req, { ok: false, reason: 'style_locked' });
       next = r.vault; spend = r.recipe;
       for (const nr of next.rooms.slice(base.rooms.length)) (nr as { style?: string }).style = want;
       { const made = next.rooms[next.rooms.length - 1] as { type: string } | undefined; if (made) award = { key: `room:${made.type}`, points: Math.max(2, Math.ceil(0.5 * piecesOf(r.recipe))) }; }
@@ -124,6 +127,14 @@ Deno.serve(async (req) => {
       const r = applyDemolish(checkIn(base, now), Number(b.room), now);
       if (!r.ok) return reply(req, { ok: false, reason: r.reason });
       next = r.vault; refund = r.refund; break;
+    }
+    case 'entry_style': {
+      const want = typeof b.style === 'string' && HOUSE_STYLES.includes(b.style) ? b.style : '';
+      const o = await opened();
+      if (!want || !o.owned.includes(want)) return reply(req, { ok: false, reason: 'style_locked' });
+      const r = applyEntryStyle(base, want);
+      if (!r.ok) return reply(req, { ok: false, reason: r.reason });
+      next = r.vault; spend = r.recipe; break;
     }
     case 'rename': {
       const r = applyRename(base, Number(b.id), b.name);

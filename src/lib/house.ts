@@ -131,6 +131,8 @@ export interface VaultHome {
   boostAt: number;
   /** When happiness last went up because something was built or furnished (ms): the arrow on the happiness line points up for a few minutes after. */
   gainAt?: number;
+  /** How many times the entrance hall's style has been changed (each change is a new mix of loot, and none of it comes back). */
+  entryChanges?: number;
   /** When happiness reached its lowest point (ms), kept while it stays there. */
   floorAt?: number;
   /** From when the next day of grumbling settlers is counted toward a theft (ms). */
@@ -739,6 +741,18 @@ export function applySettler(v: VaultHome, kind: string, name?: unknown, race?: 
   if (clean && v.settlers.some((w) => (w.name ?? '').toLowerCase() === clean.toLowerCase())) return { ok: false, reason: 'A ward already has that name' };
   const id = v.settlers.reduce((m, s) => Math.max(m, s.id), 0) + 1;
   return { ok: true, cost: 0, recipe: {}, vault: { ...v, settlers: [...v.settlers, { id, kind: kind as SettlerKind, ...(race !== undefined ? { race: String(race) } : {}), ...(clean ? { name: clean } : {}) }] } };
+}
+
+/** Pieces of loot a change of the entrance hall's style costs, as a mix (a different one each time). */
+export const ENTRY_STYLE_PIECES = 5;
+export const entryStyleRecipe = (v: VaultHome, style: string): LootBag => recipeFor(v.seed ?? 0, `entrystyle:${style}:${v.entryChanges ?? 0}`, ENTRY_STYLE_PIECES);
+/** The entrance hall is made over in another style (what the style may be, and whether it is owned, is the caller's to check). No loot comes back for the old one. */
+export function applyEntryStyle(v: VaultHome, style: string): Action<unknown> {
+  const entry = v.rooms.find((r) => r.type === 'entry');
+  if (!entry) return { ok: false, reason: 'No entrance hall' };
+  if (!style || typeof style !== 'string') return { ok: false, reason: 'Which style?' };
+  if (entry.style === style) return { ok: false, reason: 'The hall is in that style already' };
+  return { ok: true, cost: ENTRY_STYLE_PIECES, recipe: entryStyleRecipe(v, style), vault: { ...v, rooms: v.rooms.map((r) => (r === entry ? { ...r, style } : r)), entryChanges: (v.entryChanges ?? 0) + 1 } };
 }
 
 /** Gives a settler a new name. */
