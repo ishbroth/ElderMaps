@@ -523,7 +523,7 @@ export function drawDragon(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, art
     const bw = body[1].naturalWidth * k, bh = body[1].naturalHeight * k;
     const lx = (MOUTH_FAR.x - 0.5) * bw * flipOf(), ly = -bh + MOUTH_FAR.y * bh;
     const mx = x + lx * Math.cos(tilt) - ly * Math.sin(tilt), my = base + bob + lx * Math.sin(tilt) + ly * Math.cos(tilt);
-    drawJet(ctx, mx, my, mx - W * 0.1 * flipOf(), Math.min(H * 0.97, base + H * 0.3), s.far.kind, time, farK, Math.max(18, H * 0.03));
+    drawJet(ctx, mx, my, mx - gw * 0.7 * flipOf(), Math.min(H * 0.97, my + gw * 1.05), s.far.kind, time, farK, Math.max(4, Math.min(H * 0.03, gw * 0.05)));
   }
 
   // ---- the attacks close up: the stream of breath, from the open mouth

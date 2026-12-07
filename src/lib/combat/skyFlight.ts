@@ -48,12 +48,12 @@ export function drawSkyFlight(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, 
   const joined = retreating ? seg(1 - (e.p - 0.12) / 0.74, 0.55, 1) : 1;
   const alpha = (Math.atan2(z, c) * 180) / Math.PI;
   let want: Code = CODES.reduce((best, cd) => (angDist(alpha, CENTRE[cd]) < angDist(alpha, CENTRE[best]) ? cd : best), 'L' as Code);
-  if (retreating && joined < 0.5) want = 'T';   // (leaving an attack it climbs away facing you, and turns to the ring's way as it joins it)
+  if (retreating && joined < 0.5) want = 'A';   // (leaving an attack it is seen from behind, climbing away from you into the sky, and turns to the ring's way as it joins it)
   const fl = flights.get(e) ?? { code: want, from: null, q: 1, last: time };
   const lastAt = fl.last;
   fl.last = time;
   // the picture changes only once the heading is clearly nearer the next (well past the half way mark), and the change is one soft blend
-  if (want !== fl.code && fl.q >= 1 && (retreating || angDist(alpha, CENTRE[fl.code]) > 45)) { fl.from = fl.code; fl.code = want; fl.q = 0; }
+  if (want !== fl.code && fl.q >= 1 && (retreating || angDist(alpha, CENTRE[fl.code]) > 38)) { fl.from = fl.code; fl.code = want; fl.q = 0; }
   fl.q = 1; fl.from = null;   // (no blend: the change of picture is instant; the turning itself is done by pivoting, below)
 
   // ---- the wings: a few beats, then a glide with a faint sway
@@ -70,7 +70,7 @@ export function drawSkyFlight(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, 
   // ---- the place and size of it
   const tilt = (fl.code === 'L' || fl.code === 'R') ? -Math.sin(s.ph) * sgn * 0.06 : 0;
   /** Round a corner the picture is turned on a pivot, like a compass needle, toward where it is going (nose down as it comes round toward you, up as it goes away), until it is nearer the next picture. */
-  const pivot = (code: Code): number => { const d = ((alpha - CENTRE[code]) % 360 + 540) % 360 - 180; return (Math.max(-50, Math.min(50, d)) * Math.PI) / 180 * (code === 'L' || code === 'R' ? 0.34 : 0.3); };
+  const pivot = (code: Code): number => { const d = ((alpha - CENTRE[code]) % 360 + 540) % 360 - 180; return (Math.max(-50, Math.min(50, d)) * Math.PI) / 180 * (code === 'L' || code === 'R' ? 0.14 : 0.3); };
   // the lean it has now is eased toward the lean the heading asks for (so a change of picture never jumps in angle), and is turned about the middle of the body so the head leads into the curve
   const wantRot = (fl.code === 'T' && !retreating) ? Math.max(-0.7, Math.min(0.7, c * 0.75)) : tilt + (retreating && joined < 0.5 ? 0 : pivot(fl.code));
   const dtR = Math.min(0.1, Math.max(0.001, time - lastAt));
@@ -110,7 +110,7 @@ export function drawSkyFlight(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, 
     const img = side[1], sc = (gw * WIDE[fl.code]) / img.naturalWidth, w2 = img.naturalWidth * sc, h2 = img.naturalHeight * sc;
     const dir = fl.code === 'R' ? -1 : 1;
     const mx = x + (MOUTH.x - 0.5) * w2 * dir, my = base + h2 * 0.04 - h2 + MOUTH.y * h2;
-    drawJet(ctx, mx, my, mx - W * 0.12 * dir, Math.min(H * 0.97, base + H * 0.3), s.far.kind, time, breath, Math.max(18, H * 0.03));
+    drawJet(ctx, mx, my, mx - gw * 0.7 * dir, Math.min(H * 0.97, my + gw * 1.05), s.far.kind, time, breath, Math.max(4, Math.min(H * 0.03, gw * 0.05)));   // (a far dragon breathes a small jet, a near one a big one)
   }
   flights.set(e, fl);
   return true;
