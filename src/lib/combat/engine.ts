@@ -539,7 +539,7 @@ export class Game {
       else if (s.t >= (s.nextFar ?? 1.2) && s.next - s.t > 2.6 && Math.abs(Math.cos(s.ph)) > 0.76) s.far = { kind: this.random() < 0.5 ? 'fire' : 'ice', t: 0 };
       if (s.t >= s.next && !s.far && (Math.cos(s.ph) < -0.55 || s.t >= s.next + 5)) { s.mode = 'swoop'; s.t = 0; s.far = null; s.p0 = e.p; s.dv = e.v - (s.baseV + (0.84 - s.baseV) * ((e.p - 0.12) / 0.74)); }
     } else if (s.mode === 'swoop') {
-      e.p = Math.min(0.86, e.p + dt / 2.4);
+      e.p = Math.min(0.86, e.p + dt / 3);
       e.u += (0.5 - e.u) * Math.min(1, dt * 2.2);
       { const prog = Math.min(1, Math.max(0, (e.p - (s.p0 ?? 0.12)) / (0.86 - (s.p0 ?? 0.12)))); e.v = s.baseV + (0.84 - s.baseV) * ((e.p - 0.12) / 0.74) + (s.dv ?? 0) * (1 - prog * prog * (3 - 2 * prog)); }
       if (e.p >= 0.86) { s.mode = 'hover'; s.t = 0; s.hit = 0; }

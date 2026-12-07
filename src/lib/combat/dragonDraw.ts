@@ -438,7 +438,7 @@ export function drawDragon(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, art
   const placeQ = (img: HTMLImageElement, alpha: number, wide: number, mirror: boolean) => {
     if (alpha <= 0.01) return;
     const sc = (gw * wide) / img.naturalWidth, w2 = img.naturalWidth * sc, h2 = img.naturalHeight * sc;
-    ctx.save(); ctx.globalAlpha *= alpha; ctx.translate(cx, cy + h2 * 0.04); if (mirror) { ctx.rotate(tilt * 0.6); ctx.scale(gs.dir, 1); } ctx.drawImage(img, -w2 / 2, -h2, w2, h2); ctx.restore();
+    ctx.save(); ctx.globalAlpha *= alpha; ctx.translate(cx, cy + h2 * 0.04); if (mirror) { ctx.rotate(tilt * 0.3); ctx.scale(gs.dir, 1); } ctx.drawImage(img, -w2 / 2, -h2, w2, h2); ctx.restore();
   };
   if (qCircle) {
     parts.push({ key: 'qc', w: 1, draw: (al) => {
@@ -453,7 +453,7 @@ export function drawDragon(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, art
   if (qSwoop) {
     // the swoop in: it stoops out of the sky (the glide, nose down), dives straight at you, comes in close with its claws out, and brakes in the air in front of you
     const p0 = s.p0 ?? 0.12, prog = Math.min(1, Math.max(0, (e.p - p0) / (0.86 - p0)));
-    const key = prog < 0.22 ? 'qs1' : prog < 0.58 ? 'qs5' : 'qs6';
+    const key = prog < 0.3 ? 'qs1' : prog < 0.64 ? 'qs5' : 'qs6';
     const idx = key === 'qs1' ? 1 : key === 'qs5' ? 5 : key === 'qs6' ? 6 : 7;
     parts.push({ key, w: 1, draw: (al) => placeQ(qf[idx], al, key === 'qs1' ? 0.98 : 0.92, key === 'qs1') });
   }
