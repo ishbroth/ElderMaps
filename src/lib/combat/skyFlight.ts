@@ -12,13 +12,13 @@ import { drawRig, RIG } from './dragonRig';
 const ease = (x: number): number => (x < 0 ? 0 : x > 1 ? 1 : x * x * (3 - 2 * x));
 const seg = (t: number, a: number, b: number): number => ease((t - a) / (b - a));
 
-/** The four headings, by the angle they go at on the screen (degrees; 0 right, 90 toward you, 180 left, -90 away). */
-type Code = 'L' | 'T' | 'R' | 'A';
-const CENTRE: Record<Code, number> = { L: 180, T: 90, R: 0, A: -90 };
+/** The eight headings, by the angle they go at on the screen (degrees; 0 right, 90 toward you, 180 left, -90 away): the four straight ones and the four three-quarter ones between them (front-left and back-left are painted, the right ones are those turned about). */
+type Code = 'L' | 'T' | 'R' | 'A' | 'FL' | 'FR' | 'BL' | 'BR';
+const CENTRE: Record<Code, number> = { L: 180, FL: 135, T: 90, FR: 45, R: 0, BR: -45, A: -90, BL: -135 };
 const CODES = Object.keys(CENTRE) as Code[];
-const WIDE: Record<Code, number> = { L: 0.98, R: 0.98, T: 0.84, A: 0.88 };
+const WIDE: Record<Code, number> = { L: 0.98, R: 0.98, T: 0.84, A: 0.88, FL: 0.9, FR: 0.9, BL: 0.9, BR: 0.9 };
 /** Which picture, and which rig, each heading uses (R is L turned about). */
-const RIGOF: Record<Code, 'L' | 'T' | 'A'> = { L: 'L', R: 'L', T: 'T', A: 'A' };
+const RIGOF: Record<Code, 'L' | 'T' | 'A' | 'Q'> = { L: 'L', R: 'L', T: 'T', A: 'A', FL: 'Q', FR: 'Q', BL: 'Q', BR: 'Q' };   // (Q: a three-quarter picture, shown as it is)
 
 interface Flight { code: Code; from: Code | null; q: number; last: number; rot?: number }
 const flights = new WeakMap<object, Flight>();
@@ -29,7 +29,7 @@ const MOUTH = { x: 0.04, y: 0.465 };
 
 export function drawSkyFlight(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, art: CombatAssets, W: number, H: number, time: number): boolean {
   const s = e.sky, old = art.enemies.dragon?.frames, qraw = art.enemies.dragonq?.frames, uraw = art.enemies.dragonu?.frames, body0 = art.enemies.dragonb?.frames;
-  if (!s || !old || !body0 || body0.length < 1 || !qraw || qraw.length < 12 || !uraw || uraw.length < 8 || s.ph === undefined) return false;
+  if (!s || !old || !body0 || body0.length < 1 || !qraw || qraw.length < 12 || !uraw || uraw.length < 12 || s.ph === undefined) return false;
   const mode = s.mode;
   if (mode !== 'circle' && mode !== 'retreat') return false;
   const side = [qraw[8], qraw[11], qraw[10]];            // (wings raised, level, swept down: each shows both wings the same way, so there is no wing up while another hangs)
@@ -70,7 +70,7 @@ export function drawSkyFlight(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, 
   // ---- the place and size of it
   const tilt = (fl.code === 'L' || fl.code === 'R') ? -Math.sin(s.ph) * sgn * 0.06 : 0;
   /** Round a corner the picture is turned on a pivot, like a compass needle, toward where it is going (nose down as it comes round toward you, up as it goes away), until it is nearer the next picture. */
-  const pivot = (code: Code): number => { const d = ((alpha - CENTRE[code]) % 360 + 540) % 360 - 180; return (Math.max(-50, Math.min(50, d)) * Math.PI) / 180 * (code === 'L' || code === 'R' ? 0.14 : 0.3); };
+  const pivot = (code: Code): number => { const d = ((alpha - CENTRE[code]) % 360 + 540) % 360 - 180; return (Math.max(-50, Math.min(50, d)) * Math.PI) / 180 * (code === 'L' || code === 'R' ? 0.14 : RIGOF[code] === 'Q' ? 0.16 : 0.3); };
   // the lean it has now is eased toward the lean the heading asks for (so a change of picture never jumps in angle), and is turned about the middle of the body so the head leads into the curve
   const wantRot = (fl.code === 'T' && !retreating) ? Math.max(-0.7, Math.min(0.7, c * 0.75)) : tilt + (retreating && joined < 0.5 ? 0 : pivot(fl.code));
   const dtR = Math.min(0.1, Math.max(0.001, time - lastAt));
@@ -78,17 +78,17 @@ export function drawSkyFlight(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, 
   const draw = (code: Code, a: number) => {
     if (a <= 0.01) return;
     const key = RIGOF[code];
-    const isSide = key === 'L';
+    const isSide = key === 'L', tq = key === 'Q';
     // coming round toward you it is the swooping dive pose (the wings swept back, the head down toward you), banked into the turn; going away it is seen from behind
     const dive = key === 'T' && !retreating;
-    const img = isSide ? side[sideStep] : dive ? qraw[5] : pic[key];
+    const img = isSide ? side[sideStep] : tq ? uraw[code === 'FL' || code === 'FR' ? 1 : 9] : dive ? qraw[5] : pic[key as 'L' | 'T' | 'A'];
     const sc = (gw * WIDE[code]) / img.naturalWidth, h2 = img.naturalHeight * sc;
     ctx.save();
     ctx.globalAlpha *= a;
     ctx.translate(x, base + h2 * 0.04);
     ctx.translate(0, -h2 * 0.5); ctx.rotate(fl.rot ?? 0); ctx.translate(0, h2 * 0.5);
-    ctx.scale(code === 'R' ? -sc : sc, sc);
-    if (dive) ctx.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight, img.naturalWidth, img.naturalHeight); else if (isSide) ctx.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight, img.naturalWidth, img.naturalHeight); else drawRig(ctx, img, RIG[key], phase, power, lift);
+    ctx.scale(code === 'R' || code === 'FR' || code === 'BR' ? -sc : sc, sc);
+    if (dive || tq) ctx.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight, img.naturalWidth, img.naturalHeight); else if (isSide) ctx.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight, img.naturalWidth, img.naturalHeight); else drawRig(ctx, img, RIG[key as 'L' | 'T' | 'A'], phase, power, lift);
     ctx.restore();
   };
   ctx.save();
