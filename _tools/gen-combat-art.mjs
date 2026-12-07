@@ -140,7 +140,7 @@ const WING = ['The wings are raised high at the top of a wing beat, membranes st
 for (const [h, v] of Object.entries(HEAD)) for (let p = 0; p < 3; p++) { WEAPONS['dragonu' + h + p] = FLYPIC(v + ' ' + WING[p] + ' The legs are tucked under the body.'); REFS['dragonu' + h + p] = ['dragong', 'dragonc0']; }
 // the three-quarter headings again, with both wings said to be in the same state (the first set had one wing up and one down in some): front-left (1) and back-left (7), each in three wing positions, dragonv
 const STRICT = ' IMPORTANT: BOTH wings, the near one and the far one, are in EXACTLY the same state as each other, mirrored and symmetrical about the body (both raised high, or both level, or both swept down): NEVER one wing up and the other down, and the body is level, not tilted or banking.';
-for (const h of [1, 7]) for (let p = 0; p < 3; p++) { WEAPONS['dragonv' + h + p] = FLYPIC(HEAD[h] + ' ' + WING[p] + STRICT + ' The legs are tucked under the body.'); REFS['dragonv' + h + p] = ['dragong', 'dragonq9']; }
+for (const h of [1, 7, 2, 6]) for (let p = 0; p < 3; p++) { WEAPONS['dragonv' + h + p] = FLYPIC(HEAD[h] + ' ' + WING[p] + STRICT + ' The legs are tucked under the body.'); REFS['dragonv' + h + p] = ['dragong', 'dragonq9']; }
 // the dragon circling a city seen going AWAY from the viewer (from behind) and coming TOWARD the viewer (from the front), each in three steps of a wing beat
 const FLYR = {
   r0: 'Seen from DIRECTLY BEHIND and a little above, flying AWAY from the viewer: we see the back of the head and neck, the back, the spread wings from behind and the tail trailing toward us. The wings are raised high at the top of a wing beat, membranes stretched. The legs are tucked under the body. NOT facing us.',

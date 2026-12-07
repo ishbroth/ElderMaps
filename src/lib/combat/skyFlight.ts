@@ -82,15 +82,16 @@ export function drawSkyFlight(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, 
     const key = RIGOF[code];
     const isSide = key === 'L', tq = key === 'Q';
     // coming round toward you it is the swooping dive pose (the wings swept back, the head down toward you), banked into the turn; going away it is seen from behind
-    const dive = key === 'T' && !retreating;
-    const img = isSide ? side[sideStep] : tq ? tqSet(code === 'FL' || code === 'FR')[tqStep] : dive ? qraw[5] : pic[key as 'L' | 'T' | 'A'];
+    const straight = !!vraw && vraw.length >= 12 && (key === 'T' || key === 'A');   // (the painted even sets for coming straight at you, and going straight away)
+    const dive = key === 'T' && !retreating && !straight;
+    const img = straight ? (key === 'T' ? vraw[6 + (tqStep === 2 ? 2 : 0)] : vraw[9 + tqStep]) : isSide ? side[sideStep] : tq ? tqSet(code === 'FL' || code === 'FR')[tqStep] : dive ? qraw[5] : pic[key as 'L' | 'T' | 'A'];
     const sc = (gw * WIDE[code]) / img.naturalWidth, h2 = img.naturalHeight * sc;
     ctx.save();
     ctx.globalAlpha *= a;
     ctx.translate(x, base + h2 * 0.04);
     ctx.translate(0, -h2 * 0.5); ctx.rotate(fl.rot ?? 0); ctx.translate(0, h2 * 0.5);
     ctx.scale(code === 'R' || code === 'FR' || code === 'BR' ? -sc : sc, sc);
-    if (dive || tq) ctx.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight, img.naturalWidth, img.naturalHeight); else if (isSide) ctx.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight, img.naturalWidth, img.naturalHeight); else drawRig(ctx, img, RIG[key as 'L' | 'T' | 'A'], phase, power, lift);
+    if (dive || tq || straight) ctx.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight, img.naturalWidth, img.naturalHeight); else if (isSide) ctx.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight, img.naturalWidth, img.naturalHeight); else drawRig(ctx, img, RIG[key as 'L' | 'T' | 'A'], phase, power, lift);
     ctx.restore();
   };
   ctx.save();
