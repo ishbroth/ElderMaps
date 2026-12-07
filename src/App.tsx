@@ -1542,11 +1542,11 @@ export default function App() {
     const v = Math.max(4, speedRef.current), d = trip.toTurn, n = stage.current.n;
     // one warning ahead (half a mile, for a highway exit only) and one instruction about 150 feet before the turn: no running count down
     const big = /exit|ramp|merge|highway|freeway|interstate|I-d|US-d|turnpike/i.test(next.text);
-    const far = big ? 805 : 0, near = big ? 150 : clamp(v * 3.5, 40, 60);
+    const far = big ? 805 : 0, near = big ? clamp(v * 8, 150, 330) : clamp(v * 6, 46, 220);
     const last = /destination|^arrive/i.test(next.text) || trip.step + 1 >= trip.route.steps.length;   // (the end of the road is said as 'ahead', and 'arrived' only when it is)
     if (last) { if (d < near && n < 2) { stage.current.n = 2; speak(aheadLine(d)); } return; }
     if (TRIV.test(next.text)) return;
-    if (d < near && n < 2) { stage.current.n = 3; speak(`In ${big ? 'five hundred feet' : '150 feet'}, ${nordify(next.text)}.`); }
+    if (d < near && n < 2) { stage.current.n = 3; speak(`In ${distanceSaid(d)}, ${nordify(next.text)}.`); }
     else if (big && d < far && d > near + 80 && n < 1) { stage.current.n = 1; speak(`In half a mile, ${nordify(next.text)}`); }
   }, [trip]);
 
