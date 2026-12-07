@@ -399,6 +399,78 @@ function draw(c: HTMLCanvasElement, img: HTMLImageElement, g: Game, art: CombatA
   drawHands(ctx, g, art, CW, CH);
 }
 
+/** A picture painted all over in one colour (kept, so it is made once). */
+const TINTS = new WeakMap<HTMLImageElement, Map<string, HTMLCanvasElement>>();
+function tintOf(img: HTMLImageElement, rgb: string): HTMLCanvasElement {
+  let m = TINTS.get(img); if (!m) { m = new Map(); TINTS.set(img, m); }
+  const have = m.get(rgb); if (have) return have;
+  const cv = document.createElement('canvas'); cv.width = img.naturalWidth; cv.height = img.naturalHeight;
+  const c = cv.getContext('2d'); if (c) { c.drawImage(img, 0, 0); c.globalCompositeOperation = 'source-in'; c.fillStyle = 'rgb(' + rgb + ')'; c.fillRect(0, 0, cv.width, cv.height); }
+  m.set(rgb, cv); return cv;
+}
+const ENCH_RGB: Record<string, string> = { fire: '255,120,30', frost: '140,205,255', shock: '255,245,170' };
+
+/**
+ * The fire, frost or shock of an Enchanted weapon over the WHOLE foe for about a second (origin: the middle of its feet, width iw, height ih): its colour flickers over its body, and
+ * fire rises from the head and shoulders with a few licks of flame here and there; frost grows crystals over it; shock runs lightning across it and flashes it.
+ */
+function drawBodyEnchant(ctx: CanvasRenderingContext2D, en: { style: string; t: number; life: number }, img: HTMLImageElement | undefined, iw: number, ih: number, id: number, now: number) {
+  const k = Math.min(1, en.t / en.life), env = Math.min(1, k * 6) * (1 - Math.pow(Math.max(0, (k - 0.55) / 0.45), 2));
+  if (env <= 0.01) return;
+  const rnd = (i: number) => { const v = Math.sin(i * 127.1 + id * 311.7) * 43758.5453; return v - Math.floor(v); };
+  const style = en.style, fl = 0.5 + 0.5 * Math.sin(now * 33 + id);
+  ctx.save();
+  if (img) {
+    ctx.globalCompositeOperation = 'lighter';
+    ctx.globalAlpha = env * (style === 'shock' ? (Math.floor(now * 24) % 2 ? 0.6 : 0.12) : style === 'fire' ? 0.2 + 0.25 * fl : 0.3);
+    ctx.drawImage(tintOf(img, ENCH_RGB[style] ?? ENCH_RGB.fire), -iw / 2, -ih, iw, ih);
+    ctx.globalAlpha = 1;
+  }
+  if (style === 'fire') {
+    ctx.globalCompositeOperation = 'lighter';
+    const flame = (x: number, y: number, size: number, i: number) => {
+      // each lick is three tongues of different heights that sway apart and together, with a soft glow, so it reads as fire and not as a cone
+      ctx.shadowColor = 'rgba(255,150,40,0.9)'; ctx.shadowBlur = 10;
+      for (let j = 0; j < 3; j++) {
+        const hgt = size * (j === 1 ? 1.7 : 1.05) * (0.8 + 0.5 * Math.sin(now * (11 + j * 3) + i * 2.1 + j)) * env, wd = size * (j === 1 ? 0.13 : 0.09) * env, ox = (j - 1) * size * 0.16 + Math.sin(now * 8 + i + j) * size * 0.05;
+        if (hgt < 2) continue;
+        const g2 = ctx.createLinearGradient(x, y - hgt, x, y + size * 0.1); g2.addColorStop(0, 'rgba(255,60,10,0)'); g2.addColorStop(0.3, 'rgba(255,90,15,0.7)'); g2.addColorStop(0.7, 'rgba(255,160,40,0.8)'); g2.addColorStop(1, 'rgba(255,225,130,0.6)');
+        const bx = x + ox, sway = Math.sin(now * 10 + i * 1.7 + j * 2.3) * wd * 0.9;
+        ctx.fillStyle = g2; ctx.beginPath(); ctx.moveTo(bx - wd, y + size * 0.08); ctx.bezierCurveTo(bx - wd * 1.2, y - hgt * 0.4, bx + sway - wd * 0.3, y - hgt * 0.7, bx + sway, y - hgt); ctx.bezierCurveTo(bx + sway + wd * 0.3, y - hgt * 0.65, bx + wd * 1.2, y - hgt * 0.4, bx + wd, y + size * 0.08); ctx.closePath(); ctx.fill();
+      }
+      ctx.shadowBlur = 0;
+    };
+    // rising from the head and the shoulders
+    flame((rnd(1) - 0.5) * iw * 0.12, -ih * 0.92, ih * 0.2, 1); flame(-iw * 0.28, -ih * 0.76, ih * 0.17, 2); flame(iw * 0.28, -ih * 0.76, ih * 0.17, 3);
+    flame(-iw * 0.12, -ih * 0.86, ih * 0.14, 4); flame(iw * 0.13, -ih * 0.86, ih * 0.14, 5);
+    // and a few licks in places on the body, a different few every moment
+    const spot = Math.floor(now * 7);
+    for (let i = 0; i < 4; i++) flame((rnd(spot * 9 + i) - 0.5) * iw * 0.6, -ih * (0.15 + 0.55 * rnd(spot * 5 + i * 3)), ih * 0.09, 10 + i);
+  } else if (style === 'frost') {
+    const grow = Math.min(1, k * 5);
+    for (let i = 0; i < 10; i++) {
+      const x = (rnd(i + 1) - 0.5) * iw * 0.7, y = -ih * (0.1 + 0.8 * rnd(i + 20)), a = -Math.PI / 2 + (rnd(i + 40) - 0.5) * 2.4, L = ih * (0.05 + 0.07 * rnd(i + 60)) * grow, Wd = L * 0.32;
+      ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.globalAlpha = env;
+      const g2 = ctx.createLinearGradient(0, 0, L, 0); g2.addColorStop(0, 'rgba(120,190,255,0.9)'); g2.addColorStop(1, 'rgba(240,252,255,1)');
+      ctx.fillStyle = g2; ctx.shadowColor = '#9fd8ff'; ctx.shadowBlur = 8;
+      ctx.beginPath(); ctx.moveTo(L, 0); ctx.lineTo(L * 0.25, -Wd); ctx.lineTo(0, 0); ctx.lineTo(L * 0.25, Wd); ctx.closePath(); ctx.fill();
+      ctx.shadowBlur = 0; ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(L, 0); ctx.stroke();
+      ctx.restore();
+    }
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 8; i++) { const sx = (rnd(i + 80) - 0.5) * iw * 0.7, sy = -ih * (0.1 + 0.85 * rnd(i + 90)), tw = Math.max(0, Math.sin(now * 14 + i * 2)); ctx.fillStyle = 'rgba(220,245,255,' + (0.9 * tw * env) + ')'; ctx.fillRect(sx - 1.5, sy - 1.5, 3, 3); }
+  } else {
+    const step = Math.floor(now * 16);
+    for (let i = 0; i < 4; i++) {
+      const ax = (rnd(step * 7 + i) - 0.5) * iw * 0.6, ay = -ih * (0.12 + 0.8 * rnd(step * 5 + i + 3)), bx = (rnd(step * 11 + i + 9) - 0.5) * iw * 0.6, by = -ih * (0.12 + 0.8 * rnd(step * 3 + i + 17));
+      drawLightning(ctx, ax, ay, bx, by, env, 0.2, now + i * 0.37);
+    }
+    ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = 'rgba(255,250,170,' + (0.9 * env) + ')';
+    for (let i = 0; i < 10; i++) { const sx = (rnd(step * 13 + i) - 0.5) * iw * 0.7, sy = -ih * (0.05 + 0.9 * rnd(step * 17 + i + 4)); ctx.fillRect(sx, sy, 2.5, 2.5); }
+  }
+  ctx.restore();
+}
+
 function drawEnemy(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, art: CombatAssets, W: number, H: number) {
   const sprites = art.enemies[e.type.art ?? e.type.id];
   const h = g.heightOf(e) * H;
@@ -406,7 +478,10 @@ function drawEnemy(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, art: Combat
     if ((e.boss || e.type.size >= 1.5) && e.state !== 'dying') { const bw = Math.max(40, w * 0.8); ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(x - bw / 2, y - h - 10, bw, 5); ctx.fillStyle = e.boss ? '#d8a23a' : '#b53a3a'; ctx.fillRect(x - bw / 2, y - h - 10, bw * Math.max(0, e.hp / e.maxHp), 5); }
   };
   // the dragon over a city has its own way of moving (flapping, gliding, turning, biting, breathing)
-  if (e.sky && e.state === 'walking' && drawDragon(ctx, e, g, art, W, H, performance.now() / 1000)) { bar(e.u * W, (e.v - e.lift) * H, h * 1.1); return; }
+  if (e.sky && e.state === 'walking' && drawDragon(ctx, e, g, art, W, H, performance.now() / 1000)) {
+    if (e.ench) { ctx.save(); ctx.translate(e.u * W, (e.v - e.lift) * H); drawBodyEnchant(ctx, e.ench, undefined, h * 1.1, h * 0.8, e.id, performance.now() / 1000); ctx.restore(); }
+    bar(e.u * W, (e.v - e.lift) * H, h * 1.1); return;
+  }
   const bite = e.sky ? e.sky.bite : 0;
   const biteK = bite > 0 ? Math.sin(Math.min(1, bite) * Math.PI * 0.5) : 0;
   // which pictures, and how much of each: the two walking pictures blend with the stride, and the attack picture is eased in and out
@@ -462,6 +537,7 @@ function drawEnemy(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, art: Combat
       else { put(first, 1); if (second) put(second, stride); }
     }
   } else { ctx.fillStyle = e.boss ? '#5a2a2a' : '#2a2f36'; ctx.fillRect(-w / 2, -h, w, h); }
+  if (e.ench && !dying) { const sel = strike && attackMix > 0.5 ? strike : first; if (sel) { const sc2 = scaleOf(sel); drawBodyEnchant(ctx, e.ench, sel, sel.naturalWidth * sc2, sel.naturalHeight * sc2, e.id, performance.now() / 1000); } }
   if (e.chill > 0) { ctx.globalCompositeOperation = 'source-atop'; ctx.fillStyle = 'rgba(140,200,255,0.35)'; ctx.fillRect(-w / 2, -h, w, h); }
   ctx.restore();
   bar(x, y, w);
@@ -682,7 +758,7 @@ function drawHands(ctx: CanvasRenderingContext2D, g: Game, art: CombatAssets, W:
     // Two-handed weapons and the bow hold in the middle with both hands in the picture.
     const bothInPicture = s.hand === 'both';
     const left = s.hand === 'left';
-    const baseX = bothInPicture ? W * 0.5 : pair ? (left ? W * 0.35 : W * 0.65) : left ? W * 0.4 : W * 0.6; // (clear of the buttons in the lower corners)
+    const baseX = bothInPicture ? W * 0.5 : pair ? (left ? (spell ? W * 0.35 : W * 0.28) : (spell ? W * 0.65 : W * 0.72)) : left ? W * 0.4 : W * 0.6; // (clear of the buttons in the lower corners)
     const w = (bothInPicture ? 0.52 : pair ? 0.36 : 0.44) * Math.min(W, H * 0.8);
     const h = img ? w * (img.naturalHeight / img.naturalWidth) : w * 0.9;
     // pulled back while charging, then a quick swing through
@@ -691,7 +767,7 @@ function drawHands(ctx: CanvasRenderingContext2D, g: Game, art: CombatAssets, W:
     // ready; as the finger goes down the arm lifts and straightens toward the foe, and in a strike it drives out and bends as worked out below
     const tt = performance.now() / 1000, calm = 1 - s.charge, ph = s.hand === 'left' ? 2.1 : s.hand === 'both' ? 0.6 : 0;
     const bob = Math.sin(tt * 1.7 + ph) * 0.016 * h * calm, sway = Math.sin(tt * 1.1 + ph * 1.3) * 0.012 * w * calm;
-    const outward = (bothInPicture ? 0.05 : spell ? 0.06 : 0.26) * calm + Math.sin(tt * 1.3 + ph) * 0.025 * calm;
+    const outward = (bothInPicture ? 0.05 : spell ? 0.06 : pair ? 0.1 : 0.26) * calm + Math.sin(tt * 1.3 + ph) * 0.025 * calm;
     let rot = outward - 0.08 * s.charge, dy = bob, dx = sway;
     const rest = (spell ? 0.08 : bothInPicture ? 0.24 : 0.3) * h * calm;   // (a magic hand rests higher, raised and on its side, cupping its flame)
     let sy = 1, sx = 1;
@@ -752,6 +828,8 @@ function drawHands(ctx: CanvasRenderingContext2D, g: Game, art: CombatAssets, W:
       if (st.v > 0.5 && art.weapons.palmcast) img = art.weapons.palmcast;
       sx *= 1 - 0.22 * Math.max(0, 1 - Math.abs(st.v - 0.5) / 0.35);   // (the turn: the hand narrows as it changes over)
     }
+    // two weapons: each arm comes in from its own side and turns toward the foe (the right one tipped a little to the left, the left one the same turned the other way, mirrored), at rest, charging and striking
+    if (pair && !spell && !bothInPicture) rot += -0.5;
     ctx.save();
     // lower on the screen: the forearms rise from the bottom edge, with the hand and weapon in the lower part of the picture
     ctx.translate(baseX + (left ? -dx : dx), H + rest + dy); ctx.rotate(left ? -rot : rot); if (sx !== 1 || sy !== 1) ctx.scale(sx, sy);

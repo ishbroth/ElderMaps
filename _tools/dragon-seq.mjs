@@ -14,7 +14,7 @@ ws.onmessage = (m) => { const d = JSON.parse(m.data); if (d.id && pending.has(d.
 const send = (method, params = {}) => new Promise((res) => { const i = ++id; pending.set(i, res); ws.send(JSON.stringify({ id: i, method, params })); });
 await send('Page.enable'); await send('Runtime.enable');
 await send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
-await send('Page.navigate', { url: 'http://localhost:5199/?combattest=crest&img=/_test-wide.png' });
+await send('Page.navigate', { url: 'http://localhost:5199/?combattest=crest&img=/_test-wide.png' + (process.env.QS || '') });
 await wait(9000);
 const run = async (code) => (await send('Runtime.evaluate', { expression: code, returnByValue: true, awaitPromise: true }))?.result?.value;
 for (let i = 0; i < 60; i++) { if (await run('!!(window.__game && window.__game.enemies[0] && window.__game.enemies[0].sky)')) break; await wait(500); }

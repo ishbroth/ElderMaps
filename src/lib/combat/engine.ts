@@ -68,6 +68,8 @@ export interface Enemy {
   exit: number;
   /** Seconds it is slowed by frost, and its walking pose clock. */
   chill: number;
+  /** An Enchanted weapon's fire, frost or shock showing over the whole of the foe for a moment (t counts up to life). */
+  ench?: { style: Enchant; t: number; life: number };
   gait: number;
   /** Where it stops to fight, how far along its walk (a bow stops farthest out, magic nearer, a blade at the usual place), and how hard it is running (0 a walk, 1 flat out). */
   hold: number; run: number;
@@ -332,7 +334,7 @@ export class Game {
     if (e.state === 'dying') return;
     e.hp -= amount; e.hurt = 0.18; this.onBuzz?.('hit'); this.onSfx?.('strike-' + this.strikeKind);
     // an Enchanted weapon leaves a little fire, frost or shock on the foe it strikes (only on that foe)
-    if (ench) this.effects.push({ kind: 'enchant', style: ench, u0: e.u, v0: e.v - this.heightOf(e) * 0.55, u: e.u, v: e.v - this.heightOf(e) * 0.55, t: 0, life: 0.75, size: Math.max(0.6, Math.min(2.2, this.heightOf(e) * 4)) });
+    if (ench) e.ench = { style: ench, t: 0, life: 0.95 };   // (over the whole body, not at the spot struck)
     this.effects.push({ kind: 'number', u0: e.u, v0: e.v - this.heightOf(e) * 0.8, u: e.u, v: e.v - this.heightOf(e) * 0.8, t: 0, life: 0.8, size: crit ? 1.4 : 1, value: Math.round(amount), crit });
     if (e.hp <= 0) { e.state = 'dying'; e.t = 0; this.killed++; this.killedBy[e.type.id] = (this.killedBy[e.type.id] ?? 0) + 1; }
   }
@@ -657,6 +659,7 @@ export class Game {
     // the enemies
     for (const e of this.enemies) {
       e.t += dt; e.hurt = Math.max(0, e.hurt - dt);
+      if (e.ench) { e.ench.t += dt; if (e.ench.t >= e.ench.life) e.ench = undefined; }
       if (e.chill > 0) e.chill = Math.max(0, e.chill - dt);
       const slow = e.chill > 0 ? 0.4 : 1;
       if (e.sky && e.state === 'walking') { this.flyDragon(e, edt); continue; }
