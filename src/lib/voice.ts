@@ -3,6 +3,13 @@
 
 import { hissEnd, voiceLayer } from './voiceFx';
 import { unitsNow } from './navigation';
+import { registerPlugin } from '@capacitor/core';
+import { platform } from './native';
+
+/** The phone's help for being heard: the music is turned down under a spoken direction and let back up after it (iPhone app only). */
+const navAudio = platform() === 'ios' ? registerPlugin<{ duck(o: { on: boolean }): Promise<void> }>('NavAudio') : null;
+let ducked = false;
+const duck = (on: boolean): void => { if (!navAudio || ducked === on) return; ducked = on; void navAudio.duck({ on }).catch(() => undefined); };
 
 const KEY = 'eldermaps:voice';
 
@@ -76,6 +83,7 @@ function pickVoice(rv: RoadVoice): SpeechSynthesisVoice | undefined {
 
 export function stopSpeaking(): void {
   speakGen++;
+  duck(false);
   if (voiceAvailable()) window.speechSynthesis.cancel();
 }
 
@@ -101,9 +109,10 @@ export function speak(raw: string, onEnd?: () => void): void {
   if (voice) { u.voice = voice; u.lang = voice.lang; } else u.lang = 'en-GB';
   // a voice the phone lists but has not downloaded says nothing: if it has not begun in a moment, the phone's own voice says it instead (with this race's pitch and pace)
   let started = false, ended = false;
-  const done = () => { if (!ended) { ended = true; if (rv.layer === 'hiss') hissEnd(); onEnd?.(); } };
+  const done = () => { if (!ended) { ended = true; if (mine === speakGen) duck(false); if (rv.layer === 'hiss') hissEnd(); onEnd?.(); } };
   u.onstart = () => { started = true; if (rv.layer && rv.layer !== 'hiss') voiceLayer(rv.layer, (text.length * 0.075) / Math.max(0.4, rv.rate), text); };
   u.onend = done; u.onerror = done;
+  duck(true);
   synth.speak(u);
   window.setTimeout(() => {
     if (mine !== speakGen || ended || started || synth.speaking || synth.pending) return;
