@@ -28,10 +28,11 @@ const angDist = (a: number, b: number): number => { let d = Math.abs(a - b) % 36
 const MOUTH = { x: 0.04, y: 0.465 };
 
 export function drawSkyFlight(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, art: CombatAssets, W: number, H: number, time: number): boolean {
-  const s = e.sky, old = art.enemies.dragon?.frames, qraw = art.enemies.dragonq?.frames, uraw = art.enemies.dragonu?.frames, body0 = art.enemies.dragonb?.frames;
+  const s = e.sky, old = art.enemies.dragon?.frames, qraw = art.enemies.dragonq?.frames, uraw = art.enemies.dragonu?.frames, vraw = art.enemies.dragonv?.frames, body0 = art.enemies.dragonb?.frames;
   if (!s || !old || !body0 || body0.length < 1 || !qraw || qraw.length < 12 || !uraw || uraw.length < 12 || s.ph === undefined) return false;
   const mode = s.mode;
   if (mode !== 'circle' && mode !== 'retreat') return false;
+  const tqSet = (front: boolean): HTMLImageElement[] => (vraw && vraw.length >= 6 ? vraw.slice(front ? 0 : 3, front ? 3 : 6) : [uraw[front ? 1 : 9], uraw[front ? 1 : 9], uraw[front ? 1 : 9]]);
   const side = [qraw[8], qraw[11], qraw[10]];            // (wings raised, level, swept down: each shows both wings the same way, so there is no wing up while another hangs)
   const pic: Record<'L' | 'T' | 'A', HTMLImageElement> = { L: side[1], T: uraw[4], A: uraw[7] };
   const t = time + e.id * 1.37;
@@ -65,7 +66,8 @@ export function drawSkyFlight(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, 
   const lift = 0.5 * breath + 0.06;
   // the side flip-book: up, level, down, level (a glide, or while it breathes, holds level)
   const bt = (t * (retreating ? 1.15 : 0.95)) % 1;
-  const sideStep = breath > 0.05 || beating < 0.5 ? 1 : bt < 0.45 ? 0 : 1;   // (raised, level: the two poses whose body is the same, so the beat does not jerk)              // (rearing back to breathe, the wings are held up)
+  const sideStep = breath > 0.05 || beating < 0.5 ? 1 : bt < 0.45 ? 0 : 1;
+  const tqStep = breath > 0.05 || beating < 0.5 ? 1 : bt < 0.25 ? 0 : bt < 0.5 ? 1 : bt < 0.75 ? 2 : 1;   // (up, level, down, level: both wings alike in every picture of the set)   // (raised, level: the two poses whose body is the same, so the beat does not jerk)              // (rearing back to breathe, the wings are held up)
 
   // ---- the place and size of it
   const tilt = (fl.code === 'L' || fl.code === 'R') ? -Math.sin(s.ph) * sgn * 0.06 : 0;
@@ -81,7 +83,7 @@ export function drawSkyFlight(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, 
     const isSide = key === 'L', tq = key === 'Q';
     // coming round toward you it is the swooping dive pose (the wings swept back, the head down toward you), banked into the turn; going away it is seen from behind
     const dive = key === 'T' && !retreating;
-    const img = isSide ? side[sideStep] : tq ? uraw[code === 'FL' || code === 'FR' ? 1 : 9] : dive ? qraw[5] : pic[key as 'L' | 'T' | 'A'];
+    const img = isSide ? side[sideStep] : tq ? tqSet(code === 'FL' || code === 'FR')[tqStep] : dive ? qraw[5] : pic[key as 'L' | 'T' | 'A'];
     const sc = (gw * WIDE[code]) / img.naturalWidth, h2 = img.naturalHeight * sc;
     ctx.save();
     ctx.globalAlpha *= a;
