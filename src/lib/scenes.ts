@@ -76,11 +76,23 @@ const VOICE: Record<ProvinceId, string[]> = {
   atmora: ['The oldest cold in the world, and a silence that remembers.', 'Nothing lives here that has not made peace with the ice.'],
 };
 
+const WILD_WATER = ['The sound of it carries a long way, and the animals of the district know the path to it better than any map.', 'Come at dawn, when the light is low and the water is the only thing awake.', 'Whoever comes here leaves quieter than they arrived.'];
+const WILD_HIGH = ['The air is thin and clean up here, and the world below looks like a map someone forgot to finish.', 'Weather turns without warning, and the cairns on the way have outlasted the people who built them.', 'The view repays the climb, and the climb is never forgotten.'];
+const WILD_RUIN = ['Whatever was done here was done long ago, and the stones keep their own counsel.', 'Birds nest in the broken places, and the wind plays in the doorways.', 'It is quiet here in a way that feels deliberate.'];
+const WILD_END: Record<string, string[]> = {
+  waterfall: WILD_WATER, spring: WILD_WATER, glacier: WILD_HIGH, peak: WILD_HIGH, volcano: WILD_HIGH, pass: WILD_HIGH,
+  cave: ['It is cold and dark past the first turn, and the dripping never stops.', 'The echo here answers a little later than it should.', 'Bring a light, and do not trust the floor.'],
+  ruin: WILD_RUIN, fort: WILD_RUIN, camp: WILD_RUIN, shrine: WILD_RUIN, lighthouse: WILD_RUIN, stones: WILD_RUIN,
+  grove: ['The light comes down green and slow, and the ground is soft with a hundred years of leaves.', 'Nothing here hurries, least of all the trees.'],
+};
+
 /** The lore of a place: [what it is, what is whispered about it, a line about the land]. */
 export function sceneFor(name: string, kind: string, province: ProvinceId): string[] {
   const lines = BY_KIND[kind] ?? BY_KIND.landmark;
   const h = hash(name + kind);
-  return [pick(lines.first, h).split('{n}').join(name), pick(lines.second, h, 7), pick(VOICE[province] ?? VOICE.cyrodiil, h, 13)];
+  // the last line: the way of the land and its people for places people live; for the wild and the ruined (caves, peaks, falls, ruins), a line about the place itself, not about roads and laws
+  const last = WILD_END[kind] ? pick(WILD_END[kind], h, 13) : pick(VOICE[province] ?? VOICE.cyrodiil, h, 13);
+  return [pick(lines.first, h).split('{n}').join(name), pick(lines.second, h, 7), last];
 }
 
 /** What a glimpse of a place costs, in septims: an address (a street-view picture) 400, every plotted place (a city's skyline, a landmark, any icon) 100. */

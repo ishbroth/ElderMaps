@@ -291,6 +291,21 @@ export function loreName(real: string, province: ProvinceId, at?: { lat: number;
   return out.charAt(0).toUpperCase() + out.slice(1);
 }
 
+/** The word each natural or ruined place kind goes by, and the words that already say it. */
+const WILD_WORD: Record<string, [string, RegExp]> = {
+  cave: ['Cave', /(caves?|cavern|grotto|hole|tunnel)/i], waterfall: ['Falls', /(falls?|waterfall|cascade|cataract)/i], ruin: ['Ruins', /(ruins?|remains|temple|tomb|citadel|castle|palace|fort(ress)?)/i],
+  spring: ['Spring', /(springs?|geyser|well|pool)/i], pass: ['Pass', /(pass|gap|notch|col)/i], camp: ['Camp', /(camp|encampment)/i], shrine: ['Shrine', /(shrine|temple|chapel|monastery)/i],
+  stones: ['Stones', /(stones?|henge|circle|menhirs?|megaliths?)/i], fort: ['Fort', /(fort(ress)?|castle|citadel)/i], lighthouse: ['Light', /(light(house)?|beacon)/i],
+};
+
+/** The name of a natural or ruined place (a cave, falls, ruin, spring, pass...): it keeps its own name, with the word for what it is added if it does not say it. It is not given a town's name (no 'Fort Ash', no 'Cavefort'). Other kinds are named as before. */
+export function wildName(real: string, kind: string, province: ProvinceId, at?: { lat: number; lng: number }): string {
+  if (['peak', 'volcano', 'glacier', 'grove'].includes(kind)) return real;
+  const w = WILD_WORD[kind];
+  if (!w) return loreName(real, province, at);
+  return w[1].test(real) ? real : `${real} ${w[0]}`;
+}
+
 /** The colour to write a land's name in on the dark cards: its own ink when that is light, otherwise its tint (the dark inks are for text on its light map). */
 export function readableInk(p: Province): string {
   const n = parseInt(p.ink.slice(1), 16);

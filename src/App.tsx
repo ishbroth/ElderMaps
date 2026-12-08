@@ -13,7 +13,7 @@ import { createHtmlMarker, type HtmlMarkerHandle } from './lib/htmlMarker';
 import { glyph, glyphForCategory } from './lib/glyphs';
 import { settlementPic, wildPic } from './lib/glyphsMore';
 import { crestSvg, loadCrests } from './lib/crests';
-import { KIND_TITLE, PROVINCES, isOutpost, SEAS, kindTitle, loreName, saintWords, placeLine, countryOf, readableInk, type ProvinceId } from './lib/lore';
+import { KIND_TITLE, PROVINCES, isOutpost, SEAS, kindTitle, loreName, wildName, saintWords, placeLine, countryOf, readableInk, type ProvinceId } from './lib/lore';
 import XpPopups from './XpPop';
 import { showXp } from './lib/xp';
 import { distanceParts, estimateSeconds, ferryUrl, flightsUrl, isFerryByName, formatDistance, formatDistanceLong, formatMinutes, isOverseas, progressAlong, requestRoute, setUnits, snapToRoute, streetOf, unitsForCountry, type NavRoute } from './lib/navigation';
@@ -601,7 +601,7 @@ export default function App() {
         if (count > 420) break;
         if ((fame < fameFloor && !(zoom <= 4 && famousFar(name, type, fame))) || !inView(lat, lng)) continue;
         const province = world.provinceAt(lat, lng);
-        add({ id: `w:${id}`, kind: type, real: name, name: ['peak', 'volcano', 'glacier', 'grove'].includes(type) ? name : loreName(name, province), province, lat, lng, fame, pic: wildPic(type, name), note: KIND_TITLE[type] ?? type }, zoom >= 7);
+        add({ id: `w:${id}`, kind: type, real: name, name: wildName(name, type, province), province, lat, lng, fame, pic: wildPic(type, name), note: KIND_TITLE[type] ?? type }, zoom >= 7);
         count++;
       }
     }

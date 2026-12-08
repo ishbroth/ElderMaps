@@ -3,7 +3,7 @@
 
 import type { Spot } from '../App';
 import { settlementPic, wildPic } from './glyphsMore';
-import { loreName, type ProvinceId } from './lore';
+import { loreName, wildName, type ProvinceId } from './lore';
 import { legendPlaces } from './townLegend';
 import type { Metro, World } from './world';
 
@@ -21,7 +21,7 @@ export function legendBaseSpots(world: World, metro: Metro, province: ProvinceId
   for (const [id, name, lat, lng, type, fame] of world.wild) {
     if (!near(lat, lng)) continue;
     const prov = world.provinceAt(lat, lng);
-    out.push({ id: `w:${id}`, kind: type, real: name, name: ['peak', 'volcano', 'glacier', 'grove'].includes(type) ? name : loreName(name, prov), province: prov, lat, lng, fame, pic: wildPic(type, name), note: type });
+    out.push({ id: `w:${id}`, kind: type, real: name, name: wildName(name, type, prov), province: prov, lat, lng, fame, pic: wildPic(type, name), note: type });
   }
   for (const [name, lat, lng, kind, category, fame] of world.keys[metro.id] ?? []) {
     if (kind === 'town') continue;

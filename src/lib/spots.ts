@@ -2,7 +2,7 @@
 
 import type { Spot } from '../App';
 import { settlementPic, wildPic } from './glyphsMore';
-import { KIND_TITLE, loreName } from './lore';
+import { KIND_TITLE, loreName, wildName } from './lore';
 import type { World } from './world';
 
 let wildById: Map<string, World['wild'][number]> | null = null;
@@ -14,7 +14,7 @@ export function spotById(world: World, id: string): Spot | null {
     if (!w) return null;
     const [, name, lat, lng, type, fame] = w;
     const province = world.provinceAt(lat, lng);
-    return { id, kind: type, real: name, name: ['peak', 'volcano', 'glacier', 'grove'].includes(type) ? name : loreName(name, province), province, lat, lng, fame, pic: wildPic(type, name), note: KIND_TITLE[type] ?? type };
+    return { id, kind: type, real: name, name: wildName(name, type, province), province, lat, lng, fame, pic: wildPic(type, name), note: KIND_TITLE[type] ?? type };
   }
   if (id.startsWith('a:')) {
     const [, pos, ...rest] = id.split(':');
