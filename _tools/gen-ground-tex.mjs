@@ -32,18 +32,18 @@ const PALETTE = {
   orcish: 'stronghold colours: heavy rough dark stone, black iron, bone-white, dull brown hide, ember-red glow',
 };
 const WHAT = {
-  grass: 'grass and low meadow turf, short, a little uneven, in the colours of this land',
-  scrub: 'dry scrubland: sparse tufts of dry grass and low shrubs over pale dusty soil',
-  earth: 'bare packed earth and dirt, with small stones and a few dry weeds',
+  grass: 'a lush hand-painted meadow seen from above: clumps of grass in several greens with tiny wildflowers, patches of clover, a few fallen leaves, dappled light, rich and varied like a high-end video game terrain texture',
+  scrub: 'dry scrubland from above: tufts of golden dry grass, low grey-green shrubs, pebbles and cracked pale soil, varied and organic',
+  earth: 'packed dirt from above: warm brown soil with pebbles, wheel-rut hints, scattered small stones, a few dry leaves and weeds, richly varied',
   sand: 'fine beach sand with soft ripples and a few shell flecks',
   forest: 'the top of a wood seen from above: a dense carpet of tree canopies of many sizes and greens, with dark gaps between them',
   water: 'shallow clear coastal water seen from above, gentle ripples, light caustics, a hint of sand beneath, turquoise',
   deepwater: 'deep sea water seen from above, dark blue-green swells and small wave crests, no shore',
-  road: 'a paved street surface of the architecture of this land (paving stones or worn plaster-and-stone slabs), worn, with a faint dark centre line of wheel wear, running left to right',
-  plaza: 'a pale stone-paved plaza or sidewalk: neat flagstones with narrow joints',
-  roofA: 'a roof seen from directly above: rows of overlapping curved clay or glazed tiles in the manner of this architecture, warm colour, weathered',
-  roofB: 'a roof seen from directly above: flat plastered roof terrace with a parapet edge, pale plaster with soot and stains, a few vents',
-  roofC: 'a roof seen from directly above: rows of overlapping wooden shingles or thatch in the manner of this architecture, brown-grey, weathered',
+  road: 'a cobblestone street seen from directly above, like a game aerial: hundreds of individual rounded cobbles and setts laid in arcs, each stone a slightly different grey-tan-brown, dark mortar and moss between them, worn smooth in the middle, running left to right, with a raised kerb of larger stones along both long edges',
+  plaza: 'a pavement of irregular flagstones and cobbles seen from above, worn, with moss and weeds in the joints, each stone different, rich hand-painted detail',
+  roofA: 'a roof seen from directly above in a stylised video-game aerial: densely overlapping curved terracotta clay tiles in many slightly different orange, red and brown shades, some mossy, a few cracked or missing, soot stains, hand-painted detail',
+  roofB: 'a flat rooftop terrace seen from directly above in a stylised video-game aerial: patched plaster and sun-baked clay, mottled cream and ochre with dark stains and cracks, a low parapet rim around the edge, a few small patches of repair, rich painterly detail',
+  roofC: 'a roof seen from directly above in a stylised video-game aerial: overlapping weathered wooden shingles or slate in many shades of brown and grey with moss patches, uneven rows, rich hand-painted detail',
   lot: 'a paved yard or market lot: cracked packed stone and plaster, oil stains, a few painted lines worn nearly away',
 };
 const ids = only.length ? only : Object.keys(WHAT);
