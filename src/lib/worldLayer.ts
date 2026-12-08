@@ -44,6 +44,44 @@ export const hasWorld = async (id: string): Promise<boolean> => !!(await loadWor
 // ---- the textures
 const NAMES = ['grass', 'scrub', 'earth', 'sand', 'forest', 'water', 'deepwater', 'road', 'plaza', 'roofA', 'roofB', 'roofC', 'lot'] as const;
 type Tex = (typeof NAMES)[number];
+/** The rectangles an L-, T- or U-shaped footprint is pieced from (in the footprint's own frame: its longest edge's direction): the largest that fit inside, greedily, until most of it is covered. Null for a footprint that is already (nearly) one rectangle. Pieces are in screen pixels. */
+function roofPieces(pts: [number, number][], cx: number, cy: number, ang: number): { cx: number; cy: number; w: number; h: number }[] | null {
+  const ca = Math.cos(-ang), sa = Math.sin(-ang);
+  const q = pts.map(([x, y]) => [(x - cx) * ca - (y - cy) * sa, (x - cx) * sa + (y - cy) * ca] as [number, number]);
+  let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+  for (const [x, y] of q) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+  const W = x1 - x0, H = y1 - y0; if (W < 8 || H < 8) return null;
+  const N = 28, cw = W / N, ch = H / N;
+  const grid = new Uint8Array(N * N); let total = 0;
+  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
+    const x = x0 + (i + 0.5) * cw, y = y0 + (j + 0.5) * ch; let inside = false;
+    for (let a = 0, b = q.length - 1; a < q.length; b = a++) { const [xi, yi] = q[a], [xj, yj] = q[b]; if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) inside = !inside; }
+    if (inside) { grid[j * N + i] = 1; total++; }
+  }
+  if (total < 40) return null;
+  const out: { cx: number; cy: number; w: number; h: number }[] = [];
+  let covered = 0;
+  for (let pass = 0; pass < 4; pass++) {
+    // the largest rectangle of free cells (by the histogram of each row)
+    const hist = new Int32Array(N); let best = 0, bi = 0, bj = 0, bw = 0, bh = 0;
+    for (let j = 0; j < N; j++) {
+      for (let i = 0; i < N; i++) hist[i] = grid[j * N + i] === 1 ? hist[i] + 1 : 0;
+      for (let i = 0; i < N; i++) { let mh = Infinity; for (let k = i; k < N && hist[k] > 0; k++) { mh = Math.min(mh, hist[k]); const area = mh * (k - i + 1); if (area > best) { best = area; bi = i; bj = j - mh + 1; bw = k - i + 1; bh = mh; } } }
+    }
+    if (best < total * 0.12) break;
+    for (let j = bj; j < bj + bh; j++) for (let i = bi; i < bi + bw; i++) grid[j * N + i] = 2;
+    // the cells of this rectangle are used: they no longer count for the next one
+    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) if (grid[j * N + i] === 2) grid[j * N + i] = 0;
+    covered += best;
+    // back to the screen: the rectangle's centre turned by the footprint's angle
+    const lx = x0 + (bi + bw / 2) * cw, ly = y0 + (bj + bh / 2) * ch, c2 = Math.cos(ang), s2 = Math.sin(ang);
+    out.push({ cx: cx + lx * c2 - ly * s2, cy: cy + lx * s2 + ly * c2, w: bw * cw, h: bh * ch });
+    if (covered >= total * 0.9) break;
+  }
+  if (out.length < 2) return null;
+  return out;
+}
+
 /** Styles whose roofs are painted as a game aerial and shown as painted. */
 const PAINTED_ROOFS = new Set(['hlaalu']);
 /** How many metres one tile of each texture covers on the ground. */
@@ -118,6 +156,25 @@ async function zonesOf(id: string, fallback: string): Promise<Zones> {
   return { home: name(row[0] as unknown as number), circles };
 }
 const metresBetween = (lat: number, lng: number, lat2: number, lng2: number): number => Math.hypot((lng - lng2) * 111320 * Math.cos((lat * Math.PI) / 180), (lat - lat2) * 111320);
+
+/** Gets everything the atlas of a metro needs (its shapes and the pictures of every style in it) before it is drawn, telling how far along it is (0 to 1), so the map can show a loading bar and then appear in one piece. Never fails: after a wait it goes on with what it has. */
+export async function preloadWorld(id: string, fallback: string, onProgress: (share: number) => void): Promise<void> {
+  const zones = zonesOf(id, fallback);
+  onProgress(0.02);
+  const pack = loadWorldPack(id);
+  const z = await zones;
+  const styles = [...new Set([z.home, ...z.circles.map((c) => c.style)])];
+  const total = 1 + styles.length * NAMES.length; let done = 0;
+  const bump = (): void => { done++; onProgress(Math.min(0.98, 0.05 + 0.93 * (done / total))); };
+  void pack.then(bump, bump);
+  const waits = styles.map((st) => new Promise<void>((resolve) => {
+    let seen = 0;
+    const set = texturesOf(st, () => { seen++; bump(); if (seen >= NAMES.length) resolve(); });
+    if (Object.keys(set).length >= NAMES.length) { done += NAMES.length; resolve(); }
+  }));
+  await Promise.race([Promise.all([pack, ...waits]), new Promise((r) => setTimeout(r, 25_000))]);
+  onProgress(1);
+}
 
 export interface WorldLayer { detach(): void }
 let LayerClass: (new (map: google.maps.Map, metroId: string, style: string) => WorldLayer) | null = null;
@@ -334,47 +391,62 @@ function define() {
           g.beginPath(); rp.forEach(([x, y], i) => { if (i === 0) g.moveTo(x, y); else g.lineTo(x, y); }); g.closePath();
           g.fillStyle = `rgb(${base[0]},${base[1]},${base[2]})`; g.fill();
           g.clip();
-          if (pat) {
-            // a style whose roof pictures are painted as a game aerial (Hlaalu so far) shows the picture itself, each building only warmed or darkened a little; the others keep the faint grain over a flat colour
-            const painted = PAINTED_ROOFS.has(bStyle);
-            const grain = (METRES[(['roofA', 'roofB', 'roofC'] as Tex[])[kind]] * (painted ? 1.5 : 2.2)) / mPerPx / 512;
-            pat.setTransform(new DOMMatrix().translate(cx, cy - lift).rotate((ang * 180) / Math.PI).scale(grain).translate(-(hash(b.id) * 256), -(hash(b.id * 1.7) * 256)));
-            if (painted) {
-              g.globalAlpha = 0.94; g.fillStyle = pat; g.fillRect(minX - 2, minY - lift - 2, maxX - minX + 4, maxY - minY + 4); g.globalAlpha = 1;
-              const vv = 0.82 + 0.36 * hash(b.id * 5.7);
-              g.fillStyle = vv < 1 ? `rgba(30,14,4,${((1 - vv) * 0.9).toFixed(3)})` : `rgba(255,214,150,${((vv - 1) * 0.7).toFixed(3)})`; g.fillRect(minX - 2, minY - lift - 2, maxX - minX + 4, maxY - minY + 4);
-            } else {
-              g.globalAlpha = kind === 1 ? 0.28 : 0.42; g.globalCompositeOperation = 'multiply'; g.fillStyle = pat; g.fillRect(minX - 2, minY - lift - 2, maxX - minX + 4, maxY - minY + 4); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
+          // the roof's pictures, tone and slopes, for the whole roof or (an L, a T, a block with wings) for each rectangle it is pieced from
+          const roofPart = (pcx: number, pcy: number, pa: number): void => {
+            if (pat) {
+              // a style whose roof pictures are painted as a game aerial (Hlaalu so far) shows the picture itself, each building only warmed or darkened a little; the others keep the faint grain over a flat colour
+              const painted = PAINTED_ROOFS.has(bStyle);
+              const grain = (METRES[(['roofA', 'roofB', 'roofC'] as Tex[])[kind]] * (painted ? 1.5 : 2.2)) / mPerPx / 512;
+              pat.setTransform(new DOMMatrix().translate(pcx, pcy - lift).rotate((pa * 180) / Math.PI).scale(grain).translate(-(hash(b.id) * 256), -(hash(b.id * 1.7) * 256)));
+              if (painted) {
+                g.globalAlpha = 0.94; g.fillStyle = pat; g.fillRect(minX - 2, minY - lift - 2, maxX - minX + 4, maxY - minY + 4); g.globalAlpha = 1;
+                const vv = 0.82 + 0.36 * hash(b.id * 5.7);
+                g.fillStyle = vv < 1 ? `rgba(30,14,4,${((1 - vv) * 0.9).toFixed(3)})` : `rgba(255,214,150,${((vv - 1) * 0.7).toFixed(3)})`; g.fillRect(minX - 2, minY - lift - 2, maxX - minX + 4, maxY - minY + 4);
+              } else {
+                g.globalAlpha = kind === 1 ? 0.28 : 0.42; g.globalCompositeOperation = 'multiply'; g.fillStyle = pat; g.fillRect(minX - 2, minY - lift - 2, maxX - minX + 4, maxY - minY + 4); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
+              }
             }
-          }
-          // a little of each building's own tone
-          const tone = hash(b.id * 11.9);
-          g.fillStyle = tone < 0.5 ? `rgba(255,214,150,${0.05 + tone * 0.18})` : `rgba(60,30,10,${0.04 + (tone - 0.5) * 0.2})`; g.fillRect(minX - 2, minY - lift - 2, maxX - minX + 4, maxY - minY + 4);
-          // the lit slope and the shaded one: the two halves either side of the ridge along the long way of the building
-          if (kind !== 1 || !tall) {
-            const dx = Math.cos(ang), dy = Math.sin(ang);
-            const off = Math.max(maxX - minX, maxY - minY);
-            const side = (dx * sunY - dy * sunX) > 0 ? 1 : -1;
-            g.save(); g.translate(cx, cy - lift); g.rotate(ang);
-            g.fillStyle = 'rgba(255,240,200,0.20)'; g.fillRect(-off, side > 0 ? -off : 0, off * 2, off);
-            g.fillStyle = 'rgba(30,14,4,0.32)'; g.fillRect(-off, side > 0 ? 0 : -off, off * 2, off);
-            g.strokeStyle = 'rgba(255,230,180,0.55)'; g.lineWidth = Math.max(0.8, px(0.35)); g.beginPath(); g.moveTo(-off, 0); g.lineTo(off, 0); g.stroke();
-            g.restore();
-          } else {
-            // a flat roof: a raised parapet round it, and the machinery of a roof (boxes, with their shadows) scattered by chance
-            const nBox = Math.min(5, Math.floor(areaM / 220));
-            for (let k = 0; k < nBox; k++) { const bx = minX + (maxX - minX) * (0.15 + 0.7 * hash(b.id * 13 + k)), by = minY - lift + (maxY - minY) * (0.15 + 0.7 * hash(b.id * 17 + k * 3)), bw = px(2 + 3 * hash(b.id + k * 5)), bh = px(1.5 + 2 * hash(b.id * 2 + k)); g.fillStyle = 'rgba(30,18,8,0.35)'; g.fillRect(bx + 1.5, by + 1.5, bw, bh); g.fillStyle = 'rgba(224,214,196,0.92)'; g.fillRect(bx, by - bh * 0.3, bw, bh); g.fillStyle = 'rgba(120,108,92,0.9)'; g.fillRect(bx, by + bh * 0.7, bw, bh * 0.3); }
-            g.strokeStyle = 'rgba(255,238,200,0.55)'; g.lineWidth = Math.max(1.2, px(0.9)); g.stroke();
-            // seams of the roofing laid in strips, and a few weathered patches
-            if (zoom >= 16) {
-              g.save(); g.translate(cx, cy - lift); g.rotate(ang);
-              const span = Math.max(maxX - minX, maxY - minY), step = Math.max(6, px(5.5));
-              g.strokeStyle = 'rgba(40,26,12,0.16)'; g.lineWidth = Math.max(0.7, px(0.2));
-              for (let t = -span; t <= span; t += step) { g.beginPath(); g.moveTo(t, -span); g.lineTo(t, span); g.stroke(); }
-              for (let k = 0; k < 4; k++) { const bx = (hash(b.id * 3 + k) - 0.5) * span, by = (hash(b.id * 5 + k) - 0.5) * span, rr = px(2 + 5 * hash(b.id * 7 + k)); g.fillStyle = hash(b.id + k) < 0.5 ? 'rgba(50,36,22,0.13)' : 'rgba(255,240,210,0.10)'; g.beginPath(); g.ellipse(bx, by, rr, rr * 0.7, hash(k) * 3, 0, Math.PI * 2); g.fill(); }
+            // a little of each building's own tone
+            const tone = hash(b.id * 11.9);
+            g.fillStyle = tone < 0.5 ? `rgba(255,214,150,${0.05 + tone * 0.18})` : `rgba(60,30,10,${0.04 + (tone - 0.5) * 0.2})`; g.fillRect(minX - 2, minY - lift - 2, maxX - minX + 4, maxY - minY + 4);
+            // the lit slope and the shaded one: the two halves either side of the ridge along the long way of the building
+            if (kind !== 1 || !tall) {
+              const dx = Math.cos(pa), dy = Math.sin(pa);
+              const off = Math.max(maxX - minX, maxY - minY);
+              const side = (dx * sunY - dy * sunX) > 0 ? 1 : -1;
+              g.save(); g.translate(pcx, pcy - lift); g.rotate(pa);
+              g.fillStyle = 'rgba(255,240,200,0.20)'; g.fillRect(-off, side > 0 ? -off : 0, off * 2, off);
+              g.fillStyle = 'rgba(30,14,4,0.32)'; g.fillRect(-off, side > 0 ? 0 : -off, off * 2, off);
+              g.strokeStyle = 'rgba(255,230,180,0.55)'; g.lineWidth = Math.max(0.8, px(0.35)); g.beginPath(); g.moveTo(-off, 0); g.lineTo(off, 0); g.stroke();
+              g.restore();
+            } else {
+              // a flat roof: a raised parapet round it, and the machinery of a roof (boxes, with their shadows) scattered by chance
+              const nBox = Math.min(5, Math.floor(areaM / 220));
+              for (let k = 0; k < nBox; k++) { const bx = minX + (maxX - minX) * (0.15 + 0.7 * hash(b.id * 13 + k)), by = minY - lift + (maxY - minY) * (0.15 + 0.7 * hash(b.id * 17 + k * 3)), bw = px(2 + 3 * hash(b.id + k * 5)), bh = px(1.5 + 2 * hash(b.id * 2 + k)); g.fillStyle = 'rgba(30,18,8,0.35)'; g.fillRect(bx + 1.5, by + 1.5, bw, bh); g.fillStyle = 'rgba(224,214,196,0.92)'; g.fillRect(bx, by - bh * 0.3, bw, bh); g.fillStyle = 'rgba(120,108,92,0.9)'; g.fillRect(bx, by + bh * 0.7, bw, bh * 0.3); }
+              g.strokeStyle = 'rgba(255,238,200,0.55)'; g.lineWidth = Math.max(1.2, px(0.9)); g.stroke();
+              // seams of the roofing laid in strips, and a few weathered patches
+              if (zoom >= 16) {
+                g.save(); g.translate(cx, cy - lift); g.rotate(ang);
+                const span = Math.max(maxX - minX, maxY - minY), step = Math.max(6, px(5.5));
+                g.strokeStyle = 'rgba(40,26,12,0.16)'; g.lineWidth = Math.max(0.7, px(0.2));
+                for (let t = -span; t <= span; t += step) { g.beginPath(); g.moveTo(t, -span); g.lineTo(t, span); g.stroke(); }
+                for (let k = 0; k < 4; k++) { const bx = (hash(b.id * 3 + k) - 0.5) * span, by = (hash(b.id * 5 + k) - 0.5) * span, rr = px(2 + 5 * hash(b.id * 7 + k)); g.fillStyle = hash(b.id + k) < 0.5 ? 'rgba(50,36,22,0.13)' : 'rgba(255,240,210,0.10)'; g.beginPath(); g.ellipse(bx, by, rr, rr * 0.7, hash(k) * 3, 0, Math.PI * 2); g.fill(); }
+                g.restore();
+              }
+            }
+          };
+          const parts = (kind !== 1 || !tall) && zoom >= 16 ? roofPieces(pts, cx, cy, ang) : null;
+          if (parts) {
+            for (const q of parts) {
+              g.save();
+              const ca = Math.cos(ang), sa = Math.sin(ang);
+              g.beginPath();
+              ([[-1, -1], [1, -1], [1, 1], [-1, 1]] as const).forEach(([u, v], k) => { const lx = (u * q.w) / 2, ly = (v * q.h) / 2, X0 = q.cx + lx * ca - ly * sa, Y0 = q.cy + lx * sa + ly * ca - lift; if (k === 0) g.moveTo(X0, Y0); else g.lineTo(X0, Y0); });
+              g.closePath(); g.clip();
+              roofPart(q.cx, q.cy, q.h > q.w ? ang + Math.PI / 2 : ang);
               g.restore();
             }
-          }
+          } else roofPart(cx, cy, ang);
           g.restore();
           // the little things on a roof, here and there by chance: chimneys on the pitched ones; on the flat ones potted plants, cloth canopies, a small garden, a water tank
           if (zoom >= 16 && areaM > 40) {

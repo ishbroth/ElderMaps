@@ -1332,3 +1332,8 @@ button { font: inherit; }
 
 /* arrived: the END button becomes a big ARRIVED one for the few seconds before the road closes */
 .em-nav-arrived { font-size: 1.5em; padding: 0.5em 1.4em; }
+
+/* the Town Atlas loading: a bar over the map until everything is ready, so it appears in one piece */
+.em-atlas-load { position: absolute; inset: 0; z-index: 60; display: grid; place-content: center; justify-items: center; gap: 14px; background: rgba(10, 9, 7, 0.9); color: var(--sky-ink, #f2f2ee); font-size: 12px; letter-spacing: 0.3em; }
+.em-atlas-bar { width: min(260px, 60vw); height: 6px; border: 1px solid var(--sky-line, rgba(201, 194, 176, 0.5)); }
+.em-atlas-bar i { display: block; height: 100%; background: var(--sky-ink, #f2f2ee); transition: width 0.2s linear; }

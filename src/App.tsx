@@ -45,7 +45,7 @@ import { accountsEnabled, db, loadFound, reportDiscovery, useAccount, welcomeBon
 import FaceIdOffer from './FaceIdOffer';
 import RatePrompt from './RatePrompt';
 import DragonCount from './DragonCount';
-import { createWorldLayer, hasWorld } from './lib/worldLayer';
+import { createWorldLayer, hasWorld, preloadWorld } from './lib/worldLayer';
 import { createBuildingLayer, type BuildingLayer } from './lib/buildings';
 import { setFrameStyle } from './lib/frame';
 import { landWhoosh } from './lib/mapSfx';
@@ -247,6 +247,8 @@ export default function App() {
   const [legend, setLegend] = useState<Metro | null>(null);
   /** The city's own map dressed in its Town Atlas (the textured buildings, every place and address rendered there): on in place, when the legend is owned. */
   const [legendSkin, setLegendSkin] = useState(false);
+  /** How far the Town Atlas has got in loading (0 to 1) while it is, otherwise null: the map shows a loading bar over it. */
+  const [atlasLoad, setAtlasLoad] = useState<number | null>(null);
   const legendSkinRef = useRef(false);
   legendSkinRef.current = legendSkin;
   const skinLayer = useRef<BuildingLayer | null>(null);
@@ -1158,7 +1160,7 @@ export default function App() {
       // a metro with a prepared world (open map data and painted ground) is drawn as that; the others keep the roofs of the old layer
       void hasWorld(m.id).then((yes) => {
         if (off) return;
-        if (yes) { map.getDiv().classList.add('em-world-on'); const wl = createWorldLayer(map, m.id, 'hlaalu'); skinLayer.current = wl; } else skinLayer.current = createBuildingLayer(map);
+        if (yes) { setAtlasLoad(0); void preloadWorld(m.id, 'hlaalu', (p) => { if (!off) setAtlasLoad(p); }).then(() => { if (off) return; setAtlasLoad(null); map.getDiv().classList.add('em-world-on'); skinLayer.current = createWorldLayer(map, m.id, 'hlaalu'); }); } else skinLayer.current = createBuildingLayer(map);
       });
     }
     const province = world.provinceOfSpot('', m.lat, m.lng, m.country);
@@ -1172,7 +1174,7 @@ export default function App() {
     base.forEach((sp) => put(sp, false));
     setLegendSpots(base);
     if (legendSkin) void legendGlimpsed(m, province).then((list) => { if (off) return; list.forEach((sp) => put(sp, true)); setLegendSpots((prev) => [...prev, ...list]); });
-    return () => { off = true; mapRef.current?.getDiv().classList.remove('em-world-on'); skinLayer.current?.detach(); skinLayer.current = null; skinPins.current.forEach((h) => h.setMap(null)); skinPins.current = []; };
+    return () => { off = true; setAtlasLoad(null); mapRef.current?.getDiv().classList.remove('em-world-on'); skinLayer.current?.detach(); skinLayer.current = null; skinPins.current.forEach((h) => h.setMap(null)); skinPins.current = []; };
   }, [local, legendSkin, world]); // eslint-disable-line react-hooks/exhaustive-deps
   const locate = async () => {
     const map = mapRef.current;
@@ -1707,6 +1709,7 @@ export default function App() {
   return (
     <div className={`em-app em-${look}${local && !trip ? ' em-citymap' : ''}${trip ? (look === 'oblivion' ? ' em-trip em-road' : ' em-trip') : ''}`} style={{ background: pal.backdrop, ['--zoom-lift' as string]: trip ? navLift + 'px' : (atlasOffer ? '34px' : '0px') }}>
       <div className="em-stage">
+        {atlasLoad !== null && <div className="em-atlas-load" role="status" aria-live="polite"><span>LOADING THE ATLAS…</span><div className="em-atlas-bar"><i style={{ width: `${Math.round(atlasLoad * 100)}%` }} /></div></div>}
         <div ref={rotBox} className="em-maprot">
           <div ref={mapBox} className="em-map" />
           {(local || navFog) && <canvas ref={fogCv} className="em-fog" aria-hidden="true" />}
