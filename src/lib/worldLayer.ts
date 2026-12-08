@@ -44,6 +44,8 @@ export const hasWorld = async (id: string): Promise<boolean> => !!(await loadWor
 // ---- the textures
 const NAMES = ['grass', 'scrub', 'earth', 'sand', 'forest', 'water', 'deepwater', 'road', 'plaza', 'roofA', 'roofB', 'roofC', 'lot'] as const;
 type Tex = (typeof NAMES)[number];
+/** Styles whose roofs are painted as a game aerial and shown as painted. */
+const PAINTED_ROOFS = new Set(['hlaalu']);
 /** How many metres one tile of each texture covers on the ground. */
 const METRES: Record<Tex, number> = { grass: 36, scrub: 30, earth: 30, sand: 26, forest: 140, water: 60, deepwater: 110, road: 9, plaza: 10, roofA: 9, roofB: 14, roofC: 9, lot: 12 };
 const images = new Map<string, Partial<Record<Tex, HTMLImageElement>>>();
@@ -333,9 +335,17 @@ function define() {
           g.fillStyle = `rgb(${base[0]},${base[1]},${base[2]})`; g.fill();
           g.clip();
           if (pat) {
-            const grain = (METRES[(['roofA', 'roofB', 'roofC'] as Tex[])[kind]] * 2.2) / mPerPx / 512;
+            // a style whose roof pictures are painted as a game aerial (Hlaalu so far) shows the picture itself, each building only warmed or darkened a little; the others keep the faint grain over a flat colour
+            const painted = PAINTED_ROOFS.has(bStyle);
+            const grain = (METRES[(['roofA', 'roofB', 'roofC'] as Tex[])[kind]] * (painted ? 1.5 : 2.2)) / mPerPx / 512;
             pat.setTransform(new DOMMatrix().translate(cx, cy - lift).rotate((ang * 180) / Math.PI).scale(grain).translate(-(hash(b.id) * 256), -(hash(b.id * 1.7) * 256)));
-            g.globalAlpha = kind === 1 ? 0.28 : 0.42; g.globalCompositeOperation = 'multiply'; g.fillStyle = pat; g.fillRect(minX - 2, minY - lift - 2, maxX - minX + 4, maxY - minY + 4); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
+            if (painted) {
+              g.globalAlpha = 0.94; g.fillStyle = pat; g.fillRect(minX - 2, minY - lift - 2, maxX - minX + 4, maxY - minY + 4); g.globalAlpha = 1;
+              const vv = 0.82 + 0.36 * hash(b.id * 5.7);
+              g.fillStyle = vv < 1 ? `rgba(30,14,4,${((1 - vv) * 0.9).toFixed(3)})` : `rgba(255,214,150,${((vv - 1) * 0.7).toFixed(3)})`; g.fillRect(minX - 2, minY - lift - 2, maxX - minX + 4, maxY - minY + 4);
+            } else {
+              g.globalAlpha = kind === 1 ? 0.28 : 0.42; g.globalCompositeOperation = 'multiply'; g.fillStyle = pat; g.fillRect(minX - 2, minY - lift - 2, maxX - minX + 4, maxY - minY + 4); g.globalCompositeOperation = 'source-over'; g.globalAlpha = 1;
+            }
           }
           // a little of each building's own tone
           const tone = hash(b.id * 11.9);
