@@ -899,7 +899,7 @@ button { font: inherit; }
 
 .em-myland { margin-bottom: 22px; }
 .em-progress-total span, .em-progress-total b { font-weight: 700; }
-.em-quest-sec h4 .em-quest-sort { display: inline-flex; margin: 0 0 0 10px; vertical-align: middle; float: right; }
+.em-quest-sec h4 .em-quest-sort { display: inline-flex; margin: 0; vertical-align: middle; }
 .em-quest-sec h4 .em-quest-sort button { padding: 2px 9px; font-size: 9px; letter-spacing: 0.14em; }
 
 /* the experience popups: small gold-white capitals in the map's lettering, rising and fading; stacked from the bottom so they never overlap */

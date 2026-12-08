@@ -280,9 +280,9 @@ export default function Ledger({ mapSaveBlocked, onOpenPlaceId, mapCenter, accou
               <>
                 {legendName && <p className="em-fine em-quest-head">{'INSIDE ' + legendName.toUpperCase()}</p>}
                 {sections.map((sec) => (
-                  sec.rows.length > 0 && (
+                  (sec.rows.length > 0 || (sec.id === 'done' && shownNear.length > 0)) && (
                     <div key={sec.id} className="em-quest-sec">
-                      <h4>{sec.title} <span>{sec.rows.length}</span>{sec.id === 'done' && sec.rows.length > 1 && <span className="em-sort-toggle em-quest-sort" role="group" aria-label="Order of the completed places"><button type="button" className={doneSort === 'dist' ? 'on' : ''} aria-pressed={doneSort === 'dist'} onClick={() => setDoneSort('dist')}>DIST</button><button type="button" className={doneSort === 'time' ? 'on' : ''} aria-pressed={doneSort === 'time'} onClick={() => setDoneSort('time')}>TIME</button></span>}</h4>
+                      <h4><span>{sec.title}</span>{sec.id === 'done' && sec.rows.length > 1 && <span className="em-sort-toggle em-quest-sort" role="group" aria-label="Order of the completed places"><button type="button" className={doneSort === 'dist' ? 'on' : ''} aria-pressed={doneSort === 'dist'} onClick={() => setDoneSort('dist')}>DIST</button><button type="button" className={doneSort === 'time' ? 'on' : ''} aria-pressed={doneSort === 'time'} onClick={() => setDoneSort('time')}>TIME</button></span>}<span>{sec.rows.length}</span></h4>
                       <Window count={sec.rows.length}>
                         {sec.rows.map((s) => {
                           const q = questOf(s), pur = cleared.has(s.id), disc = foundIds.has(s.id), gl = !!glimpsed?.has(s.id);

@@ -607,7 +607,7 @@ export default function App() {
     }
 
     // the Quests list: what is in this view (nothing at the farthest zoom)
-    setNearby(zoom >= 4 ? [...wanted.values()].map((w) => w.spot).sort((x, y) => y.fame - x.fame).slice(0, 120) : []);
+    setNearby([...wanted.values()].map((w) => w.spot).sort((x, y) => y.fame - x.fame).slice(0, 120));
 
     // pins are added and taken away one by one, so the rest does not flicker
     for (const [id, pin] of pins.current) {
@@ -1463,7 +1463,7 @@ export default function App() {
     navApply(inMetro ? 'city' : 'wide');
     drawFog();
     // with the Town Atlas of the city the journey is in, and its look chosen, the houses stand up from the road as the atlas draws them (they lean toward the top of the screen as the map turns)
-    { const here0 = world?.metros.find((m) => legendsRef.current.has(m.id) && distanceMeters(from, { lat: m.lat, lng: m.lng }) / 1000 <= m.radiusKm); skinLayer.current?.detach(); skinLayer.current = null; if (here0 && legendSkinRef.current) { setBuildingHeading(() => parseFloat(rotBox.current?.style.getPropertyValue('--nav-rot') || '0') || 0); skinLayer.current = createBuildingLayer(map); } }
+    { const here0 = world?.metros.find((m) => legendsRef.current.has(m.id) && distanceMeters(from, { lat: m.lat, lng: m.lng }) / 1000 <= m.radiusKm); skinLayer.current?.detach(); skinLayer.current = null; if (here0 && legendSkinRef.current) { setBuildingHeading(() => parseFloat(rotBox.current?.style.getPropertyValue('--nav-rot') || '0') || 0); const at = here0.id; void hasWorld(at).then((yes) => { if (!legendSkinRef.current || skinLayer.current) return; if (yes) { map.getDiv().classList.add('em-world-on'); skinLayer.current = createWorldLayer(map, at, 'hlaalu'); } else skinLayer.current = createBuildingLayer(map); }); } }
     const bounds = new google.maps.LatLngBounds();
     route.path.forEach((p) => bounds.extend(p));
     map.fitBounds(bounds, 90);
