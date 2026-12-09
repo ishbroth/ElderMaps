@@ -163,16 +163,18 @@ export default function CombatScreen({ enchants, held = '', title, imageUrl, pla
     if (wheel) return;
     try { (e.currentTarget as Element).setPointerCapture?.(e.pointerId); } catch { /* a pointer that cannot be captured */ }
     padFinger.current.set(e.pointerId, { side, x: e.clientX, y: e.clientY });
-    const a = padAim.current[side]; zoomAt.current = { u: a.u, v: a.v }; game.current?.press(a.u, a.v, side);
+    const dualNow = (game.current?.slots.length ?? 1) > 1, a = padAim.current[side === 'left' && dualNow ? 'right' : side]; zoomAt.current = { u: a.u, v: a.v }; game.current?.press(a.u, a.v, side);
   };
   const padMove = (e: React.PointerEvent) => {
     const f = padFinger.current.get(e.pointerId); if (!f) return;
+    if (f.side === 'left' && (game.current?.slots.length ?? 1) > 1) return;   // (with both hands up the left pad only attacks: the right pad is the one that aims)
     const r = canvas.current?.getBoundingClientRect(); if (!r) return;
     const a = padAim.current[f.side];
     a.u = Math.max(0.02, Math.min(0.98, a.u + ((e.clientX - f.x) / r.width) * 1.7)); a.v = Math.max(0.05, Math.min(0.97, a.v + ((e.clientY - f.y) / r.height) * 1.7));
     f.x = e.clientX; f.y = e.clientY;
     const gg = game.current; if (!gg) return;
     zoomAt.current = { u: a.u, v: a.v }; gg.setAim(a.u, a.v, f.side); gg.move(a.u, a.v, f.side);
+    if (gg.slots.length > 1) { gg.setAim(a.u, a.v, 'left'); gg.move(a.u, a.v, 'left'); }   // (the left hand attacks at the same target)
   };
   const padUp = (e: React.PointerEvent) => { const f = padFinger.current.get(e.pointerId); padFinger.current.delete(e.pointerId); if (f) game.current?.release(f.side); };
   const g = game.current;
@@ -403,13 +405,15 @@ function draw(c: HTMLCanvasElement, img: HTMLImageElement, g: Game, art: CombatA
     }
     if (bow) { ctx.fillStyle = '#ff3b3b'; ctx.beginPath(); ctx.arc(vw.x0 + bow.aim.u * W, vw.y0 + bow.aim.v * H, 3.5, 0, Math.PI * 2); ctx.fill(); }
   }
-  // where each hand is aimed: a ring and a dot, steered by that hand's thumb pad (pale blue for the left hand, amber for the right)
-  for (const sl of g.slots) {
-    const ax = vw.x0 + sl.aim.u * W, ay = vw.y0 + sl.aim.v * H, col = g.slots.length > 1 ? (sl.hand === 'left' ? '150,205,255' : '255,200,110') : '255,230,170';
-    ctx.strokeStyle = 'rgba(' + col + ',0.85)'; ctx.fillStyle = 'rgba(' + col + ',0.95)'; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(ax, ay, sl.holding ? 15 : 12, 0, Math.PI * 2); ctx.stroke();
-    ctx.beginPath(); ctx.arc(ax, ay, 3, 0, Math.PI * 2); ctx.fill();
-    ctx.beginPath(); ctx.moveTo(ax - 20, ay); ctx.lineTo(ax - 8, ay); ctx.moveTo(ax + 8, ay); ctx.lineTo(ax + 20, ay); ctx.moveTo(ax, ay - 20); ctx.lineTo(ax, ay - 8); ctx.moveTo(ax, ay + 8); ctx.lineTo(ax, ay + 20); ctx.stroke();
+  // where the hands are aimed: one blue ring and dot (the right thumb pad steers it; both hands strike at it)
+  { const sl = g.slots.find((q) => q.hand === 'right') ?? g.slots[0];
+    if (sl) {
+      const ax = vw.x0 + sl.aim.u * W, ay = vw.y0 + sl.aim.v * H, col = '150,205,255', held = g.slots.some((q) => q.holding);
+      ctx.strokeStyle = 'rgba(' + col + ',0.9)'; ctx.fillStyle = 'rgba(' + col + ',0.95)'; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(ax, ay, held ? 15 : 12, 0, Math.PI * 2); ctx.stroke();
+      ctx.beginPath(); ctx.arc(ax, ay, 3, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(ax - 20, ay); ctx.lineTo(ax - 8, ay); ctx.moveTo(ax + 8, ay); ctx.lineTo(ax + 20, ay); ctx.moveTo(ax, ay - 20); ctx.lineTo(ax, ay - 8); ctx.moveTo(ax, ay + 8); ctx.lineTo(ax, ay + 20); ctx.stroke();
+    }
   }
   drawHands(ctx, g, art, CW, CH);
 }
@@ -908,7 +912,7 @@ function drawHands(ctx: CanvasRenderingContext2D, g: Game, art: CombatAssets, W:
     // Two-handed weapons and the bow hold in the middle with both hands in the picture.
     const bothInPicture = s.hand === 'both';
     const left = s.hand === 'left';
-    const baseX = bothInPicture ? W * 0.5 : pair ? (left ? (spell ? W * 0.35 : W * 0.28) : (spell ? W * 0.65 : W * 0.72)) : left ? W * 0.4 : W * 0.6; // (clear of the buttons in the lower corners)
+    const baseX = bothInPicture ? W * 0.5 : pair ? (left ? (spell ? W * 0.3 : W * 0.2) : (spell ? W * 0.7 : W * 0.8)) : left ? W * 0.4 : W * 0.6; // (clear of the buttons in the lower corners)
     const w = (bothInPicture ? 0.52 : pair ? 0.36 : 0.44) * Math.min(W, H * 0.8);
     const h = img ? w * (img.naturalHeight / img.naturalWidth) : w * 0.9;
     // pulled back while charging, then a quick swing through
@@ -979,7 +983,7 @@ function drawHands(ctx: CanvasRenderingContext2D, g: Game, art: CombatAssets, W:
       sx *= 1 - 0.22 * Math.max(0, 1 - Math.abs(st.v - 0.5) / 0.35);   // (the turn: the hand narrows as it changes over)
     }
     // two weapons: each arm comes in from its own side and turns toward the foe (the right one tipped a little to the left, the left one the same turned the other way, mirrored), at rest, charging and striking
-    if (pair && !spell && !bothInPicture) rot += -0.95;
+    if (pair && !spell && !bothInPicture) rot += -0.8;
     ctx.save();
     // lower on the screen: the forearms rise from the bottom edge, with the hand and weapon in the lower part of the picture
     ctx.translate(baseX + (left ? -dx : dx), H + rest + dy); ctx.rotate(left ? -rot : rot); if (sx !== 1 || sy !== 1) ctx.scale(sx, sy);

@@ -1292,8 +1292,8 @@ button { font: inherit; }
 
 /* the info card of a place, sizes only: the name is the largest, the line of realm and outpost and the old-tongue line are in the middle, and the status ([Glimpsed]), the gates and the spoils are the smallest */
 .em-card h2 { font-size: 24px; }
-.em-card h2 .em-status { font-size: 12px; margin-left: 4px; }
-.em-card h2 .em-status.em-siege { font-size: 14px; }
+.em-card .em-card-statusline { margin: 8px 0 0; display: flex; flex-wrap: wrap; gap: 4px 12px; }
+.em-card .em-status { font-size: 14px; letter-spacing: 0.08em; text-transform: uppercase; font-style: normal; font-weight: 400; vertical-align: baseline; color: var(--sky-dim, #c9c2b0); }
 .em-card .em-card-kind { font-size: 12px !important; }
 .em-card .em-card-real { font-size: 14px; }
 .em-card .em-card-trip { font-size: 13px; }
@@ -1353,5 +1353,4 @@ button { font: inherit; }
 .em-pad i { position: absolute; left: 50%; top: 50%; width: 38%; height: 38%; transform: translate(-50%, -50%); border-radius: 50%; background: rgba(255, 255, 255, 0.16); border: 1px solid rgba(255, 255, 255, 0.5); }
 .em-pad:active i { background: rgba(255, 255, 255, 0.3); }
 .em-combat-dock.dual .em-pad { width: 70px; height: 70px; }
-.em-combat-dock.dual .em-pad-left i { border-color: rgba(150, 205, 255, 0.8); }
-.em-combat-dock.dual .em-pad-right i { border-color: rgba(255, 200, 110, 0.8); }
+.em-combat-dock.dual .em-pad-right i { border-color: rgba(150, 205, 255, 0.9); }

@@ -1391,7 +1391,7 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, owns, septims, onBuySty
                   <div className="em-entrystyle">
                     <div className="em-stylebar" role="group" aria-label="Style of the entrance hall"><span className="em-stylelabel">STYLE:</span><button type="button" className={'em-stylebox' + (owns(pick) ? '' : ' locked')} onClick={() => setEntryPick(pick)} title="The style of the entrance hall">{STYLE_LIST.find(([id]) => id === pick)?.[1] ?? ''}{owns(pick) ? '' : <small>🔒 400</small>}</button><div className="em-stylemenu-arrows"><button type="button" aria-label="Previous style" onClick={() => stepEntry(-1)}>▲</button><button type="button" aria-label="Next style" onClick={() => stepEntry(1)}>▼</button></div></div>
                     {same ? <small className="em-fine">THE ENTRANCE HALL IS IN THIS STYLE.</small> : <>
-                      <small className="em-fine">CHANGE ENTRANCE HALL STYLE? {describe(rec)}. THE LOOT IS NOT GIVEN BACK.</small>
+                      <small className="em-fine">CHANGE ENTRANCE HALL STYLE? {describe(rec)}.</small>
                       <button type="button" className="em-btn" disabled={busy} onClick={() => void change()}>{owns(pick) ? 'CHANGE THE STYLE' : 'BUY THE STYLE (400) AND CHANGE'}</button>
                     </>}
                   </div>

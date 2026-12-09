@@ -1766,11 +1766,12 @@ export default function App() {
             <div className="em-card-head">
               <div className="em-card-icon" dangerouslySetInnerHTML={{ __html: selected.kind === 'crest' ? crestSvg(selected.real, selected.iso2) : glyph(selected.pic ?? (selected.kind === 'landmark' ? glyphForCategory(selected.note) : selected.kind)) }} />
               <div className="em-card-titles">
-                <h2><span translate="no">{selected.name}</span> {cleared.has(selected.id) ? <span className="em-status">{purgedTag(selected.kind)}</span> : <>{glimpsed.has(selected.id) ? <span className="em-status">[Glimpsed]</span> : seen.has(selected.id) ? <span className="em-status">[Found]</span> : <span className="em-status em-uncharted">Uncharted</span>}{(selected.kind === 'crest' || selected.kind === 'town') && <span className="em-status em-siege">[Gates under siege]</span>}</>}</h2>
+                <h2><span translate="no">{selected.name}</span></h2>
                 <p className="em-card-kind">{selected.pic === 'hearth' && selected.id === account.home?.placeId ? (account.home?.hearthName || 'Hearthstile') : <>{kindTitle(selected.kind, province.id, selected.real)} · {province.name}{world && isOutpost(province.id, world.homeProvinceAt(selected.lat, selected.lng)) ? ' [Outpost]' : ''}</>}</p>
               </div>
             </div>
-            {selected.real !== selected.name && <p className="em-card-real">in the old tongue: {selected.real}</p>}
+            <p className="em-card-statusline">{cleared.has(selected.id) ? <span className="em-status">{purgedTag(selected.kind).toUpperCase()}</span> : <>{glimpsed.has(selected.id) ? <span className="em-status">[GLIMPSED]</span> : seen.has(selected.id) ? <span className="em-status">[FOUND]</span> : <span className="em-status">[UNCHARTED]</span>}{(selected.kind === 'crest' || selected.kind === 'town') && <span className="em-status">[GATES UNDER SIEGE]</span>}</>}</p>
+            {selected.real !== selected.name && <p className="em-card-real">In the Old Tongue: {selected.real}</p>}
             {selected.id.startsWith('q:') && <p className="em-card-blurb em-quest-lore">{selected.note}</p>}
             {cardFix && (() => { const m = distanceMeters(cardFix, { lat: selected.lat, lng: selected.lng }); return <p className="em-card-trip">{formatDistance(m)} from you · {formatMinutes(estimateSeconds(m))}</p>; })()}
             {(!cleared.has(selected.id) || !seen.has(selected.id)) && (() => { const q = questOf(selected); const done = cleared.has(selected.id); return <>{!done && selected.kind !== 'crest' && selected.kind !== 'town' && <p className="em-card-blurb em-card-foes">{`Foes: ${q.foes}`}</p>}<p className="em-card-blurb em-card-foes">{done ? 'Held' : 'Spoils'}: {q.spoils}</p></>; })()}
