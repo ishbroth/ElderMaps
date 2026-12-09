@@ -84,7 +84,10 @@ export function drawSkyFlight(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, 
     // coming round toward you it is the swooping dive pose (the wings swept back, the head down toward you), banked into the turn; going away it is seen from behind
     const straight = !!vraw && vraw.length >= 12 && (key === 'T' || key === 'A');   // (the painted even sets for coming straight at you, and going straight away)
     const dive = key === 'T' && !retreating && !straight;
-    const img = straight ? (key === 'T' ? vraw[6 + (tqStep === 2 ? 2 : 0)] : vraw[9 + tqStep]) : isSide ? side[sideStep] : tq ? tqSet(code === 'FL' || code === 'FR')[tqStep] : dive ? qraw[5] : pic[key as 'L' | 'T' | 'A'];
+    // the side view: a painted wingbeat of eleven pictures of the one dragon (kept in the same place), played round while it flaps and held at a high glide when it does not
+    const fraw = art.enemies.dragonf?.frames;
+    const flap = isSide && fraw && fraw.length >= 8 ? fraw[beating < 0.5 ? 3 : Math.floor(((t * 7.5) % fraw.length + fraw.length) % fraw.length)] : null;
+    const img = flap ?? (straight ? (key === 'T' ? vraw[6 + (tqStep === 2 ? 2 : 0)] : vraw[9 + tqStep]) : isSide ? side[sideStep] : tq ? tqSet(code === 'FL' || code === 'FR')[tqStep] : dive ? qraw[5] : pic[key as 'L' | 'T' | 'A']);
     const sc = (gw * WIDE[code]) / img.naturalWidth, h2 = img.naturalHeight * sc;
     ctx.save();
     ctx.globalAlpha *= a;
