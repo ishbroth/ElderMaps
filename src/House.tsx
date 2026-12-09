@@ -81,7 +81,8 @@ function floorOf(src: string): Floor {
   const m = /house\/([a-z]+)\/([a-z]+)\.webp/.exec(src);
   const t = m ? HOUSE_FLOORS[`${m[1]}/${m[2]}`] ?? (m[1] !== 'nordic' ? HOUSE_FLOORS[`nordic/${m[2]}`] : undefined) : undefined;
   let fl = GUIDE_FLOOR;
-  if (t) { const [xl, xr, yl, yk0] = t, cx = (xl + xr) / 2, wp = xr - xl, yk = Math.max(yl - wp / 4 - 40, Math.min(yl - wp / 4 + 130, yk0)); fl = { back: [cx, yk], right: [xr, yl], front: [cx, yl + wp / 4], left: [xl, yl] }; }
+  // the table holds the painted floor's four corners as they are (left, back, right, front), so a floor that is not 2:1, or whose side corners differ in height, is carried exactly
+  if (t) fl = { left: [t[0], t[1]], back: [t[2], t[3]], right: [t[4], t[5]], front: [t[6], t[7]] };
   FLOORS.set(src, fl);
   return fl;
 }
@@ -105,13 +106,53 @@ function homography(src: Pt[], dst: Pt[]): number[] {
 
 /** The loaded pictures of the rooms (read once, so a floor can be worked out from their pixels). A picture a style does not have yet is the northern one. */
 const PICS = new Map<string, HTMLImageElement | null>();
+/**
+ * A few pictures (the orcish hallway) were painted on a flat grey ground instead of on nothing, so their walls and floor carried a grey block with them. Where all four corners of a picture are opaque and alike, the
+ * ground is found from the corners (everything of nearly that colour that reaches the border) and made clear; the cleaned picture stands in for it. The painted file is not touched.
+ */
+const CLEAN = new Map<string, string>();
+function withoutGround(im: HTMLImageElement): HTMLImageElement | null {
+  try {
+    const W = im.naturalWidth, H = im.naturalHeight, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+    const g = cv.getContext('2d', { willReadFrequently: true });
+    if (!g) return null;
+    g.drawImage(im, 0, 0);
+    const id = g.getImageData(0, 0, W, H), d = id.data, at = (x: number, y: number) => (y * W + x) * 4;
+    const cs = [at(0, 0), at(W - 1, 0), at(0, H - 1), at(W - 1, H - 1)];
+    if (cs.some((i) => d[i + 3] < 250)) return null;
+    const bg = [d[cs[0]], d[cs[0] + 1], d[cs[0] + 2]];
+    if (cs.some((i) => Math.abs(d[i] - bg[0]) + Math.abs(d[i + 1] - bg[1]) + Math.abs(d[i + 2] - bg[2]) > 24)) return null;
+    const near = (i: number) => Math.abs(d[i] - bg[0]) + Math.abs(d[i + 1] - bg[1]) + Math.abs(d[i + 2] - bg[2]) < 36;
+    const seen = new Uint8Array(W * H), st: number[] = [];
+    for (let x = 0; x < W; x++) st.push(x, (H - 1) * W + x);
+    for (let y = 0; y < H; y++) st.push(y * W, y * W + W - 1);
+    let n = 0;
+    while (st.length) {
+      const p = st.pop() as number;
+      if (seen[p] || !near(p * 4)) continue;
+      seen[p] = 1; n++;
+      const x = p % W, y = (p / W) | 0;
+      if (x > 0) st.push(p - 1); if (x < W - 1) st.push(p + 1); if (y > 0) st.push(p - W); if (y < H - 1) st.push(p + W);
+    }
+    if (n < W * H * 0.04) return null;
+    // the ground and a one-pixel fringe of it become clear
+    for (let p = 0; p < W * H; p++) { if (seen[p]) { d[p * 4 + 3] = 0; continue; } const x = p % W, y = (p / W) | 0; if ((x > 0 && seen[p - 1]) || (x < W - 1 && seen[p + 1]) || (y > 0 && seen[p - W]) || (y < H - 1 && seen[p + W])) d[p * 4 + 3] = 120; }
+    g.putImageData(id, 0, 0);
+    const out = new Image(); out.src = cv.toDataURL('image/png');
+    return out;
+  } catch { return null; }
+}
 const picAsked = new Set<string>();
 function picOf(src: string, done: () => void): HTMLImageElement | null {
   if (PICS.has(src)) return PICS.get(src) ?? null;
   if (!picAsked.has(src)) {
     picAsked.add(src);
     const im = new Image();
-    im.onload = () => { PICS.set(src, im); done(); };
+    im.onload = () => {
+      const cl = /hallway.webp$/.test(src) ? withoutGround(im) : null;
+      if (cl) { cl.onload = () => { CLEAN.set(src, cl.src); PICS.set(src, cl); done(); }; return; }
+      PICS.set(src, im); done();
+    };
     im.onerror = () => { if (/house\/nordic\//.test(src)) { PICS.set(src, null); return; } const fb = new Image(); fb.onload = () => { PICS.set(src, fb); done(); }; fb.onerror = () => PICS.set(src, null); fb.src = src.replace(/house\/[a-z]+\//, 'house/nordic/'); };
     im.src = src;
   }
@@ -176,6 +217,40 @@ function hull(q: Pt[]): Pt[] {
 const SLAB = 0.1 * 0.5 * 2 * CELL;
 /** How far in the camera may go: on a computer (a mouse, a big window) the painted rooms go soft past this, so it stops sooner; on a phone the picture is dense enough for more. */
 const MAX_K = typeof window !== 'undefined' && window.matchMedia('(pointer: fine)').matches && !window.matchMedia('(pointer: coarse)').matches ? 3.6 : 5.4;
+/**
+ * How a painted doorway stands in its own picture: the slope of its bottom edge (the nordic and hlaalu doorways are painted already slanted along the wall, the others face the viewer) and how far its lowest painted
+ * point at the middle is above the picture's bottom edge. The doorway is then sheared by what the wall still needs (not the whole slant again) and set so that lowest point is on the floor line.
+ */
+interface DoorLook { slope: number; gap: number }
+const DOORS = new Map<string, DoorLook>();
+const doorAsked = new Set<string>();
+function doorMeasure(src: string, done: () => void): DoorLook {
+  const have = DOORS.get(src);
+  if (have) return have;
+  if (!doorAsked.has(src)) {
+    doorAsked.add(src);
+    const im = new Image();
+    im.onload = () => {
+      try {
+        const W = im.naturalWidth, H = im.naturalHeight, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+        const g = cv.getContext('2d', { willReadFrequently: true }) as CanvasRenderingContext2D;
+        g.drawImage(im, 0, 0);
+        const px = g.getImageData(0, 0, W, H).data, xs: number[] = [], ys: number[] = [];
+        for (let x = Math.round(W * 0.1); x < W * 0.9; x += 2) { let b = -1; for (let y = H - 1; y >= 0; y--) if (px[(y * W + x) * 4 + 3] > 100) { b = y; break; } if (b >= 0) { xs.push(x); ys.push(b); } }
+        const n = xs.length;
+        if (n < 8) { DOORS.set(src, { slope: 0, gap: 0 }); done(); return; }
+        const mx = xs.reduce((p, c) => p + c, 0) / n, my = ys.reduce((p, c) => p + c, 0) / n;
+        let nu = 0, de = 0; for (let i = 0; i < n; i++) { nu += (xs[i] - mx) * (ys[i] - my); de += (xs[i] - mx) ** 2; }
+        const slope = Math.abs(nu / de) < 0.06 ? 0 : nu / de, atMid = my + slope * (W / 2 - mx);
+        DOORS.set(src, { slope, gap: Math.max(0, (H - 1 - atMid) / H) });
+        done();
+      } catch { DOORS.set(src, { slope: 0, gap: 0 }); }
+    };
+    im.onerror = () => DOORS.set(src, { slope: 0, gap: 0 });
+    im.src = src;
+  }
+  return { slope: 0, gap: 0 };
+}
 const FOOT = new Map<string, number>();
 const footAsked = new Set<string>();
 function footOf(src: string, done: () => void): number {
@@ -645,6 +720,8 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, owns, septims, onBuySty
   };
   const [settled, setSettled] = useState(0);
   const [, setFeet] = useState(0);   // (a picture's foot has been measured: the pieces are drawn again, standing on it)
+  // the pictures of the style being looked at are read ahead, so a room being placed (or the style changed while placing) has its floor and walls the moment it is shown, not a floor-less shell until they arrive
+  useEffect(() => { for (const t of ['hallway', 'living', 'bedroom', 'kitchen', 'dining', 'bathroom', 'study', 'laundry', 'entertainment', 'game', 'workshop', 'garden', 'entry']) picOf(`${BASE}house/${style}/${t}.webp`, () => setFeet((n) => n + 1)); }, [style]);
   /** The room just set down: once the house has it, the camera stays on it (it would otherwise go back to the room that was open before). */
   const justBuilt = useRef<{ level: number; col: number; row: number } | null>(null);
   useEffect(() => {
@@ -854,7 +931,7 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, owns, septims, onBuySty
     const scrR = vertical ? L : R, scrL = vertical ? R : L;
     const WSp = WS / k, kp = keep * k;
     const style = (t: string, clip: string) => ({ left: 0, top: 0, transformOrigin: '0 0', transform: t, clipPath: clip });
-    const img = (t: string, clip: string, key: string) => <img key={key} className="em-bldg-img" src={src} onError={fallback} alt="" draggable={false} style={style(t, clip)} />;
+    const img = (t: string, clip: string, key: string) => <img key={key} className="em-bldg-img" src={CLEAN.get(src) ?? src} onError={fallback} alt="" draggable={false} style={style(t, clip)} />;
     const wallM = (pEnd: Pt, sEnd: Pt): string => { const ex = pEnd[0] - pB[0], ey = pEnd[1] - pB[1], a = (sEnd[0] - B[0]) / ex, b = ((sEnd[1] - B[1]) - WSp * ey) / ex; return `matrix(${a},${b},0,${WSp},${B[0] - a * pB[0]},${B[1] - b * pB[0] - WSp * pB[1]})`; };
     const wallClip = (pEnd: Pt, spans: [number, number][]): string => spans.map(([t0, t1]) => { const A: Pt = [pB[0] + t0 * (pEnd[0] - pB[0]), pB[1] + t0 * (pEnd[1] - pB[1])], C: Pt = [pB[0] + t1 * (pEnd[0] - pB[0]), pB[1] + t1 * (pEnd[1] - pB[1])]; return `M ${A[0]} ${A[1]} L ${C[0]} ${C[1]} L ${C[0]} ${C[1] - kp} L ${A[0]} ${A[1] - kp} Z`; }).join(' ');
     const whole = [[rc.x, rc.y], [rc.x + rc.w, rc.y], [rc.x + rc.w, rc.y + rc.d], [rc.x, rc.y + rc.d]] as Pt[];
@@ -1083,7 +1160,7 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, owns, septims, onBuySty
         {doors.map((d, i) => {
           // the style's own painted doorway, set flat in the wall where the rooms join (its foot on the floor line, its middle on the doorway's place); only the part inside the wall is shown
           const [ox, oy] = d.wall === 'L' ? F(rc.x, d.pos) : F(d.pos, rc.y);
-          const ux = d.wall === 'L' ? -KX : KX;
+          const ux = d.wall === 'L' ? -KX : KX, dsrc = `${BASE}house/${rs}/door.webp`, dm = doorMeasure(dsrc, () => setFeet((n) => n + 1));
           const Wh = WS * keep, hw = DOOR_W / 2;
           const wallPt = (u: number, z: number): [number, number] => (d.wall === 'L' ? F(rc.x, d.pos + u, z) : F(d.pos + u, rc.y, z));
           const clipId = `dc${idx}-${i}`;
@@ -1091,7 +1168,7 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, owns, septims, onBuySty
             <g key={`o${i}`}>
               <defs><clipPath id={clipId}><polygon points={pts([wallPt(-hw, -1), wallPt(hw, -1), wallPt(hw, Wh), wallPt(-hw, Wh)])} /></clipPath></defs>
               <g clipPath={`url(#${clipId})`}>
-                <image href={`${BASE}house/${rs}/door.webp`} x={-DOOR_W / 2} y={-DOOR_H} width={DOOR_W} height={DOOR_H} preserveAspectRatio="xMidYMax meet" transform={`matrix(${ux} ${KY} 0 1 ${ox} ${oy})`} />
+                <image href={dsrc} x={-DOOR_W / 2} y={-DOOR_H + dm.gap * DOOR_H} width={DOOR_W} height={DOOR_H} preserveAspectRatio="xMidYMax meet" transform={`matrix(${ux} ${KY - dm.slope} 0 1 ${ox} ${oy})`} />
               </g>
             </g>
           );
