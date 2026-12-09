@@ -399,6 +399,20 @@ function draw(c: HTMLCanvasElement, img: HTMLImageElement, g: Game, art: CombatA
   drawHands(ctx, g, art, CW, CH);
 }
 
+/** The points of a foe's body, from the opaque pixels of its picture, as shares of its width (-0.5..0.5) and height (-1..0, up from the feet): where the fire, frost and lightning of an enchanted weapon grow. */
+const MASKS = new WeakMap<HTMLImageElement, [number, number][]>();
+const ELLIPSE: [number, number][] = Array.from({ length: 160 }, (_, i) => { const a = (i * 2.399963) % (Math.PI * 2), r = Math.sqrt((i + 0.5) / 160); return [Math.cos(a) * r * 0.32, -0.5 + Math.sin(a) * r * 0.42] as [number, number]; });
+function maskPoints(img: HTMLImageElement | undefined): [number, number][] {
+  if (!img || !img.naturalWidth) return ELLIPSE;
+  const have = MASKS.get(img); if (have) return have;
+  const S = 48, cv = document.createElement('canvas'); cv.width = S; cv.height = S;
+  const c = cv.getContext('2d', { willReadFrequently: true }); if (!c) return ELLIPSE;
+  c.drawImage(img, 0, 0, S, S);
+  const d = c.getImageData(0, 0, S, S).data, out: [number, number][] = [];
+  for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) if (d[(y * S + x) * 4 + 3] > 140) out.push([(x + 0.5) / S - 0.5, -(1 - (y + 0.5) / S)]);
+  const pts = out.length >= 12 ? out : ELLIPSE; MASKS.set(img, pts); return pts;
+}
+
 /** A picture painted all over in one colour (kept, so it is made once). */
 const TINTS = new WeakMap<HTMLImageElement, Map<string, HTMLCanvasElement>>();
 function tintOf(img: HTMLImageElement, rgb: string): HTMLCanvasElement {
@@ -426,47 +440,96 @@ function drawBodyEnchant(ctx: CanvasRenderingContext2D, en: { style: string; t: 
     ctx.drawImage(tintOf(img, ENCH_RGB[style] ?? ENCH_RGB.fire), -iw / 2, -ih, iw, ih);
     ctx.globalAlpha = 1;
   }
+  // the points of the body (from its picture's opaque pixels, as shares of its width and height) that the effects grow from: they follow the foe's real shape, and each fire, crystal or bolt is its own size, age and place
+  const pts = maskPoints(img);
+  const at = (i: number): [number, number] => { const q = pts[Math.floor(rnd(i * 3.7) * pts.length) % pts.length]; return [q[0] * iw, q[1] * ih]; };
   if (style === 'fire') {
     ctx.globalCompositeOperation = 'lighter';
-    const flame = (x: number, y: number, size: number, i: number) => {
-      // each lick is three tongues of different heights that sway apart and together, with a soft glow, so it reads as fire and not as a cone
-      ctx.shadowColor = 'rgba(255,150,40,0.9)'; ctx.shadowBlur = 10;
-      for (let j = 0; j < 3; j++) {
-        const hgt = size * (j === 1 ? 1.7 : 1.05) * (0.8 + 0.5 * Math.sin(now * (11 + j * 3) + i * 2.1 + j)) * env, wd = size * (j === 1 ? 0.13 : 0.09) * env, ox = (j - 1) * size * 0.16 + Math.sin(now * 8 + i + j) * size * 0.05;
-        if (hgt < 2) continue;
-        const g2 = ctx.createLinearGradient(x, y - hgt, x, y + size * 0.1); g2.addColorStop(0, 'rgba(255,60,10,0)'); g2.addColorStop(0.3, 'rgba(255,90,15,0.7)'); g2.addColorStop(0.7, 'rgba(255,160,40,0.8)'); g2.addColorStop(1, 'rgba(255,225,130,0.6)');
-        const bx = x + ox, sway = Math.sin(now * 10 + i * 1.7 + j * 2.3) * wd * 0.9;
-        ctx.fillStyle = g2; ctx.beginPath(); ctx.moveTo(bx - wd, y + size * 0.08); ctx.bezierCurveTo(bx - wd * 1.2, y - hgt * 0.4, bx + sway - wd * 0.3, y - hgt * 0.7, bx + sway, y - hgt); ctx.bezierCurveTo(bx + sway + wd * 0.3, y - hgt * 0.65, bx + wd * 1.2, y - hgt * 0.4, bx + wd, y + size * 0.08); ctx.closePath(); ctx.fill();
-      }
+    // flames: each is born at a point of the body, climbs and wavers with a lean of its own, and dies; no two are the same size, shape or moment
+    const N = 30;
+    for (let i = 0; i < N; i++) {
+      const freq = 0.9 + 1.6 * rnd(i + 5), phase = rnd(i + 11), cyc = now * freq + phase, u = cyc - Math.floor(cyc), born = Math.floor(cyc);
+      const q = pts[Math.floor(rnd(i * 13.3 + born * 7.1) * pts.length) % pts.length];
+      const size = ih * (0.035 + 0.09 * Math.pow(rnd(i * 2.9 + born), 1.6));
+      const grow = Math.pow(Math.sin(Math.PI * u), 0.8) * env;
+      const hgt = size * (1.6 + 1.8 * rnd(i + 31 + born)) * grow;
+      if (hgt < 2) continue;
+      const lean = (rnd(i + 41 + born) - 0.5) * 0.9, wob = Math.sin(now * (7 + 6 * rnd(i + 3)) + i * 1.9);
+      const x = q[0] * iw, y = q[1] * ih - u * size * 0.8;
+      const wd = size * (0.34 + 0.2 * rnd(i + 51));
+      const layer = (scale: number, c0: string, c1: string, c2: string) => {
+        const hh = hgt * scale, ww = wd * scale, tipx = x + lean * hh + wob * ww * 0.45;
+        const gr = ctx.createLinearGradient(x, y, tipx, y - hh); gr.addColorStop(0, c0); gr.addColorStop(0.45, c1); gr.addColorStop(1, c2);
+        ctx.fillStyle = gr; ctx.beginPath(); ctx.moveTo(x - ww, y);
+        ctx.bezierCurveTo(x - ww * 1.25, y - hh * 0.35, x + lean * hh * 0.4 - ww * 0.5 + wob * ww * 0.2, y - hh * 0.7, tipx, y - hh);
+        ctx.bezierCurveTo(x + lean * hh * 0.5 + ww * 0.5 + wob * ww * 0.2, y - hh * 0.62, x + ww * 1.2, y - hh * 0.3, x + ww, y); ctx.closePath(); ctx.fill();
+      };
+      ctx.shadowColor = 'rgba(255,120,30,0.8)'; ctx.shadowBlur = size * 0.7;
+      layer(1, 'rgba(255,70,10,0.55)', 'rgba(255,120,25,0.45)', 'rgba(120,20,0,0)');
       ctx.shadowBlur = 0;
-    };
-    // rising from the head and the shoulders
-    flame((rnd(1) - 0.5) * iw * 0.12, -ih * 0.92, ih * 0.2, 1); flame(-iw * 0.28, -ih * 0.76, ih * 0.17, 2); flame(iw * 0.28, -ih * 0.76, ih * 0.17, 3);
-    flame(-iw * 0.12, -ih * 0.86, ih * 0.14, 4); flame(iw * 0.13, -ih * 0.86, ih * 0.14, 5);
-    // and a few licks in places on the body, a different few every moment
-    const spot = Math.floor(now * 7);
-    for (let i = 0; i < 4; i++) flame((rnd(spot * 9 + i) - 0.5) * iw * 0.6, -ih * (0.15 + 0.55 * rnd(spot * 5 + i * 3)), ih * 0.09, 10 + i);
+      layer(0.72, 'rgba(255,170,50,0.7)', 'rgba(255,200,80,0.5)', 'rgba(255,120,20,0)');
+      layer(0.4, 'rgba(255,245,200,0.8)', 'rgba(255,220,120,0.45)', 'rgba(255,170,40,0)');
+    }
+    // embers lifting off the body and fading, and heat-haze smoke at the end
+    for (let i = 0; i < 26; i++) {
+      const freq = 0.35 + 0.8 * rnd(i + 70), cyc = now * freq + rnd(i + 71), u = cyc - Math.floor(cyc), born = Math.floor(cyc);
+      const q = pts[Math.floor(rnd(i * 5.1 + born * 3.3) * pts.length) % pts.length];
+      const x = q[0] * iw + Math.sin(now * 3 + i * 2.2) * ih * 0.03 + (rnd(i + 73) - 0.5) * u * ih * 0.12, y = q[1] * ih - u * ih * (0.25 + 0.4 * rnd(i + 72));
+      const a = (1 - u) * env * (0.5 + 0.5 * rnd(i + 74)), r = 0.8 + 1.7 * rnd(i + 75);
+      ctx.fillStyle = 'rgba(255,' + Math.round(130 + 100 * (1 - u)) + ',40,' + a.toFixed(3) + ')'; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+    }
+    if (k > 0.45) {
+      ctx.globalCompositeOperation = 'source-over';
+      for (let i = 0; i < 6; i++) { const q = at(i + 200), u2 = (k - 0.45) / 0.55, a = 0.18 * (1 - u2) * Math.min(1, u2 * 4); const rr = ih * (0.08 + 0.1 * u2); const gr = ctx.createRadialGradient(q[0], q[1] - u2 * ih * 0.3, 1, q[0], q[1] - u2 * ih * 0.3, rr); gr.addColorStop(0, 'rgba(40,34,30,' + a.toFixed(3) + ')'); gr.addColorStop(1, 'rgba(40,34,30,0)'); ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(q[0], q[1] - u2 * ih * 0.3, rr, 0, Math.PI * 2); ctx.fill(); }
+    }
   } else if (style === 'frost') {
-    const grow = Math.min(1, k * 5);
-    for (let i = 0; i < 10; i++) {
-      const x = (rnd(i + 1) - 0.5) * iw * 0.7, y = -ih * (0.1 + 0.8 * rnd(i + 20)), a = -Math.PI / 2 + (rnd(i + 40) - 0.5) * 2.4, L = ih * (0.05 + 0.07 * rnd(i + 60)) * grow, Wd = L * 0.32;
-      ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.globalAlpha = env;
-      const g2 = ctx.createLinearGradient(0, 0, L, 0); g2.addColorStop(0, 'rgba(120,190,255,0.9)'); g2.addColorStop(1, 'rgba(240,252,255,1)');
-      ctx.fillStyle = g2; ctx.shadowColor = '#9fd8ff'; ctx.shadowBlur = 8;
-      ctx.beginPath(); ctx.moveTo(L, 0); ctx.lineTo(L * 0.25, -Wd); ctx.lineTo(0, 0); ctx.lineTo(L * 0.25, Wd); ctx.closePath(); ctx.fill();
-      ctx.shadowBlur = 0; ctx.strokeStyle = 'rgba(255,255,255,0.8)'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(L, 0); ctx.stroke();
-      ctx.restore();
+    const grow = Math.min(1, k * 4);
+    // rime over the body: a white-blue crust that thickens, then crystals of every size growing out of it, jagged and a little different each
+    if (img) { ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = env * 0.22 * grow; ctx.drawImage(tintOf(img, '200,232,255'), -iw / 2, -ih, iw, ih); ctx.globalAlpha = 1; }
+    const NC = 34;
+    for (let i = 0; i < NC; i++) {
+      const q = pts[Math.floor(rnd(i * 4.3) * pts.length) % pts.length], born = rnd(i + 9) * 0.5, gI = Math.max(0, Math.min(1, (k * 3.2 - born) * 1.6));
+      if (gI <= 0) continue;
+      const cx = q[0] * iw, cy = q[1] * ih, big = Math.pow(rnd(i + 21), 2.2), shards = 2 + Math.floor(rnd(i + 31) * 4);
+      for (let j = 0; j < shards; j++) {
+        const a = -Math.PI / 2 + (rnd(i * 7 + j + 41) - 0.5) * 2.8 + (q[0] > 0 ? 0.25 : -0.25), L = ih * (0.02 + 0.075 * big) * (0.5 + rnd(i * 5 + j + 51)) * gI, Wd = L * (0.14 + 0.18 * rnd(i + j + 61));
+        if (L < 1.5) continue;
+        ctx.save(); ctx.translate(cx, cy); ctx.rotate(a); ctx.globalAlpha = env * (0.75 + 0.25 * rnd(i + j));
+        const bend = (rnd(i + j + 71) - 0.5) * Wd * 1.2;
+        const gr = ctx.createLinearGradient(0, 0, L, 0); gr.addColorStop(0, 'rgba(150,205,245,0.95)'); gr.addColorStop(0.55, 'rgba(215,240,255,0.95)'); gr.addColorStop(1, 'rgba(255,255,255,1)');
+        ctx.fillStyle = gr; ctx.beginPath(); ctx.moveTo(L, bend * 0.4); ctx.lineTo(L * 0.6, -Wd * 0.9); ctx.lineTo(L * 0.18, -Wd * 0.6 + bend * 0.3); ctx.lineTo(0, 0); ctx.lineTo(L * 0.22, Wd * 0.7); ctx.lineTo(L * 0.62, Wd * 1.05); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(L * 0.1, 0); ctx.lineTo(L * 0.92, bend * 0.4); ctx.stroke();
+        ctx.fillStyle = 'rgba(110,170,230,0.35)'; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(L * 0.6, Wd * 1.05); ctx.lineTo(L * 0.22, Wd * 0.7); ctx.closePath(); ctx.fill();
+        ctx.restore();
+      }
     }
+    // a cold mist that sinks off it, and a few glints that catch the light
     ctx.globalCompositeOperation = 'lighter';
-    for (let i = 0; i < 8; i++) { const sx = (rnd(i + 80) - 0.5) * iw * 0.7, sy = -ih * (0.1 + 0.85 * rnd(i + 90)), tw = Math.max(0, Math.sin(now * 14 + i * 2)); ctx.fillStyle = 'rgba(220,245,255,' + (0.9 * tw * env) + ')'; ctx.fillRect(sx - 1.5, sy - 1.5, 3, 3); }
+    for (let i = 0; i < 7; i++) { const cyc = now * 0.5 + rnd(i + 90), u = cyc - Math.floor(cyc), q = pts[Math.floor(rnd(i * 3.1 + Math.floor(cyc)) * pts.length) % pts.length], rr = ih * (0.06 + 0.07 * u); const gr = ctx.createRadialGradient(q[0], q[1] + u * ih * 0.18, 1, q[0], q[1] + u * ih * 0.18, rr); gr.addColorStop(0, 'rgba(190,225,255,' + (0.16 * env * (1 - u)).toFixed(3) + ')'); gr.addColorStop(1, 'rgba(190,225,255,0)'); ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(q[0], q[1] + u * ih * 0.18, rr, 0, Math.PI * 2); ctx.fill(); }
+    for (let i = 0; i < 12; i++) { const tw = Math.max(0, Math.sin(now * (8 + 9 * rnd(i + 101)) + i * 3.1)); const q = at(i + 300); ctx.fillStyle = 'rgba(235,250,255,' + (0.95 * tw * tw * env).toFixed(3) + ')'; const r = 1 + 1.6 * rnd(i + 102); ctx.fillRect(q[0] - r, q[1] - 0.5, r * 2, 1); ctx.fillRect(q[0] - 0.5, q[1] - r, 1, r * 2); }
   } else {
-    const step = Math.floor(now * 16);
-    for (let i = 0; i < 4; i++) {
-      const ax = (rnd(step * 7 + i) - 0.5) * iw * 0.6, ay = -ih * (0.12 + 0.8 * rnd(step * 5 + i + 3)), bx = (rnd(step * 11 + i + 9) - 0.5) * iw * 0.6, by = -ih * (0.12 + 0.8 * rnd(step * 3 + i + 17));
-      drawLightning(ctx, ax, ay, bx, by, env, 0.2, now + i * 0.37);
+    // shock: forked bolts that crawl over the body and jump from point to point, each a different length and fork, redrawn a few times a second; the body flashes with them
+    const step = Math.floor(now * 14), sub = (n: number) => { const v = Math.sin(n * 91.7 + id * 17.3) * 43758.5453; return v - Math.floor(v); };
+    const bolt = (x0: number, y0: number, x1: number, y1: number, seed: number, depth: number, wScale: number) => {
+      const dx = x1 - x0, dy = y1 - y0, len = Math.hypot(dx, dy) || 1, nx = -dy / len, ny = dx / len, n = Math.max(4, Math.round(len / 6));
+      const path: [number, number][] = [[x0, y0]];
+      for (let m = 1; m < n; m++) { const t = m / n, off = (sub(seed + m * 1.7) - 0.5) * len * 0.22 * Math.sin(Math.PI * t) + (sub(seed + m * 3.1) - 0.5) * 3; path.push([x0 + dx * t + nx * off, y0 + dy * t + ny * off]); }
+      path.push([x1, y1]);
+      const trace = () => { ctx.beginPath(); path.forEach(([px, py], m) => { if (m === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py); }); ctx.stroke(); };
+      ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+      ctx.strokeStyle = 'rgba(90,150,255,' + (0.22 * env).toFixed(3) + ')'; ctx.lineWidth = 7 * wScale; trace();
+      ctx.strokeStyle = 'rgba(170,205,255,' + (0.55 * env).toFixed(3) + ')'; ctx.lineWidth = 3 * wScale; trace();
+      ctx.strokeStyle = 'rgba(255,255,255,' + (0.95 * env).toFixed(3) + ')'; ctx.lineWidth = 1.1 * wScale; trace();
+      if (depth < 2) for (let m = 2; m < n - 1; m += 2) if (sub(seed + m * 5.3) < 0.38) { const [fx, fy] = path[m], a = Math.atan2(dy, dx) + (sub(seed + m * 7.9) - 0.5) * 2.2, fl = len * (0.18 + 0.3 * sub(seed + m * 2.3)); bolt(fx, fy, fx + Math.cos(a) * fl, fy + Math.sin(a) * fl, seed + m * 11.3, depth + 1, wScale * 0.6); }
+    };
+    ctx.globalCompositeOperation = 'lighter';
+    const nb = 3 + Math.floor(sub(step * 1.3) * 3);
+    for (let i = 0; i < nb; i++) {
+      const a = pts[Math.floor(sub(step * 7 + i * 3.1) * pts.length) % pts.length], b = pts[Math.floor(sub(step * 5 + i * 9.7 + 2) * pts.length) % pts.length];
+      bolt(a[0] * iw, a[1] * ih, b[0] * iw, b[1] * ih, step * 13 + i * 31, 0, 0.7 + 0.8 * sub(step + i));
     }
-    ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = 'rgba(255,250,170,' + (0.9 * env) + ')';
-    for (let i = 0; i < 10; i++) { const sx = (rnd(step * 13 + i) - 0.5) * iw * 0.7, sy = -ih * (0.05 + 0.9 * rnd(step * 17 + i + 4)); ctx.fillRect(sx, sy, 2.5, 2.5); }
+    // sparks thrown off
+    for (let i = 0; i < 14; i++) { const q = pts[Math.floor(sub(step * 17 + i * 2.3) * pts.length) % pts.length], ang = sub(step + i * 4.1) * Math.PI * 2, d = ih * (0.02 + 0.07 * sub(step * 3 + i)); ctx.strokeStyle = 'rgba(235,245,255,' + (0.9 * env * sub(i + step)).toFixed(3) + ')'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(q[0] * iw, q[1] * ih); ctx.lineTo(q[0] * iw + Math.cos(ang) * d, q[1] * ih + Math.sin(ang) * d); ctx.stroke(); }
   }
   ctx.restore();
 }
