@@ -280,6 +280,8 @@ export class Game {
     for (const s of this.handsFor(side)) { s.holding = true; s.aim = { u, v }; if (s.weapon.cls !== 'drain' && s.cd <= 0) { s.charging = true; s.charge = 0; s.held = 0; } }
   }
   move(u: number, v: number, side: 'left' | 'right' = 'right') { this.aim = { u, v }; for (const s of this.handsFor(side)) if (s.holding) s.aim = { u, v }; }
+  /** Moves where the hands of this side aim (the dot a thumb pad steers), pressed or not. */
+  setAim(u: number, v: number, side: 'left' | 'right' = 'right') { this.aim = { u, v }; for (const sl of this.handsFor(side)) sl.aim = { u, v }; }
   /** Lifts the finger: whatever was charging strikes, with a strength by how long it was held. */
   release(side: 'left' | 'right' = 'right') {
     const hands = this.handsFor(side).filter((s) => s.holding);

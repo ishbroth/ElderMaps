@@ -155,22 +155,26 @@ export default function CombatScreen({ enchants, held = '', title, imageUrl, pla
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase]);
 
-  // the finger: down and moving charge it, up strikes (the picture's own coordinates, undoing the bow's zoom)
-  const at = (e: React.PointerEvent): { u: number; v: number } => {
-    const c = canvas.current; const img = bg.current; const r = c?.getBoundingClientRect(); if (!c || !r || !img) return { u: 0.5, v: 0.5 };
-    const vw = viewFor(img.naturalWidth / img.naturalHeight, c.width, c.height);
-    let sx = ((e.clientX - r.left) / r.width) * c.width, sy = ((e.clientY - r.top) / r.height) * c.height;
-    const g = game.current; const z = g && g.slots.some((sl) => sl.weapon.cls === 'bow' && sl.charging) ? 1 + 0.4 * (g.slots[0]?.charge ?? 0) : 1;
-    if (z !== 1) { const zx = vw.x0 + zoomAt.current.u * vw.pw, zy = vw.y0 + zoomAt.current.v * vw.ph; sx = zx + (sx - zx) / z; sy = zy + (sy - zy) / z; }
-    return { u: (sx - vw.x0) / vw.pw, v: (sy - vw.y0) / vw.ph };
-  };
-  // two thumbs: a finger on the left half of the screen works the left hand (magic), one on the right half the right hand (the weapon), and both together work both at once, each aiming where its own finger is
-  const fingers = useRef(new Map<number, 'left' | 'right'>());
-  const sideOf = (e: React.PointerEvent): 'left' | 'right' => { const r = canvas.current?.getBoundingClientRect(); return r && e.clientX - r.left < r.width / 2 ? 'left' : 'right'; };
-  const down = (e: React.PointerEvent) => { if (wheel) return; try { (e.target as Element).setPointerCapture?.(e.pointerId); } catch { /* a pointer that cannot be captured */ } const p = at(e); zoomAt.current = p; const side = sideOf(e); fingers.current.set(e.pointerId, side); game.current?.press(p.u, p.v, side); };
-  const move = (e: React.PointerEvent) => { const side = fingers.current.get(e.pointerId); if (side && game.current?.holding) { const p = at(e); game.current.move(p.u, p.v, side); } };
-  const up = (e: React.PointerEvent) => { const side = fingers.current.get(e.pointerId); fingers.current.delete(e.pointerId); if (side) game.current?.release(side); };
 
+  // The two thumb pads: a thumb swipe on a pad moves that hand's aiming dot (as a track pad: the dot moves by the swipe), a tap attacks and a hold charges a power attack or a spell until it is let go
+  const padAim = useRef<{ left: { u: number; v: number }; right: { u: number; v: number } }>({ left: { u: 0.35, v: 0.6 }, right: { u: 0.65, v: 0.6 } });
+  const padFinger = useRef(new Map<number, { side: 'left' | 'right'; x: number; y: number }>());
+  const padDown = (side: 'left' | 'right') => (e: React.PointerEvent) => {
+    if (wheel) return;
+    try { (e.currentTarget as Element).setPointerCapture?.(e.pointerId); } catch { /* a pointer that cannot be captured */ }
+    padFinger.current.set(e.pointerId, { side, x: e.clientX, y: e.clientY });
+    const a = padAim.current[side]; zoomAt.current = { u: a.u, v: a.v }; game.current?.press(a.u, a.v, side);
+  };
+  const padMove = (e: React.PointerEvent) => {
+    const f = padFinger.current.get(e.pointerId); if (!f) return;
+    const r = canvas.current?.getBoundingClientRect(); if (!r) return;
+    const a = padAim.current[f.side];
+    a.u = Math.max(0.02, Math.min(0.98, a.u + ((e.clientX - f.x) / r.width) * 1.7)); a.v = Math.max(0.05, Math.min(0.97, a.v + ((e.clientY - f.y) / r.height) * 1.7));
+    f.x = e.clientX; f.y = e.clientY;
+    const gg = game.current; if (!gg) return;
+    zoomAt.current = { u: a.u, v: a.v }; gg.setAim(a.u, a.v, f.side); gg.move(a.u, a.v, f.side);
+  };
+  const padUp = (e: React.PointerEvent) => { const f = padFinger.current.get(e.pointerId); padFinger.current.delete(e.pointerId); if (f) game.current?.release(f.side); };
   const g = game.current;
   // The weapon wheel: the two-handed weapon above, the bow below, and a place at each side for a hand. Tapping a side opens a menu of what that hand may hold (the one-handed weapon you have equipped in the forge,
   // and each school of magic at its latest level), which grows out from the wheel. Without Dual Agony one hand comes up. With it both do: once the first is chosen the other side opens at once, offering only what
@@ -259,17 +263,21 @@ export default function CombatScreen({ enchants, held = '', title, imageUrl, pla
             <span className="em-combat-left">{g.remaining} LEFT</span>
           </div>
           <div ref={box} className="em-combat-stage">
-            <canvas ref={canvas} className="em-combat-canvas" width={960} height={Math.max(200, Math.round((960 * size.h) / size.w))} onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} onContextMenu={(e) => e.preventDefault()} />
+            <canvas ref={canvas} className="em-combat-canvas" width={960} height={Math.max(200, Math.round((960 * size.h) / size.w))} onContextMenu={(e) => e.preventDefault()} />
             {g.bannerT > 0 && <div className="em-combat-banner">{g.banner}</div>}
           </div>
           <div className="em-combat-flee">
             <button type="button" className={'em-switch em-combat-mute' + (sound ? ' on' : '')} aria-pressed={sound} aria-label={sound ? 'Sound on: tap to mute' : 'Sound muted: tap to turn on'} title={sound ? 'Mute the sounds' : 'Turn the sounds on'} onClick={() => { const on = !sound; setSfxOn(on); setSound(on); if (on) sfx('tap'); }}>{sound ? '♪' : '♪̸'}</button>
             <button type="button" className="em-btn em-btn-ghost" onClick={askFlee}>FLEE</button>
           </div>
-          <div className="em-combat-low em-combat-left"><button type="button" className="em-btn em-btn-ghost em-combat-weapon" onClick={openWheel} aria-label="Choose your weapon">WEAPON</button></div>
-          <div className="em-combat-low em-combat-right">
-            <button type="button" className="em-combat-round" disabled={g.potions <= 0 || g.health >= g.maxHealth} onClick={() => { g.quaff(); sfx('potion'); tick((n) => n + 1); }} aria-label={`Drink a health potion, ${g.potions} left`} title="A health potion"><ItemIcon kind="potion" size={34} /><b>× {g.potions}</b></button>
-            <button type="button" className={'em-combat-round' + (g.shouting ? ' on' : '')} disabled={g.shouts <= 0 || g.shouting} onClick={() => { g.useShout(); tick((n) => n + 1); }} aria-label={`Shout, ${g.shouts} left`} title="A shout: it slows everything"><ShoutIcon size={34} /><b>× {g.shouts}</b></button>
+          <div className={'em-combat-dock' + (g.slots.length > 1 ? ' dual' : '')}>
+            {g.slots.length > 1 && <div className="em-pad em-pad-left" role="button" aria-label="Left hand: swipe to aim, tap to attack, hold to charge" onPointerDown={padDown('left')} onPointerMove={padMove} onPointerUp={padUp} onPointerCancel={padUp} onContextMenu={(e) => e.preventDefault()}><i /></div>}
+            <div className="em-combat-btns">
+              <button type="button" className="em-btn em-btn-ghost em-combat-weapon" onClick={openWheel} aria-label="Choose your weapon">WEAPON</button>
+              <button type="button" className="em-combat-round" disabled={g.potions <= 0 || g.health >= g.maxHealth} onClick={() => { g.quaff(); sfx('potion'); tick((n) => n + 1); }} aria-label={`Drink a health potion, ${g.potions} left`} title="A health potion"><ItemIcon kind="potion" size={18} /><b>× {g.potions}</b></button>
+              <button type="button" className={'em-combat-round' + (g.shouting ? ' on' : '')} disabled={g.shouts <= 0 || g.shouting} onClick={() => { g.useShout(); tick((n) => n + 1); }} aria-label={`Shout, ${g.shouts} left`} title="A shout: it slows everything"><ShoutIcon size={18} /><b>× {g.shouts}</b></button>
+            </div>
+            <div className="em-pad em-pad-right" role="button" aria-label="Aim pad: swipe to aim, tap to attack, hold to charge" onPointerDown={padDown('right')} onPointerMove={padMove} onPointerUp={padUp} onPointerCancel={padUp} onContextMenu={(e) => e.preventDefault()}><i /></div>
           </div>
           {wheel && (
             <div className="em-wheel-overlay" onClick={closeWheel}>
@@ -395,6 +403,14 @@ function draw(c: HTMLCanvasElement, img: HTMLImageElement, g: Game, art: CombatA
       ctx.beginPath(); ctx.arc(vw.x0 + s.aim.u * W, vw.y0 + s.aim.v * H, 28 + 6 * g.slots.indexOf(s), -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * s.charge); ctx.stroke(); ctx.globalAlpha = 1;
     }
     if (bow) { ctx.fillStyle = '#ff3b3b'; ctx.beginPath(); ctx.arc(vw.x0 + bow.aim.u * W, vw.y0 + bow.aim.v * H, 3.5, 0, Math.PI * 2); ctx.fill(); }
+  }
+  // where each hand is aimed: a ring and a dot, steered by that hand's thumb pad (pale blue for the left hand, amber for the right)
+  for (const sl of g.slots) {
+    const ax = vw.x0 + sl.aim.u * W, ay = vw.y0 + sl.aim.v * H, col = g.slots.length > 1 ? (sl.hand === 'left' ? '150,205,255' : '255,200,110') : '255,230,170';
+    ctx.strokeStyle = 'rgba(' + col + ',0.85)'; ctx.fillStyle = 'rgba(' + col + ',0.95)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.arc(ax, ay, sl.holding ? 15 : 12, 0, Math.PI * 2); ctx.stroke();
+    ctx.beginPath(); ctx.arc(ax, ay, 3, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(ax - 20, ay); ctx.lineTo(ax - 8, ay); ctx.moveTo(ax + 8, ay); ctx.lineTo(ax + 20, ay); ctx.moveTo(ax, ay - 20); ctx.lineTo(ax, ay - 8); ctx.moveTo(ax, ay + 8); ctx.lineTo(ax, ay + 20); ctx.stroke();
   }
   drawHands(ctx, g, art, CW, CH);
 }

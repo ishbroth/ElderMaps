@@ -232,8 +232,10 @@ button { font: inherit; }
 /* the combat game */
 .em-combat { position: fixed; inset: env(safe-area-inset-top) 0 0 0; z-index: 400; display: block; overflow: hidden; background: #0b0d10; color: var(--sky-ink, #f2f2ee); }
 .em-combat-msg { margin: auto; text-align: center; letter-spacing: 3px; display: grid; gap: 14px; }
-.em-combat-bar { position: absolute; top: 0; left: 0; right: 0; z-index: 5; display: flex; align-items: center; gap: 10px; padding: 8px 12px; background: linear-gradient(rgba(8, 10, 14, 0.85), rgba(8, 10, 14, 0)); font-size: 12px; letter-spacing: 2px; }
-.em-combat-name { flex: 0 1 auto; max-width: 34%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.em-combat-bar { position: absolute; top: 0; left: 0; right: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 12px; background: linear-gradient(rgba(8, 10, 14, 0.85), rgba(8, 10, 14, 0)); font-size: 12px; letter-spacing: 2px; }
+.em-combat-bar .em-health { flex: none; width: min(62%, 260px); }
+.em-combat-bar .em-combat-left { position: absolute; left: 12px; top: 10px; }
+.em-combat-name { flex: 0 1 auto; max-width: 46%; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .em-health { flex: 1; height: 10px; background: #2a1414; border: 1px solid rgba(255, 255, 255, 0.35); }
 .em-health i { display: block; height: 100%; background: linear-gradient(#d24a3a, #8c2218); transition: width 0.15s; }
 .em-combat-stage { position: absolute; inset: 0; touch-action: none; }
@@ -611,7 +613,7 @@ button { font: inherit; }
 .em-dual-sword { display: block; width: 46px; height: 60px; background-size: contain; background-position: center; background-repeat: no-repeat; }
 
 /* the fight's controls: the weapon at the lower left, the potion and the shout at the lower right */
-.em-combat-flee { position: absolute; top: 38px; right: 10px; z-index: 5; display: flex; gap: 6px; }
+.em-combat-flee { position: absolute; top: 4px; right: 10px; z-index: 5; display: flex; gap: 6px; }
 .em-combat-flee .em-combat-mute { padding: 6px 9px; display: grid; place-items: center; }
 .em-combat-flee .em-btn { background: rgba(12, 16, 20, 0.7); padding: 6px 12px; font-size: 11px; }
 .em-combat-low { position: absolute; bottom: max(14px, env(safe-area-inset-bottom)); z-index: 6; display: flex; gap: 8px; align-items: flex-end; }
@@ -1339,3 +1341,17 @@ button { font: inherit; }
 .em-atlas-load { position: absolute; inset: 0; z-index: 60; display: grid; place-content: center; justify-items: center; gap: 14px; background: rgba(10, 9, 7, 0.9); color: var(--sky-ink, #f2f2ee); font-size: 12px; letter-spacing: 0.3em; }
 .em-atlas-bar { width: min(260px, 60vw); height: 6px; border: 1px solid var(--sky-line, rgba(201, 194, 176, 0.5)); }
 .em-atlas-bar i { display: block; height: 100%; background: var(--sky-ink, #f2f2ee); transition: width 0.2s linear; }
+
+/* the fighting game's bottom line: the buttons together (to the left, or in the middle when both hands are up) and a thumb pad at the right (and the left, with Dual Agony) */
+.em-combat-dock { position: absolute; left: 0; right: 0; bottom: max(12px, env(safe-area-inset-bottom)); z-index: 6; display: flex; align-items: flex-end; justify-content: space-between; gap: 8px; padding: 0 12px; pointer-events: none; }
+.em-combat-dock > * { pointer-events: auto; }
+.em-combat-btns { display: flex; align-items: flex-end; gap: 6px; }
+.em-combat-btns .em-combat-weapon { padding: 0 12px; height: 42px; display: grid; place-items: center; }
+.em-combat-btns .em-combat-round { width: 44px; height: 42px; padding: 2px; gap: 0; }
+.em-combat-btns .em-combat-round b { font-size: 12px; line-height: 1; }
+.em-pad { position: relative; flex: none; width: 92px; height: 92px; border-radius: 50%; background: radial-gradient(circle at 50% 50%, rgba(255, 255, 255, 0.10), rgba(255, 255, 255, 0.04) 70%); border: 1px solid rgba(255, 255, 255, 0.35); touch-action: none; user-select: none; -webkit-user-select: none; }
+.em-pad i { position: absolute; left: 50%; top: 50%; width: 38%; height: 38%; transform: translate(-50%, -50%); border-radius: 50%; background: rgba(255, 255, 255, 0.16); border: 1px solid rgba(255, 255, 255, 0.5); }
+.em-pad:active i { background: rgba(255, 255, 255, 0.3); }
+.em-combat-dock.dual .em-pad { width: 70px; height: 70px; }
+.em-combat-dock.dual .em-pad-left i { border-color: rgba(150, 205, 255, 0.8); }
+.em-combat-dock.dual .em-pad-right i { border-color: rgba(255, 200, 110, 0.8); }
