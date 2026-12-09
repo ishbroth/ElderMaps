@@ -48,7 +48,7 @@ import DragonCount from './DragonCount';
 import { createWorldLayer, hasWorld, preloadWorld } from './lib/worldLayer';
 import { createBuildingLayer, type BuildingLayer } from './lib/buildings';
 import { setFrameStyle } from './lib/frame';
-import { landWhoosh } from './lib/mapSfx';
+import { landWhoosh, pinTap } from './lib/mapSfx';
 import { legendBaseSpots, legendGlimpsed } from './lib/legendSpots';
 import Coin from './Coin';
 import { savedFaceIds } from './lib/faceid';
@@ -472,7 +472,6 @@ export default function App() {
       map.data.addGeoJson(w.geojson);
       if (import.meta.env.DEV) (window as unknown as { __em?: google.maps.Map }).__em = map;
       setReady(true);
-      window.setTimeout(() => landWhoosh(), 400);   // (the map comes up)
     }).catch((e: Error) => { if (!cancelled) setProblem(e.message); });
     return () => { cancelled = true; };
   }, []);
@@ -621,7 +620,7 @@ export default function App() {
       if (pins.current.has(id)) continue;
       const isSeen = seenRef.current.has(id);
       const isCleared = clearedRef.current.has(id);
-      const handle = createHtmlMarker({ position: { lat: spot.lat, lng: spot.lng }, element: pinElement(spot, ink, isSeen, labelled, isCleared, () => { landWhoosh(); setSelected(spot); showMap(); }), zIndex: spot.pic === 'hearth' ? 10 : spot.kind === 'crest' ? 9 : spot.kind === 'town' ? 8 : spot.kind === 'village' ? 7 : 5 }); // (a city's icon is above everything round it)
+      const handle = createHtmlMarker({ position: { lat: spot.lat, lng: spot.lng }, element: pinElement(spot, ink, isSeen, labelled, isCleared, () => { pinTap(spot.kind, spot.pic); setSelected(spot); showMap(); }), zIndex: spot.pic === 'hearth' ? 10 : spot.kind === 'crest' ? 9 : spot.kind === 'town' ? 8 : spot.kind === 'village' ? 7 : 5 }); // (a city's icon is above everything round it)
       handle.setMap(map);
       pins.current.set(id, { handle, key: `${labelled}|${isSeen}|${isCleared}|${lookRef.current}` });
     }
@@ -684,8 +683,11 @@ export default function App() {
         return;
       }
     }
+    if (localRef.current) leaveLocal();
+    const far = !(map.getBounds()?.contains(hit.center));
     if (hit.bounds) map.fitBounds(hit.bounds, 0); else { map.setCenter(hit.center); map.setZoom(10); }
     if ((map.getZoom() ?? 0) > 10) map.setZoom(10);
+    if (far) landWhoosh(); else buzz('tap');
     say(hit.name.toUpperCase());
   };
 
@@ -1015,6 +1017,7 @@ export default function App() {
   const openFogged = async (metro: Metro, center: { lat: number; lng: number }, mode: 'me' | 'lookup' | 'card', here?: { lat: number; lng: number }, address?: Spot, keepZoom?: number) => {
     const map = mapRef.current;
     if (!map || !world) return;
+    if (!localRef.current && mode !== 'me') landWhoosh();   // (the large map coming down into a city; ME does its own)
     const gate = await gateOf(metro);
     const owned = gate.owned;
     if (owned) setLegendsOwned((p) => (p.has(metro.id) ? p : new Set(p).add(metro.id)));
@@ -1079,7 +1082,7 @@ export default function App() {
     const c = map.getCenter(); const m = fogMetro.current;
     if (c && distanceMeters({ lat: c.lat(), lng: c.lng() }, { lat: hh.lat, lng: hh.lng }) > Math.max(30000, (m?.radiusKm ?? 30) * 1000)) return;
     const spot: Spot = { id: hh.placeId, kind: 'house', real: hh.address ?? 'Your hearth', name: (hh.address ?? 'Your hearth').split(',')[0], province: world.provinceAt(hh.lat, hh.lng), lat: hh.lat, lng: hh.lng, fame: 999, pic: 'hearth', note: 'Your hearth', flags: 1, iso2: pf?.sigilIso ?? undefined, sigilCity: pf?.sigilCity ?? undefined };
-    const el = pinElement(spot, readableInk(PROVINCES[spot.province]), true, false, false, () => { landWhoosh(); setSelected(spot); showMap(); });
+    const el = pinElement(spot, readableInk(PROVINCES[spot.province]), true, false, false, () => { pinTap(spot.kind, spot.pic); setSelected(spot); showMap(); });
     homeLocal.current = createHtmlMarker({ position: { lat: hh.lat, lng: hh.lng }, element: el, zIndex: 25 });
     homeLocal.current.setMap(map);
     return () => { homeLocal.current?.setMap(null); homeLocal.current = null; };
@@ -1143,7 +1146,7 @@ export default function App() {
     const map = mapRef.current;
     if (!local || !map || !cityQuests.length) return;
     for (const q of cityQuests) {
-      const el = pinElement(q, readableInk(PROVINCES[q.province]), seenRef.current.has(q.id), false, cleared.has(q.id), () => { landWhoosh(); setSelected(q); showMap(); });
+      const el = pinElement(q, readableInk(PROVINCES[q.province]), seenRef.current.has(q.id), false, cleared.has(q.id), () => { pinTap(q.kind, q.pic); setSelected(q); showMap(); });
       const h = createHtmlMarker({ position: { lat: q.lat, lng: q.lng }, element: el, zIndex: 20 });
       h.setMap(map); questMarks.current.push(h);
     }
@@ -1166,7 +1169,7 @@ export default function App() {
     const province = world.provinceOfSpot('', m.lat, m.lng, m.country);
     const put = (spot: Spot, glimpsed: boolean) => {
       { const hh = accountRef.current?.home; if (hh && hh.lat !== undefined && hh.lng !== undefined && spot.pic !== 'hearth' && distanceMeters({ lat: spot.lat, lng: spot.lng }, { lat: hh.lat, lng: hh.lng }) < 35) return; }   // (the hearth is drawn once: its own icon, not a second one of the address it stands on)
-      const el = pinElement(spot, readableInk(PROVINCES[spot.province]), seenRef.current.has(spot.id), false, cleared.has(spot.id), () => { landWhoosh(); setSelected(spot); showMap(); });
+      const el = pinElement(spot, readableInk(PROVINCES[spot.province]), seenRef.current.has(spot.id), false, cleared.has(spot.id), () => { pinTap(spot.kind, spot.pic); setSelected(spot); showMap(); });
       const h = createHtmlMarker({ position: { lat: spot.lat, lng: spot.lng }, element: el, zIndex: glimpsed ? 9 : 6 });
       h.setMap(map); skinPins.current.push(h);
     };
@@ -1179,7 +1182,7 @@ export default function App() {
   const locate = async () => {
     const map = mapRef.current;
     if (!map || !world) return;
-    buzz('success'); landWhoosh();   // (felt and heard at once, while the position is still being found)
+    buzz('success'); if (!localRef.current) landWhoosh();   // (felt and heard at once, while the position is still being found; the whoosh only when it takes the large map down into the city)
     try {
       const fix = await getFix();
       const here = { lat: fix.lat, lng: fix.lng };
@@ -1849,7 +1852,7 @@ export default function App() {
       </div>
       {!trip && <div className="em-count"><DragonCount text={`${(() => { const have = new Set(foundSpots.map((x) => x.id)); return (local ? [...legendSpots, ...cityQuests] : nearby).filter((x) => !(have.has(x.id) && glimpsed.has(x.id) && cleared.has(x.id))).length; })()} QUESTS AVAILABLE${hint ? ` · ${hint}` : ''}`} /></div>}
       {!trip && (
-        <Ledger mapSaveBlocked={!!(local && fogBar && fogMetro.current)} onOpenPlaceId={(id) => { const sp = world ? spotById(world, id) : null; if (sp) { landWhoosh(); setViewing(null); setSelected(sp); showMap(); mapRef.current?.panTo({ lat: sp.lat, lng: sp.lng }); } }} mapCenter={() => { const c = mapRef.current?.getCenter(); return c ? { lat: c.lat(), lng: c.lng() } : null; }} mapLink={() => { const m = mapRef.current; const c = m?.getCenter(); return c ? `${window.location.origin}/?at=${c.lat().toFixed(4)},${c.lng().toFixed(4)},${m?.getZoom() ?? 5}` : window.location.origin; }} mapWhere={() => { const c = mapRef.current?.getCenter(); return c ? `${Math.abs(c.lat()).toFixed(2)}°${c.lat() >= 0 ? 'N' : 'S'}  ${Math.abs(c.lng()).toFixed(2)}°${c.lng() >= 0 ? 'E' : 'W'}` : ''; }} mapTitle={() => (region ?? 'The Realm')} glimpsed={glimpsed} zoom={zoomShown} account={account} found={foundSpots} cleared={cleared} selected={selected} onOpenSpot={(sp) => { landWhoosh(); setViewing(null); setSelected(sp); showMap(); mapRef.current?.panTo({ lat: sp.lat, lng: sp.lng }); }}
+        <Ledger mapSaveBlocked={!!(local && fogBar && fogMetro.current)} onOpenPlaceId={(id) => { const sp = world ? spotById(world, id) : null; if (sp) { { const b = mapRef.current?.getBounds(); if (!localRef.current && b && b.contains({ lat: sp.lat, lng: sp.lng })) pinTap(sp.kind, sp.pic); else if (localRef.current) pinTap(sp.kind, sp.pic); else landWhoosh(); } setViewing(null); setSelected(sp); showMap(); mapRef.current?.panTo({ lat: sp.lat, lng: sp.lng }); } }} mapCenter={() => { const c = mapRef.current?.getCenter(); return c ? { lat: c.lat(), lng: c.lng() } : null; }} mapLink={() => { const m = mapRef.current; const c = m?.getCenter(); return c ? `${window.location.origin}/?at=${c.lat().toFixed(4)},${c.lng().toFixed(4)},${m?.getZoom() ?? 5}` : window.location.origin; }} mapWhere={() => { const c = mapRef.current?.getCenter(); return c ? `${Math.abs(c.lat()).toFixed(2)}°${c.lat() >= 0 ? 'N' : 'S'}  ${Math.abs(c.lng()).toFixed(2)}°${c.lng() >= 0 ? 'E' : 'W'}` : ''; }} mapTitle={() => (region ?? 'The Realm')} glimpsed={glimpsed} zoom={zoomShown} account={account} found={foundSpots} cleared={cleared} selected={selected} onOpenSpot={(sp) => { landWhoosh(); setViewing(null); setSelected(sp); showMap(); mapRef.current?.panTo({ lat: sp.lat, lng: sp.lng }); }}
           onAccount={() => setAccountOpen(true)} onShop={() => setShopOpen(true)} onBuy={() => setBuyOpen(true)} onShareMap={() => void shareMap()} query={query} onQuery={setQuery} onSearch={(e) => void search(e)} onPick={(t) => { setQuery(t); showMap(); void searchFor(t); }}
           following={following} onToggleFollow={() => { if (following) { setFollowing(false); rememberFollow(false); } else { say('KEEP AUTO-DISCOVER ON ALL THE TIME: THE REALM IS BEST PLAYED THAT WAY, WITH PLACES FOUND AS YOU TRAVEL'); void locate(); } }} voiceOn={voiceOn} onToggleVoice={() => { setVoiceEnabled(!voiceOn); setVoiceOn(!voiceOn); }}
           onConscript={accountsEnabled && !account.session ? () => { buzz('tap'); setAccountOpen(true); } : undefined} onHouse={() => setHouseOpen(true)} nearby={local && cityQuests.length ? cityQuests : nearby} legendSpots={local && fogMetro.current ? [...legendSpots, ...cityQuests] : null} legendName={local && fogMetro.current && world ? loreName(fogMetro.current.name, world.provinceOfSpot('', fogMetro.current.lat, fogMetro.current.lng, fogMetro.current.country)) : null} invent={(name, iso, at) => { if (!world) return ''; if (at) { for (const tier of ['crest', 'town', 'village'] as const) { const m = world.cities[tier].find((x) => x[0] === name && Math.abs(x[1] - at.lat) < 0.5); if (m) return loreName(m[0], world.provinceOfSpot(`c:${m[0]}:${m[1]}`, m[1], m[2], m[5]), { lat: m[1], lng: m[2] }); } } return loreName(name, world.provinceOfCountry(iso)); }} originName={originName} homeAddress={homeAddress} region={region} hapticsOn={hapticsOn} onToggleHaptics={() => { setHapticsEnabled(!hapticsOn); setHapticsOn(!hapticsOn); }} onTryCity={(c) => { const m = mapRef.current; if (!m) return; m.panTo({ lat: c.lat, lng: c.lng }); m.setZoom(Math.min(MAX_ZOOM, 9)); }} />

@@ -37,3 +37,23 @@ export function landWhoosh(): void {
     o.connect(og); og.connect(c.destination); o.start(t + at); o.stop(t + at + 0.3);
   }
 }
+
+/** The kind of sound a mark makes when it is tapped, by what it is (a file named for the group in public/sfx/place/, played if it is there). */
+const GROUP: Record<string, string> = {
+  crest: 'city', town: 'town', village: 'village', keep: 'fort', fort: 'fort', camp: 'camp', mill: 'mill', waterfall: 'water', spring: 'water', cave: 'cave', ruin: 'ruin', stones: 'ruin', shrine: 'shrine',
+  lighthouse: 'sea', grove: 'forest', peak: 'wind', volcano: 'fire', glacier: 'wind', pass: 'wind', tower: 'wind', house: 'hearth',
+};
+const loaded = new Map<string, AudioBuffer | null>();
+/** A tap on a mark of the map you are already on: no whoosh, only the little bump in the hand (the same one the rest of the map uses) and, if there is one, the sound of what the place is. */
+export function pinTap(kind: string, pic?: string): void {
+  buzz('tap');
+  if (!sfxOn()) return;
+  const group = (pic && GROUP[pic]) || GROUP[kind];
+  if (!group) return;
+  const c = audio(); if (!c) return;
+  const play = (b: AudioBuffer): void => { const src = c.createBufferSource(); src.buffer = b; const g = c.createGain(); g.gain.value = 0.55; src.connect(g); g.connect(c.destination); src.start(); };
+  const have = loaded.get(group);
+  if (have) { play(have); return; }
+  if (have === null) return;
+  void fetch(`${import.meta.env.BASE_URL}sfx/place/${group}.mp3`).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error('none')))).then((a) => c.decodeAudioData(a)).then((b) => { loaded.set(group, b); play(b); }).catch(() => loaded.set(group, null));
+}
