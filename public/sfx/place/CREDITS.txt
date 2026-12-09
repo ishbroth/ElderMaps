@@ -1,0 +1,42 @@
+Place sounds (tap on a map mark). Real recordings from Wikimedia Commons, trimmed to about 3.5 s, faded out, mono, 64 kbps, loudness-normalised.
+Originals are in a scratch folder outside the repo. Licences were read from each file page via the Commons API.
+"WWS" files: Work With Sounds project (author per file below), CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+
+city.mp3     File:Market activities record.ogg, Aishatu98, CC0
+             https://commons.wikimedia.org/wiki/File:Market_activities_record.ogg
+town.mp3     File:Market recorded audio.ogg, Aishatu98, CC0
+             https://commons.wikimedia.org/wiki/File:Market_recorded_audio.ogg
+village.mp3  File:WWS Poultryenclosure.ogg, Work With Sounds / Museum of Municipal Engineering, CC BY 4.0
+             https://commons.wikimedia.org/wiki/File:WWS_Poultryenclosure.ogg
+fort.mp3     File:Sword 7 (Gravity Sound).mp3, Gravity Sound, CC BY 4.0
+             https://commons.wikimedia.org/wiki/File:Sword_7_(Gravity_Sound).mp3
+camp.mp3     File:WWS Bonfireburning.ogg, Work With Sounds / Werstas, CC BY 4.0
+             https://commons.wikimedia.org/wiki/File:WWS_Bonfireburning.ogg
+mill.mp3     File:WWS Horizontalwaterwheel.ogg, Work With Sounds / Konrad Gutkowski, CC BY 4.0
+             https://commons.wikimedia.org/wiki/File:WWS_Horizontalwaterwheel.ogg
+water.mp3    File:Water over rocks as tide recedes.ogg, earthcalling, Public domain
+             https://commons.wikimedia.org/wiki/File:Water_over_rocks_as_tide_recedes.ogg
+cave.mp3     File:WWS Waterdrainingthroughtherock.ogg, Work With Sounds / Technical Museum of Slovenia, CC BY 4.0
+             https://commons.wikimedia.org/wiki/File:WWS_Waterdrainingthroughtherock.ogg
+ruin.mp3     File:Howling wind.ogg (a different stretch from wind.mp3), Tvabutzku1234, CC0
+             https://commons.wikimedia.org/wiki/File:Howling_wind.ogg
+shrine.mp3   File:WWS Angelchimes.ogg, Work With Sounds / Torsten Nilsson, CC BY 4.0
+             https://commons.wikimedia.org/wiki/File:WWS_Angelchimes.ogg
+sea.mp3      File:WWS Smallwaves.ogg, Work With Sounds / Torsten Nilsson, CC BY 4.0
+             https://commons.wikimedia.org/wiki/File:WWS_Smallwaves.ogg
+forest.mp3   File:Forest ambience 2 (Gravity Sound).wav, Gravity Sound, CC BY 4.0
+             https://commons.wikimedia.org/wiki/File:Forest_ambience_2_(Gravity_Sound).wav
+wind.mp3     File:Howling wind.ogg, Tvabutzku1234, CC0
+             https://commons.wikimedia.org/wiki/File:Howling_wind.ogg
+fire.mp3     File:385098 morganpurkis volcano.ogg, morganperkins, CC0
+             https://commons.wikimedia.org/wiki/File:385098_morganpurkis_volcano.ogg
+hearth.mp3   File:WWS Fireoftheforge.ogg, Work With Sounds / La Fonderie, CC BY 4.0
+             https://commons.wikimedia.org/wiki/File:WWS_Fireoftheforge.ogg
+tavern.mp3   File:WWS Sparklingwineopeningpouringandmakingatoast.ogg, Work With Sounds / Technical Museum of Slovenia, CC BY 4.0
+             https://commons.wikimedia.org/wiki/File:WWS_Sparklingwineopeningpouringandmakingatoast.ogg
+sawmill.mp3  File:WWS Wheelwrightwoodsaw.ogg, Work With Sounds / Museum of Municipal Engineering, CC BY 4.0
+             https://commons.wikimedia.org/wiki/File:WWS_Wheelwrightwoodsaw.ogg
+shop.mp3     File:WWS Cashregister.ogg, Work With Sounds / Werstas, CC BY 4.0
+             https://commons.wikimedia.org/wiki/File:WWS_Cashregister.ogg
+lake.mp3     File:Water bubbles chortling.ogg, stephan, Public domain
+             https://commons.wikimedia.org/wiki/File:Water_bubbles_chortling.ogg
