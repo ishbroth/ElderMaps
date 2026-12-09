@@ -233,9 +233,9 @@ button { font: inherit; }
 .em-combat { position: fixed; inset: env(safe-area-inset-top) 0 0 0; z-index: 400; display: block; overflow: hidden; background: #0b0d10; color: var(--sky-ink, #f2f2ee); }
 .em-combat-msg { margin: auto; text-align: center; letter-spacing: 3px; display: grid; gap: 14px; }
 .em-combat-bar { position: absolute; top: 0; left: 0; right: 0; z-index: 5; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 8px 12px; background: linear-gradient(rgba(8, 10, 14, 0.85), rgba(8, 10, 14, 0)); font-size: 12px; letter-spacing: 2px; }
-.em-combat-bar .em-health { flex: none; width: min(62%, 260px); }
+.em-combat-bar .em-health { flex: none; width: min(62%, 260px); margin-top: 22px; }
 .em-combat-bar .em-combat-left { position: absolute; left: 12px; top: 10px; }
-.em-combat-name { flex: 0 1 auto; max-width: 46%; text-align: center; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.em-combat-name { flex: 0 1 auto; align-self: flex-start; max-width: 46%; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .em-health { flex: 1; height: 10px; background: #2a1414; border: 1px solid rgba(255, 255, 255, 0.35); }
 .em-health i { display: block; height: 100%; background: linear-gradient(#d24a3a, #8c2218); transition: width 0.15s; }
 .em-combat-stage { position: absolute; inset: 0; touch-action: none; }
