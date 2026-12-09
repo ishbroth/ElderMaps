@@ -27,6 +27,41 @@ const angDist = (a: number, b: number): number => { let d = Math.abs(a - b) % 36
 /** Where the mouth is in the side picture (as a share of its width and height, the dragon facing left). */
 const MOUTH = { x: 0.04, y: 0.465 };
 
+/** Where the wings join the body in the side-on picture (as pixels of the 760 by 577 picture): the near wing's shoulder and the far wing's. */
+const SHOULDER_NEAR: [number, number] = [335, 390], SHOULDER_FAR: [number, number] = [240, 360];
+const RINGS = 20;
+/** One wing as rings round its shoulder, each turned a little later and a little further than the one inside it, so the wing bends as it beats (the tip trailing the arm). Origin at the bottom middle of the picture. */
+function drawWingRing(ctx: CanvasRenderingContext2D, wing: HTMLImageElement, root: [number, number], reach: number, angle: (u: number) => number, sign: 1 | -1) {
+  const w = wing.naturalWidth, h = wing.naturalHeight, ox = -w / 2, oy = -h;
+  for (let i = 0; i < RINGS; i++) {
+    const u0 = i / RINGS, u1 = (i + 1) / RINGS, um = (u0 + u1) / 2;
+    ctx.save();
+    ctx.beginPath();
+    const rx = ox + root[0], ry = oy + root[1];
+    ctx.arc(rx, ry, reach * u1 + 2, 0, Math.PI * 2);
+    if (i > 0) ctx.arc(rx, ry, Math.max(0, reach * u0 - 2), 0, Math.PI * 2);
+    ctx.clip('evenodd');
+    ctx.translate(rx, ry); ctx.rotate(sign * angle(um)); ctx.translate(-rx, -ry);
+    ctx.drawImage(wing, ox, oy, w, h);
+    ctx.restore();
+  }
+}
+/** The side-on dragon with its wings beating: a slow strong downstroke and a softer recovery, the tips lagging, the body rising a little on the downstroke; held spread and still (with a faint sway) when it glides, lifted high when it breathes. */
+function drawSideWings(ctx: CanvasRenderingContext2D, rig: HTMLImageElement[], t: number, beating: number, breath: number) {
+  const [body, near, far] = rig;
+  const w = body.naturalWidth, h = body.naturalHeight;
+  const ph = t * 4.6;
+  const stroke = (p: number): number => Math.sin(p) + 0.22 * Math.sin(2 * p + 0.7);
+  const amp = 46 * beating * (1 - breath * 0.9), mid = 30 - 22 * breath + 6 * (1 - beating);
+  const lift = -Math.sin(ph) * 0.012 * h * beating;
+  const ang = (lag: number, k: number) => (u: number) => ((mid + amp * stroke(ph - lag * u) * 0.8) * (0.3 + 0.7 * u) * k * Math.PI) / 180;
+  ctx.save(); ctx.translate(0, lift);
+  drawWingRing(ctx, far, SHOULDER_FAR, 430, ang(1.1, 0.9), -1);
+  ctx.drawImage(body, -w / 2, -h, w, h);
+  drawWingRing(ctx, near, SHOULDER_NEAR, 520, ang(1.0, 1), 1);
+  ctx.restore();
+}
+
 export function drawSkyFlight(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, art: CombatAssets, W: number, H: number, time: number): boolean {
   const s = e.sky, old = art.enemies.dragon?.frames, qraw = art.enemies.dragonq?.frames, uraw = art.enemies.dragonu?.frames, vraw = art.enemies.dragonv?.frames, body0 = art.enemies.dragonb?.frames;
   if (!s || !old || !body0 || body0.length < 1 || !qraw || qraw.length < 12 || !uraw || uraw.length < 12 || s.ph === undefined) return false;
@@ -85,8 +120,9 @@ export function drawSkyFlight(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, 
     const straight = !!vraw && vraw.length >= 12 && (key === 'T' || key === 'A');   // (the painted even sets for coming straight at you, and going straight away)
     const dive = key === 'T' && !retreating && !straight;
     // the side view: a painted wingbeat of eleven pictures of the one dragon (kept in the same place), played round while it flaps and held at a high glide when it does not
-    const fraw = art.enemies.dragonf?.frames;
-    const flap = isSide && fraw && fraw.length >= 8 ? fraw[beating < 0.5 ? 3 : Math.floor(((t * 7.5) % fraw.length + fraw.length) % fraw.length)] : null;
+    const fraw = art.enemies.dragonf?.frames, wrig = art.enemies.dragonrig?.frames;
+    const sideRig = isSide && wrig && wrig.length >= 3 ? wrig : null;   // (the side-on dragon cut into body, near wing and far wing: the wings turn on their shoulders)
+    const flap = sideRig ? sideRig[0] : isSide && fraw && fraw.length >= 8 ? fraw[beating < 0.5 ? 3 : Math.floor(((t * 7.5) % fraw.length + fraw.length) % fraw.length)] : null;
     const img = flap ?? (straight ? (key === 'T' ? vraw[6 + (tqStep === 2 ? 2 : 0)] : vraw[9 + tqStep]) : isSide ? side[sideStep] : tq ? tqSet(code === 'FL' || code === 'FR')[tqStep] : dive ? qraw[5] : pic[key as 'L' | 'T' | 'A']);
     const sc = (gw * WIDE[code]) / img.naturalWidth, h2 = img.naturalHeight * sc;
     ctx.save();
@@ -94,7 +130,7 @@ export function drawSkyFlight(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, 
     ctx.translate(x, base + h2 * 0.04);
     ctx.translate(0, -h2 * 0.5); ctx.rotate(fl.rot ?? 0); ctx.translate(0, h2 * 0.5);
     ctx.scale(code === 'R' || code === 'FR' || code === 'BR' ? -sc : sc, sc);
-    if (dive || tq || straight) ctx.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight, img.naturalWidth, img.naturalHeight); else if (isSide) ctx.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight, img.naturalWidth, img.naturalHeight); else drawRig(ctx, img, RIG[key as 'L' | 'T' | 'A'], phase, power, lift);
+    if (dive || tq || straight) ctx.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight, img.naturalWidth, img.naturalHeight); else if (sideRig) drawSideWings(ctx, sideRig, t, retreating ? 1 : Math.max(0.15, beating), breath); else if (isSide) ctx.drawImage(img, -img.naturalWidth / 2, -img.naturalHeight, img.naturalWidth, img.naturalHeight); else drawRig(ctx, img, RIG[key as 'L' | 'T' | 'A'], phase, power, lift);
     ctx.restore();
   };
   ctx.save();
