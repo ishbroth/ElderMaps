@@ -187,7 +187,7 @@ function gulp(c: AudioContext) {
   roar(c, 0.35, [2200, 1400, 900], 0.8, 0.07, 'bandpass');
 }
 
-export type Sfx = 'swing' | 'hit' | 'hurt' | 'arrow' | 'fire' | 'frost' | 'shock' | 'drain' | 'death' | 'shout' | 'potion' | 'win' | 'lose' | 'tap' | 'cry' | 'dragon-bite' | 'dragon-tail' | 'dragon-bite-hit' | 'dragon-tail-hit' | 'breath-fire' | 'breath-ice' | 'breathhit-fire' | 'breathhit-ice' | 'burn' | 'chill' | 'melee-beast' | 'melee-humanoid' | 'melee-undead' | 'melee-metal' | 'hit-fire' | 'hit-ice' | 'hit-dark' | 'hit-spell' | 'hit-arrow' | 'strike-blade' | 'strike-blunt' | 'strike-arrow' | 'strike-magic';
+export type Sfx = 'swing' | 'hit' | 'hurt' | 'arrow' | 'fire' | 'frost' | 'shock' | 'drain' | 'death' | 'dragon-death' | 'shout' | 'potion' | 'win' | 'lose' | 'tap' | 'cry' | 'dragon-bite' | 'dragon-tail' | 'dragon-bite-hit' | 'dragon-tail-hit' | 'breath-fire' | 'breath-ice' | 'breathhit-fire' | 'breathhit-ice' | 'burn' | 'chill' | 'melee-beast' | 'melee-humanoid' | 'melee-undead' | 'melee-metal' | 'hit-fire' | 'hit-ice' | 'hit-dark' | 'hit-spell' | 'hit-arrow' | 'strike-blade' | 'strike-blunt' | 'strike-arrow' | 'strike-magic';
 export function sfx(kind: Sfx): void {
   const c = audio(); if (!c) return;
   switch (kind) {
@@ -219,6 +219,13 @@ export function sfx(kind: Sfx): void {
       break;
     }
     case 'drain': chant(c, 1.1, 82 + Math.random() * 8, 0.3); break;
+    case 'dragon-death': {
+      // the dragon dies: a great thump that is felt, the flames taking it, and a Nordic choir of low voices chanting a long HUA over it as the skin falls to ash
+      tone(c, 0.9, 64, 26, 0.8, 'sine'); tone(c, 0.35, 150, 50, 0.4, 'sine'); crunch(c, 0.3);
+      roar(c, 2.2, [700, 1500, 300], 0.8, 0.22, 'lowpass', 0.3, 6);
+      chant(c, 2.8, 82, 0.46); chant(c, 2.8, 123, 0.32); chant(c, 2.8, 164, 0.24);
+      break;
+    }
     case 'death': tone(c, 0.4, 260, 60, 0.28, 'sawtooth'); hiss(c, 0.35, 1200, 150, 0.15); break;
     case 'shout': {
       // the Thu'um: a deep sub swell, a great voice sweeping from "oh" to "ah", a rush of wind and a slow, sinking wobble as time stretches

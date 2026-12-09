@@ -260,7 +260,6 @@ export default function CombatScreen({ enchants, held = '', title, imageUrl, pla
           <div className="em-combat-bar">
             <span className="em-combat-name">{title.toUpperCase()}</span>
             <div className="em-health" aria-label="Health"><i ref={hpBar} style={{ width: `${Math.max(0, ((shownHp.current < 0 ? g.health : shownHp.current) / g.maxHealth) * 100)}%`, transition: 'none' }} /></div>
-            <span className="em-combat-left">{g.remaining} LEFT</span>
           </div>
           <div ref={box} className="em-combat-stage">
             <canvas ref={canvas} className="em-combat-canvas" width={960} height={Math.max(200, Math.round((960 * size.h) / size.w))} onContextMenu={(e) => e.preventDefault()} />
@@ -550,6 +549,76 @@ function drawBodyEnchant(ctx: CanvasRenderingContext2D, en: { style: string; t: 
   ctx.restore();
 }
 
+const BONES: HTMLImageElement | null = typeof Image !== 'undefined' ? (() => { const im = new Image(); im.src = import.meta.env.BASE_URL + 'combat/enemies/dragonbones.webp'; return im; })() : null;
+interface DeathBuf { oc: HTMLCanvasElement; mc: HTMLCanvasElement; gc: HTMLCanvasElement; noise: Float32Array; cols: number; rows: number }
+const DEATH = new Map<number, DeathBuf>();
+/**
+ * The dragon's death, in the very pose it dies in (the dead picture): flames take it; its skin chars and burns away from the head back like a burning page, the burnt edge glowing, the ash lifting off in the wind;
+ * under it the bare bones of the same dragon (the same pose, painted from this picture) are left, and they fade at the end. Origin: the middle of its feet, width iw, height ih.
+ */
+function drawDragonDeath(ctx: CanvasRenderingContext2D, skin: HTMLImageElement, bones: HTMLImageElement | null, iw: number, ih: number, t: number, id: number, now: number) {
+  const w = Math.max(8, Math.round(iw)), h = Math.max(8, Math.round(ih));
+  let b = DEATH.get(id);
+  if (!b || b.oc.width !== w || b.oc.height !== h) {
+    const cols = Math.max(24, Math.round(w / 5)), rows = Math.max(8, Math.round(h / 5));
+    const rnd = (i: number, j: number, o: number) => { const v = Math.sin(i * 127.1 + j * 311.7 + o * 74.7 + id * 19.3) * 43758.5453; return v - Math.floor(v); };
+    const noise = new Float32Array(cols * rows);
+    const oct = (x: number, y: number, gx: number, gy: number, o: number) => { const fx = x * gx, fy = y * gy, i = Math.floor(fx), j = Math.floor(fy), u = fx - i, v = fy - j, su = u * u * (3 - 2 * u), sv = v * v * (3 - 2 * v); const a = rnd(i, j, o), c = rnd(i + 1, j, o), d = rnd(i, j + 1, o), e2 = rnd(i + 1, j + 1, o); return a + (c - a) * su + (d - a) * sv + (a - c - d + e2) * su * sv; };
+    for (let r = 0; r < rows; r++) for (let q = 0; q < cols; q++) { const x = q / cols, y = r / rows; noise[r * cols + q] = Math.min(1, Math.max(0, 0.5 * oct(x, y, 5, 2, 1) + 0.3 * oct(x, y, 11, 4, 2) + 0.2 * oct(x, y, 23, 8, 3))) ; }
+    const mk = (cw: number, ch: number) => { const cv = document.createElement('canvas'); cv.width = cw; cv.height = ch; return cv; };
+    b = { oc: mk(w, h), mc: mk(cols, rows), gc: mk(cols, rows), noise, cols, rows };
+    DEATH.set(id, b);
+  }
+  const burn = Math.max(0, Math.min(1, (t - 0.35) / 1.6));
+  const smooth = (a: number, c: number, x: number) => { const k = Math.max(0, Math.min(1, (x - a) / (c - a))); return k * k * (3 - 2 * k); };
+  const end = 1 - smooth(2.9, 3.9, t);   // the bones fade at the end
+  if (end <= 0.003) return;
+  // the bones under the skin: they show as the skin goes
+  if (bones && bones.complete && bones.naturalWidth) {
+    ctx.save(); ctx.globalAlpha = end * Math.min(1, burn * 1.8); ctx.drawImage(bones, -iw / 2, -ih, iw, ih); ctx.restore();
+  }
+  // the skin, charred and eaten away by a burning edge that sweeps from the head back (the noise decides which patches go first)
+  if (burn < 1) {
+    const { oc, mc, gc, noise, cols, rows } = b;
+    const o = oc.getContext('2d'), m = mc.getContext('2d'), gl = gc.getContext('2d');
+    if (o && m && gl) {
+      const thr = burn * 1.12 - 0.08, band = 0.075;
+      const md = m.createImageData(cols, rows), gd = gl.createImageData(cols, rows);
+      for (let r = 0; r < rows; r++) for (let q = 0; q < cols; q++) {
+        const i = r * cols + q, x = q / cols, n = noise[i] * 0.78 + (1 - x) * 0.0 + x * 0.22;   // (the head is on the left: it goes first)
+        const v = n - thr;
+        md.data[i * 4 + 3] = v <= 0 ? 0 : v >= band ? 255 : Math.round((v / band) * 255);
+        const edge = v > -0.03 && v < band * 1.6 ? 1 - Math.abs(v - band * 0.4) / (band * 1.3) : 0;
+        gd.data[i * 4] = 255; gd.data[i * 4 + 1] = 140 + Math.round(90 * Math.max(0, edge)); gd.data[i * 4 + 2] = 30; gd.data[i * 4 + 3] = Math.round(255 * Math.max(0, Math.min(1, edge)));
+      }
+      m.putImageData(md, 0, 0); gl.putImageData(gd, 0, 0);
+      o.globalCompositeOperation = 'source-over'; o.clearRect(0, 0, w, h); o.imageSmoothingEnabled = true; o.drawImage(skin, 0, 0, w, h);
+      o.globalCompositeOperation = 'source-atop'; o.fillStyle = 'rgba(20,10,6,' + (0.15 + 0.5 * burn).toFixed(3) + ')'; o.fillRect(0, 0, w, h);   // (it chars)
+      o.globalCompositeOperation = 'destination-in'; o.drawImage(mc, 0, 0, w, h);
+      o.globalCompositeOperation = 'source-atop'; o.globalAlpha = 0.95; o.drawImage(gc, 0, 0, w, h); o.globalAlpha = 1;   // (the burning edge)
+      o.globalCompositeOperation = 'source-over';
+      ctx.save(); ctx.globalAlpha = end; ctx.drawImage(oc, -iw / 2, -ih, iw, ih);
+      ctx.restore();
+    }
+  }
+  // flames over it while it burns, and the ash lifting off in the wind
+  if (t < 2.1) drawBodyEnchant(ctx, { style: 'fire', t, life: 2.4 }, skin, iw, ih, id, now);
+  const pts = maskPoints(skin);
+  ctx.save();
+  for (let i = 0; i < 110; i++) {
+    const r1 = (k: number) => { const v = Math.sin(i * 91.7 + k * 17.3 + id * 7.1) * 43758.5453; return v - Math.floor(v); };
+    const born = 0.35 + r1(1) * 1.7, age = t - born;
+    if (age < 0 || age > 1.9) continue;
+    const q = pts[Math.floor(r1(2) * pts.length) % pts.length];
+    const wind = ih * (0.5 + 0.9 * r1(3)), x = q[0] * iw + Math.pow(age, 1.3) * wind * 0.9 + Math.sin(age * 5 + i) * ih * 0.05, y = q[1] * ih - age * ih * (0.35 + 0.6 * r1(4)) - Math.pow(age, 2) * ih * 0.1;
+    const a = Math.max(0, 1 - age / 1.9) * end * (0.55 + 0.45 * r1(5)), size = 1.2 + 3.2 * r1(6);
+    ctx.save(); ctx.translate(x, y); ctx.rotate(age * (2 + 3 * r1(7)) + r1(8) * 6);
+    ctx.fillStyle = age < 0.35 ? 'rgba(255,' + Math.round(150 - age * 200) + ',40,' + a.toFixed(3) + ')' : 'rgba(' + Math.round(70 + 40 * r1(9)) + ',' + Math.round(62 + 30 * r1(9)) + ',' + Math.round(58 + 26 * r1(9)) + ',' + a.toFixed(3) + ')';
+    ctx.beginPath(); ctx.moveTo(-size, -size * 0.4); ctx.lineTo(size * 0.6, -size * 0.9); ctx.lineTo(size, size * 0.3); ctx.lineTo(-size * 0.3, size * 0.8); ctx.closePath(); ctx.fill(); ctx.restore();
+  }
+  ctx.restore();
+}
+
 function drawEnemy(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, art: CombatAssets, W: number, H: number) {
   const sprites = art.enemies[e.type.art ?? e.type.id];
   const h = g.heightOf(e) * H;
@@ -569,6 +638,7 @@ function drawEnemy(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, art: Combat
   const prev = poseMix.get(e) ?? 0; const attackMix = prev + (target - prev) * Math.min(1, frameDt * 11); poseMix.set(e, attackMix);
   const stride = 0.5 - 0.5 * Math.cos(e.gait * Math.PI * 2);
   const base = sprites?.frames[0];
+  const dragonDying = dying && e.type.id === 'dragon';
   const first = sprites?.frames[dying ? 3 : 0], second = sprites?.frames[1], strike = sprites?.frames[2];
   const scaleOf = (img: HTMLImageElement | undefined) => (img && base ? h / base.naturalHeight : 1) * (1 + 1.5 * biteK);
   const sc0 = scaleOf(first);
@@ -583,7 +653,7 @@ function drawEnemy(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, art: Combat
   // its shadow stays on the ground
   ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.beginPath(); ctx.ellipse(x, e.v * H, w * 0.4, h * 0.06, 0, 0, Math.PI * 2); ctx.fill();
   ctx.save();
-  if (dying) ctx.globalAlpha = Math.max(0, 1 - Math.max(0, e.t - 0.7) / 0.9);
+  if (dying && !dragonDying) ctx.globalAlpha = Math.max(0, 1 - Math.max(0, e.t - 0.7) / 0.9);
   else if (e.state === 'leaving') ctx.globalAlpha = Math.max(0, 1 - e.t / 1.1);
   if (e.hurt > 0 && Math.floor(e.hurt * 40) % 2 === 0) ctx.globalAlpha *= 0.65;
   const lean = moving ? sway * (0.02 + 0.035 * run) : 0;
@@ -609,7 +679,8 @@ function drawEnemy(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, art: Combat
     ctx.restore();
   };
   if (first) {
-    if (dying) put(first, 1);
+    if (dragonDying) drawDragonDeath(ctx, first, BONES, first.naturalWidth * sc0, first.naturalHeight * sc0, e.t, e.id, performance.now() / 1000);
+    else if (dying) put(first, 1);
     else {
       // one pose at a time: the strike picture takes over from the walking ones by a quick cut through a narrowing (the foe tucks in for a moment, as the dragon does), never the two painted poses laid over each other
       if (strike && attackMix > 0.5) put(strike, 1);
@@ -908,7 +979,7 @@ function drawHands(ctx: CanvasRenderingContext2D, g: Game, art: CombatAssets, W:
       sx *= 1 - 0.22 * Math.max(0, 1 - Math.abs(st.v - 0.5) / 0.35);   // (the turn: the hand narrows as it changes over)
     }
     // two weapons: each arm comes in from its own side and turns toward the foe (the right one tipped a little to the left, the left one the same turned the other way, mirrored), at rest, charging and striking
-    if (pair && !spell && !bothInPicture) rot += -0.5;
+    if (pair && !spell && !bothInPicture) rot += -0.95;
     ctx.save();
     // lower on the screen: the forearms rise from the bottom edge, with the hand and weapon in the lower part of the picture
     ctx.translate(baseX + (left ? -dx : dx), H + rest + dy); ctx.rotate(left ? -rot : rot); if (sx !== 1 || sy !== 1) ctx.scale(sx, sy);

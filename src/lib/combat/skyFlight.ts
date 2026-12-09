@@ -55,7 +55,8 @@ export function drawSkyFlight(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, 
   fl.last = time;
   // the picture changes only once the heading is clearly nearer the next (well past the half way mark), and the change is one soft blend
   if (want !== fl.code && fl.q >= 1 && (retreating || angDist(alpha, CENTRE[fl.code]) > 38)) { fl.from = fl.code; fl.code = want; fl.q = 0; }
-  fl.q = 1; fl.from = null;   // (no blend: the change of picture is instant; the turning itself is done by pivoting, below)
+  // the change from one picture to the next is a quick, eased blend (about a fifth of a second) while the turn goes on by pivoting, so it reads as one movement and not as a cut
+  if (fl.from) { fl.q = Math.min(1, fl.q + Math.min(0.1, Math.max(0.001, time - lastAt)) / 0.22); if (fl.q >= 1) fl.from = null; }
 
   // ---- the wings: a few beats, then a glide with a faint sway
   const cycle = 5.2, ph = t % cycle;

@@ -164,6 +164,7 @@ export function fortBlend(base: string, h: number): string {
 /** The lore name of a real place in a province. Famous names stay recognisable; it only adds the flavour of the land. */
 /** Names chosen by hand for a place (by its real name and the realm it stands in), which win over the made-up ones. */
 const NAME_OVERRIDES: Record<string, string> = {
+  'Las Vegas|*': 'Mar Vega',
   'Jacksonville|blackmarsh': 'Jacksonvale',
   'New Orleans|*': 'Newt Orleans',
   'Baltimore|*': 'Baltimora',
@@ -237,6 +238,7 @@ const NAME_OVERRIDES: Record<string, string> = {
 /** Places that share a name with a great city but are not it (the other Columbus, Washington, Cleveland and Miami are ordinary towns), told apart by where they stand: the great city's own spot, and how near counts. */
 type At = { lat: number; lng: number; within: number };
 const GREAT_CITY_AT: Record<string, At | At[]> = {
+  'Las Vegas': { lat: 36.17, lng: -115.14, within: 0.6 },
   Athens: { lat: 37.98, lng: 23.73, within: 0.5 }, Lima: { lat: -12.05, lng: -77.04, within: 0.6 }, Santiago: { lat: -33.45, lng: -70.67, within: 0.6 }, Sydney: { lat: -33.87, lng: 151.21, within: 0.6 }, Perth: { lat: -31.95, lng: 115.86, within: 0.6 }, Providence: { lat: 41.82, lng: -71.41, within: 0.4 }, Boston: { lat: 42.36, lng: -71.06, within: 0.4 }, Portland: [{ lat: 43.66, lng: -70.26, within: 0.4 }, { lat: 45.52, lng: -122.68, within: 0.5 }],
   Louisville: { lat: 38.25, lng: -85.76, within: 0.4 }, Lexington: { lat: 38, lng: -84.48, within: 0.4 }, Richmond: { lat: 37.55, lng: -77.46, within: 0.4 }, Norfolk: { lat: 36.85, lng: -76.29, within: 0.4 },
   Charlotte: { lat: 35.23, lng: -80.84, within: 0.4 }, Wilmington: [{ lat: 34.24, lng: -77.95, within: 0.3 }, { lat: 39.75, lng: -75.55, within: 0.3 }], 'Virginia Beach': { lat: 36.85, lng: -75.98, within: 0.4 },

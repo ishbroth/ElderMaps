@@ -338,7 +338,7 @@ export class Game {
     // an Enchanted weapon leaves a little fire, frost or shock on the foe it strikes (only on that foe)
     if (ench) e.ench = { style: ench, t: 0, life: 0.95 };   // (over the whole body, not at the spot struck)
     this.effects.push({ kind: 'number', u0: e.u, v0: e.v - this.heightOf(e) * 0.8, u: e.u, v: e.v - this.heightOf(e) * 0.8, t: 0, life: 0.8, size: crit ? 1.4 : 1, value: Math.round(amount), crit });
-    if (e.hp <= 0) { e.state = 'dying'; e.t = 0; this.killed++; this.killedBy[e.type.id] = (this.killedBy[e.type.id] ?? 0) + 1; }
+    if (e.hp <= 0) { e.state = 'dying'; e.t = 0; this.killed++; this.killedBy[e.type.id] = (this.killedBy[e.type.id] ?? 0) + 1; if (e.type.id === 'dragon') this.onSfx?.('dragon-death'); }
   }
 
   private strike(slot: Slot, strength: number, mode?: 'dual') {
@@ -636,7 +636,7 @@ export class Game {
         const dealt = drain.weapon.damage * dt;
         this.drainOn = t; t.hp -= dealt; t.hurt = Math.max(t.hurt, 0.05);
         this.health = Math.min(this.maxHealth, this.health + dealt * 0.5);
-        if (t.hp <= 0 && t.state !== 'dying') { t.state = 'dying'; t.t = 0; this.killed++; this.killedBy[t.type.id] = (this.killedBy[t.type.id] ?? 0) + 1; }
+        if (t.hp <= 0 && t.state !== 'dying') { t.state = 'dying'; t.t = 0; this.killed++; this.killedBy[t.type.id] = (this.killedBy[t.type.id] ?? 0) + 1; if (t.type.id === 'dragon') this.onSfx?.('dragon-death'); }
       }
     }
 
@@ -645,7 +645,7 @@ export class Game {
       if (this.finalBoss && !this.bossDone) {
         this.pause -= dt;
         if (this.pause <= 0) { this.bossDone = true; this.toSpawn = [{ type: enemyById(this.finalBoss), boss: true }]; this.banner = this.finalBoss === 'dragon' ? 'A DRAGON!' : 'BOSS'; this.bannerT = 2.6; this.pause = 1.4; this.spawnGap = 0; }
-      } else if (this.enemies.every((e) => e.state === 'dying' ? e.t > 0.9 : true)) {
+      } else if (this.enemies.every((e) => e.state === 'dying' ? e.t > (e.type.id === 'dragon' ? 3.4 : 0.9) : true)) {
         this.outcome = 'won';
       }
     }
@@ -731,7 +731,7 @@ export class Game {
         e.u += e.exit * edt * 0.25; e.v = Math.min(1, e.v + edt * 0.05);
       }
     }
-    this.enemies = this.enemies.filter((e) => (e.state === 'dying' ? e.t < 1.6 : e.state === 'leaving' ? e.t < 1.1 : true));
+    this.enemies = this.enemies.filter((e) => (e.state === 'dying' ? e.t < (e.type.id === 'dragon' ? 4.4 : 1.6) : e.state === 'leaving' ? e.t < 1.1 : true));
   }
 }
 
