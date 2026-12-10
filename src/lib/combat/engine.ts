@@ -46,7 +46,7 @@ const smooth01 = (x: number): number => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 
 /** Both one-handed weapons drawn back this long (seconds) strike together. */
 const DUAL_HOLD = 1;
 /** The second of the two blows ('pow, POW') comes this long after the first. */
-const POW_GAP = 0.13;
+const POW_GAP = 0.3;
 /** A life drain that has run this long without a rest makes the hand shake, and it must cool this long. */
 const DRAIN_LIMIT = 7, DRAIN_COOL = 1.6;
 
@@ -528,6 +528,10 @@ export class Game {
   private flyDragon(e: Enemy, dt: number) {
     const s = e.sky as NonNullable<Enemy['sky']>;
     s.t += dt; e.gait += dt * 4.5;
+    // guards: a dragon whose numbers have gone wrong (not a number), or whose attack never ends, is put back on its circle instead of freezing
+    if (![e.u, e.v, e.p, s.ph, s.t, s.vel].every((n) => n === undefined || Number.isFinite(n))) { s.ph = 0; s.t = 0; s.vel = 0.4 * (s.dir ?? 1); s.mode = 'circle'; s.far = null; s.atk = null; s.attacking = false; s.bite = 0; e.p = 0.2; e.u = 0.5; e.v = 0.4; }
+    if (s.atk && (s.atkT ?? 0) > 5) { s.atk = null; s.attacking = false; s.bite = 0; s.cool = 0.5; }
+    if (s.mode === 'swoop' && s.t > 9) { s.mode = 'hover'; s.t = 0; e.p = 0.86; }
     const amp = Math.min(0.34, Math.max(0.1, (this.view.u1 - this.view.u0) / 2 - 0.08));
     // the circle: it flies a ring seen from a little above, across the front going one way (nearer, lower, bigger) and across the back coming the other (farther, higher, smaller)
     if (s.ph === undefined) s.ph = 0;

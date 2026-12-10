@@ -293,10 +293,10 @@ export default function Ledger({ mapSaveBlocked, onOpenPlaceId, mapCenter, accou
                                 <span className="em-ledger-name">
                                   <b translate="no">{s.name}</b>
                                   {sec.id === 'done' ? (
-                                    <><small>{kindTitle(s.kind, s.province, s.real)} · <span translate="no">{s.real}</span> · {purgedTag(s.kind)}</small></>
+                                    <><small>In the Old Tongue: <span translate="no">{s.real}</span> · {purgedTag(s.kind).toUpperCase()}</small></>
                                   ) : (
                                     <>
-                                      <small>{kindTitle(s.kind, s.province, s.real)}{disc ? ' · [Discovered]' : ''}{gl ? ' · [Glimpsed]' : ''}{pur ? ' · ' + purgedTag(s.kind) : ''}</small>
+                                      <small>In the Old Tongue: <span translate="no">{s.real}</span>{disc ? ' · [FOUND]' : ''}{gl ? ' · [GLIMPSED]' : ''}{pur ? ' · ' + purgedTag(s.kind).toUpperCase() : ''}</small>
                                       {!pur && <small className="em-quest-line">{s.kind === 'crest' || s.kind === 'town' ? '[GATES UNDER SIEGE]' : `FOES: ${q.foes}`}</small>}
                                       {!disc && <small className="em-quest-line">{pur ? 'HELD' : 'SPOILS'}: {q.spoils}</small>}
                                     </>
@@ -321,7 +321,7 @@ export default function Ledger({ mapSaveBlocked, onOpenPlaceId, mapCenter, accou
                     <li key={s.id}>
                       <button type="button" onClick={() => onOpenSpot(s)}>
                         <span className="em-ledger-ico" dangerouslySetInnerHTML={{ __html: iconOf(s) }} />
-                        <span className="em-ledger-name"><b>{s.name}</b><small>{kindTitle(s.kind, s.province, s.real)}{cleared.has(s.id) ? ` · ${purgedTag(s.kind)}` : ''}</small></span>
+                        <span className="em-ledger-name"><b>{s.name}</b><small>{kindTitle(s.kind, s.province, s.real)}{cleared.has(s.id) ? ` · ${purgedTag(s.kind).toUpperCase()}` : ''}</small></span>
                       </button>
                     </li>
                   ))}
