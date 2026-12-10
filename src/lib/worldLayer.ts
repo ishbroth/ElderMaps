@@ -84,6 +84,30 @@ function roofPieces(pts: [number, number][], cx: number, cy: number, ang: number
 
 /** Styles whose roofs are painted as a game aerial and shown as painted. */
 const PAINTED_ROOFS = new Set(['hlaalu']);
+/** The painted top-down art of a style (public/atlas/<style>/): its roofs, each stretched to fit a building (its rim kept), and its trees. */
+interface AtlasArt { roofs: HTMLImageElement[]; trees: HTMLImageElement[]; ready: boolean }
+const atlasArts = new Map<string, AtlasArt>();
+const atlasWaits = new Map<string, Promise<void>>();
+function atlasArtOf(style: string, done?: () => void): AtlasArt | null {
+  if (!PAINTED_ROOFS.has(style)) return null;
+  let a = atlasArts.get(style);
+  if (!a) {
+    a = { roofs: [], trees: [], ready: false }; atlasArts.set(style, a);
+    const art = a;
+    const img = (file: string): Promise<HTMLImageElement | null> => new Promise((res) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = BASE + 'atlas/' + style + '/' + file; });
+    atlasWaits.set(style, (async () => {
+      try {
+        const rj = (await (await fetch(BASE + 'atlas/' + style + '/roofs.json')).json()) as { roofs: unknown[] };
+        const tj = (await (await fetch(BASE + 'atlas/' + style + '/trees.json')).json()) as { count: number };
+        const roofs = await Promise.all(rj.roofs.map((_, i) => img('roof-' + i + '.webp')));
+        const trees = await Promise.all(Array.from({ length: tj.count }, (_, i) => img('tree-' + i + '.webp')));
+        art.roofs = roofs.filter((x): x is HTMLImageElement => !!x); art.trees = trees.filter((x): x is HTMLImageElement => !!x);
+      } catch { /* no painted art for this style: the old drawing is used */ }
+      art.ready = true; done?.();
+    })());
+  }
+  return a.ready ? a : null;
+}
 /** How many metres one tile of each texture covers on the ground. */
 const METRES: Record<Tex, number> = { grass: 36, scrub: 30, earth: 30, sand: 26, forest: 140, water: 60, deepwater: 110, road: 9, plaza: 10, roofA: 9, roofB: 14, roofC: 9, lot: 12 };
 const images = new Map<string, Partial<Record<Tex, HTMLImageElement>>>();
@@ -167,12 +191,14 @@ export async function preloadWorld(id: string, fallback: string, onProgress: (sh
   const total = 1 + styles.length * NAMES.length; let done = 0;
   const bump = (): void => { done++; onProgress(Math.min(0.98, 0.05 + 0.93 * (done / total))); };
   void pack.then(bump, bump);
+  for (const st of styles) { atlasArtOf(st); }
+  const artWaits = styles.map((st) => atlasWaits.get(st)).filter((x): x is Promise<void> => !!x);
   const waits = styles.map((st) => new Promise<void>((resolve) => {
     let seen = 0;
     const set = texturesOf(st, () => { seen++; bump(); if (seen >= NAMES.length) resolve(); });
     if (Object.keys(set).length >= NAMES.length) { done += NAMES.length; resolve(); }
   }));
-  await Promise.race([Promise.all([pack, ...waits]), new Promise((r) => setTimeout(r, 25_000))]);
+  await Promise.race([Promise.all([pack, ...waits, ...artWaits]), new Promise((r) => setTimeout(r, 25_000))]);
   onProgress(1);
 }
 
@@ -306,6 +332,26 @@ function define() {
         g.fillStyle = t === 'forest' ? (this.pattern(g, 'scrub', mPerPx, ox, oy) ?? pat) : pat; trace(a, true); g.fill(); if (t === 'forest') { g.fillStyle = 'rgba(88,98,52,0.5)'; g.fill(); }
         g.strokeStyle = 'rgba(30,40,15,0.28)'; g.lineWidth = 1; g.stroke();
       }
+      {
+        // trees in the parks: painted trees of the city's style, scattered where the parks are (the same places every time), each with its own shadow in the picture
+        const ta = atlasArtOf(zones.home, () => this.soon());
+        if (ta && ta.trees.length && zoom >= 15) {
+          for (const a of areas) {
+            if (a.kind !== 1) continue;
+            const x0 = X(a.minX), x1 = X(a.maxX), y0 = Y(a.maxY), y1 = Y(a.minY);
+            if (x1 - x0 < 8 || y1 - y0 < 8) continue;
+            const seed = Math.round(a.minX * 1e5) % 9973;
+            const n = Math.min(70, Math.floor(((x1 - x0) * (y1 - y0) * mPerPx * mPerPx) / 140));
+            g.save(); trace(a, true); g.clip();
+            for (let i = 0; i < n; i++) {
+              const tx = x0 + (x1 - x0) * hash(seed + i * 1.7), ty = y0 + (y1 - y0) * hash(seed + i * 3.1 + 0.5);
+              const im = ta.trees[Math.floor(hash(seed + i * 5.3) * ta.trees.length) % ta.trees.length], sz = px(5 + 7 * hash(seed + i * 9.1));
+              g.drawImage(im, tx - sz / 2, ty - sz / 2, sz, sz * (im.naturalHeight / im.naturalWidth));
+            }
+            g.restore();
+          }
+        }
+      }
       const water = this.pattern(g, 'deepwater', mPerPx, ox, oy);
       for (const a of areas) {
         if (a.kind !== 5) continue;
@@ -358,6 +404,43 @@ function define() {
           const areaM = (Math.abs(area) / 2) * mPerPx * mPerPx;
           if (areaM < 8) continue;
           const cx = (minX + maxX) / 2, cy = (minY + maxY) / 2;
+          {
+            const bs = styleAt(b.s.ys[0], b.s.xs[0]), pa = atlasArtOf(bs, () => this.soon());
+            if (pa && pa.roofs.length) {
+              // the shadow, soft and short, falling away from the light
+              const off = Math.min(lift * 0.6, 22);
+              g.fillStyle = 'rgba(20,12,6,0.30)'; g.beginPath(); pts.forEach(([x, y], i) => { const sx = x - sunX * off, sy = y - sunY * off; if (i === 0) g.moveTo(sx, sy); else g.lineTo(sx, sy); }); g.closePath(); g.fill();
+              // the roof: a painted roof for each rectangle the footprint is made of (one for a plain building, two or three for an L, T or U)
+              let rects: { cx: number; cy: number; w: number; h: number }[] | null = zoom >= 16 ? roofPieces(pts, cx, cy, ang) : null;
+              if (!rects) {
+                const ca = Math.cos(-ang), sa = Math.sin(-ang); let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+                for (const [x, y] of pts) { const rx = (x - cx) * ca - (y - cy) * sa, ry = (x - cx) * sa + (y - cy) * ca; if (rx < x0) x0 = rx; if (rx > x1) x1 = rx; if (ry < y0) y0 = ry; if (ry > y1) y1 = ry; }
+                const mx = (x0 + x1) / 2, my = (y0 + y1) / 2, c2 = Math.cos(ang), s2 = Math.sin(ang);
+                rects = [{ cx: cx + mx * c2 - my * s2, cy: cy + mx * s2 + my * c2, w: x1 - x0, h: y1 - y0 }];
+              }
+              g.save(); g.beginPath(); pts.forEach(([x, y], i) => { if (i === 0) g.moveTo(x, y); else g.lineTo(x, y); }); g.closePath(); g.fillStyle = 'rgb(150,112,84)'; g.fill(); g.clip();
+              rects.forEach((q, qi) => {
+                const im = pa.roofs[Math.floor(hash(b.id * 7.31 + qi * 3.7) * pa.roofs.length) % pa.roofs.length];
+                const w = q.w + 1.5, h = q.h + 1.5; if (w < 2 || h < 2) return;
+                g.save(); g.translate(q.cx, q.cy); g.rotate(ang); if (hash(b.id * 2.9 + qi) < 0.5) g.scale(-1, 1);
+                // (the painted picture, trimmed a little at its edge; its rim is kept the same width however far the middle is stretched)
+                const inset = 0.04, IW = im.naturalWidth, IH = im.naturalHeight, sx0 = IW * inset, sy0 = IH * inset, sw = IW * (1 - 2 * inset), sh = IH * (1 - 2 * inset);
+                const rim = Math.min(w, h) * 0.5 > 6 ? Math.min(px(0.9), Math.min(w, h) * 0.3) : 0, rs = Math.min(sw, sh) * 0.1;
+                if (rim < 2) g.drawImage(im, sx0, sy0, sw, sh, -w / 2, -h / 2, w, h);
+                else {
+                  const X = [0, rim, w - rim, w], Y = [0, rim, h - rim, h], SX = [sx0, sx0 + rs, sx0 + sw - rs, sx0 + sw], SY = [sy0, sy0 + rs, sy0 + sh - rs, sy0 + sh];
+                  for (let r = 0; r < 3; r++) for (let c3 = 0; c3 < 3; c3++) g.drawImage(im, SX[c3], SY[r], SX[c3 + 1] - SX[c3], SY[r + 1] - SY[r], X[c3] - w / 2, Y[r] - h / 2, X[c3 + 1] - X[c3] + 0.6, Y[r + 1] - Y[r] + 0.6);
+                }
+                g.restore();
+              });
+              // each building a little different in light, and a fine dark edge where the roof ends
+              const tn = hash(b.id * 11.9);
+              g.fillStyle = tn < 0.5 ? 'rgba(255,226,170,' + (0.03 + tn * 0.1).toFixed(3) + ')' : 'rgba(40,24,10,' + (0.03 + (tn - 0.5) * 0.14).toFixed(3) + ')'; g.fillRect(minX - 2, minY - 2, maxX - minX + 4, maxY - minY + 4);
+              g.restore();
+              g.strokeStyle = 'rgba(30,18,8,0.45)'; g.lineWidth = Math.max(0.8, px(0.3)); g.beginPath(); pts.forEach(([x, y], i) => { if (i === 0) g.moveTo(x, y); else g.lineTo(x, y); }); g.closePath(); g.stroke();
+              continue;
+            }
+          }
           // the shadow
           g.fillStyle = 'rgba(25,15,5,0.30)'; g.beginPath(); pts.forEach(([x, y], i) => { const sx = x - sunX * lift * 0.9, sy = y - sunY * lift * 0.9; if (i === 0) g.moveTo(sx, sy); else g.lineTo(sx, sy); }); g.closePath(); g.fill();
           // the walls: each edge that faces the viewer (down the screen), shaded by the way it faces

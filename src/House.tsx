@@ -82,7 +82,8 @@ function floorOf(src: string): Floor {
   const t = m ? HOUSE_FLOORS[`${m[1]}/${m[2]}`] ?? (m[1] !== 'nordic' ? HOUSE_FLOORS[`nordic/${m[2]}`] : undefined) : undefined;
   let fl = GUIDE_FLOOR;
   // the table holds the painted floor's four corners as they are (left, back, right, front), so a floor that is not 2:1, or whose side corners differ in height, is carried exactly
-  if (t) fl = { left: [t[0], t[1]], back: [t[2], t[3]], right: [t[4], t[5]], front: [t[6], t[7]] };
+  // The floor of every room is a square laid in the same diamond as the empty building spots: so its four corners are made to form a true parallelogram (opposite sides equal and parallel): the left, right and front corners are taken as measured (they are the ends of the lower outline, which is reliable) and the back corner is placed where a parallelogram puts it, however the painter drew the back of the room. It is then carried onto the perfect diamond.
+  if (t) fl = { left: [t[0], t[1]], back: [t[0] + t[4] - t[6], t[1] + t[5] - t[7]], right: [t[4], t[5]], front: [t[6], t[7]] };
   FLOORS.set(src, fl);
   return fl;
 }
