@@ -1354,3 +1354,13 @@ button { font: inherit; }
 .em-pad i { position: absolute; left: 50%; top: 50%; width: 38%; height: 38%; transform: translate(-50%, -50%); border-radius: 50%; background: rgba(255, 255, 255, 0.16); border: 1px solid rgba(150, 205, 255, 0.9); }
 .em-pad:active i { background: rgba(255, 255, 255, 0.3); }
 .em-card .em-card-spoils { text-transform: uppercase; }
+
+/* Holds: the button at the lower left of the map that picks a realm to light up (the bottom edge is the zoom buttons' bottom edge) */
+.em-holds { position: absolute; left: max(14px, env(safe-area-inset-left)); bottom: calc(52px + var(--zoom-lift, 0px)); z-index: 9; }
+.em-holds-btn { width: auto !important; min-width: 112px; height: 40px; padding: 0 14px !important; font-size: 12px !important; letter-spacing: 0.08em !important; white-space: nowrap; touch-action: manipulation; -webkit-touch-callout: none; user-select: none; background: rgba(12, 16, 20, 0.96); color: #f2f2ee; border: 1px solid rgba(201, 194, 176, 0.75); border-radius: 0; font-family: inherit; text-transform: uppercase; cursor: pointer; }
+.em-holds-btn.on { background: var(--sky-ink, #f2f2ee); color: var(--sky-on, #0c1014); }
+.em-holds-menu { position: absolute; left: 0; bottom: 100%; margin-bottom: 4px; max-height: 60vh; overflow-y: auto; background: rgba(12, 16, 20, 0.97); border: 1px solid rgba(201, 194, 176, 0.75); min-width: 150px; z-index: 20; }
+.em-holds-menu button { display: block; width: 100%; text-align: left; padding: 9px 12px; background: transparent; color: #f2f2ee; border: 0; border-bottom: 1px solid rgba(201, 194, 176, 0.2); font: inherit; font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; cursor: pointer; }
+.em-holds-menu button.hover { background: rgba(255, 255, 255, 0.16); }
+.em-holds-menu button.on { background: #f2f2ee; color: #0c1014; }
+.em-oblivion .em-holds-btn { background: #14110d; border-color: rgba(242, 242, 238, 0.85); }

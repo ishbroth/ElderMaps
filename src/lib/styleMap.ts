@@ -67,6 +67,26 @@ function buildTint(grid: Uint8Array): HTMLCanvasElement {
   return cv;
 }
 
+const lit = new Map<string, HTMLCanvasElement>();
+/** The wash with one realm lit: its lands in their own colour, a little stronger, and everything else toned down with a dark veil. (Made once for each realm.) */
+export function highlightTint(sm: StyleMap, id: StyleId): HTMLCanvasElement {
+  const have = lit.get(id); if (have) return have;
+  const S = 1800, sel = STYLES.findIndex((q) => q.id === id) + 1;
+  const cv = document.createElement('canvas'); cv.width = S; cv.height = S;
+  const g = cv.getContext('2d') as CanvasRenderingContext2D, img = g.createImageData(S, S);
+  const rgb = STYLES.map((q) => [parseInt(q.tint.slice(1, 3), 16), parseInt(q.tint.slice(3, 5), 16), parseInt(q.tint.slice(5, 7), 16)]);
+  for (let y = 0; y < S; y++) {
+    const lat = (Math.atan(Math.sinh(Math.PI * (1 - (2 * (y + 0.5)) / S))) * 180) / Math.PI, row = Math.min(H - 1, Math.max(0, Math.floor((90 - lat) / STEP)));
+    for (let x = 0; x < S; x++) {
+      const v = sm.grid[row * W + Math.floor((x / S) * W)]; if (!v) continue;
+      const o = (y * S + x) * 4;
+      if (v === sel) { const c = rgb[v - 1]; img.data[o] = Math.min(255, c[0] * 1.3 + 25); img.data[o + 1] = Math.min(255, c[1] * 1.3 + 25); img.data[o + 2] = Math.min(255, c[2] * 1.3 + 25); img.data[o + 3] = 78; }
+      else { img.data[o] = 4; img.data[o + 1] = 6; img.data[o + 2] = 10; img.data[o + 3] = 62; }
+    }
+  }
+  g.putImageData(img, 0, 0); lit.set(id, cv); return cv;
+}
+
 /** The style number at a point (the nearest painted cell if the point is on a coast the grid does not reach), or 0. */
 function gridAt(sm: StyleMap, lat: number, lng: number): number {
   const r0 = Math.min(H - 1, Math.max(0, Math.floor((90 - lat) / STEP))), c0 = Math.min(W - 1, Math.max(0, Math.floor(((((lng + 180) % 360) + 360) % 360) / STEP)));

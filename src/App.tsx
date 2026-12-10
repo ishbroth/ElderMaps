@@ -45,7 +45,7 @@ import { accountsEnabled, db, loadFound, reportDiscovery, useAccount, welcomeBon
 import FaceIdOffer from './FaceIdOffer';
 import RatePrompt from './RatePrompt';
 import DragonCount from './DragonCount';
-import { createWorldLayer, hasWorld, preloadWorld } from './lib/worldLayer';
+import { createWorldLayer, hasWorld, preloadWorld, worldHold } from './lib/worldLayer';
 import { createBuildingLayer, type BuildingLayer } from './lib/buildings';
 import { setFrameStyle } from './lib/frame';
 import { landWhoosh, pinTap } from './lib/mapSfx';
@@ -59,6 +59,7 @@ import { aheadLine, distanceSaid, nordify, recalcLine, setVoiceEnabled, speak, s
 import { loadWorld, type Metro, type World } from './lib/world';
 import TornFrame from './TornFrame';
 import TintLayer from './TintLayer';
+import HoldsButton, { type Hold } from './HoldsButton';
 import { loadStyleMap, PROVINCE_OF_STYLE, styleOfSpot, type StyleMap } from './lib/styleMap';
 
 /** One thing on the map that can be picked. */
@@ -246,6 +247,10 @@ export default function App() {
   // the Town Atlas (the map of a whole city) that is open, if any
   const [legend, setLegend] = useState<Metro | null>(null);
   /** The city's own map dressed in its Town Atlas (the textured buildings, every place and address rendered there): on in place, when the legend is owned. */
+  /** The realm lit on the map ('Holds' at the lower left): 'all' lights nothing. */
+  const [hold, setHoldState] = useState<Hold>(() => { try { const h = localStorage.getItem('eldermaps:hold'); return (h as Hold) || 'all'; } catch { return 'all'; } });
+  const setHold = (h: Hold) => { setHoldState(h); try { localStorage.setItem('eldermaps:hold', h); } catch { /* not kept */ } };
+  useEffect(() => { worldHold.style = hold === 'all' ? null : hold; const m = mapRef.current; if (m) google.maps.event.trigger(m, 'idle'); }, [hold]);
   const [legendSkin, setLegendSkin] = useState(false);
   /** How far the Town Atlas has got in loading (0 to 1) while it is, otherwise null: the map shows a loading bar over it. */
   const [atlasLoad, setAtlasLoad] = useState<number | null>(null);
@@ -995,7 +1000,7 @@ export default function App() {
     return () => window.clearTimeout(t);
   }, [promo, promoLevel, viewing, houseOpen, accountOpen, trip]); // eslint-disable-line react-hooks/exhaustive-deps
   // on a trip the zoom buttons and the shield rise above the arrival bubble, however tall it is
-  const [navLift, setNavLift] = useState(92);
+  const [navLift, setNavLift] = useState(120);
   useEffect(() => {
     if (!trip) return;
     let ro: ResizeObserver | null = null;
@@ -1003,7 +1008,7 @@ export default function App() {
       const el = document.querySelector<HTMLElement>('.em-nav-bottom');
       if (!el) return;
       window.clearInterval(t);
-      const fit = () => setNavLift(Math.max(92, Math.round(el.offsetHeight + 12 + 10 - 52)));
+      const fit = () => setNavLift(Math.max(120, Math.round(el.offsetHeight + 12 + 10 - 52 + 28)));
       fit(); ro = new ResizeObserver(fit); ro.observe(el);
     }, 200);
     return () => { window.clearInterval(t); ro?.disconnect(); };
@@ -1724,7 +1729,8 @@ export default function App() {
         {atlasOffer && fogMetro.current && (
           <div className="em-fog-note"><span>THE TOWN ATLAS DRAWS THIS CITY IN FULL: REALISTIC STREETS, TERRAIN AND HOUSES, AND IT PLOTS THE LOCATIONS FELLOW ADVENTURERS HAVE GLIMPSED WITHIN THE CITY WALLS</span><button type="button" className="em-btn em-legend-buy" onClick={() => { const m = fogMetro.current; if (m) setLegend(m); }}><span>TOWN ATLAS</span><span className="em-legend-price"><Coin size={13} /> 4,400</span></button></div>
         )}
-        {ready && world && !trip && <TintLayer map={mapRef.current} world={world} look={look} styleMap={styleMap} />}
+        {ready && world && !trip && <TintLayer map={mapRef.current} world={world} look={look} styleMap={styleMap} hold={hold} />}
+        {!trip && <HoldsButton hold={hold} onHold={setHold} />}
         <div className="em-vignette" aria-hidden="true" />
         {look === 'oblivion' && !trip && <TornFrame />}
 

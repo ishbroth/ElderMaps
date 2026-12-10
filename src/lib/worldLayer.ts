@@ -82,6 +82,8 @@ function roofPieces(pts: [number, number][], cx: number, cy: number, ang: number
   return out;
 }
 
+/** The realm lit on the map ('Holds' button): its districts keep their light and the rest of the city is veiled a little. */
+export const worldHold: { style: string | null } = { style: null };
 /** Styles whose roofs are painted as a game aerial and shown as painted. */
 const PAINTED_ROOFS = new Set(['hlaalu']);
 /** The painted top-down art of a style (public/atlas/<style>/): its roofs, each stretched to fit a building (its rim kept), and its trees. */
@@ -594,6 +596,15 @@ function define() {
             }
           }
           g.strokeStyle = 'rgba(38,20,8,0.7)'; g.lineWidth = 0.9; g.beginPath(); rp.forEach(([x, y], i) => { if (i === 0) g.moveTo(x, y); else g.lineTo(x, y); }); g.closePath(); g.stroke();
+        }
+      }
+      {
+        const hs = worldHold.style;
+        if (hs) {
+          g.save(); g.fillStyle = 'rgba(6,8,12,0.34)'; g.beginPath();
+          if (zones.home === hs) { for (const z of zones.circles) { if (z.style === hs) continue; g.moveTo(X(z.lng) + z.r / mPerPx, Y(z.lat)); g.arc(X(z.lng), Y(z.lat), z.r / mPerPx, 0, Math.PI * 2); } g.fill(); }
+          else { g.rect(0, 0, w, h); for (const z of zones.circles) { if (z.style !== hs) continue; g.moveTo(X(z.lng) + z.r / mPerPx, Y(z.lat)); g.arc(X(z.lng), Y(z.lat), z.r / mPerPx, 0, Math.PI * 2, true); } g.fill('nonzero'); }
+          g.restore();
         }
       }
       // the light at the edge of the canvas, so the layer is never an obvious box

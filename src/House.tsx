@@ -651,7 +651,10 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, owns, septims, onBuySty
     setEx({ cost, run }); return Promise.resolve(false);
   };
   // a floor with no way up to it any more (its stairwell was torn down): back down to the highest floor there still is a way to, not all the way to the ground
-  useEffect(() => { if (level > 0 && !hasWayUp(vault, level)) { let l = level - 1; while (l > 0 && !hasWayUp(vault, l)) l--; setLevel(l); } }, [vault, level, setLevel]);
+  useEffect(() => {
+    // a floor that can no longer be reached (its stairwell was torn down): go to the highest floor that still can be, one at a time from the ground (the 3rd storey after the top one goes, not the 1st)
+    if (level > 0 && !hasWayUp(vault, level)) { let l = 0; while (l + 1 < level && hasWayUp(vault, l + 1)) l++; setLevel(l); }
+  }, [vault, level, setLevel]);
   useEffect(() => { setMode('layout'); setFocus(null); setCell(null); setPlacing(null); }, [level]);
 
   const buildable = useMemo(() => {
@@ -1177,13 +1180,15 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, owns, septims, onBuySty
       </svg>,
     );
     // the furniture: each piece where it stands in the room (a piece in hand is drawn where the finger has it)
-    if ((r.furniture.length || (placing && idx === focus)) && type !== 'hallway') {
+    if (r.furniture.length || (placing && idx === focus)) {
       const w = rc.w, d = rc.d, k = KX * (w + d) / 2 / 400;
       const sm = SMALL.has(type);
       const mine = idx === focus ? placing : null;
       const items = [...r.furniture.filter((i) => !(mine && !mine.isNew && mine.item === i)), ...(mine ? [mine.item] : [])];
       const placed = items.map((item) => {
-        const p = mine && mine.item === item ? mine : spotOf(r, item);
+        // (a hallway's pieces stand in a row along it, against its back wall, unless the owner has put them somewhere)
+        const hi = items.indexOf(item), hf = (hi + 1) / (items.length + 1);
+        const p = mine && mine.item === item ? mine : type === 'hallway' && !r.put?.[item] ? (rc.w >= rc.d ? { u: hf, v: 0.3, swap: false } : { u: 0.3, v: hf, swap: false }) : spotOf(r, item);
         const [px, py] = S(rc.x + p.u * w, rc.y + p.v * d);
         return { item, p, px, py, held: !!mine && mine.item === item };
       }).sort((q, z) => q.py - z.py);

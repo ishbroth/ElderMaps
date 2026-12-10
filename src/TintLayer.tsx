@@ -2,14 +2,15 @@ import { useEffect, useRef } from 'react';
 import { PROVINCES } from './lib/lore';
 import type { LookId } from './lib/styles';
 import type { World } from './lib/world';
-import type { StyleMap } from './lib/styleMap';
+import { highlightTint, type StyleMap } from './lib/styleMap';
+import type { StyleId } from './lib/styleRules';
 
 /**
  * The tint of each province over the land, drawn soft: the outlines of the countries filled in their province's colour and then blurred, so one kind of
  * land fades into the next across a border (snow into High Rock's heath, steppe into forest) instead of stopping at a line. It is drawn by hand on a canvas
  * from the map's centre and zoom, which keeps it in step with the map as it moves, and it fades away as you come in toward the cities.
  */
-export default function TintLayer({ map, world, look, styleMap }: { map: google.maps.Map | null; world: World; look: LookId; styleMap: StyleMap | null }) {
+export default function TintLayer({ map, world, look, styleMap, hold = 'all' }: { map: google.maps.Map | null; world: World; look: LookId; styleMap: StyleMap | null; /** The realm lit on the map ('all': none). */ hold?: 'all' | StyleId }) {
   const canvas = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
@@ -28,19 +29,20 @@ export default function TintLayer({ map, world, look, styleMap }: { map: google.
       ctx.clearRect(0, 0, w, h);
       const fade = zoom <= 5 ? 1 : zoom <= 8 ? 1 - (zoom - 5) / 3.4 : 0;
       el.style.opacity = String(Math.max(0, fade));
+      el.style.mixBlendMode = hold !== 'all' ? 'normal' : '';   // (a lit realm is laid on plainly: its colour a little brighter, the rest a little darker)
       if (fade <= 0) return;
       // the blur is a fixed number of pixels, which is more kilometres the further out you are
       el.style.filter = `blur(${Math.round(Math.max(10, 38 - (zoom - 3) * 5) * (look === 'vivid' ? 0.55 : 1))}px)`;
       const world256 = 256 * 2 ** zoom;
       const mercY = (lat: number) => { const s = Math.sin((Math.max(-85, Math.min(85, lat)) * Math.PI) / 180); return 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI); };
       const cx = ((center.lng() + 180) / 360) * world256, cy = mercY(center.lat()) * world256;
-      ctx.globalAlpha = look === 'vivid' ? 0.5 : 1;
+      ctx.globalAlpha = hold !== 'all' ? 1 : look === 'vivid' ? 0.5 : 1;
       for (const copy of [-1, 0, 1]) {
         if (styleMap) {
           // the washes of the building styles, from the picture of the world (one pixel of it is a slice of the Mercator square, so it is laid straight onto the map)
           const S = styleMap.tint.width, k = world256 / S, dx = copy * world256 - cx + w / 2, dy = -cy + h / 2;
           const sx = Math.max(0, -dx / k), sy = Math.max(0, -dy / k), ex = Math.min(S, (w - dx) / k), ey = Math.min(S, (h - dy) / k);
-          if (ex > sx && ey > sy) ctx.drawImage(styleMap.tint, sx, sy, ex - sx, ey - sy, dx + sx * k, dy + sy * k, (ex - sx) * k, (ey - sy) * k);
+          if (ex > sx && ey > sy) ctx.drawImage(hold !== 'all' ? highlightTint(styleMap, hold) : styleMap.tint, sx, sy, ex - sx, ey - sy, dx + sx * k, dy + sy * k, (ex - sx) * k, (ey - sy) * k);
           continue;
         }
         for (const ring of world.provinceRings) {
@@ -64,7 +66,7 @@ export default function TintLayer({ map, world, look, styleMap }: { map: google.
     watch.observe(el);
     schedule();
     return () => { handles.forEach((hnd) => hnd.remove()); watch.disconnect(); cancelAnimationFrame(frame); };
-  }, [map, world, styleMap, look]);
+  }, [map, world, styleMap, look, hold]);
 
   return <canvas ref={canvas} className={`em-tint em-tint-${look}`} aria-hidden="true" />;
 }
