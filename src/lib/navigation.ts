@@ -209,6 +209,28 @@ export function snapToRoute(route: NavRoute, pos: LatLng, within = 28): { point:
 }
 
 /** The Google Maps address for driving directions: the fallback when Google's directions service cannot be used from here. */
+/** The bearing from one point to another. */
+function bearingBetween(a: LatLng, b: LatLng): number {
+  const r = Math.PI / 180;
+  const y = Math.sin((b.lng - a.lng) * r) * Math.cos(b.lat * r);
+  const x = Math.cos(a.lat * r) * Math.sin(b.lat * r) - Math.sin(a.lat * r) * Math.cos(b.lat * r) * Math.cos((b.lng - a.lng) * r);
+  return (Math.atan2(y, x) / r + 360) % 360;
+}
+
+/** The way the route runs at the point of it nearest to a position (the bearing of that stretch), or null when there is no route. */
+export function routeBearingAt(route: NavRoute, pos: LatLng): number | null {
+  const line = route.path;
+  const ky = 110_540, kx = 111_320 * Math.cos((pos.lat * Math.PI) / 180);
+  let best = Infinity, at = -1;
+  for (let j = 0; j + 1 < line.length; j++) {
+    const ax = (line[j].lng - pos.lng) * kx, ay = (line[j].lat - pos.lat) * ky, bx = (line[j + 1].lng - pos.lng) * kx, by = (line[j + 1].lat - pos.lat) * ky;
+    const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy, t = l2 === 0 ? 0 : Math.max(0, Math.min(1, -(ax * dx + ay * dy) / l2));
+    const d = Math.hypot(ax + dx * t, ay + dy * t);
+    if (d < best && l2 > 1) { best = d; at = j; }
+  }
+  return at < 0 ? null : bearingBetween(line[at], line[at + 1]);
+}
+
 export const googleMapsUrl = (to: LatLng): string => `https://www.google.com/maps/dir/?api=1&destination=${to.lat},${to.lng}&travelmode=driving`;
 
 /** The famous places on islands, by name: always a ferry, whatever the road map says. */

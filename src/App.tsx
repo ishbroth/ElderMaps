@@ -16,7 +16,7 @@ import { crestSvg, loadCrests } from './lib/crests';
 import { KIND_TITLE, PROVINCES, isOutpost, SEAS, kindTitle, loreName, wildName, saintWords, placeLine, countryOf, readableInk, type ProvinceId } from './lib/lore';
 import XpPopups from './XpPop';
 import { showXp } from './lib/xp';
-import { distanceParts, estimateSeconds, ferryUrl, flightsUrl, isFerryByName, formatDistance, formatDistanceLong, formatMinutes, isOverseas, progressAlong, requestRoute, setUnits, snapToRoute, streetOf, unitsForCountry, type NavRoute } from './lib/navigation';
+import { distanceParts, estimateSeconds, ferryUrl, flightsUrl, isFerryByName, formatDistance, formatDistanceLong, formatMinutes, isOverseas, progressAlong, requestRoute, routeBearingAt, setUnits, snapToRoute, streetOf, unitsForCountry, type NavRoute } from './lib/navigation';
 import NavArrow from './NavArrow';
 import { setBuildingHeading } from './lib/buildings';
 import { districtLabels, hoodLabels } from './lib/districtNames';
@@ -806,7 +806,22 @@ export default function App() {
         if (poor) { /* a reading this loose says little about the road */ }
         else if (!onFar) offCount.current += 1; else offCount.current = 0;
         if (!poor && !foot && onFar && !onNear && speedRef.current > 3) nearOff.current += 1; else if (!poor) nearOff.current = 0;
-        if ((offCount.current >= (foot ? 3 : 2) || nearOff.current >= 5) && !rerouting.current && Date.now() - lastReroute.current > (foot ? 8000 : 6000)) { nearOff.current = 0; void rerouteFrom(here); }
+        // riding: going against the way the road runs (a U-turn, the wrong way down it) for three readings in a row, each far enough on to tell
+        if (!foot) {
+          const prev = wayFrom.current;
+          if (!prev) wayFrom.current = here;
+          else if (distanceMeters(prev, here) >= 8) {
+            const rb = routeBearingAt(t.route, here);
+            const diff = rb === null ? 0 : Math.abs(((bearingBetween(prev, here) - rb + 540) % 360) - 180);
+            wrongStreak.current = diff > 125 ? wrongStreak.current + 1 : 0;
+            wayFrom.current = here;
+          }
+        }
+        const wayBack = !foot && wrongStreak.current >= 3;
+        // walking, but plainly on a horse (over 4.5 m/s as an average over eight seconds): back to the riding road
+        { const now = Date.now(), tr = speedTrail.current; tr.push({ t: now, p: here }); while (tr.length && now - tr[0].t > 14_000) tr.shift();
+          if (foot && tr.length >= 4 && (now - tr[0].t) / 1000 >= 8 && distanceMeters(tr[0].p, here) / ((now - tr[0].t) / 1000) > 4.5 && !rerouting.current) { speedTrail.current = []; say('MOVING TOO FAST TO WALK: BACK TO RIDING'); void rerouteFrom(here, false); } }
+        if ((offCount.current >= (foot ? 3 : 2) || nearOff.current >= 5 || wayBack) && !rerouting.current && Date.now() - lastReroute.current > (foot ? 8000 : 6000)) { nearOff.current = 0; offCount.current = 0; wrongStreak.current = 0; wayFrom.current = null; void rerouteFrom(here); }
         const p = progressAlong(t.route, here);
         { const now = Date.now(), lf = lastFixAt.current; if (lf && now - lf.t > 400) { const v = distanceMeters(lf.pos, here) / ((now - lf.t) / 1000); speedRef.current = speedRef.current ? speedRef.current * 0.6 + v * 0.4 : v; lastFixAt.current = { pos: here, t: now }; } else if (!lf) lastFixAt.current = { pos: here, t: now }; }
         setTrip({ ...t, step: p.step, toTurn: p.toTurn, remaining: p.remaining, gps: true });
@@ -1304,7 +1319,12 @@ export default function App() {
   };
   const aimRef = useRef<(pos: LatLng, goingTo?: number) => void>(aimMap);
   aimRef.current = aimMap;
-  const faceRider = (deg: number) => { riderEl.current?.style.setProperty('--turn', `${deg.toFixed(0)}deg`); };
+  /** The rider's head: the map is turned so the road ahead is up, so the rider only ever faces within a quarter-turn of up either way (never backward, however the fixes jitter at a light or mid-turn), and the angle is kept continuous so it never spins the long way round. */
+  const faceRider = (deg: number) => {
+    const h = heading.current;
+    const rel = Math.max(-80, Math.min(80, ((deg - h) % 360 + 540) % 360 - 180));
+    riderEl.current?.style.setProperty('--turn', `${(h + rel).toFixed(0)}deg`);
+  };
   const clearRoad = useCallback(() => {
     streets.current?.detach();
     streets.current = null;
@@ -1363,6 +1383,9 @@ export default function App() {
   const arrived = useRef(false);
   const offCount = useRef(0);
   const nearOff = useRef(0);
+  const wayFrom = useRef<LatLng | null>(null);
+  const wrongStreak = useRef(0);
+  const speedTrail = useRef<{ t: number; p: LatLng }[]>([]);
   /** The way the rider is really going (from the last fixes), for turning the map while the plotted road is not the one being followed. */
   const moveBearing = useRef<number | null>(null);
   const lastReroute = useRef(0);
@@ -1552,11 +1575,11 @@ export default function App() {
     const v = Math.max(4, speedRef.current), d = trip.toTurn, n = stage.current.n;
     // one warning ahead (half a mile, for a highway exit only) and one instruction about 150 feet before the turn: no running count down
     const big = /exit|ramp|merge|highway|freeway|interstate|\bI-\d|\bUS-\d|turnpike/i.test(next.text);
-    const far = big ? 805 : 0, near = big ? clamp(v * 8, 150, 330) : clamp(v * 6, 46, 220);
+    const far = big ? 805 : 0, near = trip.walking ? 25 : big ? clamp(v * 8, 150, 330) : clamp(v * 6, 46, 220);
     const last = /destination|^arrive/i.test(next.text) || trip.step + 1 >= trip.route.steps.length;   // (the end of the road is said as 'ahead', and 'arrived' only when it is)
     if (last) { if (d < near && n < 2) { stage.current.n = 2; speak(aheadLine(d)); } return; }
     if (TRIV.test(next.text)) return;
-    if (d < near && n < 2) { stage.current.n = 3; speak(`In ${distanceSaid(d)}, ${nordify(next.text)}.`); }
+    if (d < near && n < 2) { stage.current.n = 3; const left = Math.max(0, d - (trip.walking ? 0 : speedRef.current) * 2.5); speak(left >= (trip.walking ? 35 : 100) ? `In ${distanceSaid(left)}, ${nordify(next.text)}.` : `${nordify(next.text)}.`); }
     else if (big && d < far && d > near + 80 && n < 1) { stage.current.n = 1; speak(`In half a mile, ${nordify(next.text)}`); }
   }, [trip]);
 
@@ -1729,8 +1752,8 @@ export default function App() {
         {atlasOffer && fogMetro.current && (
           <div className="em-fog-note"><span>THE TOWN ATLAS DRAWS THIS CITY IN FULL: REALISTIC STREETS, TERRAIN AND HOUSES, AND IT PLOTS THE LOCATIONS FELLOW ADVENTURERS HAVE GLIMPSED WITHIN THE CITY WALLS</span><button type="button" className="em-btn em-legend-buy" onClick={() => { const m = fogMetro.current; if (m) setLegend(m); }}><span>TOWN ATLAS</span><span className="em-legend-price"><Coin size={13} /> 4,400</span></button></div>
         )}
-        {ready && world && !trip && <TintLayer map={mapRef.current} world={world} look={look} styleMap={styleMap} hold={hold} />}
-        {!trip && <HoldsButton hold={hold} onHold={setHold} />}
+        {ready && world && <TintLayer map={mapRef.current} world={world} look={look} styleMap={styleMap} hold={hold} />}
+        {<HoldsButton hold={hold} onHold={setHold} />}
         <div className="em-vignette" aria-hidden="true" />
         {look === 'oblivion' && !trip && <TornFrame />}
 
