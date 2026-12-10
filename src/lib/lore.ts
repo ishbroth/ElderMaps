@@ -191,7 +191,7 @@ const NAME_OVERRIDES: Record<string, string> = {
   'Palm Coast|*': 'Sunken Palm Coast',
   'West Palm Beach|*': 'West Palm Bog',
   'Fort Lauderdale|*': 'Moor Laudervale',
-  'Buffalo|*': 'Bufalus',
+  'Buffalo|*': 'Buffalus',
   'Albany|*': 'Albanus',
   'Charleston|*': 'Charlemont',
   'Salt Lake City|*': 'Lake Saltum',
