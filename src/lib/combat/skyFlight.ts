@@ -153,7 +153,8 @@ export function drawSkyFlight(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, 
     const rigPic = art.enemies.dragonrig?.frames, img = rigPic && rigPic.length >= 3 ? rigPic[0] : side[1], sc = (gw * WIDE[fl.code]) / img.naturalWidth, w2 = img.naturalWidth * sc, h2 = img.naturalHeight * sc;
     const MOUTH_NOW = rigPic && rigPic.length >= 3 ? { x: 0.012, y: 0.672 } : MOUTH;   // (the tip of the jaw in the picture being drawn)
     const dir = fl.code === 'R' ? -1 : 1;
-    const mx = x + (MOUTH_NOW.x - 0.5) * w2 * dir, my = base + h2 * 0.04 - h2 + MOUTH_NOW.y * h2;
+    const lx = (MOUTH_NOW.x - 0.5) * w2 * dir, ly = (MOUTH_NOW.y - 0.5) * h2, th = fl.rot ?? 0;   // (the picture is turned about its middle by the lean it has now, so the mouth is turned with it)
+    const mx = x + lx * Math.cos(th) - ly * Math.sin(th), my = base + h2 * 0.04 - h2 * 0.5 + lx * Math.sin(th) + ly * Math.cos(th);
     drawJet(ctx, mx, my, mx - gw * 0.7 * dir, Math.min(H * 0.97, my + gw * 1.05), s.far.kind, time, breath, Math.max(4, Math.min(H * 0.03, gw * 0.05)));   // (a far dragon breathes a small jet, a near one a big one)
   }
   flights.set(e, fl);
