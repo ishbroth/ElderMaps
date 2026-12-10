@@ -445,8 +445,9 @@ const ENCH_RGB: Record<string, string> = { fire: '255,120,30', frost: '140,205,2
  * The fire, frost or shock of an Enchanted weapon over the WHOLE foe for about a second (origin: the middle of its feet, width iw, height ih): its colour flickers over its body, and
  * fire rises from the head and shoulders with a few licks of flame here and there; frost grows crystals over it; shock runs lightning across it and flashes it.
  */
-function drawBodyEnchant(ctx: CanvasRenderingContext2D, en: { style: string; t: number; life: number }, img: HTMLImageElement | undefined, iw: number, ih: number, id: number, now: number) {
-  const k = Math.min(1, en.t / en.life), env = Math.min(1, k * 6) * (1 - Math.pow(Math.max(0, (k - 0.55) / 0.45), 2));
+function drawBodyEnchant(ctx: CanvasRenderingContext2D, en: { style: string; t: number; life: number }, img: HTMLImageElement | undefined, iw: number, ih: number, id: number, now: number, shape?: [number, number][]) {
+  // (in and out by seconds, so a long burn or chill stays at full strength and only eases off in its last half second)
+  const k = Math.min(1, en.t / Math.min(en.life, 1)), env = Math.min(1, en.t / 0.18) * Math.min(1, Math.max(0, (en.life - en.t) / 0.5));
   if (env <= 0.01) return;
   const rnd = (i: number) => { const v = Math.sin(i * 127.1 + id * 311.7) * 43758.5453; return v - Math.floor(v); };
   const style = en.style, fl = 0.5 + 0.5 * Math.sin(now * 33 + id);
@@ -458,7 +459,7 @@ function drawBodyEnchant(ctx: CanvasRenderingContext2D, en: { style: string; t: 
     ctx.globalAlpha = 1;
   }
   // the points of the body (from its picture's opaque pixels, as shares of its width and height) that the effects grow from: they follow the foe's real shape, and each fire, crystal or bolt is its own size, age and place
-  const pts = maskPoints(img);
+  const pts = shape ?? maskPoints(img);
   const at = (i: number): [number, number] => { const q = pts[Math.floor(rnd(i * 3.7) * pts.length) % pts.length]; return [q[0] * iw, q[1] * ih]; };
   if (style === 'fire') {
     ctx.globalCompositeOperation = 'lighter';
@@ -621,6 +622,36 @@ function drawDragonDeath(ctx: CanvasRenderingContext2D, skin: HTMLImageElement, 
   ctx.restore();
 }
 
+/** The dragon with its enchantment on it: the dragon is drawn on a spare canvas, and the fire, frost or lightning grows from the points of the body AS IT IS DRAWN THIS FRAME (wings out or in, turned, swooping), so it stays on the body whatever the dragon does. */
+let DOFF: HTMLCanvasElement | null = null, DSMALL: HTMLCanvasElement | null = null;
+function drawDragonEnchanted(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, art: CombatAssets, W: number, H: number): boolean {
+  const en = e.ench; const now = performance.now() / 1000;
+  if (!en) return drawDragon(ctx, e, g, art, W, H, now);
+  const cv = ctx.canvas, m = ctx.getTransform();
+  if (!DOFF) DOFF = document.createElement('canvas'); if (!DSMALL) DSMALL = document.createElement('canvas');
+  if (DOFF.width !== cv.width || DOFF.height !== cv.height) { DOFF.width = cv.width; DOFF.height = cv.height; }
+  const o = DOFF.getContext('2d'); const sc = DSMALL.getContext('2d', { willReadFrequently: true });
+  if (!o || !sc) return drawDragon(ctx, e, g, art, W, H, now);
+  o.setTransform(1, 0, 0, 1, 0, 0); o.clearRect(0, 0, DOFF.width, DOFF.height); o.setTransform(m);
+  if (!drawDragon(o, e, g, art, W, H, now)) return false;
+  ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(DOFF, 0, 0); ctx.restore();
+  // the body's silhouette, small: its points, where it is, and a soft glow in the shape of it
+  const sw = 96, sh = Math.max(24, Math.round(96 * (cv.height / cv.width)));
+  if (DSMALL.width !== sw || DSMALL.height !== sh) { DSMALL.width = sw; DSMALL.height = sh; }
+  sc.globalCompositeOperation = 'source-over'; sc.clearRect(0, 0, sw, sh); sc.drawImage(DOFF, 0, 0, sw, sh);
+  const d = sc.getImageData(0, 0, sw, sh).data, raw: [number, number][] = [];
+  let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+  for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) if (d[(y * sw + x) * 4 + 3] > 120) { const X = ((x + 0.5) / sw) * W, Y = ((y + 0.5) / sh) * H; raw.push([X, Y]); if (X < x0) x0 = X; if (X > x1) x1 = X; if (Y < y0) y0 = Y; if (Y > y1) y1 = Y; }
+  if (raw.length < 8) return true;
+  const bw = Math.max(20, x1 - x0), bh = Math.max(20, y1 - y0), cx = (x0 + x1) / 2;
+  const shape = raw.map(([X, Y]) => [(X - cx) / bw, (Y - y1) / bh] as [number, number]);
+  sc.globalCompositeOperation = 'source-in'; sc.fillStyle = 'rgb(' + (ENCH_RGB[en.style] ?? ENCH_RGB.fire) + ')'; sc.fillRect(0, 0, sw, sh);
+  const env = Math.min(1, en.t / 0.18) * Math.min(1, Math.max(0, (en.life - en.t) / 0.5));
+  ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = env * (en.style === 'shock' ? (Math.floor(now * 24) % 2 ? 0.55 : 0.12) : en.style === 'fire' ? 0.2 + 0.2 * (0.5 + 0.5 * Math.sin(now * 33 + e.id)) : 0.28); ctx.imageSmoothingEnabled = true; ctx.drawImage(DSMALL, 0, 0, W, H); ctx.restore();
+  ctx.save(); ctx.translate(cx, y1); drawBodyEnchant(ctx, en, undefined, bw, bh, e.id, now, shape); ctx.restore();
+  return true;
+}
+
 function drawEnemy(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, art: CombatAssets, W: number, H: number) {
   const sprites = art.enemies[e.type.art ?? e.type.id];
   const h = g.heightOf(e) * H;
@@ -628,8 +659,7 @@ function drawEnemy(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, art: Combat
     if ((e.boss || e.type.size >= 1.5) && e.state !== 'dying') { const bw = Math.max(40, w * 0.8); ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(x - bw / 2, y - h - 10, bw, 5); ctx.fillStyle = e.boss ? '#d8a23a' : '#b53a3a'; ctx.fillRect(x - bw / 2, y - h - 10, bw * Math.max(0, e.hp / e.maxHp), 5); }
   };
   // the dragon over a city has its own way of moving (flapping, gliding, turning, biting, breathing)
-  if (e.sky && e.state === 'walking' && drawDragon(ctx, e, g, art, W, H, performance.now() / 1000)) {
-    if (e.ench) { ctx.save(); ctx.translate(e.u * W, (e.v - e.lift) * H); drawBodyEnchant(ctx, e.ench, undefined, h * 1.1, h * 0.8, e.id, performance.now() / 1000); ctx.restore(); }
+  if (e.sky && e.state === 'walking' && (e.ench ? drawDragonEnchanted(ctx, e, g, art, W, H) : drawDragon(ctx, e, g, art, W, H, performance.now() / 1000))) {
     bar(e.u * W, (e.v - e.lift) * H, h * 1.1); return;
   }
   const bite = e.sky ? e.sky.bite : 0;

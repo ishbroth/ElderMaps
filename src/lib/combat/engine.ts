@@ -74,6 +74,9 @@ export interface Enemy {
   chill: number;
   /** An Enchanted weapon's fire, frost or shock showing over the whole of the foe for a moment (t counts up to life). */
   ench?: { style: Enchant; t: number; life: number };
+  /** Burning from a fire weapon (seconds left, health lost a second, the part not yet taken off), and stunned by a shock one (seconds). */
+  burn?: { left: number; dps: number; acc: number; shown: number };
+  stun?: number;
   gait: number;
   /** Where it stops to fight, how far along its walk (a bow stops farthest out, magic nearer, a blade at the usual place), and how hard it is running (0 a walk, 1 flat out). */
   hold: number; run: number;
@@ -343,9 +346,43 @@ export class Game {
     if (e.state === 'dying') return;
     e.hp -= amount; e.hurt = 0.18; this.onBuzz?.('hit'); this.onSfx?.('strike-' + this.strikeKind);
     // an Enchanted weapon leaves a little fire, frost or shock on the foe it strikes (only on that foe)
-    if (ench) e.ench = { style: ench, t: 0, life: 0.95 };   // (over the whole body, not at the spot struck)
+    if (ench) this.enchantBite(e, amount, ench);
     this.effects.push({ kind: 'number', u0: e.u, v0: e.v - this.heightOf(e) * 0.8, u: e.u, v: e.v - this.heightOf(e) * 0.8, t: 0, life: 0.8, size: crit ? 1.4 : 1, value: Math.round(amount), crit });
-    if (e.hp <= 0) { e.state = 'dying'; e.t = 0; this.killed++; this.killedBy[e.type.id] = (this.killedBy[e.type.id] ?? 0) + 1; if (e.type.id === 'dragon') this.onSfx?.('dragon-death'); }
+    this.finish(e);
+  }
+
+  /** A foe whose health has run out dies (once). */
+  private finish(e: Enemy) {
+    if (e.hp <= 0 && e.state !== 'dying') { e.state = 'dying'; e.t = 0; this.killed++; this.killedBy[e.type.id] = (this.killedBy[e.type.id] ?? 0) + 1; if (e.type.id === 'dragon') this.onSfx?.('dragon-death'); }
+  }
+
+  /** Extra health taken off by an enchantment (it shows as a smaller number of its own), apart from the blow itself. */
+  private chip(e: Enemy, amount: number, size = 0.8) {
+    if (e.state === 'dying' || amount < 1) return;
+    e.hp -= amount;
+    this.effects.push({ kind: 'number', u0: e.u, v0: e.v - this.heightOf(e) * 0.95, u: e.u, v: e.v - this.heightOf(e) * 0.95, t: 0, life: 0.7, size, value: Math.round(amount), crit: false });
+    this.finish(e);
+  }
+
+  /** What an Enchanted weapon does besides the blow: FIRE sets the foe burning (about half the blow's damage again over three seconds, and it keeps burning while it fights); FROST chills it (it moves at two fifths speed for a few seconds) and adds a quarter of the blow, nearly half again to one already chilled (the cold cracks it); SHOCK adds a third and stuns it for a moment, and the bolt leaps to the nearest other foe for a third of the blow. The look of it (over the whole body) goes on for as long as the effect lasts. */
+  private enchantBite(e: Enemy, amount: number, ench: Enchant) {
+    if (ench === 'fire') {
+      const dps = Math.max(e.burn?.dps ?? 0, (amount * 0.5) / 3);
+      e.burn = { left: 3, dps, acc: e.burn?.acc ?? 0, shown: e.burn?.shown ?? 0 };
+      e.ench = { style: 'fire', t: 0, life: 3.2 };
+    } else if (ench === 'frost') {
+      const was = e.chill > 0;
+      e.chill = Math.max(e.chill, 3);
+      e.ench = { style: 'frost', t: 0, life: 3 };
+      this.chip(e, amount * (was ? 0.45 : 0.25), was ? 1.05 : 0.85);
+    } else {
+      e.ench = { style: 'shock', t: 0, life: 0.9 };
+      e.stun = Math.max(e.stun ?? 0, 0.4);
+      this.chip(e, amount * 0.3);
+      let near: Enemy | null = null, best = 0.3;
+      for (const o of this.enemies) { if (o === e || o.state === 'dying' || o.state === 'leaving') continue; const d = Math.hypot(o.u - e.u, (o.v - e.v) * 0.7); if (d < best) { best = d; near = o; } }
+      if (near) { near.ench = { style: 'shock', t: 0, life: 0.7 }; near.stun = Math.max(near.stun ?? 0, 0.25); this.chip(near, amount * 0.33); this.effects.push({ kind: 'bolt', u0: e.u, v0: e.v - this.heightOf(e) * 0.5, u: near.u, v: near.v - this.heightOf(near) * 0.5, t: 0, life: 0.22, size: 1 }); }
+    }
   }
 
   private strike(slot: Slot, strength: number, mode?: 'dual') {
@@ -678,7 +715,16 @@ export class Game {
       e.t += dt; e.hurt = Math.max(0, e.hurt - dt);
       if (e.ench) { e.ench.t += dt; if (e.ench.t >= e.ench.life) e.ench = undefined; }
       if (e.chill > 0) e.chill = Math.max(0, e.chill - dt);
-      const slow = e.chill > 0 ? 0.4 : 1;
+      if (e.burn && e.state !== 'dying') {
+        // burning: the health goes a little at a time (a number is shown about every half second), and the fire on it lasts as long as it burns
+        e.burn.left -= dt; e.burn.acc += e.burn.dps * dt;
+        if (e.burn.acc >= 1) { const whole = Math.floor(e.burn.acc); e.burn.acc -= whole; e.hp -= whole; e.burn.shown += whole; this.finish(e); }
+        if (e.burn && e.burn.shown >= Math.max(3, e.maxHp * 0.02)) { this.effects.push({ kind: 'number', u0: e.u, v0: e.v - this.heightOf(e) * 0.95, u: e.u, v: e.v - this.heightOf(e) * 0.95, t: 0, life: 0.6, size: 0.7, value: Math.round(e.burn.shown), crit: false }); e.burn.shown = 0; }
+        if (e.burn && e.burn.left <= 0) e.burn = undefined;
+        else if (e.ench && e.ench.style === 'fire' && e.ench.t > e.ench.life - 0.6 && e.burn && e.burn.left > 0.6) e.ench.t = e.ench.life - 0.6;
+      }
+      if (e.stun && e.stun > 0) e.stun = Math.max(0, e.stun - dt);
+      const slow = e.stun && e.stun > 0 ? 0 : e.chill > 0 ? 0.4 : 1;
       if (e.sky && e.state === 'walking') { this.flyDragon(e, edt); continue; }
       if (e.state === 'walking') {
         // coming up to where it will stand
