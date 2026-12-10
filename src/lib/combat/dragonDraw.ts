@@ -456,9 +456,12 @@ export function drawDragon(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, art
   if (qSwoop) {
     // the swoop in: it stoops out of the sky (the glide, nose down), dives straight at you, comes in close with its claws out, and brakes in the air in front of you
     const p0 = s.p0 ?? 0.12, prog = Math.min(1, Math.max(0, (e.p - p0) / (0.86 - p0)));
-    const key = prog < 0.3 ? 'qs1' : prog < 0.64 ? 'qs5' : 'qs6';
+    // (the braking picture shrinks as it comes in so that it reaches the size of the hovering dragon, and the last stretch is the painted flare, the hover's own size: the cut into the hover is then a cut between two pictures of the same size)
+    const flareImg = tf[2], endFlare = !!flareImg && prog >= 0.9;
+    const key = prog < 0.3 ? 'qs1' : prog < 0.64 ? 'qs5' : endFlare ? 'qsf' : 'qs6';
     const idx = key === 'qs1' ? 1 : key === 'qs5' ? 5 : key === 'qs6' ? 6 : 7;
-    parts.push({ key, w: 1, draw: (al) => placeQ(qf[idx], al, key === 'qs1' ? 0.98 : 0.92, key === 'qs1') });
+    if (key === 'qsf') parts.push({ key, w: 1, draw: (al) => placeT(flareImg, al, 0.8, 0) });
+    else parts.push({ key, w: 1, draw: (al) => placeQ(qf[idx], al, key === 'qs1' ? 0.98 : key === 'qs6' ? 0.92 * (1 - 0.2 * ease((prog - 0.64) / 0.26)) : 0.92, key === 'qs1') });
   }
   const kc = gw / big[0].naturalWidth;                                       // one scale for every picture of the whole dragon
   const px = ap ? lerp(x, W * 0.5, ap.toward) : x, py = ap ? lerp(base - gh * 0.5, H * 0.52, ap.toward) : base;
