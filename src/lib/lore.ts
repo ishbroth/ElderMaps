@@ -167,6 +167,7 @@ const NAME_OVERRIDES: Record<string, string> = {
   'Las Vegas|*': 'Mar Vega',
   'Riverside|*': 'Riverskar',
   'Tijuana|*': 'Aldjuana',
+  'Dallas|*': 'Dallasus',
   'Salt Lake City|*': 'Lake Saltum',
   'Seattle|*': 'Sea Tel',
   'Vancouver|*': 'Voscouver',
