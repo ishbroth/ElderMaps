@@ -129,7 +129,7 @@ export function blend(base: string, suffix: string): string {
   // the name cut back so the suffix joins it: its closing vowels come off first, but a name is only cut where the join is clean; where it is not, the name is cut back to its last vowel (Charlest + mont: Charlemont), or its vowel is given back (Accr + gash: Accragash, Mumb + stead: Mumbastead). A vowel is never taken out of the middle of a name.
   let g = base.replace(/gh$/i, 'g').replace(/h$/i, '');
   const loose = [g];
-  if (g.length > 5) { g = g.replace(/(us|um|ia|on|an|ey|ay|ie)$/i, ''); if (g !== loose[0]) loose.push(g); }
+  if (g.length > 7) { g = g.replace(/(us|um|ia|on|an|ey|ay|ie)$/i, ''); if (g !== loose[0]) loose.push(g); }
   while (g.length > 4 && /[aeiouy]$/i.test(g)) { g = g.slice(0, -1); loose.push(g); }
   const order: string[] = [];
   const most = loose[loose.length - 1];
@@ -178,6 +178,13 @@ const NAME_OVERRIDES: Record<string, string> = {
   'Riverside|*': 'Riverskar',
   'Tijuana|*': 'Aldjuana',
   'Dallas|*': 'Dallasus',
+  'South Bend|*': 'The Southern Bend',
+  'Fort Wayne|*': 'Fort Waynum',
+  'Halifax|*': 'Helgenfax',
+  'Ottawa|*': 'Otticus',
+  'Allentown|*': 'Allentunum',
+  'Harrisburg|*': 'Harrisburl',
+  'Reading|*': 'Readingdom',
   'Baton Rouge|*': 'Shadow Rouge',
   'Lafayette|*': 'Leafyette',
   'Lake Charles|*': 'Swamp Charles',
@@ -271,6 +278,7 @@ const NAME_OVERRIDES: Record<string, string> = {
 /** Places that share a name with a great city but are not it (the other Columbus, Washington, Cleveland and Miami are ordinary towns), told apart by where they stand: the great city's own spot, and how near counts. */
 type At = { lat: number; lng: number; within: number };
 const GREAT_CITY_AT: Record<string, At | At[]> = {
+  'South Bend': { lat: 41.68, lng: -86.25, within: 0.4 }, Halifax: { lat: 44.65, lng: -63.57, within: 0.4 }, Ottawa: { lat: 45.42, lng: -75.7, within: 0.4 }, Reading: { lat: 40.34, lng: -75.93, within: 0.4 }, Harrisburg: { lat: 40.27, lng: -76.88, within: 0.4 },
   Lafayette: { lat: 30.22, lng: -92.02, within: 0.4 }, 'Port Arthur': { lat: 29.9, lng: -93.93, within: 0.4 }, Charleston: { lat: 38.35, lng: -81.63, within: 0.3 },
   Albany: { lat: 42.65, lng: -73.76, within: 0.4 }, Buffalo: { lat: 42.89, lng: -78.88, within: 0.4 },
   'Las Vegas': { lat: 36.17, lng: -115.14, within: 0.6 },
@@ -317,6 +325,7 @@ const SIDE_WORD: Partial<Record<ProvinceId, Record<string, string>>> = {
   cyrodiil: { North: 'Nord', West: 'Westerly' }, skyrim: { North: 'Nord' }, solstheim: { North: 'Nord' }, summerset: { North: 'High' }, blackmarsh: { West: 'Hist' },
 };
 const SIDES = /^(North|South|East|West|Northeast|Northwest|Southeast|Southwest|Upper|Lower)\s+(.+)$/;
+const LANDMARK = /^(.+?)\s+(Mansion|Castle|Towers?|Hill|Windmill|Mill|House|Hall|Lighthouse|Bridge|Church|Cathedral|Museum|Library|Palace|Theatre|Theater|Hotel|Observatory|Cemetery|Stadium|Fountain|Temple|Tomb|Manor|Chapel|Monument|Memorial|Fortress|Citadel|Estate|Barn|Plantation|Abbey|Monastery|Cabin|Gardens?|Arboretum)$/i;
 const SUBURB = /^(.+?)\s+(Beach|Gardens|Heights|Hills|Springs|Lakes|Shores|Park|Village|Township|Gables)$/;
 
 export function loreName(realIn: string, province: ProvinceId, at?: { lat: number; lng: number }): string {
@@ -338,15 +347,19 @@ export function loreName(realIn: string, province: ProvinceId, at?: { lat: numbe
   if (sd && (KNOWN_PLACES.has(sd[2]) || NAME_OVERRIDES[sd[2] + '|*'])) return `${SIDE_WORD[province]?.[sd[1]] ?? sd[1]} ${loreName(sd[2], province, at)}`;
   const sb = SUBURB.exec(real);
   if (sb && (KNOWN_PLACES.has(sb[1]) || NAME_OVERRIDES[sb[1] + '|*'])) return `${loreName(sb[1], province, at)} ${sb[2]}`;
+  // a landmark (a mansion, castle, tower, hill, windmill...) is named by its own name with what it is kept: Harbor Hill is Harboria Hill, Oheka Castle is Ohekum Castle, Beacon Towers is Beaconicus Towers
+  const lm = LANDMARK.exec(real);
+  const landmark = lm && !KNOWN_PLACES.has(real) ? lm : null;
   const p = PROVINCES[province];
-  const base = stem(real);
+  const base = stem(landmark ? landmark[1] : real);
   if (!base) return real;
   const pattern = p.patterns[hash(real) % p.patterns.length];
-  if (province === 'highrock' && pattern === 'Fort {b}') return fortBlend(base, hash(real));
+  const tail = landmark ? ' ' + landmark[2] : '';
+  if (province === 'highrock' && pattern === 'Fort {b}') return fortBlend(base, hash(real)) + tail;
   // a pattern that glues a suffix on is joined by blending: the name is cut back to its bones (Sydney + nettle = Sydnettle, Columbus + icus = Columbicus, Pittsburgh + ium = Pittsburgium)
   const suffix = pattern.match(/{b}([a-z-]+)/)?.[1];
   const b = suffix ? blend(base, suffix) : base;
-  const out = pattern.replace('{b}', b);
+  const out = pattern.replace('{b}', b) + tail;
   return out.charAt(0).toUpperCase() + out.slice(1);
 }
 
