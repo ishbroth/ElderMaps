@@ -1,6 +1,6 @@
 // The data of the map: countries (and so provinces), the cities (as hold capitals), the few key places round each city, and the wild places of the countryside.
 
-import { provinceOf, type ProvinceId } from './lore';
+import { registerPlaces, provinceOf, type ProvinceId } from './lore';
 import { loadStyleMap, realmAt, realmOfSpot } from './styleMap';
 
 export interface Metro { id: string; name: string; country: string; lat: number; lng: number; pop: number; radiusKm: number }
@@ -95,6 +95,7 @@ export function loadWorld(): Promise<World> {
     const cities = { crest: [] as City[], town: [] as City[], village: [] as City[] };
     // an exception to the metro-size rule: Anchorage is a great city of the far north and wears a shield
     const SHIELD_EXCEPTIONS = new Set(['Anchorage|US']);
+    registerPlaces(cityList.map((c) => c[0]));
     for (const c of cityList.sort((a, b) => b[3] - a[3])) cities[SHIELD_EXCEPTIONS.has(c[0] + '|' + c[5]) ? 'crest' : c[4]].push(c);
     return {
       cities, provinceRings: countries.flatMap((c) => c.rings.map((r) => ({ province: c.province, pts: r.pts }))),

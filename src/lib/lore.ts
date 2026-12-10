@@ -122,14 +122,24 @@ function stem(name: string): string {
 /** A real name cut back so a suffix joins it smoothly (a single word; longer names are cut at nine letters). */
 export function blend(base: string, suffix: string): string {
   if (/[ -]/.test(base) || base.length <= 4) return base;
+  const cons = (c: string) => /[^aeiouy]/i.test(c);
+  let lead = 0; for (const ch of suffix) { if (cons(ch)) lead++; else break; }
+  const trail = (t: string) => { let n = 0; for (let i = t.length - 1; i >= 0 && cons(t[i]); i--) n++; return n; };
+  const clean = (t: string) => trail(t) + lead <= 2;   // (no more than two consonants run together where the name meets the suffix)
+  // the name cut back so the suffix joins it: its closing vowels come off first, but a name is only cut where the join is clean; where it is not, the name is cut back to its last vowel (Charlest + mont: Charlemont), or its vowel is given back (Accr + gash: Accragash, Mumb + stead: Mumbastead). A vowel is never taken out of the middle of a name.
   let g = base.replace(/gh$/i, 'g').replace(/h$/i, '');
-  if (g.length > 5) g = g.replace(/(us|um|ia|on|an|ey|ay|ie)$/i, '');
-  while (g.length > 4 && /[aeiouy]$/i.test(g)) g = g.slice(0, -1);
-  if (g.length > 9) { g = g.slice(0, 9); while (g.length > 4 && /[aeiouy]$/i.test(g)) g = g.slice(0, -1); }
-  if (g.slice(-1).toLowerCase() === suffix[0].toLowerCase()) g = g.slice(0, -1);
-  // a short name stays short: the vowel before its last consonant goes when the suffix begins with a vowel (Lagos + ukh is Lagsukh, not Lagosukh)
-  if (g.length >= 4 && g.length <= 6 && /[^aeiouy]$/i.test(g) && /[aeiouy]/i.test(g.slice(-2, -1)) && /[aeiouy]/i.test(suffix[0])) g = g.slice(0, -2) + g.slice(-1);
-  return g;
+  const loose = [g];
+  if (g.length > 5) { g = g.replace(/(us|um|ia|on|an|ey|ay|ie)$/i, ''); if (g !== loose[0]) loose.push(g); }
+  while (g.length > 4 && /[aeiouy]$/i.test(g)) { g = g.slice(0, -1); loose.push(g); }
+  const order: string[] = [];
+  const most = loose[loose.length - 1];
+  order.push(most);
+  for (let c = most.slice(0, -1); c.length > 4; c = c.slice(0, -1)) order.push(c);   // (cut back)
+  for (let i = loose.length - 2; i >= 0; i--) order.push(loose[i]);                     // (the vowels given back)
+  let pick = order.find((c) => clean(c) && c.length <= 9) ?? order.find((c) => clean(c)) ?? most;
+  if (pick.length > 9) { pick = pick.slice(0, 9); while (pick.length > 4 && /[aeiouy]$/i.test(pick)) pick = pick.slice(0, -1); }
+  if (pick.slice(-1).toLowerCase() === suffix[0].toLowerCase()) pick = pick.slice(0, -1);
+  return pick;
 }
 
 /** A Breton name with Fort fused into it: the front of the name given to Fort (Barnstable becomes Fortstable) or the back of it (Barnfort). */
@@ -168,6 +178,22 @@ const NAME_OVERRIDES: Record<string, string> = {
   'Riverside|*': 'Riverskar',
   'Tijuana|*': 'Aldjuana',
   'Dallas|*': 'Dallasus',
+  'Baton Rouge|*': 'Shadow Rouge',
+  'Lafayette|*': 'Leafyette',
+  'Lake Charles|*': 'Swamp Charles',
+  'Port Arthur|*': 'Moor Arthur',
+  'Galveston|*': 'Galvhiston',
+  'Gulfport|*': 'Gulfmorg',
+  'Biloxi|*': 'Biloxusk',
+  'Tallahassee|*': 'Tallahissee',
+  'Tampa|*': 'Swampa',
+  'Orlando|*': 'Moorlando',
+  'Palm Coast|*': 'Sunken Palm Coast',
+  'West Palm Beach|*': 'West Palm Bog',
+  'Fort Lauderdale|*': 'Moor Laudervale',
+  'Buffalo|*': 'Bufalus',
+  'Albany|*': 'Albanus',
+  'Charleston|*': 'Charlemont',
   'Salt Lake City|*': 'Lake Saltum',
   'Seattle|*': 'Sea Tel',
   'Vancouver|*': 'Voscouver',
@@ -245,6 +271,8 @@ const NAME_OVERRIDES: Record<string, string> = {
 /** Places that share a name with a great city but are not it (the other Columbus, Washington, Cleveland and Miami are ordinary towns), told apart by where they stand: the great city's own spot, and how near counts. */
 type At = { lat: number; lng: number; within: number };
 const GREAT_CITY_AT: Record<string, At | At[]> = {
+  Lafayette: { lat: 30.22, lng: -92.02, within: 0.4 }, 'Port Arthur': { lat: 29.9, lng: -93.93, within: 0.4 }, Charleston: { lat: 38.35, lng: -81.63, within: 0.3 },
+  Albany: { lat: 42.65, lng: -73.76, within: 0.4 }, Buffalo: { lat: 42.89, lng: -78.88, within: 0.4 },
   'Las Vegas': { lat: 36.17, lng: -115.14, within: 0.6 },
   Riverside: { lat: 33.95, lng: -117.4, within: 0.5 },
   'Salt Lake City': { lat: 40.76, lng: -111.89, within: 0.5 }, Seattle: { lat: 47.61, lng: -122.33, within: 0.5 },
@@ -279,7 +307,20 @@ export function saintWords(text: string, province: ProvinceId): string {
   return out;
 }
 
-export function loreName(real: string, province: ProvinceId, at?: { lat: number; lng: number }): string {
+/** Every real city name there is (set by the world loader), so a 'North Miami' is known to lie by a Miami. */
+const KNOWN_PLACES = new Set<string>();
+export function registerPlaces(names: Iterable<string>): void { for (const n of names) KNOWN_PLACES.add(n); }
+/** Real names that are the same place as a bigger one: the largest mark by Pensacola is the census place 'East Pensacola Heights', which is Pensacola. */
+const REAL_AS: Record<string, string> = { 'East Pensacola Heights': 'Pensacola' };
+/** The word a land uses for each side of a city (the rest are the plain English): Nord Dakota, Westerly Virginium, Hist for west in the Black Marsh, High for north among the Altmer. */
+const SIDE_WORD: Partial<Record<ProvinceId, Record<string, string>>> = {
+  cyrodiil: { North: 'Nord', West: 'Westerly' }, skyrim: { North: 'Nord' }, solstheim: { North: 'Nord' }, summerset: { North: 'High' }, blackmarsh: { West: 'Hist' },
+};
+const SIDES = /^(North|South|East|West|Northeast|Northwest|Southeast|Southwest|Upper|Lower)\s+(.+)$/;
+const SUBURB = /^(.+?)\s+(Beach|Gardens|Heights|Hills|Springs|Lakes|Shores|Park|Village|Township|Gables)$/;
+
+export function loreName(realIn: string, province: ProvinceId, at?: { lat: number; lng: number }): string {
+  const real = REAL_AS[realIn] ?? realIn;
   const heres = GREAT_CITY_AT[real];
   const list = heres ? (Array.isArray(heres) ? heres : [heres]) : null;
   const isGreat = !at || !list || list.some((h) => Math.hypot(at.lat - h.lat, (at.lng - h.lng) * 0.8) <= h.within);
@@ -292,6 +333,11 @@ export function loreName(real: string, province: ProvinceId, at?: { lat: number;
   if (saint && /(^|\s)(St\.?|Saint|Sainte|San)(\s|-|$)/i.test(real)) return real.replace(/\b(St\.?|Saint|Sainte|San)(?=[\s-])/gi, saint[hash(real) % saint.length]);
   const newer = NEW_WORD[province];
   if (newer && NEW_RE(province).test(real)) return real.replace(NEW_RE(province, true), newer);
+  // a place lying to one side of a city, or named after it, shares the city's name in the land's own words (North Miami: North Marshami; East Saint Louis: East Sanctum Lus)
+  const sd = SIDES.exec(real);
+  if (sd && (KNOWN_PLACES.has(sd[2]) || NAME_OVERRIDES[sd[2] + '|*'])) return `${SIDE_WORD[province]?.[sd[1]] ?? sd[1]} ${loreName(sd[2], province, at)}`;
+  const sb = SUBURB.exec(real);
+  if (sb && (KNOWN_PLACES.has(sb[1]) || NAME_OVERRIDES[sb[1] + '|*'])) return `${loreName(sb[1], province, at)} ${sb[2]}`;
   const p = PROVINCES[province];
   const base = stem(real);
   if (!base) return real;
