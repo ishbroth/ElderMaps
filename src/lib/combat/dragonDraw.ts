@@ -328,18 +328,19 @@ export function drawDragon(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, art
   if (e.hurt > 0 && Math.floor(e.hurt * 40) % 2 === 0) ctx.globalAlpha = 0.65;
 
   // ---- the body (and, when it turns for the tail, the sideways pictures)
-  let a0 = 1, a2 = 0, a3 = 0, sx = 1, cx = x, cy = base + bob, boost = 1, tilt = bank;
+  let a0 = 1, a2 = 0, a3 = 0, a4t = 0, sx = 1, cx = x, cy = base + bob, boost = 1, tilt = bank;
   if (atk === 'tail') {
     // it turns by going edge-on (squeezed narrow) and coming out as the sideways picture, and turns back the same way: two pictures are never shown over each other, except for the quick lash
     const T = at;
-    if (T < 0.1) { a0 = 1; }
-    else if (T < 0.3) { a0 = 1; sx = 1 - 0.88 * seg(T, 0.1, 0.3); }
-    else if (T < 0.5) { a0 = 0; a2 = 1; sx = 0.12 + 0.88 * seg(T, 0.3, 0.5); }
+    // (the painted turn-away picture stands between the hover and the side-on ones, in and out: nothing is squeezed to an edge-on sliver any more)
+    const haveTurn = !!art.enemies.dragont?.frames?.[4];
+    if (T < 0.12) { a0 = 1; }
+    else if (T < 0.45) { if (haveTurn) { a0 = 0; a4t = 1; } else { a0 = 0; a2 = 1; } }
     else if (T < 0.95) { a0 = 0; a2 = 1; }
     else if (T < 1.08) { a0 = 0; const w3 = seg(T, 0.95, 1.08); a2 = 1 - w3; a3 = w3; }
     else if (T < 1.45) { a0 = 0; a3 = 1; }
-    else if (T < 1.65) { a0 = 0; a3 = 1; sx = 1 - 0.88 * seg(T, 1.45, 1.65); }
-    else if (T < 1.9) { a0 = 1; sx = 0.12 + 0.88 * seg(T, 1.65, 1.9); }
+    else if (T < 1.75) { if (haveTurn) { a0 = 0; a4t = 1; } else { a0 = 0; a3 = 1; } }
+    else { a0 = 1; }
     const near = seg(T, 0.2, 0.6) * (1 - seg(T, 1.5, 1.9)), lash = seg(T, 0.95, 1.2) * (1 - seg(T, 1.45, 1.85));
     boost = 1 + 0.35 * near + 0.25 * lash; cx = lerp(x, W * 0.5, 0.65 * near); cy = base + bob + H * 0.1 * near;
     tilt = lerp(bank, lerp(-0.1, 0.2, seg(T, 0.95, 1.2)), near);
@@ -347,7 +348,8 @@ export function drawDragon(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, art
   const flipOf = (): number => (mode === 'circle' && gs.dir < 0 ? -1 : 1);
   const place = (img: HTMLImageElement, alpha: number, rigged: boolean) => {
     if (alpha <= 0.005) return;
-    const w = img.naturalWidth * k * boost, dh = img.naturalHeight * k * boost;
+    const sideK = img === body[2] || img === body[3] ? 0.55 : 1;
+    const w = img.naturalWidth * k * boost * sideK, dh = img.naturalHeight * k * boost * sideK;
     ctx.save(); ctx.translate(cx, cy); ctx.rotate(tilt); ctx.scale(sx * (img === body[0] || img === body[1] ? flipOf() : 1), 1);
     if (rigged) drawRigged(ctx, img, w, dh, flap, alpha); else { ctx.globalAlpha *= alpha; ctx.drawImage(img, -w / 2, -dh, w, dh); }
     ctx.restore();
@@ -426,6 +428,7 @@ export function drawDragon(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, art
   parts.push({ key: 'far', w: a0 * farK * rw * (1 - gs.k) * nk, draw: (al) => place(body[1], al, true) });
   parts.push({ key: 'side', w: a2, draw: (al) => place(body[2], al, false) });
   parts.push({ key: 'whip', w: a3, draw: (al) => place(body[3], al, false) });
+  if (a4t > 0 && art.enemies.dragont?.frames?.[4]) { const timg = art.enemies.dragont.frames[4]; parts.push({ key: 'turn', w: a4t, draw: (al) => { const w = body[0].naturalWidth * k * boost * 0.7, dh = w * (timg.naturalHeight / timg.naturalWidth); ctx.save(); ctx.globalAlpha *= al; ctx.translate(cx, cy); ctx.rotate(tilt * 0.5); ctx.drawImage(timg, -w / 2, -dh, w, dh); ctx.restore(); } }); }
   if (glideW > 0.005 && glidePic[0]) {
     const gimg = glidePic[0];
     parts.push({ key: 'glide', w: glideW, draw: (al) => {
