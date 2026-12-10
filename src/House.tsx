@@ -597,7 +597,7 @@ function houseHolds(v: VaultHome): boolean {
 }
 
 /** The painted walls are taller than the walls of the vault diorama, so they are cut down to this share of their height, with a stone cap along the cut. */
-const WALL_KEEP = 0.55;
+const WALL_KEEP = 0.4929;   // (the walls of rooms and hallways stand 58 pixels: between the corridor stairwell pictures' 54 and the U-shaped ones' 62, so all the back walls read as one height)
 
 /** The floor space a piece takes, as a square of this side in floor units (0 to 1 of the floor), from how wide it is drawn. */
 const sideOf = (item: string, small: boolean): number => ((WIDTH[item] ?? 120) * (small ? 0.86 : 1)) / 1000;
