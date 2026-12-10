@@ -148,10 +148,12 @@ export function drawSkyFlight(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, 
 
   // ---- breathing fire or frost down onto the city, from the mouth of the rearing dragon (side-on to you)
   const sideOn = fl.code === 'L' || fl.code === 'R';
+  if (s.far && !sideOn && s.far.t > 0.15) { s.far = null; s.nextFar = s.t + 1.2; }   // (never rearing back with no flame)
   if (s.far && breath > 0.02 && sideOn && !(e as { noJet?: boolean }).noJet) {
-    const img = side[1], sc = (gw * WIDE[fl.code]) / img.naturalWidth, w2 = img.naturalWidth * sc, h2 = img.naturalHeight * sc;
+    const rigPic = art.enemies.dragonrig?.frames, img = rigPic && rigPic.length >= 3 ? rigPic[0] : side[1], sc = (gw * WIDE[fl.code]) / img.naturalWidth, w2 = img.naturalWidth * sc, h2 = img.naturalHeight * sc;
+    const MOUTH_NOW = rigPic && rigPic.length >= 3 ? { x: 0.012, y: 0.672 } : MOUTH;   // (the tip of the jaw in the picture being drawn)
     const dir = fl.code === 'R' ? -1 : 1;
-    const mx = x + (MOUTH.x - 0.5) * w2 * dir, my = base + h2 * 0.04 - h2 + MOUTH.y * h2;
+    const mx = x + (MOUTH_NOW.x - 0.5) * w2 * dir, my = base + h2 * 0.04 - h2 + MOUTH_NOW.y * h2;
     drawJet(ctx, mx, my, mx - gw * 0.7 * dir, Math.min(H * 0.97, my + gw * 1.05), s.far.kind, time, breath, Math.max(4, Math.min(H * 0.03, gw * 0.05)));   // (a far dragon breathes a small jet, a near one a big one)
   }
   flights.set(e, fl);

@@ -45,6 +45,10 @@ const MAGIC_P_SKY = 0.32;
 const smooth01 = (x: number): number => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
 /** Both one-handed weapons drawn back this long (seconds) strike together. */
 const DUAL_HOLD = 1;
+/** The second of the two blows ('pow, POW') comes this long after the first. */
+const POW_GAP = 0.13;
+/** A life drain that has run this long without a rest makes the hand shake, and it must cool this long. */
+const DRAIN_LIMIT = 7, DRAIN_COOL = 1.6;
 
 export interface Enemy {
   id: number;
@@ -122,6 +126,8 @@ export interface Slot {
   /** How the weapon moves in the swing now going on (for the picture of the arms), and which of its two one-handed blows comes next. */
   style?: 'stab' | 'back' | 'sweep' | 'hammer' | 'cross';
   alt?: boolean;
+  /** A life drain that has been running: seconds of drain since its last rest (after seven the hand shakes and has to cool for a moment). */
+  heat?: number;
 }
 
 export interface GameOptions {
@@ -272,33 +278,34 @@ export class Game {
 
   // ---- the finger ----
 
-  /** The hands a finger on this side of the screen works: with both hands up, the left thumb the left hand and the right thumb the right; a single hand answers a finger on either side. */
-  private handsFor(side: 'left' | 'right'): Slot[] { return this.slots.length === 1 ? this.slots : this.slots.filter((s) => s.hand === side || s.hand === 'both'); }
-  press(u: number, v: number, side: 'left' | 'right' = 'right') {
+  /** One finger works every hand: wherever it touches, both hands (with two) aim there. */
+  press(u: number, v: number, _side: 'left' | 'right' = 'right') {
     if (this.outcome !== 'fighting' || this.paused || this.downed) return;
     this.aim = { u, v };
-    for (const s of this.handsFor(side)) { s.holding = true; s.aim = { u, v }; if (s.weapon.cls !== 'drain' && s.cd <= 0) { s.charging = true; s.charge = 0; s.held = 0; } }
+    for (const s of this.slots) { s.holding = true; s.aim = { u, v }; if (s.weapon.cls !== 'drain' && s.cd <= 0) { s.charging = true; s.charge = 0; s.held = 0; } }
   }
-  move(u: number, v: number, side: 'left' | 'right' = 'right') { this.aim = { u, v }; for (const s of this.handsFor(side)) if (s.holding) s.aim = { u, v }; }
-  /** Moves where the hands of this side aim (the dot a thumb pad steers), pressed or not. */
-  setAim(u: number, v: number, side: 'left' | 'right' = 'right') { this.aim = { u, v }; for (const sl of this.handsFor(side)) sl.aim = { u, v }; }
-  /** Lifts the finger: whatever was charging strikes, with a strength by how long it was held. */
-  release(side: 'left' | 'right' = 'right') {
-    const hands = this.handsFor(side).filter((s) => s.holding);
+  move(u: number, v: number, _side: 'left' | 'right' = 'right') { this.aim = { u, v }; for (const s of this.slots) if (s.holding) s.aim = { u, v }; }
+  setAim(u: number, v: number, _side: 'left' | 'right' = 'right') { this.aim = { u, v }; for (const s of this.slots) s.aim = { u, v }; }
+  /**
+   * Lifts the finger: whatever was charging strikes, with a strength by how long it was held. With two hands the blows come one after the other, the right hand first and the left a split second behind
+   * it ("pow, POW"): two one-handed weapons held back a full second end in a big second blow (and a buzz in the hand). A life drain just stops and rests.
+   */
+  release(_side: 'left' | 'right' = 'right') {
+    const hands = this.slots.filter((s) => s.holding);
     if (!hands.length) return;
-    // both one-handed weapons drawn back a full second: they come down together
-    const pair = this.slots.filter((s) => s.weapon.cls === 'onehand' && s.holding && s.charging);
-    if (this.slots.length > 1 && pair.length === 2 && pair.every((s) => s.held >= DUAL_HOLD)) {
-      for (const s of pair) { s.holding = false; s.charging = false; this.strike(s, 1, 'dual'); s.charge = 0; }
-      return;
-    }
-    let struck = false;
+    const strikers = hands.filter((s) => s.weapon.cls !== 'drain' && s.charging).sort((a, b) => (a.hand === 'left' ? 1 : 0) - (b.hand === 'left' ? 1 : 0));
+    const bigPair = this.slots.length > 1 && strikers.length === 2 && strikers.every((s) => s.weapon.cls === 'onehand' && s.held >= DUAL_HOLD);
+    strikers.forEach((s, i) => {
+      const strength = Math.max(TAP_STRENGTH, s.charge), big = bigPair && i === 1;
+      s.holding = false; s.charging = false;
+      const run = () => { this.strike(s, big ? 1 : strength, big ? 'dual' : undefined); s.charge = 0; if (big) this.onBuzz?.('heavy'); };
+      if (i === 0) run(); else this.pending.push({ t: POW_GAP * i, run });
+    });
+    const struck = strikers.length > 0;
     for (const s of hands) {
       s.holding = false;
-      if (s.weapon.cls === 'drain') continue;
-      if (s.charging) { this.strike(s, Math.max(TAP_STRENGTH, s.charge)); s.charging = false; s.charge = 0; struck = true; }
+      if (s.weapon.cls === 'drain') { s.charging = false; s.heat = 0; s.cd = Math.max(s.cd, struck ? DRAIN_REST_WITH_BLOW : DRAIN_REST); }
     }
-    for (const s of hands) if (s.weapon.cls === 'drain') { s.charging = false; s.cd = struck ? DRAIN_REST_WITH_BLOW : DRAIN_REST; }
     if (!this.slots.some((s) => s.holding && s.weapon.cls === 'drain')) this.drainOn = null;
   }
 
@@ -540,7 +547,7 @@ export class Game {
       e.p += (r.p - e.p) * k; e.u += (r.u - e.u) * k; e.v += (r.v - e.v) * k;
       // now and then it breathes fire or frost down onto the city, for show
       if (s.far) { s.far.t += dt; if (s.far.t >= 2.8) { s.far = null; s.nextFar = s.t + 1.5 + this.random() * 2; } }
-      else if (s.t >= (s.nextFar ?? 1.2) && s.next - s.t > 2.6 && Math.abs(Math.cos(s.ph)) > 0.76) s.far = { kind: this.random() < 0.5 ? 'fire' : 'ice', t: 0 };
+      else if (s.t >= (s.nextFar ?? 1.2) && s.next - s.t > 2.6 && Math.abs(Math.cos(s.ph)) > 0.9) s.far = { kind: this.random() < 0.5 ? 'fire' : 'ice', t: 0 };
       if (s.t >= s.next && !s.far && (Math.cos(s.ph) < -0.55 || s.t >= s.next + 5)) { s.mode = 'swoop'; s.t = 0; s.far = null; s.p0 = e.p; s.dv = e.v - (s.baseV + (0.84 - s.baseV) * ((e.p - 0.12) / 0.74)); }
     } else if (s.mode === 'swoop') {
       e.p = Math.min(0.86, e.p + dt / 3);
@@ -629,8 +636,11 @@ export class Game {
     }
     // the drain: a stream while the finger is down and it is not resting
     this.drainOn = null;
-    const drain = this.slots.find((s) => s.weapon.cls === 'drain');
-    if (drain && drain.holding && drain.cd <= 0) {
+    for (const s of this.slots) if (s.weapon.cls === 'drain' && !(s.holding && s.cd <= 0)) s.heat = Math.max(0, (s.heat ?? 0) - dt * 1.2);
+    for (const drain of this.slots.filter((q) => q.weapon.cls === 'drain')) {
+    if (drain.holding && drain.cd <= 0) {
+      drain.heat = (drain.heat ?? 0) + dt;
+      if (drain.heat >= DRAIN_LIMIT) { drain.heat = 0; drain.cd = DRAIN_COOL; this.onBuzz?.('rumble'); }
       const t = this.pick(drain.aim.u, drain.aim.v) ?? this.alive.sort((a, b) => b.v - a.v)[0] ?? null;
       if (t && t.p >= (t.sky ? MAGIC_P_SKY : MAGIC_P)) {
         const dealt = drain.weapon.damage * dt;
@@ -638,6 +648,7 @@ export class Game {
         this.health = Math.min(this.maxHealth, this.health + dealt * 0.5);
         if (t.hp <= 0 && t.state !== 'dying') { t.state = 'dying'; t.t = 0; this.killed++; this.killedBy[t.type.id] = (this.killedBy[t.type.id] ?? 0) + 1; if (t.type.id === 'dragon') this.onSfx?.('dragon-death'); }
       }
+    }
     }
 
     // who comes next: the foes are let in one at a time at intervals (never more than three standing at once); after the last of them has fallen, the boss, if the place has one
