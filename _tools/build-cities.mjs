@@ -39,7 +39,7 @@ const near = (m, list, limit) => list.some((q) => (q.country ?? q.iso2) === (m.c
 // the crests: the main city of each metro over a million, the more important of two close ones
 for (const m of metros.filter((x) => x.pop >= 1_000_000).sort((a, b) => b.city - a.city)) {
   if (near(m, picked, KM_APART)) continue;
-  picked.push({ name: m.name, lat: m.lat, lng: m.lng, pop: m.pop, tier: 'crest', iso2: m.country });
+  picked.push({ name: m.name === 'New South Memphis' ? 'Memphis' : m.name, lat: m.name === 'New South Memphis' ? 35.1495 : m.lat, lng: m.name === 'New South Memphis' ? -90.049 : m.lng, pop: m.pop, tier: 'crest', iso2: m.country });
 }
 // the towns: smaller metros that stand on their own, not within reach of a bigger place already marked
 for (const m of metros.filter((x) => x.pop >= 200_000 && x.pop < 1_000_000).sort((a, b) => b.city - a.city)) {
@@ -64,6 +64,6 @@ console.log(tiers);
 const show = (n) => picked.filter((p) => p.name === n).map((p) => `${p.name} ${p.tier}`).join(', ') || `${n}: none`;
 console.log(['Cleveland', 'Akron', 'Youngstown', 'Canton', 'Parma', 'Lorain', 'Los Angeles', 'Anaheim', 'Long Beach', 'San Diego'].map(show).join(' | '));
 // cities left out on purpose (no picture could be found for them)
-const LEFT_OUT = ['Al Mawşil al Jadīdah', 'Budta', 'Rasapūdipalem', 'Lomé', 'Zhu Cheng City', 'New South Memphis', 'São Luís'];
+const LEFT_OUT = ['Al Mawşil al Jadīdah', 'Budta', 'Rasapūdipalem', 'Lomé', 'Zhu Cheng City', 'São Luís'];
 writeFileSync('public/data/cities.json', JSON.stringify(picked.filter((p) => !LEFT_OUT.includes(p.name)).map((p) => [p.name, Math.round(p.lat * 1e4) / 1e4, Math.round(p.lng * 1e4) / 1e4, p.pop, p.tier, p.iso2])));
 console.log('written', picked.length, villages);
