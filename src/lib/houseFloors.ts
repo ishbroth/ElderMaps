@@ -69,7 +69,7 @@ export const HOUSE_FLOORS: Record<string, [number, number, number, number, numbe
   "dwarven/workshop": [124,557,493,360,896,558,509,746],
   "hlaalu/bathroom": [150,543,528,345,876,563,509,767],
   "hlaalu/bedroom": [133,567,495,342,895,565,511,755],
-  "hlaalu/dining": [57,530,507,356,970,534,509,758],
+  "hlaalu/dining": [112,560,512,360,912,560,512,760],
   "hlaalu/entertainment": [115,547,513,346,883,542,491,738],
   "hlaalu/entry": [151,541,506,360,878,536,536,739],
   "hlaalu/game": [114,555,511,356,910,556,508,754],
