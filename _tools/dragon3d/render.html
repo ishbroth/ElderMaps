@@ -31,13 +31,17 @@ for (const m of meshes) {
   for (let t = 0; t < idx.length; t += 3) { uni(idx[t], idx[t + 1]); uni(idx[t], idx[t + 2]); }
   const size = new Map(); for (let t = 0; t < idx.length; t += 3) { const r = find(idx[t]); size.set(r, (size.get(r) ?? 0) + 1); }
   const biggest = Math.max(...size.values());
+  const comps = new Map(); for (let t = 0; t < idx.length; t += 3) { const r = find(idx[t]); let c = comps.get(r); if (!c) { c = { tris: 0, min: [1e9, 1e9, 1e9], max: [-1e9, -1e9, -1e9] }; comps.set(r, c); } c.tris++; for (let k = 0; k < 3; k++) { const v = idx[t + k]; const p = [pos.getX(v), pos.getY(v), pos.getZ(v)]; for (let a = 0; a < 3; a++) { c.min[a] = Math.min(c.min[a], p[a]); c.max[a] = Math.max(c.max[a], p[a]); } } }
+  const order = [...comps.entries()].sort((a, b) => b[1].tris - a[1].tris); const hide = new Set((params.get('hide') || '').split(',').filter(Boolean).map(Number));
+  info.pieces = order.map(([, c], i) => ({ i, tris: c.tris, min: c.min.map((v) => +v.toFixed(2)), max: c.max.map((v) => +v.toFixed(2)) }));
+  const hideRoots = new Set(order.filter((_, i) => hide.has(i)).map(([r]) => r));
   const keepTris = []; let dropped = 0;
-  for (let t = 0; t < idx.length; t += 3) { if (size.get(find(idx[t])) >= biggest * keepFraction) keepTris.push(idx[t], idx[t + 1], idx[t + 2]); else dropped++; }
+  for (let t = 0; t < idx.length; t += 3) { if (size.get(find(idx[t])) >= biggest * keepFraction && !hideRoots.has(find(idx[t]))) keepTris.push(idx[t], idx[t + 1], idx[t + 2]); else dropped++; }
   g.setIndex(keepTris);
   info.components = (info.components ?? 0) + size.size; info.droppedTris = (info.droppedTris ?? 0) + dropped; info.keptTris = (info.keptTris ?? 0) + keepTris.length / 3;
   m.material.side = THREE.DoubleSide;
   if (m.material.map) m.material.map.colorSpace = THREE.SRGBColorSpace;
-  m.material.metalness = 0.05; m.material.roughness = 0.85;
+  m.material.metalness = 0.05; m.material.roughness = 0.85; if (m.material.color) m.material.color.setScalar(Number(params.get('bright') || 1.9));
 }
 // centre and size it
 const box = new THREE.Box3().setFromObject(gltf.scene), size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());

@@ -17,7 +17,7 @@ export function serve(port = 5411) {
   }).listen(port, '127.0.0.1');
   return srv;
 }
-export async function open(model, size = 512, extra = '') {
+export async function open(model, size = 512, extra = '&hide=1,2,3,4,5') {
   const srv = serve();
   const r = await launch({ url: `http://localhost:5411/_tools/dragon3d/render.html?w=${size}&h=${size}${model ? '&model=' + encodeURIComponent(model) : ''}${extra}`, session: '', width: size, height: size, scale: 1, wait: 2500 });
   for (let i = 0; i < 60; i++) { if (await r.ev('window.__ready === true')) break; await sleep(500); }
@@ -29,6 +29,7 @@ if (process.argv[1] && process.argv[1].endsWith('run.mjs') && process.argv[2] ==
   const out = path.join(ROOT, '_data', 'dragon3d', 'turn'); fs.mkdirSync(out, { recursive: true });
   const { r, snap, close } = await open(model, 400);
   console.log('info', await r.ev('JSON.stringify(window.__info)'));
+  console.log('pieces', await r.ev('JSON.stringify(window.__info.pieces)'));
   const cells = [];
   const flaps = [-0.7, -0.35, 0, 0.35, 0.7];
   for (const [k, f] of flaps.entries()) cells.push(await snap({ yaw: 0, pitch: 0.1, flap: f }, path.join(out, `f${k}.png`)));
