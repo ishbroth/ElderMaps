@@ -57,3 +57,33 @@ if (process.argv[1] && process.argv[1].endsWith('run.mjs') && process.argv[2] ==
   execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'color=c=0x8fa7c4:s=512x512:r=30', '-framerate', '30', '-i', path.join(out, 'f%04d.png'), '-filter_complex', '[0][1]overlay=shortest=1,format=yuv420p', '-t', String(N / 30), '-c:v', 'libx264', '-crf', '20', path.join(ROOT, '_data', 'dragon3d', 'circle.mp4')], { stdio: 'inherit' });
   process.exit(0);
 }
+
+// node _tools/dragon3d/run.mjs moves [name ...]   -> _data/dragon3d/moves/<name>/f0000.png ..., mouth.json (the breath), and a contact sheet <name>.png for each:
+//   circle  swoop  bite  breath  whip      (the opposite circle is the same frames turned over)
+const ease = (a, b, t) => { const k = Math.min(1, Math.max(0, (t - a) / (b - a))); return k * k * (3 - 2 * k); };
+const MOVES = {
+  circle: { n: 72, at: (t) => { const a = 2 * Math.PI * t, R = 0.62; return { x: R * Math.sin(a), y: 0.05 * Math.sin(a * 2), z: R * Math.cos(a) * 0.9, yaw: Math.atan2(Math.cos(a), -Math.sin(a)), pitch: 0.18, roll: -0.42, scale: 0.36, flap: 0.55 * Math.sin(2 * Math.PI * t * 4), tail: 0.15 * Math.sin(2 * Math.PI * t * 2) }; } },
+  // comes in from the far circle, wings beating, to close and head-on, then flares (wings back, nose up) to strike and pulls away up
+  swoop: { n: 72, at: (t) => { const k = ease(0, 0.72, t), up = ease(0.8, 1, t); return { x: 0.55 * (1 - k) * (1 - up), y: 0.45 * (1 - k) - 0.05 * k + 0.5 * up, z: 0, yaw: 1.1 * (1 - k) + 0.1 * k, pitch: 0.2 + 0.5 * ease(0.62, 0.78, t) - 0.7 * up, roll: -0.3 * (1 - k), scale: 0.3 + 0.62 * k - 0.4 * up, flap: 0.55 * Math.sin(2 * Math.PI * t * 5) * (1 - 0.7 * ease(0.6, 0.8, t)), neck: -0.25 * ease(0.62, 0.78, t) }; } },
+  // the head strikes forward and down from a rear-back
+  bite: { n: 30, at: (t) => { const s = Math.sin(Math.PI * Math.min(1, t)); return { x: 0, y: 0, z: 0, yaw: 0.12, pitch: 0.15, scale: 0.9, flap: 0.5 + 0.2 * Math.sin(2 * Math.PI * t * 2), neck: -0.3 * (1 - ease(0.2, 0.5, t)) + 0.55 * ease(0.3, 0.55, t) * (1 - ease(0.7, 1, t)), thrust: 0.22 * s * s, headYaw: 0.08 * s }; } },
+  // rears back, then the head comes forward and down along the line of the breath
+  breath: { n: 42, at: (t) => { const back = ease(0, 0.4, t), fwd = ease(0.45, 0.62, t), end = ease(0.85, 1, t); return { x: 0, y: -0.02, z: 0, yaw: 0.1, pitch: 0.1 - 0.25 * back + 0.35 * fwd, scale: 0.9, flap: 0.5 - 0.3 * back, neck: (-0.55 * back + 1.05 * fwd) * (1 - end), thrust: 0.12 * fwd * (1 - end) }; } },
+  // turns its tail to lash: the body turns away and the tail swings across
+  whip: { n: 36, at: (t) => { const turn = ease(0, 0.35, t) * (1 - ease(0.7, 1, t)); return { x: 0, y: 0, z: 0, yaw: 0.1 + 1.25 * turn, pitch: 0.12, scale: 0.9, flap: 0.5 + 0.25 * Math.sin(2 * Math.PI * t * 2), tail: -0.9 + 1.8 * ease(0.3, 0.6, t) - 0.9 * ease(0.8, 1, t) }; } },
+};
+if (process.argv[1] && process.argv[1].endsWith('run.mjs') && process.argv[2] === 'moves') {
+  const names = process.argv.slice(3).length ? process.argv.slice(3) : Object.keys(MOVES);
+  const { snap, r, close } = await open('/_data/dragon3d/trellis-model_file.glb', 512);
+  for (const name of names) {
+    const m = MOVES[name], dir = path.join(ROOT, '_data', 'dragon3d', 'moves', name); fs.rmSync(dir, { recursive: true, force: true }); fs.mkdirSync(dir, { recursive: true });
+    const mouth = [];
+    for (let i = 0; i < m.n; i++) { await snap(m.at(i / m.n), path.join(dir, `f${String(i).padStart(4, '0')}.png`)); mouth.push(await r.ev('window.mouth()')); }
+    fs.writeFileSync(path.join(dir, 'mouth.json'), JSON.stringify(mouth));
+    const pick = Array.from({ length: 8 }, (_, k) => Math.round((k * (m.n - 1)) / 7));
+    const cells = await Promise.all(pick.map(async (i) => sharp(path.join(dir, `f${String(i).padStart(4, '0')}.png`)).flatten({ background: '#8fa7c4' }).resize(300, 300).png().toBuffer()));
+    await sharp({ create: { width: 1200, height: 600, channels: 3, background: '#8fa7c4' } }).composite(cells.map((b, i) => ({ input: b, left: (i % 4) * 300, top: Math.floor(i / 4) * 300 }))).png().toFile(path.join(ROOT, '_data', 'dragon3d', 'moves', `${name}.png`));
+    console.log('rendered', name, m.n);
+  }
+  close(); process.exit(0);
+}
