@@ -1453,9 +1453,9 @@ function BuildSheet({ styleNode, onPreview, vault, level, cell, loot, busy, done
         {step === 'shape' && (
           <>
             <h3>WHICH KIND OF STAIRWELL?</h3>
-            <p className="em-fine">A STRAIGHT ONE IS A SINGLE FLIGHT. A U-SHAPED ONE GOES AWAY FROM THE ROOM, TURNS ON A LANDING AND COMES BACK THE WAY YOU CAME ON THE NEXT FLOOR. AT THE VERY EDGE OF THE HOUSE IT HAS TO BE A U.</p>
+            <p className="em-fine">A STRAIGHT ONE IS A SINGLE FLIGHT. A SWITCHBACK ONE GOES AWAY FROM THE ROOM, TURNS ON A LANDING AND COMES BACK THE WAY YOU CAME ON THE NEXT FLOOR. AT THE VERY EDGE OF THE HOUSE IT HAS TO BE A SWITCHBACK.</p>
             <ul className="em-build-list">
-              {([['straight', 'STRAIGHT', 'ONE FLIGHT, ONE CELL'], ['u', 'U-SHAPED', 'TWO FLIGHTS AND A LANDING, TURNS BACK']] as const).map(([id, name, note]) => { const why = shapeWhy(id); return (
+              {([['straight', 'STRAIGHT', 'ONE FLIGHT, ONE CELL'], ['u', 'SWITCHBACK', 'TWO FLIGHTS AND A LANDING, TURNS BACK']] as const).map(([id, name, note]) => { const why = shapeWhy(id); return (
                 <li key={id}><div><b>{name}</b><small>{why ?? note}</small></div><button type="button" className="em-btn" disabled={!!why} onClick={() => { setShape(id); setStep('dir'); }}>CHOOSE</button></li>
               ); })}
             </ul>

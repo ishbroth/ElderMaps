@@ -301,7 +301,7 @@ const dayBefore = (back: number): string => new Date(Date.now() - 56 * 3600 * 10
  */
 async function findCloudDay(): Promise<string> {
   const probes = ['3/2/2', '3/5/3', '3/3/3', '3/6/6'];
-  for (let back = 0; back < 8; back++) {
+  for (let back = 3; back < 11; back++) {   // (the last two or three days are not published yet: they would only be 404s in the console)
     const day = dayBefore(back);
     for (const p of probes) {
       try {
