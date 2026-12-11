@@ -124,7 +124,7 @@ function hearthSvg(sigilCity: string | undefined, sigilIso: string | undefined, 
   const shield = sigilCity ? crestSvg(sigilCity, sigilIso ?? '', true) : '';
   return '<svg viewBox="0 0 48 48" width="100%" height="100%" overflow="visible" aria-hidden="true">'
     + banners
-    + '<path d="M4 44V14h5v-4h3v4h3v-4h3v4h4V8h-3V4l5 3 5-3v4h-3v6h4v-4h3v4h3v-4h3v4h5v30z" fill="#8f8776" stroke="#14110d" stroke-width="1.8" stroke-linejoin="round"/>'
+    + '<path d="M4 44V14h5v-4h3v4h3v-4h3v4h4V8h-3V4h10v4h-3v6h4v-4h3v4h3v-4h3v4h5v30z" fill="#8f8776" stroke="#14110d" stroke-width="1.8" stroke-linejoin="round"/>'
     + '<path d="M4 44h40v2H4z" fill="#3a342a" stroke="#14110d" stroke-width="1.2"/>'
     + '<path d="M9 22v3M15 22v3M33 22v3M39 22v3" stroke="#14110d" stroke-width="1.6" stroke-linecap="round"/>'
     + '<defs><clipPath id="hearth-door"><path d="M17.5 44V34.5a6.5 6.5 0 0 1 13 0V44z"/></clipPath></defs>'
@@ -1095,6 +1095,19 @@ export default function App() {
 
   // the traveller's hearth stays on the city's own map too (when their home is within the city's view)
   const homeLocal = useRef<HtmlMarkerHandle | null>(null);
+  const vacationLocal = useRef<HtmlMarkerHandle[]>([]);
+  // (a vacation hearth too: the castle with one more flag for each, at the address, in place of the plain address mark)
+  useEffect(() => {
+    vacationLocal.current.forEach((h) => h.setMap(null)); vacationLocal.current = [];
+    const map = mapRef.current, pf = account.profile;
+    if (!local || !map || !world) return;
+    vacations.forEach((v, vi) => {
+      const spot: Spot = { id: v.placeId, kind: 'house', real: v.name, name: v.name, province: world.provinceAt(v.lat, v.lng), lat: v.lat, lng: v.lng, fame: 999, pic: 'hearth', note: 'Your vacation hearth', flags: vi + 2, iso2: pf?.sigilIso ?? undefined, sigilCity: pf?.sigilCity ?? undefined };
+      const el = pinElement(spot, readableInk(PROVINCES[spot.province]), true, false, false, () => { pinTap(spot.kind, spot.pic); setSelected(spot); showMap(); });
+      const h = createHtmlMarker({ position: { lat: v.lat, lng: v.lng }, element: el, zIndex: 24 }); h.setMap(map); vacationLocal.current.push(h);
+    });
+    return () => { vacationLocal.current.forEach((h) => h.setMap(null)); vacationLocal.current = []; };
+  }, [local, vacations, account.profile?.sigilCity, world]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     homeLocal.current?.setMap(null); homeLocal.current = null;
     const map = mapRef.current; const hh = account.home; const pf = account.profile;
@@ -1188,7 +1201,8 @@ export default function App() {
     }
     const province = world.provinceOfSpot('', m.lat, m.lng, m.country);
     const put = (spot: Spot, glimpsed: boolean) => {
-      { const hh = accountRef.current?.home; if (hh && hh.lat !== undefined && hh.lng !== undefined && spot.pic !== 'hearth' && distanceMeters({ lat: spot.lat, lng: spot.lng }, { lat: hh.lat, lng: hh.lng }) < 35) return; }   // (the hearth is drawn once: its own icon, not a second one of the address it stands on)
+      { const hh = accountRef.current?.home; if (hh && hh.lat !== undefined && hh.lng !== undefined && spot.pic !== 'hearth' && distanceMeters({ lat: spot.lat, lng: spot.lng }, { lat: hh.lat, lng: hh.lng }) < 35) return; }
+      if (spot.pic !== 'hearth' && vacationsRef.current.some((v) => distanceMeters({ lat: spot.lat, lng: spot.lng }, { lat: v.lat, lng: v.lng }) < 35)) return;   // (the hearth is drawn once: its own icon, not a second one of the address it stands on)
       const el = pinElement(spot, readableInk(PROVINCES[spot.province]), seenRef.current.has(spot.id), false, cleared.has(spot.id), () => { pinTap(spot.kind, spot.pic); setSelected(spot); showMap(); });
       const h = createHtmlMarker({ position: { lat: spot.lat, lng: spot.lng }, element: el, zIndex: glimpsed ? 9 : 6 });
       h.setMap(map); skinPins.current.push(h);
