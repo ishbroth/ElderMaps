@@ -178,6 +178,7 @@ const NAME_OVERRIDES: Record<string, string> = {
   'Riverside|*': 'Riverskar',
   'Tijuana|*': 'Aldjuana',
   'Dallas|*': 'Dallasus',
+  'Omaha|*': 'Omahia',
   'Norwich|*': 'Norwichum',
   'Springfield|*': 'Springcastle',
   'Springfield|cyrodiil': 'Springcastle', 'Springfield|highrock': 'Springcastle', 'Springfield|skyrim': 'Springcastle', 'Springfield|hammerfell': 'Springcastle',
@@ -297,6 +298,7 @@ const NAME_OVERRIDES: Record<string, string> = {
 /** Places that share a name with a great city but are not it (the other Columbus, Washington, Cleveland and Miami are ordinary towns), told apart by where they stand: the great city's own spot, and how near counts. */
 type At = { lat: number; lng: number; within: number };
 const GREAT_CITY_AT: Record<string, At | At[]> = {
+  Omaha: { lat: 41.26, lng: -95.94, within: 0.4 },
   Norwich: { lat: 41.52, lng: -72.08, within: 0.4 }, Springfield: { lat: 42.1, lng: -72.59, within: 0.4 }, Worcester: { lat: 42.26, lng: -71.8, within: 0.4 }, Syracuse: { lat: 43.05, lng: -76.15, within: 0.4 }, 'Green Bay': { lat: 44.52, lng: -88.02, within: 0.4 },
   Nashville: { lat: 36.17, lng: -86.78, within: 0.4 }, Memphis: { lat: 35.15, lng: -90.05, within: 0.5 }, Birmingham: { lat: 33.52, lng: -86.8, within: 0.4 }, Huntsville: { lat: 34.73, lng: -86.59, within: 0.4 }, Mobile: { lat: 30.69, lng: -88.04, within: 0.4 },
   Toledo: { lat: 41.66, lng: -83.56, within: 0.4 }, Dayton: { lat: 39.76, lng: -84.19, within: 0.4 }, Knoxville: { lat: 35.96, lng: -83.92, within: 0.4 },
