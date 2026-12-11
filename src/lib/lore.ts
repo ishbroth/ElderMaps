@@ -178,6 +178,8 @@ const NAME_OVERRIDES: Record<string, string> = {
   'Riverside|*': 'Riverskar',
   'Tijuana|*': 'Aldjuana',
   'Dallas|*': 'Dallasus',
+  'Denver|*': 'Denvus',
+  'Phoenix|*': 'Vaynix',
   'Omaha|*': 'Omahia',
   'Norwich|*': 'Norwichum',
   'Springfield|*': 'Springcastle',
@@ -298,6 +300,7 @@ const NAME_OVERRIDES: Record<string, string> = {
 /** Places that share a name with a great city but are not it (the other Columbus, Washington, Cleveland and Miami are ordinary towns), told apart by where they stand: the great city's own spot, and how near counts. */
 type At = { lat: number; lng: number; within: number };
 const GREAT_CITY_AT: Record<string, At | At[]> = {
+  Denver: { lat: 39.74, lng: -104.99, within: 0.4 }, Phoenix: { lat: 33.45, lng: -112.07, within: 0.4 },
   Omaha: { lat: 41.26, lng: -95.94, within: 0.4 },
   Norwich: { lat: 41.52, lng: -72.08, within: 0.4 }, Springfield: { lat: 42.1, lng: -72.59, within: 0.4 }, Worcester: { lat: 42.26, lng: -71.8, within: 0.4 }, Syracuse: { lat: 43.05, lng: -76.15, within: 0.4 }, 'Green Bay': { lat: 44.52, lng: -88.02, within: 0.4 },
   Nashville: { lat: 36.17, lng: -86.78, within: 0.4 }, Memphis: { lat: 35.15, lng: -90.05, within: 0.5 }, Birmingham: { lat: 33.52, lng: -86.8, within: 0.4 }, Huntsville: { lat: 34.73, lng: -86.59, within: 0.4 }, Mobile: { lat: 30.69, lng: -88.04, within: 0.4 },
@@ -387,19 +390,48 @@ export function loreName(realIn: string, province: ProvinceId, at?: { lat: numbe
   return out.charAt(0).toUpperCase() + out.slice(1);
 }
 
-/** The word each natural or ruined place kind goes by, and the words that already say it. */
-const WILD_WORD: Record<string, [string, RegExp]> = {
-  cave: ['Cave', /(caves?|cavern|grotto|hole|tunnel)/i], waterfall: ['Falls', /(falls?|waterfall|cascade|cataract)/i], ruin: ['Ruins', /(ruins?|remains|temple|tomb|citadel|castle|palace|fort(ress)?)/i],
-  spring: ['Spring', /(springs?|geyser|well|pool)/i], pass: ['Pass', /(pass|gap|notch|col)/i], camp: ['Camp', /(camp|encampment)/i], shrine: ['Shrine', /(shrine|temple|chapel|monastery)/i],
-  stones: ['Stones', /(stones?|henge|circle|menhirs?|megaliths?)/i], fort: ['Fort', /(fort(ress)?|castle|citadel)/i], lighthouse: ['Light', /(light(house)?|beacon)/i],
+/** The word each natural or ruined place kind goes by, and the words that already say it (no pattern of characters is needed: the words of a name are compared one by one). */
+const WILD_WORD: Record<string, [string, string[]]> = {
+  cave: ['Cave', ['cave', 'caves', 'cavern', 'caverns', 'grotto', 'hole', 'tunnel']],
+  waterfall: ['Falls', ['falls', 'fall', 'waterfall', 'waterfalls', 'cascade', 'cascades', 'cataract']],
+  ruin: ['Ruins', ['ruins', 'ruin', 'remains', 'temple', 'tomb', 'citadel', 'castle', 'palace', 'fort', 'fortress', 'mound', 'mounds', 'site']],
+  spring: ['Spring', ['spring', 'springs', 'geyser', 'well', 'pool']],
+  pass: ['Pass', ['pass', 'gap', 'notch', 'col']],
+  camp: ['Camp', ['camp', 'encampment']],
+  shrine: ['Shrine', ['shrine', 'temple', 'chapel', 'monastery', 'abbey']],
+  stones: ['Stones', ['stones', 'stone', 'henge', 'circle', 'menhir', 'menhirs', 'megalith', 'megaliths']],
+  fort: ['Fort', ['fort', 'fortress', 'castle', 'citadel', 'garrison']],
+  lighthouse: ['Light', ['light', 'lighthouse', 'beacon', 'tower']],
+  mill: ['Mill', ['mill', 'mills', 'gristmill', 'windmill', 'sawmill']],
+  keep: ['Keep', ['keep', 'castle', 'fort', 'fortress', 'tower', 'hall', 'manor', 'palace', 'prison', 'penitentiary', 'abbey', 'monastery', 'mansion', 'house', 'estate', 'citadel', 'bastion']],
+  tower: ['Tower', ['tower', 'towers', 'spire', 'beacon']],
 };
+/** Plain words of the old tongues of fantasy (and of the land) that already sound like a place of the realm: a name made of them is left just as it is (Ash Cave, Raven Rock, Crystal Springs). */
+const OLD_WORDS = new Set(['ash', 'raven', 'crystal', 'black', 'white', 'red', 'blue', 'green', 'grey', 'gray', 'silver', 'gold', 'golden', 'iron', 'stone', 'dark', 'deep', 'old', 'high', 'low', 'long', 'great', 'little', 'big', 'wolf', 'bear', 'eagle', 'hawk', 'fox', 'deer', 'elk', 'bone', 'blood', 'frost', 'snow', 'ice', 'cold', 'fire', 'smoke', 'shadow', 'thunder', 'storm', 'wind', 'star', 'moon', 'sun', 'dragon', 'devil', 'devils', 'witch', 'witches', 'ghost', 'giant', 'giants', 'hidden', 'lost', 'sleeping', 'dead', 'dry', 'wet', 'rock', 'rocky', 'copper', 'salt', 'mammoth', 'echo', 'crow', 'owl', 'snake', 'serpent', 'thorn', 'briar', 'oak', 'elder', 'ember', 'hollow', 'bridal', 'veil', 'angel', 'angels', 'castle', 'king', 'queen', 'kings', 'queens', 'lady', 'lord', 'saint', 'holy', 'sacred', 'mystic', 'secret', 'ancient', 'forgotten', 'broken', 'burning', 'bottomless', 'crooked', 'twin', 'three', 'seven', 'nine']);
+const words = (s: string): string[] => s.split(' ').filter(Boolean);
+const key = (w: string): string => w.toLowerCase().split('.').join('').split(',').join('');
+/** Removes a word said twice running (Falls Falls, Fort Fort) from a name. */
+const once = (s: string): string => { const out: string[] = []; for (const w of words(s)) if (!out.length || key(out[out.length - 1]) !== key(w)) out.push(w); return out.join(' '); };
 
-/** The name of a natural or ruined place (a cave, falls, ruin, spring, pass...): it keeps its own name, with the word for what it is added if it does not say it. It is not given a town's name (no 'Fort Ash', no 'Cavefort'). Other kinds are named as before. */
+/** The name of a natural or ruined place (a cave, falls, ruin, spring, pass, fort, mill, keep...): it says what it is once (its own word for it is kept, and added only if the name has none, so never "Havasu Falls Falls"). A name already made of plain old words is left just as it is (Ash Cave); a proper name from the real world (Havasu) is touched lightly with an ending of the land (Havasium Falls). It is not given a town's name (no 'Fort Ash', no 'Cavefort'). */
 export function wildName(real: string, kind: string, province: ProvinceId, at?: { lat: number; lng: number }): string {
   if (['peak', 'volcano', 'glacier', 'grove'].includes(kind)) return real;
   const w = WILD_WORD[kind];
   if (!w) return loreName(real, province, at);
-  return w[1].test(real) ? real : `${real} ${w[0]}`;
+  const ws = words(real), say = new Set(w[1]);
+  let head = ws, first = '', last = '';
+  if (ws.length > 1 && say.has(key(ws[ws.length - 1]))) { last = ws[ws.length - 1]; head = ws.slice(0, -1); }
+  else if (ws.length > 1 && say.has(key(ws[0]))) { first = ws[0]; head = ws.slice(1); }
+  else if (ws.length === 1) last = w[0];   // (a one-word name is told what it is; a longer one already says it: Precinct of Mut, Kiosk of Qertassi, Varnhem Abbey)
+  // the head: kept, or touched lightly (only its last word, and only a plain proper name: not a possessive, not a name of old plain words)
+  const lastWord = head[head.length - 1] ?? '';
+  // only a one-word proper name, and only some of them (by a count taken from the name), is touched: the rest are as they stand
+  const plain = head.length !== 1 || hash(real) % 100 >= 45 || head.every((x) => OLD_WORDS.has(key(x))) || lastWord.includes("'") || lastWord.length < 4 || [...lastWord].some((c) => c.charCodeAt(0) > 127) || /[0-9]/.test(lastWord);
+  if (!plain) {
+    const endings = PROVINCES[province].patterns.filter((p) => p.startsWith('{b}') && p.indexOf(' ') < 0).map((p) => p.slice(3)).filter((x) => /^[a-z]+$/.test(x));
+    if (endings.length) { const suf = endings[hash(real) % endings.length], stemmed = blend(lastWord, suf); head = [...head.slice(0, -1), stemmed + suf]; head[head.length - 1] = head[head.length - 1].charAt(0).toUpperCase() + head[head.length - 1].slice(1); }
+  }
+  return once([first, ...head, last].filter(Boolean).join(' '));
 }
 
 /** The colour to write a land's name in on the dark cards: its own ink when that is light, otherwise its tint (the dark inks are for text on its light map). */
