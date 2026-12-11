@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import { analyzeSpawns } from './lib/combat/analyze';
 import { loadCombatAssets, type CombatAssets } from './lib/combat/art';
 import { CLASS_NAME, ENEMIES, BOSSES, ITEM_CLASSES, isSpell, weaponAt, type Arsenal, type Enchant, type ItemCls, type RaidPlan } from './lib/combat/data';
-import { drawDragon } from './lib/combat/dragonDraw';
+import { drawSkyDragon as drawDragon, preloadDragon3d } from './lib/combat/dragon3d';
 import { ShoutIcon } from './Shop';
 import ItemIcon from './ItemIcon';
 import { SpellIcon } from './Shop';
@@ -118,6 +118,7 @@ export default function CombatScreen({ enchants, held = '', title, imageUrl, pla
       // a big city with sky in its picture is a dragon at once, in the sky (and the plan's ground enemies are the fallback when there is no sky)
       const skyPlan = plan.dragonSky && looked?.sky && looked.sky.fraction >= 0.12;
       const usedPlan: RaidPlan = skyPlan ? { worth: plan.worth, enemies: [], boss: 'dragon', waves: [], total: 1, dragonSky: true } : plan;
+      if (skyPlan) preloadDragon3d();
       horizonV.current = looked?.sky?.v ?? looked?.horizon ?? 0.4;
       const g = new Game({ plan: usedPlan, dragonSky: skyPlan && looked?.sky ? { v: looked.sky.v } : undefined, spawns: looked ?? { ...DEFAULT_SPAWNS, ...spawns }, arsenal, enchants, hands: ['onehand'], level, homeDragon: homeCity, potions, shouts, ratio: (e: Enemy) => { const f = assets.current.enemies[e.type.id]?.frames[0]; return f ? f.naturalWidth / f.naturalHeight : 0.45; } });
       g.onBuzz = (kind) => buzz(kind); // (the sounds come by name, from onSfx, so a blow sounds like what struck)

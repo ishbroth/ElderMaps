@@ -5,6 +5,7 @@
 // The dragon as a 3D model, drawn in a browser we drive from node (_tools/dragon3d/run.mjs): loads the generated GLB, drops the floating fragments, and draws it at any pose onto a transparent canvas.
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 const params = new URLSearchParams(location.search);
 const W = Number(params.get('w') || 512), H = Number(params.get('h') || 512);
 const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
@@ -12,7 +13,7 @@ renderer.setPixelRatio(1); renderer.setSize(W, H); renderer.setClearColor(0x0000
 document.body.appendChild(renderer.domElement);
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(30, W / H, 0.1, 100); camera.position.set(0, 0, 4.6);
-scene.add(new THREE.HemisphereLight(0xffe8d0, 0x4a4058, 2.6));
+scene.add(new THREE.HemisphereLight(0xffe8d0, 0x6a5a78, 3.4));
 const sun = new THREE.DirectionalLight(0xfff0dd, 4.2); sun.position.set(-2, 3, 3); scene.add(sun);
 const rim = new THREE.DirectionalLight(0x9fb4ff, 0.8); rim.position.set(3, 1, -2); scene.add(rim);
 const root = new THREE.Group(); scene.add(root);
@@ -38,10 +39,37 @@ for (const m of meshes) {
   const keepTris = []; let dropped = 0;
   for (let t = 0; t < idx.length; t += 3) { if (size.get(find(idx[t])) >= biggest * keepFraction && !hideRoots.has(find(idx[t]))) keepTris.push(idx[t], idx[t + 1], idx[t + 2]); else dropped++; }
   g.setIndex(keepTris);
+  // smooth shading: the facets of the wings are the mesh's, not the dragon's (vertices at one place are joined, and the normals are worked out across them)
+  g.deleteAttribute('normal'); m.geometry = mergeVertices(g, 1e-4); m.geometry.computeVertexNormals();
   info.components = (info.components ?? 0) + size.size; info.droppedTris = (info.droppedTris ?? 0) + dropped; info.keptTris = (info.keptTris ?? 0) + keepTris.length / 3;
   m.material.side = THREE.DoubleSide;
   if (m.material.map) m.material.map.colorSpace = THREE.SRGBColorSpace;
   m.material.metalness = 0.05; m.material.roughness = 0.85; if (m.material.color) m.material.color.setScalar(Number(params.get('bright') || 1.9));
+}
+// detail from the painted texture itself: relief (the light areas of the paint stand up, so the scales and the wing veins catch the light), a firmer colour, and a shine that follows the scales
+if (params.get('detail') !== '0') for (const m of meshes) {
+  const mat = m.material, img = mat.map && mat.map.image; if (!img) continue;
+  const w = img.width, h = img.height, cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+  const g = cv.getContext('2d', { willReadFrequently: true }); g.drawImage(img, 0, 0);
+  const src = g.getImageData(0, 0, w, h), lum = new Float32Array(w * h);
+  for (let i = 0; i < w * h; i++) lum[i] = (0.3 * src.data[i * 4] + 0.59 * src.data[i * 4 + 1] + 0.11 * src.data[i * 4 + 2]) / 255;
+  // a soft copy (a box blur) to take from the paint: what is left is the fine detail
+  const blur = new Float32Array(w * h), R = 6;
+  for (let y = 0; y < h; y++) { let acc = 0; for (let x = -R; x <= R; x++) acc += lum[y * w + Math.min(w - 1, Math.max(0, x))]; for (let x = 0; x < w; x++) { blur[y * w + x] = acc / (2 * R + 1); acc += lum[y * w + Math.min(w - 1, x + R + 1)] - lum[y * w + Math.max(0, x - R)]; } }
+  const tmp = new Float32Array(w * h); for (let x = 0; x < w; x++) { let acc = 0; for (let y = -R; y <= R; y++) acc += blur[Math.min(h - 1, Math.max(0, y)) * w + x]; for (let y = 0; y < h; y++) { tmp[y * w + x] = acc / (2 * R + 1); acc += blur[Math.min(h - 1, y + R + 1) * w + x] - blur[Math.max(0, y - R) * w + x]; } }
+  const bump = g.createImageData(w, h), rough = g.createImageData(w, h), col = g.createImageData(w, h);
+  for (let i = 0; i < w * h; i++) {
+    const d = lum[i] - tmp[i], v = Math.max(0, Math.min(1, 0.5 + d * 5.5 + (lum[i] - 0.3) * 0.6));
+    bump.data[i * 4] = bump.data[i * 4 + 1] = bump.data[i * 4 + 2] = v * 255; bump.data[i * 4 + 3] = 255;
+    const r = Math.max(0.28, Math.min(0.95, 0.95 - lum[i] * 1.1)); rough.data[i * 4] = rough.data[i * 4 + 1] = rough.data[i * 4 + 2] = r * 255; rough.data[i * 4 + 3] = 255;
+    // colour: more contrast and a little more colour, so it is not a flat purple
+    for (let k = 0; k < 3; k++) { let c = src.data[i * 4 + k] / 255; c = (c - 0.35) * 1.35 + 0.35; col.data[i * 4 + k] = Math.max(0, Math.min(255, c * 255 * 1.12)); } col.data[i * 4 + 3] = 255;
+  }
+  const mk = (data) => { const c2 = document.createElement('canvas'); c2.width = w; c2.height = h; c2.getContext('2d').putImageData(data, 0, 0); const t = new THREE.CanvasTexture(c2); t.flipY = false; t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; };
+  mat.bumpMap = mk(bump); mat.bumpScale = Number(params.get('bump') || 3.2);
+  mat.roughnessMap = mk(rough); mat.roughness = 1; mat.metalness = 0.12;
+  const cm = mk(col); cm.colorSpace = THREE.SRGBColorSpace; mat.map = cm;
+  mat.needsUpdate = true;
 }
 // centre and size it
 const box = new THREE.Box3().setFromObject(gltf.scene), size = box.getSize(new THREE.Vector3()), c = box.getCenter(new THREE.Vector3());
@@ -68,7 +96,7 @@ function flapBy(flap, q = {}) {
       if (q.neck || q.thrust || q.headYaw) { const wn = sm(0.12, 0.42, z); if (wn > 0) { const th3 = (q.neck || 0) * wn, dy = y - 0.1, dz2 = z - 0.12; const ny = 0.1 + dy * Math.cos(th3) - dz2 * Math.sin(th3), nz2 = 0.12 + dy * Math.sin(th3) + dz2 * Math.cos(th3); y = ny; zz = nz2 + (q.thrust || 0) * wn; const th4 = (q.headYaw || 0) * wn; const nx2 = x * Math.cos(th4) + (zz - 0.12) * Math.sin(th4); zz = -x * Math.sin(th4) + (zz - 0.12) * Math.cos(th4) + 0.12; x = nx2; } }
       pa.setXYZ(i, x, y, zz);
     }
-    pa.needsUpdate = true;
+    pa.needsUpdate = true; m.geometry.computeVertexNormals();
   }
 }
 window.__info = info;

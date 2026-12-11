@@ -87,3 +87,16 @@ if (process.argv[1] && process.argv[1].endsWith('run.mjs') && process.argv[2] ==
   }
   close(); process.exit(0);
 }
+
+// node _tools/dragon3d/run.mjs close   -> _data/dragon3d/close-{before,after}.png: the same close-up with and without the added detail
+if (process.argv[1] && process.argv[1].endsWith('run.mjs') && process.argv[2] === 'close') {
+  const out = path.join(ROOT, '_data', 'dragon3d');
+  const cells = [];
+  for (const extra of ['&hide=1,2,3,4,5&detail=0', '&hide=1,2,3,4,5']) {
+    const { snap, close } = await open('/_data/dragon3d/trellis-model_file.glb', 640, extra);
+    cells.push(await snap({ yaw: 1.1, pitch: 0.12, scale: 1.7, flap: 0.3, x: 0.1 }), await snap({ yaw: 0.35, pitch: 0.1, scale: 1.7, flap: 0.3 }));
+    close();
+  }
+  await sharp({ create: { width: 1280, height: 1280, channels: 4, background: '#8fa7c4' } }).composite([{ input: cells[0], left: 0, top: 0 }, { input: cells[1], left: 640, top: 0 }, { input: cells[2], left: 0, top: 640 }, { input: cells[3], left: 640, top: 640 }]).png().toFile(path.join(out, 'close.png'));
+  process.exit(0);
+}
