@@ -180,7 +180,7 @@ export const HOUSE_FLOORS: Record<string, [number, number, number, number, numbe
   "telvanni/garden": [133,566,497,351,885,567,512,754],
   "telvanni/hallway": [128,569,496,351,901,556,513,784],
   "telvanni/kitchen": [20,584,494,460,980,600,510,781],
-  "telvanni/laundry": [20,552,514,382,1022,572,512,797],
+  "telvanni/laundry": [112,560,512,360,912,560,512,760],
   "telvanni/living": [127,552,463,317,845,537,529,756],
   "telvanni/study": [52,525,503,356,1023,523,512,778],
   "telvanni/workshop": [123,555,517,371,891,561,506,746],
