@@ -123,7 +123,7 @@ function mouthOf(p: Parts): [number, number] {
 /** The pose each moment of the flight asks for, and the pose it has now (eased toward it, so a change of move is never a jump). */
 const states = new WeakMap<object, { pose: Pose; at: number }>();
 const stroke = (p: number): number => Math.sin(p) + 0.22 * Math.sin(2 * p + 0.7);
-function targetPose(e: Enemy, g: Game, t: number): { pose: Pose; rate: number; lift: number } {
+function targetPose(e: Enemy, _g: Game, t: number): { pose: Pose; rate: number; lift: number } {
   const s = e.sky as NonNullable<Enemy['sky']>;
   const mode = s.mode, ph = s.ph ?? 0, d = s.dir ?? 1;
   const cycle = 6.4, cp = t % cycle, burst = mode === 'hover' || mode === 'retreat' ? 1 : mode === 'swoop' ? 0 : seg(cp, 0, 0.6) * (1 - seg(cp, 3.2, 3.9));
