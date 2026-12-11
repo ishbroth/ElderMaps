@@ -155,6 +155,12 @@ export default function Proclaim({ mapSaveBlocked, onOpenPlace, account, mapCent
   };
   useEffect(() => { if (open && items) for (const k of [index, index + 1, index - 1]) want(list[k]); }, [open, index, list]); // eslint-disable-line react-hooks/exhaustive-deps
   const current = open && items ? list[index] : undefined;
+  // on a computer: arrows at the sides, and dragging with the mouse scrolls the pictures (a drag is not a tap, so it does not open the picture)
+  const drag = useRef<{ x: number; left: number; moved: boolean } | null>(null);
+  const go = (dir: number) => { const t = track.current; if (t) t.scrollBy({ left: dir * t.clientWidth, behavior: 'smooth' }); };
+  const dragStart = (e: React.PointerEvent) => { if (e.pointerType !== 'mouse' || e.button !== 0) return; const t = track.current; if (t) drag.current = { x: e.clientX, left: t.scrollLeft, moved: false }; };
+  const dragMove = (e: React.PointerEvent) => { const d = drag.current, t = track.current; if (!d || !t) return; const dx = e.clientX - d.x; if (Math.abs(dx) > 6) { d.moved = true; t.style.scrollSnapType = 'none'; t.scrollLeft = d.left - dx; } };
+  const dragEnd = () => { const d = drag.current, t = track.current; if (!d || !t) return; if (d.moved) { t.style.scrollSnapType = ''; t.scrollTo({ left: Math.round(t.scrollLeft / Math.max(1, t.clientWidth)) * t.clientWidth, behavior: 'smooth' }); window.setTimeout(() => { if (drag.current === d) drag.current = null; }, 60); } else drag.current = null; };
   const onScroll = () => { const el = track.current; if (!el?.clientWidth || !items) return; const i = Math.round(el.scrollLeft / el.clientWidth); if (i !== index) setIndex(Math.max(0, Math.min(list.length - 1, i))); };
 
   const link = mapLink();
@@ -303,7 +309,9 @@ export default function Proclaim({ mapSaveBlocked, onOpenPlace, account, mapCent
             )}
             {items !== null && items.length > 0 && (
               <>
-                <div className="em-anthology-track" ref={track} onScroll={onScroll}>
+                <div className="em-anthology-stage">
+                <button type="button" className="em-anthology-arrow prev" aria-label="Previous picture" disabled={index <= 0} onClick={() => go(-1)}>‹</button>
+                <div className="em-anthology-track" ref={track} onScroll={onScroll} onPointerDown={dragStart} onPointerMove={dragMove} onPointerUp={dragEnd} onPointerLeave={dragEnd} onPointerCancel={dragEnd} onClickCapture={(e) => { if (drag.current?.moved) { e.stopPropagation(); e.preventDefault(); } }}>
                   {list.map((it) => {
                     const u = urls[it.id];
                     return (
@@ -312,6 +320,8 @@ export default function Proclaim({ mapSaveBlocked, onOpenPlace, account, mapCent
                       </figure>
                     );
                   })}
+                </div>
+                <button type="button" className="em-anthology-arrow next" aria-label="Next picture" disabled={index >= list.length - 1} onClick={() => go(1)}>›</button>
                 </div>
                 <p className="em-fine em-anthology-count">{Math.min(index + 1, list.length)} OF {list.length}</p>
               </>

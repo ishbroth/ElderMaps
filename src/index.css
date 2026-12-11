@@ -289,8 +289,8 @@ button { font: inherit; }
 @media (orientation: landscape) and (min-width: 700px) {
   .em-app { flex-direction: row; overflow: hidden; }
   .em-stage { flex: 1 1 auto; min-height: 0; }
-  .em-count { position: fixed; left: 0; bottom: 0; width: calc(100% - min(380px, 38%)); background: rgba(11, 13, 16, 0.55); }
-  .em-ledger { flex: 0 0 min(380px, 38%); height: auto; min-height: 0; border-top: none; border-left: 1px solid var(--sky-line, rgba(201, 194, 176, 0.45)); padding-bottom: 0; }
+  .em-count { position: fixed; left: 0; bottom: 0; width: calc(100% - min(460px, 42%)); background: rgba(11, 13, 16, 0.55); }
+  .em-ledger { flex: 0 0 min(460px, 42%); height: auto; min-height: 0; border-top: none; border-left: 1px solid var(--sky-line, rgba(201, 194, 176, 0.45)); padding-bottom: 0; }
 }
 .em-ledger-search { display: flex; flex: 0 0 auto; margin: 8px 10px 4px; border: 1px solid var(--sky-line, rgba(201, 194, 176, 0.45)); }
 .em-ledger-search input { flex: 1; min-width: 0; padding: 10px 12px; background: transparent; color: inherit; border: none; outline: none; font-family: var(--font-ui); font-size: 16px; letter-spacing: 0.06em; }
@@ -419,7 +419,7 @@ button { font: inherit; }
 
 /* the ledger never grows past its column because of the row of cities */
 .em-ledger { min-width: 0; max-width: 100%; }
-@media (orientation: landscape) and (min-width: 700px) { .em-ledger { width: min(380px, 38%); max-width: min(380px, 38%); } }
+@media (orientation: landscape) and (min-width: 700px) { .em-ledger { width: min(460px, 42%); max-width: min(460px, 42%); } }
 
 .em-inst { margin-top: 6px; }
 .em-inst button { padding: 6px 4px; font-size: 9px; letter-spacing: 0.08em; }
@@ -1133,7 +1133,7 @@ button { font: inherit; }
 /* turned sideways the whole page keeps inside the phone's own margins (the notch and the home bar), so no part of the map or the fields is cut off */
 @media (orientation: landscape) and (min-width: 700px) {
   .em-app { inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
-  .em-count { left: env(safe-area-inset-left); bottom: env(safe-area-inset-bottom); width: calc(100% - min(380px, 38%) - env(safe-area-inset-left) - env(safe-area-inset-right)); }
+  .em-count { left: env(safe-area-inset-left); bottom: env(safe-area-inset-bottom); width: calc(100% - min(460px, 42%) - env(safe-area-inset-left) - env(safe-area-inset-right)); }
 }
 
 /* the traveller is the shield; found, a ring of pale gold light goes out from it */
@@ -1287,7 +1287,7 @@ button { font: inherit; }
 /* desktop only: the map may shrink to its share of the row, so it never pushes the address look-up and the tabs off the right edge (the phone layout is untouched) */
 @media (orientation: landscape) and (min-width: 700px) and (hover: hover) and (pointer: fine) {
   .em-app { width: 100%; max-width: 100vw; }
-  .em-stage { min-width: 0; max-width: calc(100% - min(380px, 38%)); }
+  .em-stage { min-width: 0; max-width: calc(100% - min(460px, 42%)); }
   .em-ledger { min-width: 0; flex-shrink: 0; }
 }
 
@@ -1364,3 +1364,18 @@ button { font: inherit; }
 .em-holds-menu button.hover { background: rgba(255, 255, 255, 0.16); }
 .em-holds-menu button.on { background: #f2f2ee; color: #0c1014; }
 .em-oblivion .em-holds-btn { background: #14110d; border-color: rgba(242, 242, 238, 0.85); }
+
+/* the anthology on a computer: an arrow at each side (a drag with the mouse scrolls the pictures too), and the row of buttons under each picture has the room to stay in one line */
+.em-anthology-stage { position: relative; }
+.em-anthology-arrow { display: none; }
+@media (hover: hover) and (pointer: fine) {
+  .em-anthology-stage { padding: 0 34px; }
+  .em-anthology-track { cursor: grab; }
+  .em-anthology-track:active { cursor: grabbing; }
+  .em-anthology-track img { user-select: none; -webkit-user-drag: none; }
+  .em-anthology-arrow { display: grid; place-items: center; position: absolute; top: 50%; transform: translateY(-50%); width: 30px; height: 56px; padding: 0; font-size: 28px; line-height: 1; color: var(--sky-ink, #f2f2ee); background: transparent; border: 1px solid var(--sky-line, rgba(201, 194, 176, 0.45)); cursor: pointer; z-index: 2; }
+  .em-anthology-arrow.prev { left: 0; }
+  .em-anthology-arrow.next { right: 0; }
+  .em-anthology-arrow:disabled { opacity: 0.25; cursor: default; }
+  .em-anthology .em-reveal-row { flex-wrap: wrap; }
+}
