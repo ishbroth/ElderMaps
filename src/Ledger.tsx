@@ -73,6 +73,8 @@ interface Props {
   onOpenPlaceId?: (id: string) => void;
   /** The map cannot be saved or printed now (haze without the Town Atlas). */
   mapSaveBlocked?: boolean;
+  /** Every id the traveller has found (the catalogue cannot name an address or a hearth, so these would otherwise be left out of the found list). */
+  seenIds?: Set<string>;
   /** Where the middle of the map is now (for the progress of the city being looked at). */
   mapCenter?: () => { lat: number; lng: number } | null;
   mapTitle?: () => string;
@@ -148,7 +150,7 @@ function DeleteLine({ onDeleted }: { onDeleted: () => void }) {
 }
 
 /** The Wayfarer's Ledger: the places found, the traveller's record and what can be shared (the twin of WastelandMaps' Locations, Data and Share tabs). */
-export default function Ledger({ mapSaveBlocked, onOpenPlaceId, mapCenter, account, found, cleared, onOpenSpot, onAccount, onBuy, query: placeQuery, onQuery, onSearch, onPick, following, onToggleFollow, voiceOn, onToggleVoice, hapticsOn, onToggleHaptics, onConscript, homeAddress, region, onTryCity, originName, nearby, legendSpots, legendName, invent, glimpsed, zoom, mapLink, mapWhere, mapTitle }: Props) {
+export default function Ledger({ mapSaveBlocked, seenIds, onOpenPlaceId, mapCenter, account, found, cleared, onOpenSpot, onAccount, onBuy, query: placeQuery, onQuery, onSearch, onPick, following, onToggleFollow, voiceOn, onToggleVoice, hapticsOn, onToggleHaptics, onConscript, homeAddress, region, onTryCity, originName, nearby, legendSpots, legendName, invent, glimpsed, zoom, mapLink, mapWhere, mapTitle }: Props) {
   const [tab, setTab] = useState<Tab>('quests');
   const tryRow = useRef<HTMLDivElement>(null);
   // the addresses and places Google suggests as you type, a short wait after the last key
@@ -190,7 +192,8 @@ export default function Ledger({ mapSaveBlocked, onOpenPlaceId, mapCenter, accou
     const q = query.trim().toLowerCase();
     return (legendSpots ?? nearby).filter((s) => !q || s.name.toLowerCase().includes(q)).slice(0, 80);
   }, [legendSpots, nearby, query]);
-  const foundIds = useMemo(() => new Set(found.map((s) => s.id)), [found]);
+  // (every id the traveller has found, not only the ones the map's catalogue can name: an address, a hearth or another place of their own has no catalogue entry, and was left out, so a place found, glimpsed and purged still sat under ACTIVE with its loot 'held')
+  const foundIds = useMemo(() => new Set([...found.map((s) => s.id), ...(seenIds ?? [])]), [found, seenIds]);
   // the quests of what is about, in four lists: undiscovered ones are AVAILABLE; ACTIVE are the discovered but unfinished, then the purged but undiscovered, then the glimpsed only; COMPLETED are discovered, glimpsed and purged
   const sections = useMemo(() => {
     const far = (zoom ?? 5) < 8;
