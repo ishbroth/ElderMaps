@@ -158,7 +158,7 @@ export const HOUSE_FLOORS: Record<string, [number, number, number, number, numbe
   "redguard/living": [123,560,531,362,879,572,515,757],
   "redguard/study": [119,562,496,351,908,558,516,757],
   "redguard/workshop": [128,554,543,347,889,565,506,757],
-  "redoran/bathroom": [154,527,517,348,882,557,490,755],
+  "redoran/bathroom": [112,560,512,360,912,560,512,760],
   "redoran/bedroom": [118,548,494,347,891,546,526,753],
   "redoran/dining": [133,557,508,356,868,544,519,747],
   "redoran/entertainment": [130,537,513,351,885,552,514,741],
