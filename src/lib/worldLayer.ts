@@ -377,6 +377,17 @@ function define() {
         const PW: Record<string, number> = { 'straight-great': 14, 'straight-road': 9, 'straight-lane': 5 };
         const pick = (list: HTMLImageElement[], seed: number): HTMLImageElement => list[Math.abs(Math.floor(seed)) % list.length];
         const SIDE = 2.4;   // (metres of verge kept on each side)
+        // a piece laid as a round patch with a SOFT edge (so it melts into the road round it, with no disc showing): drawn on a spare canvas, its edge faded, then laid on the map
+        const spare = document.createElement('canvas'), sg = spare.getContext('2d') as CanvasRenderingContext2D;
+        const stamp = (im: HTMLImageElement, cx: number, cy: number, rot: number, tw: number, th: number, rad: number, warm: boolean): void => {
+          const D = Math.ceil(rad * 2) + 2; if (D < 4 || D > 1400) return;
+          if (spare.width !== D || spare.height !== D) { spare.width = D; spare.height = D; } else sg.clearRect(0, 0, D, D);
+          sg.save(); sg.translate(D / 2, D / 2); sg.rotate(rot); sg.filter = warm ? 'sepia(0.45) saturate(1.1) brightness(0.97)' : 'none'; sg.drawImage(im, -tw / 2, -th / 2, tw, th); sg.restore(); sg.filter = 'none';
+          sg.globalCompositeOperation = 'destination-in';
+          const gr = sg.createRadialGradient(D / 2, D / 2, rad * 0.45, D / 2, D / 2, rad); gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+          sg.fillStyle = gr; sg.fillRect(0, 0, D, D); sg.globalCompositeOperation = 'source-over';
+          g.drawImage(spare, cx - D / 2, cy - D / 2);
+        };
         for (const r of sorted) {
           const grp = GROUPS[r.kind] ?? 'straight-lane', list = rart[grp] ?? rart['straight-road'], wm = WIDTH_M[r.kind];
           const sc = wm / PW[grp];                                  // (metres of the piece's picture per metre of the road's width)
@@ -392,7 +403,7 @@ function define() {
             g.restore();
             // the bend: a round patch of the same piece at the joint, so the two stretches meet without a wedge
             if (i > 0) {
-              g.save(); g.translate(x0, y0); g.rotate(ang); g.beginPath(); g.arc(0, 0, clipW / 2, 0, Math.PI * 2); g.clip(); g.drawImage(im, -tw / 2, -th / 2, tw, th); g.restore();
+              stamp(im, x0, y0, ang, tw, th, clipW * 0.62, false);
             }
           }
         }
@@ -423,7 +434,7 @@ function define() {
               for (const l of j.legs) { let m = 0; for (const o of j.legs) if (o !== l) m += 1 - (l.dx * o.dx + l.dy * o.dy); if (m > most) { most = m; stem = l; } }
               theta = Math.atan2(stem.dx, -stem.dy);
             }
-            g.save(); g.translate(j.x, j.y); g.rotate(theta); g.beginPath(); g.arc(0, 0, rad, 0, Math.PI * 2); g.clip(); g.drawImage(im, -tw / 2, -tw / 2, tw, tw); g.restore();
+            stamp(im, j.x, j.y, theta, tw, tw, rad * 1.15, true);
           }
         }
       } else {
