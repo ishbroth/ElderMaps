@@ -363,29 +363,18 @@ function define() {
 
       // ---- the streets: a pale kerb, the paving, a dark edge
       g.lineCap = 'round'; g.lineJoin = 'round';
-      const road = this.pattern(g, 'road', mPerPx, ox, oy), walk = this.pattern(g, 'plaza', mPerPx, ox, oy);
+      const road = this.pattern(g, 'road', mPerPx, ox, oy);
       const sorted = [...roads].sort((a, c) => c.kind - a.kind);
-      // (1) the kerb: a thin dark line where the pavement meets the sidewalk, then the sidewalk (smooth pale stone with the faintest grain), then the asphalt (the style's road texture, flattened and darkened so it reads as a road)
-      const sw = (r: Shape): number => (r.kind <= 4 ? 2.4 : r.kind <= 5 ? 1.6 : 0.6);   // (the sidewalk's width in metres, each side)
-      for (const r of sorted) { const wpx = Math.max(1.6, px(WIDTH_M[r.kind])); g.strokeStyle = 'rgba(52,42,30,0.8)'; g.lineWidth = wpx + px(2 * sw(r) + 0.5); trace(r, false); g.stroke(); }
-      for (const r of sorted) { const wpx = Math.max(1.6, px(WIDTH_M[r.kind])); g.strokeStyle = '#d3c7ae'; g.lineWidth = wpx + px(2 * sw(r)); trace(r, false); g.stroke(); }
-      if (walk) { g.globalAlpha = 0.22; for (const r of sorted) { const wpx = Math.max(1.6, px(WIDTH_M[r.kind])); g.strokeStyle = walk; g.lineWidth = wpx + px(2 * sw(r)); trace(r, false); g.stroke(); } g.globalAlpha = 1; }
-      for (const r of sorted) { const wpx = Math.max(1.6, px(WIDTH_M[r.kind])); g.strokeStyle = 'rgba(64,56,48,1)'; g.lineWidth = wpx + px(0.5); trace(r, false); g.stroke(); }
-      if (road) { g.globalAlpha = 0.3; for (const r of sorted) { const wpx = Math.max(1.4, px(WIDTH_M[r.kind])); g.strokeStyle = road; g.lineWidth = wpx; trace(r, false); g.stroke(); } g.globalAlpha = 1; }
-      // (2) the lane lines, close in: a double yellow line down the big streets, pale dashes down the middle of the ordinary ones, and a faint worn edge line
-      if (zoom >= 17) {
-        for (const r of sorted) {
-          if (r.kind > 5) continue;
-          const wpx = px(WIDTH_M[r.kind]);
-          if (r.kind <= 2) {
-            g.strokeStyle = 'rgba(232,200,96,0.9)'; g.lineWidth = Math.max(0.7, px(0.2));
-            for (const o of [-px(0.22), px(0.22)]) { g.save(); g.translate(o, 0); trace(r, false); g.stroke(); g.restore(); }
-          } else { g.strokeStyle = 'rgba(236,226,196,0.8)'; g.lineWidth = Math.max(0.7, px(0.2)); g.setLineDash([px(2.6), px(4.2)]); trace(r, false); g.stroke(); g.setLineDash([]); }
-          if (r.kind <= 4) { g.strokeStyle = 'rgba(236,226,196,0.28)'; g.lineWidth = Math.max(0.6, px(0.15)); for (const o of [-1, 1]) { g.save(); g.translate(0, 0); void o; g.restore(); } }
-          void wpx;
-        }
-      }
-      // (3) the junctions: where three or more streets meet the paving is made whole (a round patch of asphalt over the seams), and, close in, a zebra crossing is laid across each street just before it
+      // a path of this world: a verge of trodden earth and grass along each side (no kerb, no pavement), then the way itself in the style's own road texture (cobbles, packed earth, stones), the big roads wider and the lanes narrow
+      const verge = (r: Shape): number => (r.kind <= 4 ? 2.2 : 1.2);   // (metres each side)
+      for (const r of sorted) { const wpx = Math.max(1.6, px(WIDTH_M[r.kind])); g.strokeStyle = 'rgba(70,56,34,0.35)'; g.lineWidth = wpx + px(2 * verge(r) + 1.2); trace(r, false); g.stroke(); }
+      for (const r of sorted) { const wpx = Math.max(1.6, px(WIDTH_M[r.kind])); g.strokeStyle = 'rgba(112,96,62,0.55)'; g.lineWidth = wpx + px(2 * verge(r) * 0.55); trace(r, false); g.stroke(); }
+      for (const r of sorted) { const wpx = Math.max(1.6, px(WIDTH_M[r.kind])); g.strokeStyle = '#8c7959'; g.lineWidth = wpx; trace(r, false); g.stroke(); }
+      if (road) { g.globalAlpha = 0.96; for (const r of sorted) { const wpx = Math.max(1.4, px(WIDTH_M[r.kind])); g.strokeStyle = road; g.lineWidth = wpx; trace(r, false); g.stroke(); } g.globalAlpha = 1; }
+      // worn by use: a paler trodden middle on the roads people and carts take
+      if (zoom >= 16) for (const r of sorted) { if (r.kind > 4) continue; g.strokeStyle = 'rgba(206,188,148,0.14)'; g.lineWidth = Math.max(1, px(WIDTH_M[r.kind] * 0.35)); trace(r, false); g.stroke(); }
+
+      // (3) the junctions: where three or more streets meet the paving is made whole (a round patch over the seams)
       {
         const key = (x: number, y: number): string => Math.round(x * 1e5) + ',' + Math.round(y * 1e5);
         const at = new Map<string, { x: number; y: number; w: number; legs: { dx: number; dy: number; kind: number }[] }>();
@@ -401,16 +390,8 @@ function define() {
         }
         for (const j of at.values()) {
           if (j.legs.length < 3) continue;
-          g.fillStyle = 'rgba(64,56,48,1)'; g.beginPath(); g.arc(j.x, j.y, px(j.w * 0.62), 0, Math.PI * 2); g.fill();
-          if (road) { g.globalAlpha = 0.3; g.fillStyle = road; g.fill(); g.globalAlpha = 1; }
-          if (zoom < 17) continue;
-          for (const l of j.legs) {
-            const wr = WIDTH_M[l.kind], back = px(wr * 0.62 + 1.6), cx = j.x + l.dx * back, cy = j.y + l.dy * back, nx = -l.dy, ny = l.dx;
-            g.strokeStyle = 'rgba(238,232,214,0.85)'; g.lineWidth = Math.max(1, px(0.55)); g.lineCap = 'butt';
-            const n = Math.max(3, Math.floor(wr / 1.1));
-            for (let k = 0; k < n; k++) { const t = ((k + 0.5) / n - 0.5) * px(wr * 0.9); g.beginPath(); g.moveTo(cx + nx * t - l.dx * px(1.1), cy + ny * t - l.dy * px(1.1)); g.lineTo(cx + nx * t + l.dx * px(1.1), cy + ny * t + l.dy * px(1.1)); g.stroke(); }
-            g.lineCap = 'round';
-          }
+          g.fillStyle = '#8c7959'; g.beginPath(); g.arc(j.x, j.y, px(j.w * 0.62), 0, Math.PI * 2); g.fill();
+          if (road) { g.globalAlpha = 0.92; g.fillStyle = road; g.fill(); g.globalAlpha = 1; }
         }
       }
 
