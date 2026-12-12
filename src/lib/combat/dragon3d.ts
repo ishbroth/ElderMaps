@@ -33,7 +33,7 @@ async function load(): Promise<void> {
     const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, premultipliedAlpha: true });
     renderer.setPixelRatio(1); renderer.setSize(SIZE, SIZE, false); renderer.setClearColor(0x000000, 0);
     renderer.outputColorSpace = T.SRGBColorSpace; renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.5;
-    const scene = new T.Scene(), camera = new T.PerspectiveCamera(30, 1, 0.1, 100); camera.position.set(0, 0, 4.6);
+    const scene = new T.Scene(), camera = new T.PerspectiveCamera(30, 1, 0.1, 100); camera.position.set(0, 0, 6.4);
     scene.add(new T.HemisphereLight(0xffe8d0, 0x6a5a78, 3.4));
     const sun = new T.DirectionalLight(0xfff0dd, 4.2); sun.position.set(-2, 3, 3); scene.add(sun);
     const rim = new T.DirectionalLight(0x9fb4ff, 0.8); rim.position.set(3, 1, -2); scene.add(rim);
@@ -54,7 +54,7 @@ async function load(): Promise<void> {
       g.setIndex(keep); g.deleteAttribute('normal'); g = mergeVertices(g, 1e-4); g.computeVertexNormals(); m.geometry = g;
       const mat = m.material as import('three').MeshStandardMaterial; mat.side = T.DoubleSide; mat.metalness = 0.12;
       const img = mat.map?.image as CanvasImageSource & { width: number; height: number } | undefined;
-      if (img) detail(T, mat, img);
+      if (img) { const v = detail(T, mat, img); if (v) SKINS.set(m, v); }
     }
     const box = new T.Box3().setFromObject(gltf.scene), sz = box.getSize(new T.Vector3()), c = box.getCenter(new T.Vector3());
     gltf.scene.position.sub(c); const base = 2.2 / Math.max(sz.x, sz.y, sz.z); root.scale.setScalar(base); root.add(gltf.scene);
@@ -64,9 +64,10 @@ async function load(): Promise<void> {
 }
 
 /** Detail from the painted texture itself: relief where the paint is light (scales, wing veins), firmer colour, and a shine that follows the scales. */
-function detail(T: THREE, mat: import('three').MeshStandardMaterial, img: CanvasImageSource & { width: number; height: number }) {
+const SKINS = new WeakMap<object, { fire: import('three').MeshStandardMaterial; ice: import('three').MeshStandardMaterial }>();
+function detail(T: THREE, mat: import('three').MeshStandardMaterial, img: CanvasImageSource & { width: number; height: number }): { fire: import('three').MeshStandardMaterial; ice: import('three').MeshStandardMaterial } | null {
   const w = img.width, h = img.height, cv = document.createElement('canvas'); cv.width = w; cv.height = h;
-  const g = cv.getContext('2d', { willReadFrequently: true }); if (!g) return;
+  const g = cv.getContext('2d', { willReadFrequently: true }); if (!g) return null;
   g.drawImage(img, 0, 0);
   const src = g.getImageData(0, 0, w, h), lum = new Float32Array(w * h);
   for (let i = 0; i < w * h; i++) lum[i] = (0.3 * src.data[i * 4] + 0.59 * src.data[i * 4 + 1] + 0.11 * src.data[i * 4 + 2]) / 255;
@@ -78,18 +79,37 @@ function detail(T: THREE, mat: import('three').MeshStandardMaterial, img: Canvas
     const d = lum[i] - soft[i], v = Math.max(0, Math.min(1, 0.5 + d * 5.5 + (lum[i] - 0.3) * 0.6));
     bump.data[i * 4] = bump.data[i * 4 + 1] = bump.data[i * 4 + 2] = v * 255; bump.data[i * 4 + 3] = 255;
     const r = Math.max(0.28, Math.min(0.95, 0.95 - lum[i] * 1.1)); rough.data[i * 4] = rough.data[i * 4 + 1] = rough.data[i * 4 + 2] = r * 255; rough.data[i * 4 + 3] = 255;
-    for (let k = 0; k < 3; k++) { let c = src.data[i * 4 + k] / 255; c = (c - 0.35) * 1.35 + 0.35; col.data[i * 4 + k] = Math.max(0, Math.min(255, c * 255 * 1.12)); } col.data[i * 4 + 3] = 255;
+    // more colour: a firmer contrast and a richer tone
+    const lm = lum[i];
+    for (let k = 0; k < 3; k++) { let c = src.data[i * 4 + k] / 255; c = (c - 0.35) * 1.35 + 0.35; c = lm + (c - lm) * 1.3; col.data[i * 4 + k] = Math.max(0, Math.min(255, c * 255 * 1.12)); } col.data[i * 4 + 3] = 255;
   }
+  // the glow under the skin: faint veins in the creases between the scales (where the paint is darker than round about), and the eyes (the red of the paint), in fire or in frost
+  const eyeAt = (i: number): boolean => { const r = src.data[i * 4], gg = src.data[i * 4 + 1]; return r > 185 && gg < 115 && r - gg > 85; };
+  const glow = (rgb: [number, number, number], iceEyes: boolean) => {
+    const em = g.createImageData(w, h), cc = g.createImageData(w, h); cc.data.set(col.data);
+    for (let i = 0; i < w * h; i++) {
+      const crease = Math.max(0, Math.min(1, (soft[i] - lum[i] - 0.03) * 8));
+      const eye = eyeAt(i);
+      const k = eye ? 1 : crease * 0.3;
+      em.data[i * 4] = rgb[0] * k; em.data[i * 4 + 1] = rgb[1] * k; em.data[i * 4 + 2] = rgb[2] * k; em.data[i * 4 + 3] = 255;
+      if (eye && iceEyes) { cc.data[i * 4] = 120; cc.data[i * 4 + 1] = 200; cc.data[i * 4 + 2] = 255; }
+    }
+    return { em, cc };
+  };
+  const make = (v: { em: ImageData; cc: ImageData }, m: import('three').MeshStandardMaterial) => { const cm = mk(v.cc); cm.colorSpace = T.SRGBColorSpace; m.map = cm; const e2 = mk(v.em); e2.colorSpace = T.SRGBColorSpace; m.emissiveMap = e2; m.emissive = new T.Color(1, 1, 1); m.emissiveIntensity = 1; m.needsUpdate = true; };
   const mk = (data: ImageData) => { const c2 = document.createElement('canvas'); c2.width = w; c2.height = h; c2.getContext('2d')?.putImageData(data, 0, 0); const t = new T.CanvasTexture(c2); t.flipY = false; t.wrapS = t.wrapT = T.RepeatWrapping; return t; };
   mat.bumpMap = mk(bump); mat.bumpScale = 3.2; mat.roughnessMap = mk(rough); mat.roughness = 1;
-  const cm = mk(col); cm.colorSpace = T.SRGBColorSpace; mat.map = cm; mat.needsUpdate = true;
+  const iceMat = mat.clone();
+  make(glow([255, 112, 36], false), mat); make(glow([110, 190, 255], true), iceMat);
+  return { fire: mat, ice: iceMat };
 }
 
 interface Pose { yaw: number; pitch: number; roll: number; flap: number; tail: number; neck: number; thrust: number; headYaw: number; scale: number }
 const REST: Pose = { yaw: 0, pitch: 0.15, roll: 0, flap: 0.2, tail: 0, neck: 0, thrust: 0, headYaw: 0, scale: 0.8 };
 let lastDeformKey = 'none';
 /** Bends the wings, tail, neck and head into the pose, and draws it (to the spare canvas). */
-function render(p: Parts, q: Pose): void {
+function render(p: Parts, q: Pose, element: 'fire' | 'ice', time: number): void {
+  for (const { m } of p.flap) { const v = SKINS.get(m); if (v) { const mm = element === 'ice' ? v.ice : v.fire; m.material = mm; mm.emissiveIntensity = 0.85 + 0.25 * Math.sin(time * 1.7); } }
   const key = [q.flap, q.tail, q.neck, q.thrust, q.headYaw].map((v) => v.toFixed(3)).join() + (lastDeformKey === 'none' ? 'first' : '');
   if (key !== lastDeformKey) {
     lastDeformKey = key;
@@ -103,8 +123,8 @@ function render(p: Parts, q: Pose): void {
         if (q.tail) { const wt = sm(-0.08, -0.5, z); if (wt > 0) { const th2 = q.tail * wt, dz = z + 0.08; const nx = x * Math.cos(th2) + dz * Math.sin(th2), nz = -x * Math.sin(th2) + dz * Math.cos(th2); x = nx; zz = nz - 0.08; } }
         if (q.neck || q.thrust || q.headYaw) { const wn = sm(0.12, 0.42, z); if (wn > 0) { const th3 = (q.neck || 0) * wn, dy = y - 0.1, dz2 = z - 0.12; y = 0.1 + dy * Math.cos(th3) - dz2 * Math.sin(th3); zz = 0.12 + dy * Math.sin(th3) + dz2 * Math.cos(th3) + (q.thrust || 0) * wn; const th4 = (q.headYaw || 0) * wn, nx2 = x * Math.cos(th4) + (zz - 0.12) * Math.sin(th4); zz = -x * Math.sin(th4) + (zz - 0.12) * Math.cos(th4) + 0.12; x = nx2; } }
         // the front pair of legs is folded up into the belly (the model has four legs besides its wing arms: a dragon with two legs and wings), and the middle of the body is slimmed
-        { const wz = sm(0.02, 0.16, zz), wy = sm(-0.07, -0.13, y), w2 = wz * wy; if (w2 > 0) { y += (-0.07 - y) * 0.95 * w2; x *= 1 - 0.475 * w2; } }
-        if (Math.abs(x) < 0.26 && y < 0.07) x *= 1 - 0.22 * sm(-0.32, -0.05, zz) * sm(0.34, 0.1, zz) * (1 - sm(0.12, 0.26, Math.abs(x)));
+        { const wz = sm(0.02, 0.16, zz), wy = sm(-0.07, -0.13, y), w2 = wz * wy; if (w2 > 0) { y += (-0.07 - y) * 0.62 * w2; } }
+        if (Math.abs(x) < 0.26 && y < 0.07) x *= 1 - 0.07 * sm(-0.32, -0.05, zz) * sm(0.34, 0.1, zz) * (1 - sm(0.12, 0.26, Math.abs(x)));
         pa.setXYZ(i, x, y, zz);
       }
       pa.needsUpdate = true; m.geometry.computeVertexNormals();
@@ -182,8 +202,8 @@ function draw3d(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, W: number, H: 
   const cur = st.pose;
   { const dy = wrap(want.pose.yaw - cur.yaw), lim = (s.mode === 'circle' ? 1.6 : 4) * dt; cur.yaw += Math.max(-lim, Math.min(lim, dy * k)); }
   for (const f of ['pitch', 'roll', 'flap', 'tail', 'neck', 'thrust', 'headYaw', 'scale'] as const) cur[f] += (want.pose[f] - cur[f]) * Math.min(1, dt * (f === 'flap' ? 14 : want.rate));
-  render(p, cur);
-  const hgt = g.heightOf(e) * H, D = hgt * (s.mode === 'hover' || s.mode === 'swoop' ? 2.0 : 2.1), x = e.u * W, base = (e.v - e.lift) * H;
+  render(p, cur, s.element ?? 'fire', time);
+  const hgt = g.heightOf(e) * H, D = hgt * (s.mode === 'hover' || s.mode === 'swoop' ? 2.0 : 2.1) * (6.4 / 4.6), x = e.u * W, base = (e.v - e.lift) * H;
   ctx.save();
   if (e.hurt > 0 && Math.floor(e.hurt * 40) % 2 === 0) ctx.globalAlpha = 0.65;
   if (!(e as { noShadow?: boolean }).noShadow) { ctx.fillStyle = 'rgba(0,0,0,0.32)'; ctx.beginPath(); ctx.ellipse(x, e.v * H, D * 0.3, hgt * 0.06, 0, 0, Math.PI * 2); ctx.fill(); }

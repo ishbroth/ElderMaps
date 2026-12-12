@@ -49,10 +49,17 @@ const GROUP: Record<string, string> = {
 };
 const loaded = new Map<string, AudioBuffer | null>();
 /** A tap on a mark of the map you are already on: no whoosh, only the little bump in the hand (the same one the rest of the map uses) and, if there is one, the sound of what the place is. */
-export function pinTap(kind: string, pic?: string): void {
+/** What a place's NAME says it is, for the sound it makes: an airport is the beat of great wings, a bridge a horse trotting over it, and a museum, a school, a library or a college a "shhh" over a low din. */
+const BY_NAME: [RegExp, string][] = [
+  [/(airport|airfield|aeropuerto|a[ée]roport|flughafen|aerodrome)/i, 'airport'],
+  [/(^|[^a-z])(bridge|pont|puente)([^a-z]|$)|br[üu]cke/i, 'village'],
+  [/(museum|gallery|library|bibliothe|biblioteca|school|college|universit|academy|institute|observatory|archive)/i, 'museum'],
+];
+export function pinTap(kind: string, pic?: string, name?: string): void {
   buzz('tap');
   if (!sfxOn()) return;
-  const group = (pic && GROUP[pic]) || GROUP[kind];
+  const named = name ? BY_NAME.find(([re]) => re.test(name))?.[1] : undefined;
+  const group = named ?? ((pic && GROUP[pic]) || GROUP[kind]);
   if (!group) return;
   const c = audio(); if (!c) return;
   const play = (b: AudioBuffer): void => { const src = c.createBufferSource(); src.buffer = b; const g = c.createGain(); g.gain.value = 0.55; src.connect(g); g.connect(c.destination); src.start(); };

@@ -235,7 +235,7 @@ function whyNotStairsOn(v: VaultHome, level: number, col: number, row: number, d
   // the other end opens the opposite way, onto the cell on the far side: at the very edge of the vault there is none, and a straight flight would end in the edge with no room to turn
   const away = FACE_STEP[OPPOSITE[face]];
   const beyond = [col + away[0], row + away[1]];
-  if (beyond[0] < 0 || beyond[0] >= COLS || beyond[1] < 0 || beyond[1] >= ROWS) return 'A straight stairwell facing this way would run into the edge of the house on the other level: choose the U-shaped one, which turns back';
+  if (beyond[0] < 0 || beyond[0] >= COLS || beyond[1] < 0 || beyond[1] >= ROWS) return 'A straight stairwell facing this way would run into the edge of the house on the other level: choose the spiral one, which returns you in the direction whence you came';
   if (roomAt(v, other, col, row)) return `There is already a room ${dir === 'down' ? 'over' : 'under'} it`;
   if (isDoorCell(v, other, col, row)) return 'That is the wall with the front door on the ground floor: it stays clear';
   // at the other end the corridor picks up from the opposite side: nothing may be beside it on the other three
@@ -617,7 +617,7 @@ export type Action<T> = { ok: true; vault: VaultHome; cost: number; /** The exac
 export function applyBuild(v: VaultHome, type: RoomType, level: number, col: number, row: number, now: number, dir: StairDir = 'down', shape: StairShape = 'straight', side?: Face, vertical = false): Action<unknown> {
   if (!ROOM_DEFS.some((d) => d.id === type)) return { ok: false, reason: 'No such room' };
   if (dir !== 'up' && dir !== 'down') return { ok: false, reason: 'Up or down?' };
-  if (shape !== 'straight' && shape !== 'u') return { ok: false, reason: 'Straight or U?' };
+  if (shape !== 'straight' && shape !== 'u') return { ok: false, reason: 'Straight or spiral?' };
   if (side !== undefined && !(side in FACE_STEP)) return { ok: false, reason: 'Which side?' };
   const turned = vertical === true && roomDef(type).slots > 1;
   const why = whyNotBuild(v, type, level, col, row, type === 'stairs' ? dir : undefined, type === 'stairs' ? shape : undefined, type === 'stairs' ? side : undefined, turned);

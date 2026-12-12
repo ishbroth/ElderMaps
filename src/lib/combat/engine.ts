@@ -83,7 +83,7 @@ export interface Enemy {
   lift: number;
   /** A dragon in the sky of a city picture: circling far off, swooping in close and pausing to strike, then back up. */
   sky?: {
-    mode: 'circle' | 'swoop' | 'hover' | 'retreat'; t: number; next: number; baseV: number; hit: number; attacking: boolean; /** 0 to 1: how far the head has come out of the picture at the player (the bite). */ bite: number;
+    mode: 'circle' | 'swoop' | 'hover' | 'retreat'; t: number; next: number; baseV: number; hit: number; attacking: boolean; /** 0 to 1: how far the head has come out of the picture at the player (the bite). */ bite: number; /** Whether it is a fire dragon or a frost one for good (its breath, its eyes and the glow in its skin), and whether it still owes the city a breath on its way round. */ element?: 'fire' | 'ice'; owed?: boolean;
     /** The attack under way while it hovers close: a bite (the head comes in, tilts, opens and snaps), a tail whip (it turns and lashes) or a breath (the head comes in and blasts). */
     atk?: 'bite' | 'tail' | 'breath' | null; /** Seconds into that attack. */ atkT?: number; /** What a breath is made of. */ kind?: 'fire' | 'ice'; /** The attack before this one (never the same twice running). */ last?: string; /** Seconds before the next attack. */ cool?: number; /** The blow of this attack has landed. */ dealt?: boolean;
     /** Breathing fire or frost down onto the city while it circles far off (for show): its kind and the seconds it has been going, and when the next is. */
@@ -542,7 +542,7 @@ export class Game {
   private spawn(type: EnemyType, boss: boolean) {
     if (this.dragonSky && type.id === 'dragon') {
       const v = Math.max(0.12, Math.min(0.5, this.dragonSky.v * 0.5));
-      this.enemies.push({ id: this.nextId++, type, boss: true, u0: 0.5, v0: v, toU: 0.5, u: 0.5, v, p: 0.12, travel: 1, hp: Math.max(40, Math.round(type.hp * 1.4 * this.strength * this.easyBoss)), maxHp: Math.max(40, Math.round(type.hp * 1.4 * this.strength * this.easyBoss)), state: 'walking', t: 0, hurt: 0, phase: 0, exit: 1, chill: 0, gait: 0, lift: 0, hold: HOLD, run: 0, sky: { mode: 'circle', t: 0, next: 7 + this.random() * 4.5, baseV: v, hit: 0, attacking: false, bite: 0 } });
+      this.enemies.push({ id: this.nextId++, type, boss: true, u0: 0.5, v0: v, toU: 0.5, u: 0.5, v, p: 0.12, travel: 1, hp: Math.max(40, Math.round(type.hp * 1.4 * this.strength * this.easyBoss)), maxHp: Math.max(40, Math.round(type.hp * 1.4 * this.strength * this.easyBoss)), state: 'walking', t: 0, hurt: 0, phase: 0, exit: 1, chill: 0, gait: 0, lift: 0, hold: HOLD, run: 0, sky: { mode: 'circle', t: 0, next: 7 + this.random() * 4.5, baseV: v, hit: 0, attacking: false, bite: 0, element: this.random() < 0.5 ? 'fire' : 'ice', owed: true } });
       return;
     }
     const pts = this.spawns.points;
@@ -588,7 +588,7 @@ export class Game {
       e.p += (r.p - e.p) * k; e.u += (r.u - e.u) * k; e.v += (r.v - e.v) * k;
       // now and then it breathes fire or frost down onto the city, for show
       if (s.far) { s.far.t += dt; if (s.far.t >= 2.8) { s.far = null; s.nextFar = s.t + 1.5 + this.random() * 2; } }
-      else if (s.t >= (s.nextFar ?? 1.2) && s.next - s.t > 2.6 && Math.abs(Math.cos(s.ph)) > 0.9) s.far = { kind: this.random() < 0.5 ? 'fire' : 'ice', t: 0 };
+      else if (((s.t >= (s.nextFar ?? 1.2) && s.next - s.t > 2.6) || s.owed) && Math.abs(Math.cos(s.ph)) > 0.9) { s.far = { kind: s.element ?? 'fire', t: 0 }; s.owed = false; }
       if (s.t >= s.next && !s.far && (Math.cos(s.ph) < -0.55 || s.t >= s.next + 5)) { s.mode = 'swoop'; s.t = 0; s.far = null; s.p0 = e.p; s.dv = e.v - (s.baseV + (0.84 - s.baseV) * ((e.p - 0.12) / 0.74)); }
     } else if (s.mode === 'swoop') {
       e.p = Math.min(0.86, e.p + dt / 3);
@@ -602,7 +602,7 @@ export class Game {
         s.cool = (s.cool ?? 0.7) - dt;
         if (s.cool <= 0) {
           const options = (['bite', 'tail', 'breath'] as const).filter((k) => k !== s.last);
-          s.atk = options[Math.floor(this.random() * options.length)]; s.atkT = 0; s.dealt = false; s.last = s.atk; s.kind = this.random() < 0.5 ? 'fire' : 'ice'; if (s.atk !== 'breath') this.onSfx?.('dragon-' + s.atk);
+          s.atk = options[Math.floor(this.random() * options.length)]; s.atkT = 0; s.dealt = false; s.last = s.atk; s.kind = s.element ?? 'fire'; if (s.atk !== 'breath') this.onSfx?.('dragon-' + s.atk);
         }
       } else {
         s.atkT = (s.atkT ?? 0) + dt;
@@ -630,7 +630,7 @@ export class Game {
       const q = prog * prog * (3 - 2 * prog);
       const vLine = s.baseV + (0.84 - s.baseV) * ((e.p - 0.12) / 0.74);
       e.v = lerpN(vLine, r.v, q * q); e.u = lerpN(s.u0 ?? 0.5, r.u, q);
-      if (e.p <= r.p + 0.002) { s.mode = 'circle'; s.t = 0; s.next = 9 + this.random() * 5; }
+      if (e.p <= r.p + 0.002) { s.mode = 'circle'; s.t = 0; s.next = 9 + this.random() * 5; s.owed = true; }
     }
   }
 
