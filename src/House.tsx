@@ -48,7 +48,7 @@ const TALL: Record<string, number> = { coatrack: 1.4, bookshelf: 1.28, chinacabi
 /** The styles whose stairwells are painted pictures (public/house/<style>/stair-*.webp, made by _tools/gen-stair-art.mjs); the others keep the drawn stairwell until theirs are painted. */
 const PAINTED_STAIRS = new Set<string>(['altmer', 'argonian', 'bosmer', 'breton', 'dwarven', 'hlaalu', 'imperial', 'khajiit', 'nordic', 'oblivion', 'orcish', 'redguard', 'redoran', 'telvanni', 'velothi']);
 /** The grand styles whose U-shaped stairwell is a W: a broad middle flight that splits into a flight down each side. */
-const W_STYLES = new Set(['telvanni', 'altmer', 'imperial', 'bosmer', 'breton']);
+const W_STYLES = new Set(['telvanni', 'altmer', 'imperial', 'bosmer', 'breton', 'dwarven']);
 /** The scale the stair pictures were painted at (pixels to an engine unit) and where the floor's back corner is in each. */
 const STAIR_PIC = { corridor: { s: 4.3, A: [311, 232] }, u: { s: 400 / (KX * CELL), A: [512, 330] } } as const;
 const SMALL = new Set(['stairs', 'hallway']);   // (every room has the same floor now: only the passages are small)
