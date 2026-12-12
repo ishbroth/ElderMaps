@@ -11,9 +11,11 @@ export default function HoldsButton({ hold, onHold }: { hold: Hold; onHold: (h: 
   const step = (d: number) => onHold(ORDER[(at + d + ORDER.length) % ORDER.length]);
   return (
     <div className={'em-holds' + (hold !== 'all' ? ' lit' : '')} role="group" aria-label="Holds: choose a realm to light up on the map">
-      <button type="button" className="em-holds-step" aria-label="Previous realm" onClick={() => step(-1)}>▲</button>
       <div className="em-holds-label" aria-live="polite">Holds: {label}</div>
-      <button type="button" className="em-holds-step" aria-label="Next realm" onClick={() => step(1)}>▼</button>
+      <div className="em-holds-arrows">
+        <button type="button" className="em-holds-step" aria-label="Previous realm" onClick={() => step(-1)}>▲</button>
+        <button type="button" className="em-holds-step" aria-label="Next realm" onClick={() => step(1)}>▼</button>
+      </div>
     </div>
   );
 }

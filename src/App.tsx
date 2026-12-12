@@ -60,6 +60,7 @@ import { loadWorld, type Metro, type World } from './lib/world';
 import TornFrame from './TornFrame';
 import TintLayer from './TintLayer';
 import HoldsButton, { type Hold } from './HoldsButton';
+import AppBar from './AppBar';
 import { loadStyleMap, PROVINCE_OF_STYLE, styleOfSpot, type StyleMap } from './lib/styleMap';
 
 /** One thing on the map that can be picked. */
@@ -1854,6 +1855,7 @@ export default function App() {
         {accountOpen && !trip && <AccountModal account={account} auto={accountAuto} onClose={() => { setAccountOpen(false); setAccountAuto(false); }} />}
         <FaceIdOffer />
         {promo && <CrossPromo onClose={() => setPromo(false)} />}
+        <AppBar />
         {giftNote && <a className="em-gift" href={storeUrl()} target="_blank" rel="noreferrer">DOWNLOAD THE APP AND GET 500 FREE SEPTIMS</a>}
         <RatePrompt quiet={!!trip || accountOpen || houseOpen || shopOpen || buyOpen || !!viewing} />
         <XpPopups />

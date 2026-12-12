@@ -45,12 +45,16 @@ async function load(): Promise<void> {
       let g = m.geometry; const pos = g.attributes.position, n = pos.count, idx = g.index ? Array.from(g.index.array) : Array.from({ length: n }, (_, i) => i);
       const rep = new Map<string, number>(), parent = new Int32Array(n);
       for (let i = 0; i < n; i++) { const k = Math.round(pos.getX(i) * 4000) + ',' + Math.round(pos.getY(i) * 4000) + ',' + Math.round(pos.getZ(i) * 4000); const r = rep.get(k); if (r !== undefined) parent[i] = r; else { rep.set(k, i); parent[i] = i; } }
+      const weld = Int32Array.from(parent);
       const find = (a: number): number => { while (parent[a] !== a) { parent[a] = parent[parent[a]]; a = parent[a]; } return a; };
       for (let t = 0; t < idx.length; t += 3) { const a = find(idx[t]); for (const o of [idx[t + 1], idx[t + 2]]) { const b = find(o); if (a !== b) parent[b] = a; } }
       const size = new Map<number, number>(); for (let t = 0; t < idx.length; t += 3) { const r = find(idx[t]); size.set(r, (size.get(r) ?? 0) + 1); }
       const order = [...size.entries()].sort((a, b) => b[1] - a[1]), biggest = order[0][1];
       const hideRoots = new Set(order.filter(([, c], i) => HIDE.has(i) || c < biggest * 0.04).map(([r]) => r));
-      const keep: number[] = []; for (let t = 0; t < idx.length; t += 3) if (!hideRoots.has(find(idx[t]))) keep.push(idx[t], idx[t + 1], idx[t + 2]);
+      // the front pair of legs is taken off altogether (a dragon's wings are its arms): the triangles of the lower leg, in front of the middle of the body, and then any scrap left loose by it
+      const leg = (v: number): boolean => pos.getY(v) < -0.13 && pos.getZ(v) > 0 && pos.getZ(v) < 0.34 && Math.abs(pos.getX(v)) > 0.07;
+      let keep: number[] = []; for (let t = 0; t < idx.length; t += 3) if (!hideRoots.has(find(idx[t])) && !(leg(idx[t]) && leg(idx[t + 1]) && leg(idx[t + 2]))) keep.push(idx[t], idx[t + 1], idx[t + 2]);
+      { const p2 = Int32Array.from(weld); const f2 = (a: number): number => { while (p2[a] !== a) { p2[a] = p2[p2[a]]; a = p2[a]; } return a; }; for (let t = 0; t < keep.length; t += 3) { const a = f2(keep[t]); for (const o of [keep[t + 1], keep[t + 2]]) { const b = f2(o); if (a !== b) p2[b] = a; } } const sz = new Map<number, number>(); for (let t = 0; t < keep.length; t += 3) { const r = f2(keep[t]); sz.set(r, (sz.get(r) ?? 0) + 1); } const big = Math.max(...sz.values()); const k2: number[] = []; for (let t = 0; t < keep.length; t += 3) if ((sz.get(f2(keep[t])) ?? 0) >= big * 0.04) k2.push(keep[t], keep[t + 1], keep[t + 2]); keep = k2; }
       g.setIndex(keep); g.deleteAttribute('normal'); g = mergeVertices(g, 1e-4); g.computeVertexNormals(); m.geometry = g;
       const mat = m.material as import('three').MeshStandardMaterial; mat.side = T.DoubleSide; mat.metalness = 0.12;
       const img = mat.map?.image as CanvasImageSource & { width: number; height: number } | undefined;
@@ -122,8 +126,8 @@ function render(p: Parts, q: Pose, element: 'fire' | 'ice', time: number): void 
         if (w > 0 && q.flap !== 0) { const th = q.flap * w * side, dx = x - side * SHOULDER.x0, dy = y - SHOULDER.y0; x = side * SHOULDER.x0 + dx * Math.cos(th) - dy * Math.sin(th); y = SHOULDER.y0 + dx * Math.sin(th) + dy * Math.cos(th); }
         if (q.tail) { const wt = sm(-0.08, -0.5, z); if (wt > 0) { const th2 = q.tail * wt, dz = z + 0.08; const nx = x * Math.cos(th2) + dz * Math.sin(th2), nz = -x * Math.sin(th2) + dz * Math.cos(th2); x = nx; zz = nz - 0.08; } }
         if (q.neck || q.thrust || q.headYaw) { const wn = sm(0.12, 0.42, z); if (wn > 0) { const th3 = (q.neck || 0) * wn, dy = y - 0.1, dz2 = z - 0.12; y = 0.1 + dy * Math.cos(th3) - dz2 * Math.sin(th3); zz = 0.12 + dy * Math.sin(th3) + dz2 * Math.cos(th3) + (q.thrust || 0) * wn; const th4 = (q.headYaw || 0) * wn, nx2 = x * Math.cos(th4) + (zz - 0.12) * Math.sin(th4); zz = -x * Math.sin(th4) + (zz - 0.12) * Math.cos(th4) + 0.12; x = nx2; } }
-        // the front pair of legs is folded up into the belly (the model has four legs besides its wing arms: a dragon with two legs and wings), and the middle of the body is slimmed
-        { const wz = sm(0.02, 0.16, zz), wy = sm(-0.07, -0.13, y), w2 = wz * wy; if (w2 > 0) { y += (-0.07 - y) * 0.62 * w2; } }
+        // the middle of the body is slimmed a little (the front legs are not in the model any more: see where it is loaded)
+        
         if (Math.abs(x) < 0.26 && y < 0.07) x *= 1 - 0.07 * sm(-0.32, -0.05, zz) * sm(0.34, 0.1, zz) * (1 - sm(0.12, 0.26, Math.abs(x)));
         pa.setXYZ(i, x, y, zz);
       }

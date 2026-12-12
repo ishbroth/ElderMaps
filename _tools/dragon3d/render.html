@@ -37,8 +37,9 @@ for (const m of meshes) {
   info.pieces = order.map(([, c], i) => ({ i, tris: c.tris, min: c.min.map((v) => +v.toFixed(2)), max: c.max.map((v) => +v.toFixed(2)) }));
   const hideRoots = new Set(order.filter((_, i) => hide.has(i)).map(([r]) => r));
   const keepTris = []; let dropped = 0;
-  for (let t = 0; t < idx.length; t += 3) { const cut = params.get('cut') ? params.get('cut').split(',').map(Number) : null; const cy = cut ? (pos.getY(idx[t]) + pos.getY(idx[t + 1]) + pos.getY(idx[t + 2])) / 3 : 0, cz = cut ? (pos.getZ(idx[t]) + pos.getZ(idx[t + 1]) + pos.getZ(idx[t + 2])) / 3 : 0, inCut = cut && cy < cut[0] && cz > cut[1];
-  if (!inCut && size.get(find(idx[t])) >= biggest * keepFraction && !hideRoots.has(find(idx[t]))) keepTris.push(idx[t], idx[t + 1], idx[t + 2]); else dropped++; }
+  for (let t = 0; t < idx.length; t += 3) { const fz = params.get('fz') ? params.get('fz').split(',').map(Number) : null; const inFz = (v) => fz && pos.getY(v) < fz[0] && pos.getZ(v) > fz[1] && pos.getZ(v) < fz[2] && Math.abs(pos.getX(v)) > fz[3]; const dropFz = fz && inFz(idx[t]) && inFz(idx[t + 1]) && inFz(idx[t + 2]);
+  const cut = params.get('cut') ? params.get('cut').split(',').map(Number) : null; const cy = cut ? (pos.getY(idx[t]) + pos.getY(idx[t + 1]) + pos.getY(idx[t + 2])) / 3 : 0, cz = cut ? (pos.getZ(idx[t]) + pos.getZ(idx[t + 1]) + pos.getZ(idx[t + 2])) / 3 : 0, inCut = cut && cy < cut[0] && cz > cut[1];
+  if (!dropFz && !inCut && size.get(find(idx[t])) >= biggest * keepFraction && !hideRoots.has(find(idx[t]))) keepTris.push(idx[t], idx[t + 1], idx[t + 2]); else dropped++; }
   g.setIndex(keepTris);
   // smooth shading: the facets of the wings are the mesh's, not the dragon's (vertices at one place are joined, and the normals are worked out across them)
   g.deleteAttribute('normal'); m.geometry = mergeVertices(g, 1e-4); m.geometry.computeVertexNormals();
@@ -95,6 +96,7 @@ function flapBy(flap, q = {}) {
       let zz = z;
       if (q.tail) { const wt = sm(-0.08, -0.5, z); if (wt > 0) { const th2 = q.tail * wt, dz = z + 0.08; const nx = x * Math.cos(th2) + dz * Math.sin(th2), nz = -x * Math.sin(th2) + dz * Math.cos(th2); x = nx; zz = nz - 0.08; } }
       if (q.neck || q.thrust || q.headYaw) { const wn = sm(0.12, 0.42, z); if (wn > 0) { const th3 = (q.neck || 0) * wn, dy = y - 0.1, dz2 = z - 0.12; const ny = 0.1 + dy * Math.cos(th3) - dz2 * Math.sin(th3), nz2 = 0.12 + dy * Math.sin(th3) + dz2 * Math.cos(th3); y = ny; zz = nz2 + (q.thrust || 0) * wn; const th4 = (q.headYaw || 0) * wn; const nx2 = x * Math.cos(th4) + (zz - 0.12) * Math.sin(th4); zz = -x * Math.sin(th4) + (zz - 0.12) * Math.cos(th4) + 0.12; x = nx2; } }
+      { const fl = Number(params.get('fl') || 0); if (fl > 0) { const w = sm(-0.09, -0.13, y) * sm(0.0, 0.06, zz) * (1 - sm(0.2, 0.3, zz)) * sm(0.04, 0.1, Math.abs(x)); if (w > 0) { y += (-0.02 - y) * fl * w; x *= 1 - 0.7 * fl * w; } } }
       { const lg = Number(params.get('legs') || 0); if (lg > 0) { const wz = sm(0.02, 0.16, zz), wy = sm(-0.07, -0.13, y); const w2 = wz * wy; if (w2 > 0) { y = y + (-0.07 - y) * lg * w2; x = x * (1 - 0.5 * lg * w2); } } }
       { const sk = Number(params.get('slim') || 0); if (sk > 0 && Math.abs(x) < 0.26 && y < 0.07) { const wb = sm(-0.32, -0.05, zz) * sm(0.34, 0.1, zz) * (1 - sm(0.12, 0.26, Math.abs(x))); x = x * (1 - sk * wb); } }
       pa.setXYZ(i, x, y, zz);

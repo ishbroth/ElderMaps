@@ -1386,3 +1386,18 @@ button { font: inherit; }
 .em-holds .em-holds-step { width: 30px; padding: 0; border: 0; background: transparent; color: inherit; font-size: 11px; cursor: pointer; touch-action: manipulation; }
 .em-holds .em-holds-step:active { background: rgba(255, 255, 255, 0.16); }
 .em-holds.lit { background: var(--sky-ink, #f2f2ee); color: var(--sky-on, #0c1014); border-color: var(--sky-ink, #f2f2ee); }
+
+/* the Holds selector: the two arrows one above the other at the right of the words, as in the building game's picker */
+.em-holds .em-holds-label { min-width: 0; padding: 0 8px 0 12px; }
+.em-holds .em-holds-arrows { display: flex; flex-direction: column; width: 26px; border-left: 1px solid rgba(201, 194, 176, 0.45); }
+.em-holds.lit .em-holds-arrows { border-left-color: rgba(12, 16, 20, 0.35); }
+.em-holds .em-holds-arrows .em-holds-step { flex: 1; width: 100%; height: 50%; font-size: 9px; line-height: 1; }
+.em-holds .em-holds-arrows .em-holds-step + .em-holds-step { border-top: 1px solid rgba(201, 194, 176, 0.25); }
+
+/* the first-glimpsed line on a picture: small, in capitals, never larger than the credit line under it, wherever the picture is shown (it was left unsized where a computer's browser had a larger minimum text size) */
+.em-reveal-frame .em-discovered-by { position: absolute !important; left: 4px !important; right: auto !important; top: auto !important; bottom: 3px !important; width: auto !important; margin: 0 !important; text-align: left !important; font-size: 7px !important; line-height: 1.1 !important; letter-spacing: 0.5px !important; text-transform: uppercase; }
+
+/* the invitation to the app, on the website only */
+.em-appbar { position: fixed; left: 0; right: 0; top: 0; z-index: 400; display: flex; align-items: center; justify-content: center; gap: 12px; padding: calc(env(safe-area-inset-top) + 9px) 44px 9px 14px; background: #050607; color: #f2f2ee; border-bottom: 1px solid rgba(201, 194, 176, 0.6); font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; text-align: center; }
+.em-appbar a { color: #f2d98a; text-decoration: underline; white-space: nowrap; }
+.em-appbar button { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); width: 32px; height: 32px; background: transparent; color: inherit; border: 0; font-size: 22px; cursor: pointer; }
