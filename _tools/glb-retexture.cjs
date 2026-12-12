@@ -1,0 +1,21 @@
+// Puts a new image in place of a GLB's colour texture:  node _tools/glb-retexture.cjs in.glb newtexture.(png|jpg) out.glb
+const fs = require('fs');
+const b = fs.readFileSync(process.argv[2]), img = fs.readFileSync(process.argv[3]);
+const jl = b.readUInt32LE(12), json = JSON.parse(b.slice(20, 20 + jl).toString('utf8'));
+const binStart = 20 + jl + 8, binLen = b.readUInt32LE(20 + jl);
+const bin = b.slice(binStart, binStart + binLen);
+const im = json.images[0], bi = im.bufferView, bv = json.bufferViews[bi];
+const off = bv.byteOffset || 0, before = bin.slice(0, off), after = bin.slice(off + bv.byteLength);
+const pad = (n) => (4 - (n % 4)) % 4;
+const newImg = Buffer.concat([img, Buffer.alloc(pad(img.length))]);
+const oldLen = bv.byteLength + pad(bv.byteLength), delta = newImg.length - oldLen;
+bv.byteLength = img.length; im.mimeType = process.argv[3].endsWith('.jpg') ? 'image/jpeg' : 'image/png';
+json.bufferViews.forEach((v, i) => { if (i !== bi && (v.byteOffset || 0) > off) v.byteOffset += delta; });
+json.buffers[0].byteLength += delta;
+let js = Buffer.from(JSON.stringify(json), 'utf8'); js = Buffer.concat([js, Buffer.alloc(pad(js.length), 0x20)]);
+const nb = Buffer.concat([before, newImg, after]);
+const head = Buffer.alloc(12); head.write('glTF', 0); head.writeUInt32LE(2, 4);
+const jh = Buffer.alloc(8); jh.writeUInt32LE(js.length, 0); jh.write('JSON', 4);
+const bh = Buffer.alloc(8); bh.writeUInt32LE(nb.length, 0); bh.write('BIN\0', 4);
+const out = Buffer.concat([head, jh, js, bh, nb]); out.writeUInt32LE(out.length, 8);
+fs.writeFileSync(process.argv[4], out); console.log('wrote', process.argv[4], out.length);
