@@ -78,10 +78,10 @@ export function highlightTint(sm: StyleMap, id: StyleId): HTMLCanvasElement {
   for (let y = 0; y < S; y++) {
     const lat = (Math.atan(Math.sinh(Math.PI * (1 - (2 * (y + 0.5)) / S))) * 180) / Math.PI, row = Math.min(H - 1, Math.max(0, Math.floor((90 - lat) / STEP)));
     for (let x = 0; x < S; x++) {
-      const v = sm.grid[row * W + Math.floor((x / S) * W)]; if (!v) continue;
+      const v = sm.grid[row * W + Math.floor((x / S) * W)];
       const o = (y * S + x) * 4;
-      if (v === sel) { const c = rgb[v - 1]; img.data[o] = Math.min(255, c[0] * 1.3 + 25); img.data[o + 1] = Math.min(255, c[1] * 1.3 + 25); img.data[o + 2] = Math.min(255, c[2] * 1.3 + 25); img.data[o + 3] = 78; }
-      else { img.data[o] = 4; img.data[o + 1] = 6; img.data[o + 2] = 10; img.data[o + 3] = 62; }
+      if (v === sel) { const c = rgb[v - 1]; img.data[o] = Math.min(255, c[0] * 1.3 + 25); img.data[o + 1] = Math.min(255, c[1] * 1.3 + 25); img.data[o + 2] = Math.min(255, c[2] * 1.3 + 25); img.data[o + 3] = 120; }
+      else { img.data[o] = 2; img.data[o + 1] = 3; img.data[o + 2] = 8; img.data[o + 3] = 214; }   // (everything that is not the chosen realm, the sea too, under a heavy shadow: dark, not black)
     }
   }
   g.putImageData(img, 0, 0); lit.set(id, cv); return cv;
