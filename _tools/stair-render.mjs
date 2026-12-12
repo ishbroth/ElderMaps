@@ -11,8 +11,8 @@ function geometry(shape, open) {
   const X = (x0, x1) => (open === 'front' ? [CELL - x1, CELL - x0] : [x0, x1]);
   const B = [];
   const box = (xa, xb, ya, yb, za, zb, tone = 0.8) => { const [a, b] = X(xa, xb); B.push([a, b, ya, yb, za, zb, tone]); };
-  const half = WALL / 2, x0 = LAND, x1 = CELL - FAR;
-  const lanes = shape === 'u' || shape === 'ud' ? { a: [M, CELL / 2 - 2], b: [CELL / 2 + 2, CELL - M] } : { a: [M, 50], mid: [56, CELL - 56], b: [CELL - 50, CELL - M] };
+  const cu = shape === 'cu', NFx = cu ? 10 : NF, half = WALL / 2, x0 = LAND, x1 = CELL - (cu ? 9 : FAR);   // (cu: a continuous U, no wide landing: the far end is only a single wide step)
+  const lanes = shape === 'u' || shape === 'cu' || shape === 'ud' ? { a: [M, CELL / 2 - 2], b: [CELL / 2 + 2, CELL - M] } : { a: [M, 50], mid: [56, CELL - 56], b: [CELL - 50, CELL - M] };
   const down = shape === 'ud' || shape === 'wd';
   if (shape === 'room' || shape === 'top') { /* handled below */ }
   if (!down && shape !== 'room' && shape !== 'top') {
@@ -21,14 +21,14 @@ function geometry(shape, open) {
     if (open === 'front') B.push([0, 6, 0, CELL, 0, WALL, 0.85]); // the wall at x = 0 stands only when the open end is the other one
     const up = (ya, yb, z0, z1, first) => {
       const tn = first ? 0.62 : 0.85;   // (the first flight a darker stone than the way back, so the two read as two flights)
-      for (let i = 0; i < NF; i++) {
-        const j = first ? i : NF - 1 - i;
-        const xa = x0 + ((x1 - x0) * j) / NF, xb = x0 + ((x1 - x0) * (j + 1)) / NF;
-        const top = first ? z0 + ((z1 - z0) * (i + 1)) / NF : z1 - ((z1 - z0) * j) / NF;
-        box(xa, xb, ya, yb, 0, top, tn);
+      for (let i = 0; i < NFx; i++) {
+        const j = first ? i : NFx - 1 - i;
+        const xa = x0 + ((x1 - x0) * j) / NFx, xb = x0 + ((x1 - x0) * (j + 1)) / NFx;
+        const top = first ? z0 + ((z1 - z0) * (i + 1)) / NFx : z1 - ((z1 - z0) * j) / NFx;
+        box(xa, xb, ya, yb, 0, top, cu ? (i % 2 ? tn * 0.66 : tn * 1.12) : tn);   // (cu: every other step a different stone, so each step reads as its own slab even where only its tread shows)
       }
     };
-    if (shape === 'u') {
+    if (shape === 'u' || cu) {
       up(lanes.a[0], lanes.a[1], 0, half, true);
       box(x1, CELL, M, CELL - M, 0, half, 0.9);
       up(lanes.b[0], lanes.b[1], half, WALL, false);

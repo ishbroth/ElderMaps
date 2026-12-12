@@ -14,6 +14,7 @@ const STYLES = new Function('return ' + src.slice(src.indexOf('const STYLES = {'
 const [style, variant, model = 'flux-depth-pro'] = process.argv.slice(2);
 if (!TOKEN || !STYLES[style] || !variant) { console.log('usage: <style> <u-back|u-front|w-back|w-front> [flux-depth-pro|flux-canny-pro]'); process.exit(1); }
 const [shape, open] = variant.split('-');
+const SEED = process.env.SEED ? Number(process.env.SEED) : undefined;
 
 const { png } = await renderStair(shape, open);
 // the control picture: the clay render on a plain dark floor colour instead of the magenta cut-out colour
@@ -23,19 +24,19 @@ for (let i = 0; i < mask.length; i++) { const r = data[i * 3], g = data[i * 3 + 
 const control = await sharp(data, { raw: info }).png().toBuffer();
 fs.writeFileSync(path.join(OUTD, `${style}-${variant}-control.png`), control);
 
-const prompt = `Isometric video game render of the inside of a ${shape === 'w' ? 'grand W-shaped' : 'U-shaped'} stairwell, cut away, in ${STYLES[style]}. Solid stone, wood and plaster in this style's real materials, carved steps with visible vertical risers and lit treads, worn edges, balustrades and lamps along the existing edges, plain solid walls with no doorways, rich detailed textures, soft warm light, painterly realism like a high-end fantasy game, empty: no furniture, no people, no text. Plain dark background.`;
+const prompt = `Isometric video game render of the inside of a ${shape === 'w' ? 'grand W-shaped' : shape === 'cu' ? 'U-shaped continuous staircase that climbs steadily up and wraps around in a U back toward where it started, with no landing, every step clearly visible as its own separate stone slab with a distinct edge, in BOTH flights, alternating light and dark slabs' : 'U-shaped'} stairwell, cut away, in ${STYLES[style]}. Solid stone, wood and plaster in this style's real materials, carved steps with visible vertical risers and lit treads, worn edges, balustrades and lamps along the existing edges, plain solid walls with no doorways, rich detailed textures, soft warm light, painterly realism like a high-end fantasy game, empty: no furniture, no people, no text. Plain dark background.`;
 const call = async (url, init) => { const r = await fetch(url, { ...init, headers: { Authorization: `Bearer ${TOKEN}`, 'Content-Type': 'application/json', Prefer: 'wait=60', ...(init?.headers ?? {}) } }); return r.json(); };
-let p = await call(`https://api.replicate.com/v1/models/black-forest-labs/${model}/predictions`, { method: 'POST', body: JSON.stringify({ input: { prompt, control_image: 'data:image/png;base64,' + control.toString('base64'), steps: 50, guidance: model.includes('canny') ? 30 : 15, output_format: 'png', safety_tolerance: 5 } }) });
+let p = await call(`https://api.replicate.com/v1/models/black-forest-labs/${model}/predictions`, { method: 'POST', body: JSON.stringify({ input: { prompt, control_image: 'data:image/png;base64,' + control.toString('base64'), steps: 50, ...(SEED !== undefined ? { seed: SEED } : {}), guidance: model.includes('canny') ? 30 : 15, output_format: 'png', safety_tolerance: 5 } }) });
 for (let i = 0; i < 60 && p.status && !['succeeded', 'failed', 'canceled'].includes(p.status); i++) { await new Promise((r) => setTimeout(r, 2000)); p = await call(p.urls.get); }
 if (p.status !== 'succeeded') { console.log('failed', JSON.stringify(p).slice(0, 400)); process.exit(1); }
 const url = Array.isArray(p.output) ? p.output[0] : p.output;
 const raw = Buffer.from(await (await fetch(url)).arrayBuffer());
-fs.writeFileSync(path.join(OUTD, `${style}-${variant}-${model}.png`), raw);
+fs.writeFileSync(path.join(OUTD, `${style}-${variant}${SEED !== undefined ? '-s' + SEED : ''}-${model}.png`), raw);
 // cut to the shape of the render (everything outside it becomes see-through)
 const pic = await sharp(raw).resize(1024, 820, { fit: 'fill' }).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
 const soft = await sharp(mask, { raw: { width: 1024, height: 820, channels: 1 } }).blur(1.2).extractChannel(0).raw().toBuffer();
 for (let i = 0; i < soft.length; i++) pic.data[i * 4 + 3] = soft[i];
 const webp = await sharp(pic.data, { raw: pic.info }).webp({ quality: 90, alphaQuality: 95 }).toBuffer();
-fs.writeFileSync(path.join(OUTD, `${style}-${variant}-${model}.webp`), webp);
+fs.writeFileSync(path.join(OUTD, `${style}-${variant}${SEED !== undefined ? '-s' + SEED : ''}-${model}.webp`), webp);
 if (process.env.WRITE) fs.writeFileSync(path.join(ROOT, 'public', 'house', style, `stair-${variant}.webp`), webp);
 console.log('done', style, variant, model, 'predict_time', p.metrics?.predict_time);
