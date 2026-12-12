@@ -87,10 +87,10 @@ function detail(T: THREE, mat: import('three').MeshStandardMaterial, img: Canvas
 
 interface Pose { yaw: number; pitch: number; roll: number; flap: number; tail: number; neck: number; thrust: number; headYaw: number; scale: number }
 const REST: Pose = { yaw: 0, pitch: 0.15, roll: 0, flap: 0.2, tail: 0, neck: 0, thrust: 0, headYaw: 0, scale: 0.8 };
-let lastDeformKey = '';
+let lastDeformKey = 'none';
 /** Bends the wings, tail, neck and head into the pose, and draws it (to the spare canvas). */
 function render(p: Parts, q: Pose): void {
-  const key = [q.flap, q.tail, q.neck, q.thrust, q.headYaw].map((v) => v.toFixed(3)).join();
+  const key = [q.flap, q.tail, q.neck, q.thrust, q.headYaw].map((v) => v.toFixed(3)).join() + (lastDeformKey === 'none' ? 'first' : '');
   if (key !== lastDeformKey) {
     lastDeformKey = key;
     const sm = (a: number, b: number, v: number) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -102,6 +102,9 @@ function render(p: Parts, q: Pose): void {
         if (w > 0 && q.flap !== 0) { const th = q.flap * w * side, dx = x - side * SHOULDER.x0, dy = y - SHOULDER.y0; x = side * SHOULDER.x0 + dx * Math.cos(th) - dy * Math.sin(th); y = SHOULDER.y0 + dx * Math.sin(th) + dy * Math.cos(th); }
         if (q.tail) { const wt = sm(-0.08, -0.5, z); if (wt > 0) { const th2 = q.tail * wt, dz = z + 0.08; const nx = x * Math.cos(th2) + dz * Math.sin(th2), nz = -x * Math.sin(th2) + dz * Math.cos(th2); x = nx; zz = nz - 0.08; } }
         if (q.neck || q.thrust || q.headYaw) { const wn = sm(0.12, 0.42, z); if (wn > 0) { const th3 = (q.neck || 0) * wn, dy = y - 0.1, dz2 = z - 0.12; y = 0.1 + dy * Math.cos(th3) - dz2 * Math.sin(th3); zz = 0.12 + dy * Math.sin(th3) + dz2 * Math.cos(th3) + (q.thrust || 0) * wn; const th4 = (q.headYaw || 0) * wn, nx2 = x * Math.cos(th4) + (zz - 0.12) * Math.sin(th4); zz = -x * Math.sin(th4) + (zz - 0.12) * Math.cos(th4) + 0.12; x = nx2; } }
+        // the front pair of legs is folded up into the belly (the model has four legs besides its wing arms: a dragon with two legs and wings), and the middle of the body is slimmed
+        { const wz = sm(0.02, 0.16, zz), wy = sm(-0.07, -0.13, y), w2 = wz * wy; if (w2 > 0) { y += (-0.07 - y) * 0.95 * w2; x *= 1 - 0.475 * w2; } }
+        if (Math.abs(x) < 0.26 && y < 0.07) x *= 1 - 0.22 * sm(-0.32, -0.05, zz) * sm(0.34, 0.1, zz) * (1 - sm(0.12, 0.26, Math.abs(x)));
         pa.setXYZ(i, x, y, zz);
       }
       pa.needsUpdate = true; m.geometry.computeVertexNormals();

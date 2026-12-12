@@ -95,6 +95,8 @@ function flapBy(flap, q = {}) {
       let zz = z;
       if (q.tail) { const wt = sm(-0.08, -0.5, z); if (wt > 0) { const th2 = q.tail * wt, dz = z + 0.08; const nx = x * Math.cos(th2) + dz * Math.sin(th2), nz = -x * Math.sin(th2) + dz * Math.cos(th2); x = nx; zz = nz - 0.08; } }
       if (q.neck || q.thrust || q.headYaw) { const wn = sm(0.12, 0.42, z); if (wn > 0) { const th3 = (q.neck || 0) * wn, dy = y - 0.1, dz2 = z - 0.12; const ny = 0.1 + dy * Math.cos(th3) - dz2 * Math.sin(th3), nz2 = 0.12 + dy * Math.sin(th3) + dz2 * Math.cos(th3); y = ny; zz = nz2 + (q.thrust || 0) * wn; const th4 = (q.headYaw || 0) * wn; const nx2 = x * Math.cos(th4) + (zz - 0.12) * Math.sin(th4); zz = -x * Math.sin(th4) + (zz - 0.12) * Math.cos(th4) + 0.12; x = nx2; } }
+      { const lg = Number(params.get('legs') || 0); if (lg > 0) { const wz = sm(0.02, 0.16, zz), wy = sm(-0.07, -0.13, y); const w2 = wz * wy; if (w2 > 0) { y = y + (-0.07 - y) * lg * w2; x = x * (1 - 0.5 * lg * w2); } } }
+      { const sk = Number(params.get('slim') || 0); if (sk > 0 && Math.abs(x) < 0.26 && y < 0.07) { const wb = sm(-0.32, -0.05, zz) * sm(0.34, 0.1, zz) * (1 - sm(0.12, 0.26, Math.abs(x))); x = x * (1 - sk * wb); } }
       pa.setXYZ(i, x, y, zz);
     }
     pa.needsUpdate = true; m.geometry.computeVertexNormals();
