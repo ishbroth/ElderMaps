@@ -37,7 +37,8 @@ for (const m of meshes) {
   info.pieces = order.map(([, c], i) => ({ i, tris: c.tris, min: c.min.map((v) => +v.toFixed(2)), max: c.max.map((v) => +v.toFixed(2)) }));
   const hideRoots = new Set(order.filter((_, i) => hide.has(i)).map(([r]) => r));
   const keepTris = []; let dropped = 0;
-  for (let t = 0; t < idx.length; t += 3) { if (size.get(find(idx[t])) >= biggest * keepFraction && !hideRoots.has(find(idx[t]))) keepTris.push(idx[t], idx[t + 1], idx[t + 2]); else dropped++; }
+  for (let t = 0; t < idx.length; t += 3) { const cut = params.get('cut') ? params.get('cut').split(',').map(Number) : null; const cy = cut ? (pos.getY(idx[t]) + pos.getY(idx[t + 1]) + pos.getY(idx[t + 2])) / 3 : 0, cz = cut ? (pos.getZ(idx[t]) + pos.getZ(idx[t + 1]) + pos.getZ(idx[t + 2])) / 3 : 0, inCut = cut && cy < cut[0] && cz > cut[1];
+  if (!inCut && size.get(find(idx[t])) >= biggest * keepFraction && !hideRoots.has(find(idx[t]))) keepTris.push(idx[t], idx[t + 1], idx[t + 2]); else dropped++; }
   g.setIndex(keepTris);
   // smooth shading: the facets of the wings are the mesh's, not the dragon's (vertices at one place are joined, and the normals are worked out across them)
   g.deleteAttribute('normal'); m.geometry = mergeVertices(g, 1e-4); m.geometry.computeVertexNormals();

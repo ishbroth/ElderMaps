@@ -100,3 +100,12 @@ if (process.argv[1] && process.argv[1].endsWith('run.mjs') && process.argv[2] ==
   await sharp({ create: { width: 1280, height: 1280, channels: 4, background: '#8fa7c4' } }).composite([{ input: cells[0], left: 0, top: 0 }, { input: cells[1], left: 640, top: 0 }, { input: cells[2], left: 0, top: 640 }, { input: cells[3], left: 640, top: 640 }]).png().toFile(path.join(out, 'close.png'));
   process.exit(0);
 }
+
+// node _tools/dragon3d/run.mjs look  -> _data/dragon3d/look.png: side, front, three-quarter and from below, large
+if (process.argv[1] && process.argv[1].endsWith('run.mjs') && process.argv[2] === 'look') {
+  const { snap, close } = await open('/_data/dragon3d/trellis-model_file.glb', 640, process.argv[3] || '&hide=1,2,3,4,5');
+  const cells = [];
+  for (const p of [{ yaw: Math.PI / 2, pitch: 0, scale: 1.5 }, { yaw: 0, pitch: 0, scale: 1.3 }, { yaw: 0.8, pitch: 0.25, scale: 1.4 }, { yaw: Math.PI / 2, pitch: -0.5, scale: 1.4, flap: -0.6 }]) cells.push(await snap({ flap: -0.4, ...p }));
+  await sharp({ create: { width: 1280, height: 1280, channels: 4, background: '#8fa7c4' } }).composite(cells.map((b, i) => ({ input: b, left: (i % 2) * 640, top: Math.floor(i / 2) * 640 }))).png().toFile(path.join(ROOT, '_data', 'dragon3d', 'look.png'));
+  close(); process.exit(0);
+}

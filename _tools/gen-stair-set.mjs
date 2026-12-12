@@ -15,16 +15,20 @@ const model = process.env.GEMINI_MODEL || 'gemini-3-pro-image';
 const src = fs.readFileSync(path.join(ROOT, '_tools', 'gen-house-batch.mjs'), 'utf8');
 const STYLES = new Function('return ' + src.slice(src.indexOf('const STYLES = {') + 'const STYLES = '.length, src.indexOf('\n};', src.indexOf('const STYLES = {')) + 2))();
 const [style, kind, ...which] = process.argv.slice(2);
-if (!KEY || !STYLES[style] || !['switchback', 'spiral'].includes(kind)) { console.log('usage: <style> <switchback|spiral> [bb bf tb tf]'); process.exit(1); }
+if (!KEY || !STYLES[style] || !['switchback', 'spiral', 'continuous'].includes(kind)) { console.log('usage: <style> <switchback|spiral> [bb bf tb tf]'); process.exit(1); }
 const todo = which.length ? which : ['bb', 'bf', 'tb', 'tf'];
 
-const NAME = { switchback: ['u', 'ud'], spiral: ['w', 'wd'] }[kind];
+const NAME = { switchback: ['u', 'ud'], spiral: ['w', 'wd'], continuous: ['u', 'ud'] }[kind];
 const SPEC = { bb: { top: false, open: 'back' }, bf: { top: false, open: 'front' }, tb: { top: true, open: 'back' }, tf: { top: true, open: 'front' } };
 const fileOf = (k) => path.join(ROOT, 'public', 'house', style, `stair-${SPEC[k].top ? NAME[1] : NAME[0]}-${SPEC[k].open}.webp`);
 const rawOf = (k) => path.join(RAW, `${style}-${kind}-${k}.png`);
 const pngOf = async (f, w = 900) => (await sharp(f).flatten({ background: '#202020' }).resize(w, w, { fit: 'inside' }).png().toBuffer()).toString('base64');
 
 const WHAT = {
+  continuous: {
+    bottom: (open) => `It is a staircase that goes CONTINUOUSLY up, with NO landing and no flat platform: one unbroken run of steps starting from the floor at the open end (${open === 'back' ? 'the upper-left edge' : 'the lower-right edge'}, no wall there) and climbing steadily, bending around in a U so that it comes back toward where it started and ends at the very top of the walls above the entrance, where it leaves through the ceiling. EVERY step of BOTH halves is drawn as its own clearly separate stone slab with its own edge, and BOTH halves climb. The first picture is a clay render of the exact shape.`,
+    top: (open) => `It is the SAME continuous U-shaped staircase seen from the FLOOR ABOVE, looking down: the floor covers the room except for one opening, with a small landing at the open end (${open === 'back' ? 'the upper-left' : 'the lower-right'} edge) where the top step meets the floor; the steps go down into the opening and fade into black shadow.`,
+  },
   switchback: {
     bottom: (open) => `It is a castle COMPANIONWAY: a stone switchback stair passage (two straight flights joined by a landing, the way a castle companionway winds up inside its tower wall) filling a square room, cut away. The first picture is a lit clay render of its EXACT shape: you come in at the open end (${open === 'back' ? 'the upper-left edge' : 'the lower-right edge'}, no wall there) and climb the first flight along one side of the room, away from the open end, up to a landing across the far end half way up the wall; there the staircase switches back and the second flight climbs the other side of the room, parallel to the first, to the very top of the walls at the open end, where it leaves through the ceiling to the next floor. BOTH flights go UP.`,
     top: (open) => `It is the SAME switchback staircase seen from the FLOOR ABOVE, looking down. The floor of the upper level covers the room except for one large rectangular opening; the only floor beside it is a small landing at the open end (${open === 'back' ? 'the upper-left' : 'the lower-right'} edge) where the TOP step of the staircase meets the floor and starts to go DOWN. The first steps below the landing go down into the opening and then the stairs descend, switching back at the half-way landing, into darkness: paint just a few of the top steps and let the rest fade into black shadow.`,
@@ -54,14 +58,14 @@ async function cut(buf, guidePng) {
 
 for (const k of todo) {
   const { top, open } = SPEC[k];
-  const shape = top ? 'top' : kind === 'switchback' ? 'u' : 'room';
+  const shape = top ? 'top' : kind === 'switchback' ? 'u' : kind === 'continuous' ? 'cu' : 'room';
   const guide = (await renderStair(shape, open)).png;
   fs.writeFileSync(path.join(RAW, `guide3-${style}-${kind}-${k}.png`), guide);
   // the pictures of THIS staircase already painted (the hero first)
   const done = k === 'bb' ? [] : ['bb', 'bf', 'tb', 'tf'].filter((q) => q !== k && fs.existsSync(rawOf(q)));
   const refs = [];
   for (const q of done.slice(0, 3)) refs.push({ q, d: await pngOf(rawOf(q)) });
-  const noun = kind === 'switchback' ? 'castle companionway (a switchback staircase)' : 'spiral staircase';
+  const noun = kind === 'continuous' ? 'continuous U-shaped staircase (no landing)' : kind === 'switchback' ? 'switchback staircase' : 'spiral staircase';
   const sameLine = refs.length ? `The OTHER picture${refs.length > 1 ? 's' : ''} (${refs.map((r) => ({ bb: 'the finished bottom view from the back', bf: 'the finished bottom view from the front', tb: 'the finished top view from the back', tf: 'the finished top view from the front' }[r.q])).join('; ')}) show THE VERY SAME ${noun}, already painted, from other angles. Paint THIS view as that exact staircase, not merely the same style: the same number of steps, the same step shape, stone and wood, the same balustrade or rail design, the same column, the same carvings, glow and lamps in the same places, the same colours, lighting and level of detail. Only the viewpoint differs; follow the FIRST picture's exact layout and keep what it shows where it shows it. ` : '';
   const prompt = `The FIRST picture is an exact clay guide (geometry fixed: do not move, add or remove any wall, floor edge, step, flight or opening). ${sameLine}${WHAT[kind][top ? 'top' : 'bottom'](open)} Paint it as the inside of a ${noun} in ${STYLES[style]}. Realistic high-fantasy video game render, rich detailed textures, soft warm light, painterly realism, no outline, the same quality and lighting as the painted rooms of the house. The walls are PLAIN SOLID WALLS of the style, plain marble with only thin gold inlay lines like the other picture (NO windows, NO glass, NO curtains, NO pit or dark hole in the floor): NO doorways, NO arches, NO openings, NO alcoves, no balconies, no extra posts, no floor strips or ledges on the walls, no furniture, no people, no text. Keep the flat magenta background flat magenta. Do not add anything outside the guide's outline.`;
   const parts = [{ text: prompt }, { inlineData: { mimeType: 'image/png', data: guide.toString('base64') } }, ...refs.map((r) => ({ inlineData: { mimeType: 'image/png', data: r.d } }))];

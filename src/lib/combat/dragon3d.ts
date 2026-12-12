@@ -129,38 +129,39 @@ function targetPose(e: Enemy, _g: Game, t: number): { pose: Pose; rate: number; 
   const cycle = 6.4, cp = t % cycle, burst = mode === 'hover' || mode === 'retreat' ? 1 : mode === 'swoop' ? 0 : seg(cp, 0, 0.6) * (1 - seg(cp, 3.2, 3.9));
   const beat = stroke(t * Math.PI * 2 * (mode === 'retreat' ? 0.95 : mode === 'hover' ? 1.05 : 0.8));
   // round the ring: it faces the way it is going and leans in toward the middle of the circle
-  const ringYaw = Math.atan2(Math.cos(ph) * d, -Math.sin(ph) * d);
+  const dv = Math.abs(s.vel ?? 0) < 0.06 ? d : Math.sign(s.vel ?? d) || d;
+  const ringYaw = Math.atan2(Math.cos(ph) * dv, -Math.sin(ph) * dv);
   const q: Pose = { ...REST };
   let rate = 6, lift = 0;
   if (mode === 'circle') {
     q.yaw = ringYaw; q.roll = -0.4 * d; q.pitch = 0.18; q.scale = 0.78;
-    q.flap = 0.22 + 0.5 * burst * beat; q.tail = 0.16 * Math.sin(t * 1.3);
+    q.flap = -0.45 + 0.85 * burst * beat; q.tail = 0.16 * Math.sin(t * 1.3);
     if (s.far) {
       // rearing back to breathe down on the city: wings lifted, neck back, then the head forward and down (side-on to the player, as the game only starts it there)
       const a = seg(s.far.t, 0, 0.45), b = seg(s.far.t, 0.45, 0.62), z = 1 - seg(s.far.t, 2.35, 2.8);
-      q.neck = (-0.3 * a + 0.6 * b) * z; q.thrust = 0.08 * b * z; q.pitch = 0.1 - 0.25 * a * z + 0.3 * b * z; q.flap = 0.62 * z + 0.2 * (1 - z); q.roll *= 0.4;
+      q.neck = (-0.3 * a + 0.6 * b) * z; q.thrust = 0.08 * b * z; q.pitch = 0.1 - 0.25 * a * z + 0.3 * b * z; q.flap = 0.05 * z - 0.45 * (1 - z); q.roll *= 0.4;
     }
   } else if (mode === 'swoop') {
     // out of the circle toward you: it comes round to face you, the wings swept up and back, the head down, and it grows as it comes
     const k = Math.min(1, s.t / 3);
-    q.yaw = lerp(ringYaw, 0.1, ease(k * 1.4)); q.pitch = 0.2 + 0.25 * ease(k); q.roll = lerp(-0.4 * d, 0, ease(k * 1.5)); q.scale = 0.78; q.flap = 0.5 + 0.1 * Math.sin(t * 5) * (1 - k); q.neck = 0.12 * ease(k); rate = 4;
+    q.yaw = lerp(ringYaw, 0.1, ease(k * 1.4)); q.pitch = 0.2 + 0.25 * ease(k); q.roll = lerp(-0.4 * d, 0, ease(k * 1.5)); q.scale = 0.78; q.flap = -0.4 + 0.5 * Math.sin(t * 5) * (1 - k); q.neck = 0.12 * ease(k); rate = 4;
   } else if (mode === 'hover') {
     const at = s.atkT ?? 0, atk = s.atk;
-    q.yaw = 0.1 + 0.08 * Math.sin(t * 1.2); q.pitch = 0.15; q.scale = 0.74; q.flap = 0.45 + 0.3 * burst * beat; rate = 8; lift = 0;
+    q.yaw = 0.1 + 0.08 * Math.sin(t * 1.2); q.pitch = 0.15; q.scale = 0.95; q.flap = -0.4 + 0.6 * burst * beat; rate = 8; lift = 0;
     if (atk === 'bite') {
       const u = at / ATTACK.bite.total, sn = Math.sin(Math.PI * Math.min(1, u));
-      q.neck = -0.18 * (1 - seg(u, 0.2, 0.5)) + 0.4 * seg(u, 0.3, 0.55) * (1 - seg(u, 0.7, 1)); q.thrust = 0.16 * sn * sn; q.headYaw = 0.08 * sn; rate = 14;
+      q.neck = -0.18 * (1 - seg(u, 0.2, 0.5)) + 0.4 * seg(u, 0.3, 0.55) * (1 - seg(u, 0.7, 1)); q.thrust = 0.3 * sn * sn; q.scale += 0.18 * sn; q.headYaw = 0.08 * sn; rate = 14;
     } else if (atk === 'breath') {
       const u = at / ATTACK.breath.total, back = seg(u, 0, 0.22), fwd = seg(u, 0.26, 0.34), end = seg(u, 0.85, 1);
       q.pitch = 0.1 - 0.25 * back + 0.35 * fwd; q.flap = 0.5 - 0.3 * back; q.neck = (-0.28 * back + 0.6 * fwd) * (1 - end); q.thrust = 0.1 * fwd * (1 - end); rate = 12;
     } else if (atk === 'tail') {
       const u = at / ATTACK.tail.total, turn = seg(u, 0, 0.35) * (1 - seg(u, 0.7, 1));
-      q.yaw = 0.1 + 1.25 * turn; q.tail = -0.9 + 1.8 * seg(u, 0.3, 0.6) - 0.9 * seg(u, 0.8, 1); q.scale = 0.7 + 0.02 * turn; rate = 10;
+      q.yaw = 0.1 + 1.25 * turn; q.tail = -0.9 + 1.8 * seg(u, 0.3, 0.6) - 0.9 * seg(u, 0.8, 1); q.scale = 0.95 + 0.05 * turn; rate = 10;
     }
   } else {
     // away and up, back to the ring (it is turned toward the way it will go as it joins)
     const k = Math.min(1, s.t / 2.5);
-    q.yaw = lerp(0.1, ringYaw, ease(k)); q.pitch = lerp(-0.1, 0.18, ease(k)); q.roll = lerp(0, -0.4 * d, ease(k)); q.scale = 0.8; q.flap = 0.55 + 0.25 * beat; rate = 4;
+    q.yaw = lerp(0.1, ringYaw, ease(k)); q.pitch = lerp(-0.1, 0.18, ease(k)); q.roll = lerp(0, -0.4 * d, ease(k)); q.scale = 0.8; q.flap = -0.4 + 0.6 * beat; rate = 4;
   }
   return { pose: q, rate, lift };
 }
@@ -176,10 +177,10 @@ function draw3d(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, W: number, H: 
   const dt = Math.min(0.1, Math.max(0.001, time - st.at)); st.at = time;
   const k = Math.min(1, dt * want.rate);
   const cur = st.pose;
-  cur.yaw += wrap(want.pose.yaw - cur.yaw) * k;
+  { const dy = wrap(want.pose.yaw - cur.yaw), lim = (s.mode === 'circle' ? 1.6 : 4) * dt; cur.yaw += Math.max(-lim, Math.min(lim, dy * k)); }
   for (const f of ['pitch', 'roll', 'flap', 'tail', 'neck', 'thrust', 'headYaw', 'scale'] as const) cur[f] += (want.pose[f] - cur[f]) * Math.min(1, dt * (f === 'flap' ? 14 : want.rate));
   render(p, cur);
-  const hgt = g.heightOf(e) * H, D = hgt * (s.mode === 'hover' || s.mode === 'swoop' ? 1.65 : 2.1), x = e.u * W, base = (e.v - e.lift) * H;
+  const hgt = g.heightOf(e) * H, D = hgt * (s.mode === 'hover' || s.mode === 'swoop' ? 2.0 : 2.1), x = e.u * W, base = (e.v - e.lift) * H;
   ctx.save();
   if (e.hurt > 0 && Math.floor(e.hurt * 40) % 2 === 0) ctx.globalAlpha = 0.65;
   if (!(e as { noShadow?: boolean }).noShadow) { ctx.fillStyle = 'rgba(0,0,0,0.32)'; ctx.beginPath(); ctx.ellipse(x, e.v * H, D * 0.3, hgt * 0.06, 0, 0, Math.PI * 2); ctx.fill(); }
