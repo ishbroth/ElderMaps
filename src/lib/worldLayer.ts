@@ -87,14 +87,14 @@ export const worldHold: { style: string | null } = { style: null };
 /** Styles whose roofs are painted as a game aerial and shown as painted. */
 const PAINTED_ROOFS = new Set(['hlaalu']);
 /** The painted top-down art of a style (public/atlas/<style>/): its roofs, each stretched to fit a building (its rim kept), and its trees. */
-interface AtlasArt { roofs: HTMLImageElement[]; trees: HTMLImageElement[]; ready: boolean }
+interface AtlasArt { roofs: HTMLImageElement[]; trees: HTMLImageElement[]; roads: Record<string, HTMLImageElement[]>; ready: boolean }
 const atlasArts = new Map<string, AtlasArt>();
 const atlasWaits = new Map<string, Promise<void>>();
 function atlasArtOf(style: string, done?: () => void): AtlasArt | null {
   if (!PAINTED_ROOFS.has(style)) return null;
   let a = atlasArts.get(style);
   if (!a) {
-    a = { roofs: [], trees: [], ready: false }; atlasArts.set(style, a);
+    a = { roofs: [], trees: [], roads: {}, ready: false }; atlasArts.set(style, a);
     const art = a;
     const img = (file: string): Promise<HTMLImageElement | null> => new Promise((res) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = BASE + 'atlas/' + style + '/' + file; });
     atlasWaits.set(style, (async () => {
@@ -104,6 +104,11 @@ function atlasArtOf(style: string, done?: () => void): AtlasArt | null {
         const roofs = await Promise.all(rj.roofs.map((_, i) => img('roof-' + i + '.webp')));
         const trees = await Promise.all(Array.from({ length: tj.count }, (_, i) => img('tree-' + i + '.webp')));
         art.roofs = roofs.filter((x): x is HTMLImageElement => !!x); art.trees = trees.filter((x): x is HTMLImageElement => !!x);
+        try {
+          const pj = (await (await fetch(BASE + 'atlas/' + style + '/roads.json')).json()) as { pieces: string[] };
+          const got = await Promise.all(pj.pieces.map((n) => img('roads/' + n + '.webp').then((im) => [n, im] as const)));
+          for (const [n, im] of got) if (im) (art.roads[n.replace(/-\d+$/, '')] ??= []).push(im);
+        } catch { /* no painted road pieces: the drawn paths are used */ }
       } catch { /* no painted art for this style: the old drawing is used */ }
       art.ready = true; done?.();
     })());
@@ -365,6 +370,63 @@ function define() {
       g.lineCap = 'round'; g.lineJoin = 'round';
       const road = this.pattern(g, 'road', mPerPx, ox, oy);
       const sorted = [...roads].sort((a, c) => c.kind - a.kind);
+      const rart = atlasArtOf(zones.home, () => this.soon())?.roads;
+      if (rart && rart['straight-road'] && rart['straight-road'].length) {
+        // the painted road pieces: a straight piece repeated along each road (and turned to follow each stretch of it), a junction piece laid at each crossing, turned to its roads
+        const GROUPS: Record<number, string> = { 1: 'straight-great', 2: 'straight-great', 3: 'straight-road', 4: 'straight-road' };
+        const PW: Record<string, number> = { 'straight-great': 14, 'straight-road': 9, 'straight-lane': 5 };
+        const pick = (list: HTMLImageElement[], seed: number): HTMLImageElement => list[Math.abs(Math.floor(seed)) % list.length];
+        const SIDE = 2.4;   // (metres of verge kept on each side)
+        for (const r of sorted) {
+          const grp = GROUPS[r.kind] ?? 'straight-lane', list = rart[grp] ?? rart['straight-road'], wm = WIDTH_M[r.kind];
+          const sc = wm / PW[grp];                                  // (metres of the piece's picture per metre of the road's width)
+          const tw = px(24 * sc), clipW = px(wm + 2 * SIDE);        // (the picture's width on the screen, and how much of it is used)
+          for (let i = 0; i + 1 < r.xs.length; i++) {
+            const x0 = X(r.xs[i]), y0 = Y(r.ys[i]), x1 = X(r.xs[i + 1]), y1 = Y(r.ys[i + 1]), len = Math.hypot(x1 - x0, y1 - y0);
+            if (len < 0.5) continue;
+            const ang = Math.atan2(y1 - y0, x1 - x0) - Math.PI / 2;
+            const im = pick(list, Math.round(r.xs[0] * 1e4) + r.kind), th = (im.naturalHeight / im.naturalWidth) * tw;
+            g.save(); g.translate(x0, y0); g.rotate(ang);
+            g.beginPath(); g.rect(-clipW / 2, -px(0.6), clipW, len + px(1.2)); g.clip();
+            for (let t = -((i * 37) % 7) * 0.1 * th; t < len; t += th) g.drawImage(im, -tw / 2, t, tw, th + 1);
+            g.restore();
+            // the bend: a round patch of the same piece at the joint, so the two stretches meet without a wedge
+            if (i > 0) {
+              g.save(); g.translate(x0, y0); g.rotate(ang); g.beginPath(); g.arc(0, 0, clipW / 2, 0, Math.PI * 2); g.clip(); g.drawImage(im, -tw / 2, -th / 2, tw, th); g.restore();
+            }
+          }
+        }
+        // the junctions
+        {
+          const key = (x: number, y: number): string => Math.round(x * 1e5) + ',' + Math.round(y * 1e5);
+          const at = new Map<string, { x: number; y: number; w: number; legs: { dx: number; dy: number }[] }>();
+          for (const r of sorted) {
+            if (r.kind > 4) continue;
+            const n = r.xs.length;
+            for (let i = 0; i < n; i++) {
+              const k = key(r.xs[i], r.ys[i]);
+              let j = at.get(k); if (!j) { j = { x: X(r.xs[i]), y: Y(r.ys[i]), w: 0, legs: [] }; at.set(k, j); }
+              j.w = Math.max(j.w, WIDTH_M[r.kind]);
+              for (const q of [i - 1, i + 1]) if (q >= 0 && q < n) { const dx = X(r.xs[q]) - j.x, dy = Y(r.ys[q]) - j.y, L = Math.hypot(dx, dy); if (L > 0.5) j.legs.push({ dx: dx / L, dy: dy / L }); }
+            }
+          }
+          for (const j of at.values()) {
+            if (j.legs.length < 3) continue;
+            const four = j.legs.length >= 4, list = four ? rart['cross'] : rart['tee'];
+            if (!list || !list.length) continue;
+            const im = pick(list, Math.round(j.x + j.y)), sc = j.w / 9, tw = px(24 * sc), rad = px(j.w / 2 + SIDE + 1);
+            let theta = 0;
+            if (four) theta = Math.atan2(j.legs[0].dy, j.legs[0].dx) + Math.PI / 2;
+            else {
+              // the leg that stands off from the other two (the stem of the T) points up in the piece
+              let stem = j.legs[0], most = -1;
+              for (const l of j.legs) { let m = 0; for (const o of j.legs) if (o !== l) m += 1 - (l.dx * o.dx + l.dy * o.dy); if (m > most) { most = m; stem = l; } }
+              theta = Math.atan2(stem.dx, -stem.dy);
+            }
+            g.save(); g.translate(j.x, j.y); g.rotate(theta); g.beginPath(); g.arc(0, 0, rad, 0, Math.PI * 2); g.clip(); g.drawImage(im, -tw / 2, -tw / 2, tw, tw); g.restore();
+          }
+        }
+      } else {
       // a path of this world: a verge of trodden earth and grass along each side (no kerb, no pavement), then the way itself in the style's own road texture (cobbles, packed earth, stones), the big roads wider and the lanes narrow
       const verge = (r: Shape): number => (r.kind <= 4 ? 2.2 : 1.2);   // (metres each side)
       for (const r of sorted) { const wpx = Math.max(1.6, px(WIDTH_M[r.kind])); g.strokeStyle = 'rgba(70,56,34,0.35)'; g.lineWidth = wpx + px(2 * verge(r) + 1.2); trace(r, false); g.stroke(); }
@@ -395,6 +457,7 @@ function define() {
         }
       }
 
+      }
       g.restore();
       }
       // ---- the buildings: a shadow cast one way, the walls, and the roof lit from the other side
