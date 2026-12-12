@@ -45,7 +45,7 @@ const GROUP: Record<string, string> = {
   // the finer marks (by their picture)
   tavern: 'tavern', inn: 'tavern', casino: 'shop', bank: 'shop', guild: 'shop', weapons: 'shop', herbs: 'forest', pines: 'forest', townhall: 'town', courthouse: 'town', watermill: 'mill', windmill: 'wind', farm: 'village', barn: 'village', granary: 'village',
   cottage: 'hearth', manor: 'hearth', cemetery: 'ruin', chapel: 'shrine', chapelvillage: 'shrine', temple: 'shrine', ruinchapel: 'shrine', ruinarch: 'ruin', ruincastle: 'fort', ruincircle: 'ruin', ruincolumns: 'ruin', ruinhall: 'ruin', ruintower: 'ruin', ruinwall: 'ruin', ruinziggurat: 'ruin',
-  fortgate: 'fort', fortkeep: 'fort', watchtower: 'wind', beacon: 'fire', cavemouth: 'cave', mine: 'cave', obelisk: 'ruin', statue: 'ruin', arena: 'arena', stadium: 'arena', daedric: 'ruin', mage: 'shrine',
+  landmark: 'town', fortgate: 'fort', fortkeep: 'fort', watchtower: 'wind', beacon: 'fire', cavemouth: 'cave', mine: 'cave', obelisk: 'ruin', statue: 'ruin', arena: 'arena', stadium: 'arena', daedric: 'ruin', mage: 'shrine',
 };
 const loaded = new Map<string, AudioBuffer | null>();
 /** A tap on a mark of the map you are already on: no whoosh, only the little bump in the hand (the same one the rest of the map uses) and, if there is one, the sound of what the place is. */
