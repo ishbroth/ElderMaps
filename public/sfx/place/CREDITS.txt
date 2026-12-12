@@ -6,8 +6,8 @@ city.mp3     File:Market activities record.ogg, Aishatu98, CC0
              https://commons.wikimedia.org/wiki/File:Market_activities_record.ogg
 town.mp3     File:Market recorded audio.ogg, Aishatu98, CC0
              https://commons.wikimedia.org/wiki/File:Market_recorded_audio.ogg
-village.mp3  File:WWS Poultryenclosure.ogg, Work With Sounds / Museum of Municipal Engineering, CC BY 4.0
-             https://commons.wikimedia.org/wiki/File:WWS_Poultryenclosure.ogg
+village.mp3  File:Six Horses Galloping By.ogg (slowed to a trot, one stretch), Freesound Community via Pixabay, CC0 (a horse coming into a one-horse town)
+             https://commons.wikimedia.org/wiki/File:Six_Horses_Galloping_By.ogg
 fort.mp3     File:Sword 7 (Gravity Sound).mp3, Gravity Sound, CC BY 4.0
              https://commons.wikimedia.org/wiki/File:Sword_7_(Gravity_Sound).mp3
 camp.mp3     File:WWS Bonfireburning.ogg, Work With Sounds / Werstas, CC BY 4.0
@@ -40,3 +40,7 @@ shop.mp3     File:WWS Cashregister.ogg, Work With Sounds / Werstas, CC BY 4.0
              https://commons.wikimedia.org/wiki/File:WWS_Cashregister.ogg
 lake.mp3     File:Water bubbles chortling.ogg, stephan, Public domain
              https://commons.wikimedia.org/wiki/File:Water_bubbles_chortling.ogg
+waterfall.mp3 File:Water fall.ogg (one stretch), Benzband, CC BY-SA 3.0 https://creativecommons.org/licenses/by-sa/3.0/
+             https://commons.wikimedia.org/wiki/File:Water_fall.ogg
+arena.mp3    a sword strike (fort.mp3's, Gravity Sound, CC BY 4.0) then File:Clapping hurray.ogg (starlite, public domain), the crowd
+             https://commons.wikimedia.org/wiki/File:Clapping_hurray.ogg
