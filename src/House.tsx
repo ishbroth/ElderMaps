@@ -49,7 +49,7 @@ const TALL: Record<string, number> = { coatrack: 1.4, bookshelf: 1.28, chinacabi
 const PAINTED_STAIRS = new Set<string>(['altmer', 'argonian', 'bosmer', 'breton', 'dwarven', 'hlaalu', 'imperial', 'khajiit', 'nordic', 'oblivion', 'orcish', 'redguard', 'redoran', 'telvanni', 'velothi']);
 /** The grand styles whose U-shaped stairwell is a W: a broad middle flight that splits into a flight down each side. */
 /** The styles whose U or W stairwell seen from the floor above is a painted room picture (stair-ud-* / stair-wd-*), laid like the straight ones; the others are put together in code from the hallway floor and the picture from below. */
-const PAINTED_TOPS = new Set<string>(['telvanni', 'argonian']);
+const PAINTED_TOPS = new Set<string>(['telvanni', 'argonian', 'imperial', 'bosmer', 'breton', 'dwarven', 'altmer']);
 const W_STYLES = new Set(['telvanni', 'altmer', 'imperial', 'bosmer', 'breton', 'dwarven']);
 /** The scale the stair pictures were painted at (pixels to an engine unit) and where the floor's back corner is in each. */
 const STAIR_PIC = { corridor: { s: 4.3, A: [311, 232] }, u: { s: 400 / (KX * CELL), A: [512, 330] } } as const;
