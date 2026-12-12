@@ -48,6 +48,8 @@ const TALL: Record<string, number> = { coatrack: 1.4, bookshelf: 1.28, chinacabi
 /** The styles whose stairwells are painted pictures (public/house/<style>/stair-*.webp, made by _tools/gen-stair-art.mjs); the others keep the drawn stairwell until theirs are painted. */
 const PAINTED_STAIRS = new Set<string>(['altmer', 'argonian', 'bosmer', 'breton', 'dwarven', 'hlaalu', 'imperial', 'khajiit', 'nordic', 'oblivion', 'orcish', 'redguard', 'redoran', 'telvanni', 'velothi']);
 /** The grand styles whose U-shaped stairwell is a W: a broad middle flight that splits into a flight down each side. */
+/** The styles whose U or W stairwell seen from the floor above is a painted room picture (stair-ud-* / stair-wd-*), laid like the straight ones; the others are put together in code from the hallway floor and the picture from below. */
+const PAINTED_TOPS = new Set<string>(['telvanni', 'argonian']);
 const W_STYLES = new Set(['telvanni', 'altmer', 'imperial', 'bosmer', 'breton', 'dwarven']);
 /** The scale the stair pictures were painted at (pixels to an engine unit) and where the floor's back corner is in each. */
 const STAIR_PIC = { corridor: { s: 4.3, A: [311, 232] }, u: { s: 400 / (KX * CELL), A: [512, 330] } } as const;
@@ -1019,6 +1021,11 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, owns, septims, onBuySty
   /** A painted stairwell: the picture of its kind, put with its floor's back corner on the back corner of the stairwell's floor; a stairwell that opens to the back or the right is the mirror picture of one that opens to the left or front. */
   const stairPicture = (rs: string, rc: Rect, face: Face, shape: 'straight' | 'u', climbing: boolean, key: string): React.ReactElement => {
     const back = face === 'l' || face === 'b', mirror = face === 'b' || face === 'f';
+    if (shape === 'u' && !climbing && PAINTED_TOPS.has(rs)) {
+      const g3 = STAIR_PIC.u, k3 = 1 / g3.s, [bx3, by3] = S(rc.x, rc.y);
+      return <img key={key} className="em-bldg-img" src={`${BASE}house/${rs}/stair-${W_STYLES.has(rs) ? 'w' : 'u'}d-${back ? 'back' : 'front'}.webp`} alt="" draggable={false}
+        style={{ left: bx3 - g3.A[0], top: by3 - g3.A[1], transformOrigin: `${g3.A[0]}px ${g3.A[1]}px`, transform: `scale(${mirror ? -k3 : k3}, ${k3})` }} />;
+    }
     if (shape === 'u' && !climbing) {
       // A U or W stairwell seen from the floor ABOVE. It is the very same stairwell as the one seen from below (the same camera), so its picture is made from that one: the floor above (the style's own floor, as in
       // the hallways) has a long opening in it, and what is seen through the opening is the picture of the stairwell from below, a floor lower and fading into the dark; the two walls are the style's own, and the
