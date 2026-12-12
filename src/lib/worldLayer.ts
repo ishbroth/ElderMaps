@@ -87,14 +87,14 @@ export const worldHold: { style: string | null } = { style: null };
 /** Styles whose roofs are painted as a game aerial and shown as painted. */
 const PAINTED_ROOFS = new Set(['hlaalu']);
 /** The painted top-down art of a style (public/atlas/<style>/): its roofs, each stretched to fit a building (its rim kept), and its trees. */
-interface AtlasArt { roofs: HTMLImageElement[]; trees: HTMLImageElement[]; roads: Record<string, HTMLImageElement[]>; ready: boolean }
+interface AtlasArt { roofs: HTMLImageElement[]; trees: HTMLImageElement[]; roads: Record<string, HTMLImageElement[]>; /** The land wallpapers (land-0.., dusty-0, forest-0..) and the plazas (stretched to fit). */ land: Record<string, HTMLImageElement[]>; ready: boolean }
 const atlasArts = new Map<string, AtlasArt>();
 const atlasWaits = new Map<string, Promise<void>>();
 function atlasArtOf(style: string, done?: () => void): AtlasArt | null {
   if (!PAINTED_ROOFS.has(style)) return null;
   let a = atlasArts.get(style);
   if (!a) {
-    a = { roofs: [], trees: [], roads: {}, ready: false }; atlasArts.set(style, a);
+    a = { roofs: [], trees: [], roads: {}, land: {}, ready: false }; atlasArts.set(style, a);
     const art = a;
     const img = (file: string): Promise<HTMLImageElement | null> => new Promise((res) => { const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = BASE + 'atlas/' + style + '/' + file; });
     atlasWaits.set(style, (async () => {
@@ -109,6 +109,11 @@ function atlasArtOf(style: string, done?: () => void): AtlasArt | null {
           const got = await Promise.all(pj.pieces.map((n) => img('roads/' + n + '.webp').then((im) => [n, im] as const)));
           for (const [n, im] of got) if (im) (art.roads[n.replace(/-\d+$/, '')] ??= []).push(im);
         } catch { /* no painted road pieces: the drawn paths are used */ }
+        try {
+          const lj = (await (await fetch(BASE + 'atlas/' + style + '/land.json')).json()) as { names: string[] };
+          const got = await Promise.all(lj.names.map((n) => img('land/' + n + '.webp').then((im) => [n, im] as const)));
+          for (const [n, im] of got) if (im) (art.land[n.split('-')[0]] ??= []).push(im);
+        } catch { /* no land wallpaper: the drawn ground is used */ }
       } catch { /* no painted art for this style: the old drawing is used */ }
       art.ready = true; done?.();
     })());
@@ -323,9 +328,12 @@ function define() {
         for (const b of bldgs) sh(b, true, reach);
         const land = document.createElement('canvas'); land.width = w; land.height = h;
         const lg = land.getContext('2d') as CanvasRenderingContext2D;
+        const lart = atlasArtOf(pass.style, () => this.soon())?.land;
+        const wall = (gc: CanvasRenderingContext2D, im: HTMLImageElement, metres: number): CanvasPattern | null => { const p = gc.createPattern(im, 'repeat'); if (!p) return null; const k = metres / mPerPx / im.naturalWidth; p.setTransform(new DOMMatrix([k, 0, 0, k, -ox, -oy])); return p; };
         const earth = this.pattern(lg, 'earth', mPerPx, ox, oy), scrub = this.pattern(lg, 'scrub', mPerPx, ox, oy);
-        lg.fillStyle = earth ?? '#b8985f'; lg.fillRect(0, 0, w, h);
-        if (scrub) { lg.globalAlpha = 0.5; lg.fillStyle = scrub; lg.fillRect(0, 0, w, h); lg.globalAlpha = 1; }
+        const base = lart?.land?.[0] ? wall(lg, lart.land[0], 38) : null;
+        lg.fillStyle = base ?? earth ?? '#b8985f'; lg.fillRect(0, 0, w, h);
+        if (!base && scrub) { lg.globalAlpha = 0.5; lg.fillStyle = scrub; lg.fillRect(0, 0, w, h); lg.globalAlpha = 1; }
         lg.globalCompositeOperation = 'destination-in';
         lg.imageSmoothingEnabled = true; lg.drawImage(m, 0, 0, w, h);
         g.drawImage(land, 0, 0);
@@ -333,8 +341,25 @@ function define() {
       // ---- the land kinds (parks, woods, sand, scrub, lots), then the water
       const KIND_TEX: Record<number, Tex> = { 1: 'grass', 2: 'forest', 3: 'sand', 4: 'scrub', 6: 'plaza', 7: 'lot', 8: 'grass', 9: 'grass' };
       for (const a of areas) {
-        if (a.kind === 5 || a.kind === 6) continue;
-        const t = KIND_TEX[a.kind]; if (!t) continue;
+        if (a.kind === 5) continue;
+        if (a.kind === 6) {
+          const pz = atlasArtOf(zones.home, () => this.soon())?.land?.plaza;
+          if (pz && pz.length) {
+            const im = pz[Math.abs(Math.round(a.minX * 1e4)) % pz.length], x0 = X(a.minX), x1 = X(a.maxX), y0 = Y(a.maxY), y1 = Y(a.minY);
+            if (x1 - x0 > 3 && y1 - y0 > 3) { g.save(); trace(a, true); g.clip(); g.drawImage(im, x0, y0, x1 - x0, y1 - y0); g.restore(); g.strokeStyle = 'rgba(60,46,28,0.4)'; g.lineWidth = 1; trace(a, true); g.stroke(); continue; }
+          }
+          continue;
+        }
+        const t = KIND_TEX[a.kind] ?? 'lot';   // (any other kind of open ground, parking lots included, gets the dusty land)
+        {
+          // the style's land wallpaper: one cloth of land (trees, rocks, shrubs) laid under every open area, cut to its outline; a dusty cloth for lots, a woodland one for woods
+          const la = atlasArtOf(zones.home, () => this.soon())?.land;
+          const list = t === 'forest' ? la?.forest : t === 'lot' ? la?.dusty : la?.land;
+          if (list && list.length) {
+            const im = list[(a.kind === 4 ? 1 : a.kind === 3 ? 3 : Math.abs(Math.round(a.minX * 1e4))) % list.length], p = g.createPattern(im, 'repeat');
+            if (p) { const kk = (t === 'forest' ? 46 : 38) / mPerPx / im.naturalWidth; p.setTransform(new DOMMatrix([kk, 0, 0, kk, -ox, -oy])); g.fillStyle = p; trace(a, true); g.fill(); continue; }
+          }
+        }
         const pat = this.pattern(g, t, mPerPx, ox, oy); if (!pat) continue;
         g.fillStyle = t === 'forest' ? (this.pattern(g, 'scrub', mPerPx, ox, oy) ?? pat) : pat; trace(a, true); g.fill(); if (t === 'forest') { g.fillStyle = 'rgba(88,98,52,0.5)'; g.fill(); }
         g.strokeStyle = 'rgba(30,40,15,0.28)'; g.lineWidth = 1; g.stroke();
@@ -342,7 +367,7 @@ function define() {
       {
         // trees in the parks: painted trees of the city's style, scattered where the parks are (the same places every time), each with its own shadow in the picture
         const ta = atlasArtOf(zones.home, () => this.soon());
-        if (ta && ta.trees.length && zoom >= 15) {
+        if (ta && ta.trees.length && zoom >= 15 && !(ta.land.land && ta.land.land.length)) {
           for (const a of areas) {
             if (a.kind !== 1) continue;
             const x0 = X(a.minX), x1 = X(a.maxX), y0 = Y(a.maxY), y1 = Y(a.minY);
@@ -389,7 +414,11 @@ function define() {
           g.drawImage(spare, cx - D / 2, cy - D / 2);
         };
         for (const r of sorted) {
-          const grp = GROUPS[r.kind] ?? 'straight-lane', list = rart[grp] ?? rart['straight-road'], wm = WIDTH_M[r.kind];
+          const grp = GROUPS[r.kind] ?? 'straight-lane', wm = WIDTH_M[r.kind];
+          // a mix of plain roads, roads with a few trees here and there, and tree-lined avenues, chosen road by road
+          const roll = Math.abs(Math.round(r.xs[0] * 1e5) + Math.round(r.ys[0] * 1e5)) % 100;
+          const pool = (grp === 'straight-road' ? (roll < 52 ? [grp] : roll < 80 ? [grp + '-sparse'] : [grp + '-avenue']) : grp === 'straight-great' ? (roll < 55 ? [grp] : [grp + '-avenue']) : (roll < 68 ? [grp] : [grp + '-sparse']));
+          const list = (rart[pool[0]] && rart[pool[0]].length ? rart[pool[0]] : rart[grp]) ?? rart['straight-road'];
           const sc = wm / PW[grp];                                  // (metres of the piece's picture per metre of the road's width)
           const tw = px(24 * sc), clipW = px(wm + 2 * SIDE);        // (the picture's width on the screen, and how much of it is used)
           for (let i = 0; i + 1 < r.xs.length; i++) {
