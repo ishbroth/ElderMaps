@@ -54,7 +54,7 @@ const PAINTED_TOPS = new Set<string>(['telvanni', 'argonian', 'imperial', 'bosme
 const SPIRAL_TURN: Record<string, number> = {};
 /** The styles whose spiral's lowest step is painted at the lower-LEFT: for these the two lower sides swap their pictures, so the lower-left stairwell gets the one whose bottom step lies on the lower-left and the lower-right the one on the lower-right. (The upper sides keep their pictures: no picture has its bottom step on a back edge.) */
 /** Styles whose stairwell top is painted with the stair coming up out of a corner (the landing along two edges), one picture for the left sides and its mirror for the right. */
-const CORNER_TOPS = new Set(['nordic', 'redguard', 'khajiit', 'breton', 'imperial', 'bosmer', 'oblivion', 'orcish', 'redoran', 'velothi']);
+const CORNER_TOPS = new Set(['nordic', 'redguard', 'khajiit', 'breton', 'imperial', 'bosmer', 'oblivion', 'orcish', 'redoran', 'velothi', 'dwarven']);
 /** Styles whose bottom pictures go the other way round: the stair's exit lies away from the room it is built from, so the two pictures change places (the one built on the lower right goes to the upper-left and lower-right sides, the one built on the lower left to the upper-right and lower-left). */
 const SPIRAL_FLIP = new Set(['redguard', 'altmer', 'khajiit', 'hlaalu']);
 /** Styles whose pictures are given out by hand, face by face: [picture, turned about]. (Velothi: the picture that was on the upper-right goes to the upper-left and lower-left, the lower-right's to the lower-right and upper-right.) */
@@ -1118,7 +1118,33 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, owns, septims, onBuySty
     if (type === 'stairs') {
       // a stairwell is drawn the way WastelandMaps draws one (a corridor with a flight of steps, a pit where it goes down), in this style's colours
       const pal = stairPal(rs), face = r.face ?? 'l', up = stairDir(vault, r) === 'down'; // (the rules call a flight to the floor above "down"; where it climbs, the steps are seen going up)
-      if (PAINTED_STAIRS.has(rs)) { scene.push(<div key={`r${idx}`} className="em-bldg-room-g">{stairPicture(rs, rc, face, r.shape === 'u' ? 'u' : 'straight', up, `stairs${idx}`)}</div>); continue; }
+      if (PAINTED_STAIRS.has(rs)) {
+        // the doorways in the stairwell's own walls (where a room lies behind a wall), in the stairwell's style, set flat in the wall
+        const sds = doorState(vault, r), sdoors = sds.links.filter((l) => l.free);
+        const doorEls: React.ReactElement[] = [];
+        if (sdoors.length) {
+          const dsrc = `${BASE}house/${rs}/door.webp`, dm = doorMeasure(dsrc, () => setFeet((n) => n + 1)), Wh = WS * keep, hw = DOOR_W / 2;
+          const all = sdoors.flatMap((l) => (l.side === 'L' ? [S(rc.x, l.pos - hw, -2), S(rc.x, l.pos + hw, Wh)] : [S(l.pos - hw, rc.y, -2), S(l.pos + hw, rc.y, Wh)]));
+          const bx = Math.min(...all.map((q) => q[0])) - 8, by = Math.min(...all.map((q) => q[1])) - 8, bw = Math.max(...all.map((q) => q[0])) - bx + 16, bh = Math.max(...all.map((q) => q[1])) - by + 16;
+          doorEls.push(
+            <svg key={`sd${idx}`} className="em-bldg-deco" style={{ left: bx, top: by }} width={bw} height={bh} viewBox={`${bx} ${by} ${bw} ${bh}`} aria-hidden="true">
+              {sdoors.map((l, i) => {
+                const [ox, oy] = l.side === 'L' ? S(rc.x, l.pos) : S(l.pos, rc.y), ux = l.side === 'L' ? -KX : KX;
+                const wallPt = (u: number, z: number): [number, number] => (l.side === 'L' ? S(rc.x, l.pos + u, z) : S(l.pos + u, rc.y, z));
+                const clipId = `sdc${idx}-${i}`;
+                return (
+                  <g key={i}>
+                    <defs><clipPath id={clipId}><polygon points={pts([wallPt(-hw, -1), wallPt(hw, -1), wallPt(hw, Wh), wallPt(-hw, Wh)])} /></clipPath></defs>
+                    <g clipPath={`url(#${clipId})`}><image href={dsrc} x={-DOOR_W / 2} y={-DOOR_H + dm.gap * DOOR_H} width={DOOR_W} height={DOOR_H} preserveAspectRatio="xMidYMax meet" transform={`matrix(${ux} ${KY - dm.slope} 0 1 ${ox} ${oy})`} /></g>
+                  </g>
+                );
+              })}
+            </svg>,
+          );
+        }
+        scene.push(<div key={`r${idx}`} className="em-bldg-room-g">{stairPicture(rs, rc, face, r.shape === 'u' ? 'u' : 'straight', up, `stairs${idx}`)}{doorEls}</div>);
+        continue;
+      }
       const xs = [rc.x, rc.x + rc.w], ys = [rc.y, rc.y + rc.d];
       const all = xs.flatMap((x) => ys.flatMap((y) => [S(x, y, -120), S(x, y, 125)]));
       const bx = Math.min(...all.map((q) => q[0])) - 12, by = Math.min(...all.map((q) => q[1])) - 12, bw = Math.max(...all.map((q) => q[0])) - bx + 24, bh = Math.max(...all.map((q) => q[1])) - by + 24;
@@ -1548,6 +1574,12 @@ function seedHouse(now: number): VaultHome {
   take(applyFurnish(checkIn(v, now), 0, 'decon', now, undefined));
   const b = (type: RoomType, col: number, row: number, side?: Face) => take(applyBuild(checkIn(v, now), type, 0, col, row, now, 'down', 'straight', side));
   const { col: ec, row: er } = ENTRY_AT;
+  if (new URLSearchParams(window.location.search).get('seedhouse') === '8') {
+    // a spiral stairwell opening onto a room, with a hallway behind its wall and one beside it (to see the doorways in its walls)
+    b('hallway', ec + 1, er); b('hallway', ec + 2, er); b('living', ec + 2, er + 1); b('hallway', ec, er + 1);
+    take(applyBuild(checkIn(v, now), 'stairs', 0, ec + 1, er + 1, now, 'down', 'u', 'r'));
+    return v;
+  }
   if (new URLSearchParams(window.location.search).get('seedhouse') === '7') {
     // a hall with a spiral stairwell built onto each of its four sides (to see which picture each side gets)
     b('hallway', ec + 1, er); b('hallway', ec + 2, er); b('hallway', ec + 2, er + 1); b('living', ec + 2, er + 2); b('hallway', ec + 1, er + 2); b('hallway', ec + 3, er + 2);
