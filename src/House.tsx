@@ -51,7 +51,7 @@ const PAINTED_STAIRS = new Set<string>(['altmer', 'argonian', 'bosmer', 'breton'
 /** The styles whose U or W stairwell seen from the floor above is a painted room picture (stair-ud-* / stair-wd-*), laid like the straight ones; the others are put together in code from the hallway floor and the picture from below. */
 const PAINTED_TOPS = new Set<string>(['telvanni', 'argonian', 'imperial', 'bosmer', 'breton', 'dwarven', 'altmer', 'nordic', 'hlaalu', 'redoran', 'orcish', 'redguard', 'khajiit', 'velothi', 'oblivion', 'argonian']);
 /** How far each style's spiral pictures are turned from the way the game expects them (a quarter-turn each, clockwise): the painted spiral's bottom step does not always enter where the stairwell's open side is, so the pictures are given out to the four sides shifted. 0: as painted. 1: each side uses the picture of the side before it (counter-clockwise); 2: the picture of the opposite side. */
-const SPIRAL_TURN: Record<string, number> = { nordic: 1, imperial: 2 };
+const SPIRAL_TURN: Record<string, number> = {};
 const FACE_RING: Face[] = ['l', 'b', 'r', 'f'];   // (upper-left, upper-right, lower-right, lower-left, as the stairwell's open side)
 const W_STYLES = new Set(['telvanni', 'altmer', 'imperial', 'bosmer', 'breton', 'dwarven', 'nordic', 'hlaalu', 'redoran', 'orcish', 'redguard', 'khajiit', 'velothi', 'oblivion', 'argonian']);
 /** The scale the stair pictures were painted at (pixels to an engine unit) and where the floor's back corner is in each. */
@@ -1529,6 +1529,14 @@ function seedHouse(now: number): VaultHome {
   take(applyFurnish(checkIn(v, now), 0, 'decon', now, undefined));
   const b = (type: RoomType, col: number, row: number, side?: Face) => take(applyBuild(checkIn(v, now), type, 0, col, row, now, 'down', 'straight', side));
   const { col: ec, row: er } = ENTRY_AT;
+  if (new URLSearchParams(window.location.search).get('seedhouse') === '7') {
+    // a hall with a spiral stairwell built onto each of its four sides (to see which picture each side gets)
+    b('hallway', ec + 1, er); b('hallway', ec + 2, er); b('hallway', ec + 2, er + 1); b('living', ec + 2, er + 2); b('hallway', ec + 1, er + 2); b('hallway', ec + 3, er + 2);
+    for (const [dc, dr, side] of [[0, 1, 'r'], [1, 0, 'f'], [-1, 0, 'l'], [0, -1, 'b']] as const) { void dc; void dr; void side; }
+    const tryStair = (col: number, row: number, face: Face) => take(applyBuild(checkIn(v, now), 'stairs', 0, col, row, now, 'down', 'u', face));
+    tryStair(ec + 4, er + 2, 'l'); tryStair(ec + 2, er + 3, 'b'); tryStair(ec, er + 2, 'r'); tryStair(ec + 2, er + 4, 'f');
+    return v;
+  }
   if (new URLSearchParams(window.location.search).get('seedhouse') === '2') {
     // hallways joined every way: a straight run, a tee, a crossing and an elbow
     b('hallway', ec + 1, er); b('hallway', ec + 2, er); b('hallway', ec + 3, er); b('hallway', ec + 2, er + 1); b('hallway', ec + 2, er + 2); b('hallway', ec + 3, er + 2); b('hallway', ec + 2, er - 1); b('living', ec + 4, er);
