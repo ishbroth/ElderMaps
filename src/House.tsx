@@ -54,9 +54,14 @@ const PAINTED_TOPS = new Set<string>(['telvanni', 'argonian', 'imperial', 'bosme
 const SPIRAL_TURN: Record<string, number> = {};
 /** The styles whose spiral's lowest step is painted at the lower-LEFT: for these the two lower sides swap their pictures, so the lower-left stairwell gets the one whose bottom step lies on the lower-left and the lower-right the one on the lower-right. (The upper sides keep their pictures: no picture has its bottom step on a back edge.) */
 /** Styles whose stairwell top is painted with the stair coming up out of a corner (the landing along two edges), one picture for the left sides and its mirror for the right. */
-const CORNER_TOPS = new Set(['nordic', 'redguard', 'khajiit']);
+const CORNER_TOPS = new Set(['nordic', 'redguard', 'khajiit', 'breton', 'imperial', 'bosmer', 'oblivion', 'orcish', 'redoran', 'velothi']);
 /** Styles whose bottom pictures go the other way round: the stair's exit lies away from the room it is built from, so the two pictures change places (the one built on the lower right goes to the upper-left and lower-right sides, the one built on the lower left to the upper-right and lower-left). */
-const SPIRAL_FLIP = new Set(['redguard', 'altmer', 'khajiit']);
+const SPIRAL_FLIP = new Set(['redguard', 'altmer', 'khajiit', 'hlaalu']);
+/** Styles whose pictures are given out by hand, face by face: [picture, turned about]. (Velothi: the picture that was on the upper-right goes to the upper-left and lower-left, the lower-right's to the lower-right and upper-right.) */
+type Pick = ['back' | 'front', boolean];
+const SPIRAL_BOTTOM_BY_HAND: Record<string, Record<Face, Pick>> = { velothi: { l: ['back', false], f: ['back', false], r: ['front', true], b: ['front', true] } };
+/** The same for the stairwell tops (Telvanni: the picture of the upper-right goes to the upper-left and lower-left, the lower-right's to the lower-right and upper-right). */
+const SPIRAL_TOP_BY_HAND: Record<string, Record<Face, Pick>> = { telvanni: { l: ['back', false], f: ['back', false], r: ['front', false], b: ['front', false] } };
 const SPIRAL_LOWER_SWAP = new Set(['nordic', 'imperial', 'hlaalu', 'altmer', 'breton', 'dwarven', 'redguard', 'khajiit', 'argonian', 'telvanni', 'bosmer']);
 const FACE_RING: Face[] = ['l', 'b', 'r', 'f'];   // (upper-left, upper-right, lower-right, lower-left, as the stairwell's open side)
 const W_STYLES = new Set(['telvanni', 'altmer', 'imperial', 'bosmer', 'breton', 'dwarven', 'nordic', 'hlaalu', 'redoran', 'orcish', 'redguard', 'khajiit', 'velothi', 'oblivion', 'argonian']);
@@ -1036,9 +1041,11 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, owns, septims, onBuySty
     const pface: Face = shape === 'u' && climbing && W_STYLES.has(rs) && SPIRAL_LOWER_SWAP.has(rs) ? (SPIRAL_FLIP.has(rs) ? (turned === 'l' || turned === 'f' ? 'f' : 'r') : (turned === 'l' || turned === 'f' ? 'r' : 'f')) : swapped;
     // the tops: where the stair comes up in the LEFT corner (Nordic's), both left sides use that picture and both right sides its mirror
     const topFace: Face = CORNER_TOPS.has(rs) ? (turned === 'l' || turned === 'f' ? 'r' : 'f') : swapped;
-    const back = pface === 'l' || pface === 'b', mirror = pface === 'b' || pface === 'f';
+    const handB = shape === 'u' && climbing ? SPIRAL_BOTTOM_BY_HAND[rs]?.[face] : undefined;
+    const back = handB ? handB[0] === 'back' : pface === 'l' || pface === 'b', mirror = handB ? handB[1] : pface === 'b' || pface === 'f';
     if (shape === 'u' && !climbing && PAINTED_TOPS.has(rs)) {
-      const tb = topFace === 'l' || topFace === 'b', tm = topFace === 'b' || topFace === 'f';
+      const handT = SPIRAL_TOP_BY_HAND[rs]?.[face];
+      const tb = handT ? handT[0] === 'back' : topFace === 'l' || topFace === 'b', tm = handT ? handT[1] : topFace === 'b' || topFace === 'f';
       const g3 = STAIR_PIC.u, k3 = 1 / g3.s, [bx3, by3] = S(rc.x, rc.y);
       return <img key={key} className="em-bldg-img" src={`${BASE}house/${rs}/stair-${W_STYLES.has(rs) ? 'w' : 'u'}d-${tb ? 'back' : 'front'}.webp`} alt="" draggable={false}
         style={{ left: bx3 - g3.A[0], top: by3 - g3.A[1], transformOrigin: `${g3.A[0]}px ${g3.A[1]}px`, transform: `scale(${tm ? -k3 : k3}, ${k3})` }} />;
