@@ -53,6 +53,8 @@ const PAINTED_TOPS = new Set<string>(['telvanni', 'argonian', 'imperial', 'bosme
 /** How far each style's spiral pictures are turned from the way the game expects them (a quarter-turn each, clockwise): the painted spiral's bottom step does not always enter where the stairwell's open side is, so the pictures are given out to the four sides shifted. 0: as painted. 1: each side uses the picture of the side before it (counter-clockwise); 2: the picture of the opposite side. */
 const SPIRAL_TURN: Record<string, number> = {};
 /** The styles whose spiral's lowest step is painted at the lower-LEFT: for these the two lower sides swap their pictures, so the lower-left stairwell gets the one whose bottom step lies on the lower-left and the lower-right the one on the lower-right. (The upper sides keep their pictures: no picture has its bottom step on a back edge.) */
+/** Styles whose stairwell top is painted with the stair coming up out of a corner (the landing along two edges), one picture for the left sides and its mirror for the right. */
+const CORNER_TOPS = new Set(['nordic']);
 const SPIRAL_LOWER_SWAP = new Set(['nordic', 'imperial', 'hlaalu', 'altmer', 'breton', 'dwarven', 'redguard', 'khajiit', 'argonian', 'telvanni', 'bosmer']);
 const FACE_RING: Face[] = ['l', 'b', 'r', 'f'];   // (upper-left, upper-right, lower-right, lower-left, as the stairwell's open side)
 const W_STYLES = new Set(['telvanni', 'altmer', 'imperial', 'bosmer', 'breton', 'dwarven', 'nordic', 'hlaalu', 'redoran', 'orcish', 'redguard', 'khajiit', 'velothi', 'oblivion', 'argonian']);
@@ -1027,12 +1029,17 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, owns, septims, onBuySty
   const stairPicture = (rs: string, rc: Rect, face: Face, shape: 'straight' | 'u', climbing: boolean, key: string): React.ReactElement => {
     // (a spiral's pictures are given out shifted by the style's turn, so its bottom and top steps lie on the side it is entered from)
     const turned: Face = shape === 'u' && W_STYLES.has(rs) && SPIRAL_TURN[rs] ? FACE_RING[(FACE_RING.indexOf(face) - SPIRAL_TURN[rs] + 8) % 4] : face;
-    const pface: Face = shape === 'u' && W_STYLES.has(rs) && SPIRAL_LOWER_SWAP.has(rs) ? (turned === 'r' ? 'f' : turned === 'f' ? 'r' : turned) : turned;
+    const swapped: Face = shape === 'u' && W_STYLES.has(rs) && SPIRAL_LOWER_SWAP.has(rs) ? (turned === 'r' ? 'f' : turned === 'f' ? 'r' : turned) : turned;
+    // the bottom views: the upper-left stairwell shares the lower-left one's picture, and the upper-right the lower-right one's (the painted bottom steps lie on the lower edges)
+    const pface: Face = shape === 'u' && climbing && W_STYLES.has(rs) && SPIRAL_LOWER_SWAP.has(rs) ? (turned === 'l' || turned === 'f' ? 'r' : 'f') : swapped;
+    // the tops: where the stair comes up in the LEFT corner (Nordic's), both left sides use that picture and both right sides its mirror
+    const topFace: Face = CORNER_TOPS.has(rs) ? (turned === 'l' || turned === 'f' ? 'r' : 'f') : swapped;
     const back = pface === 'l' || pface === 'b', mirror = pface === 'b' || pface === 'f';
     if (shape === 'u' && !climbing && PAINTED_TOPS.has(rs)) {
+      const tb = topFace === 'l' || topFace === 'b', tm = topFace === 'b' || topFace === 'f';
       const g3 = STAIR_PIC.u, k3 = 1 / g3.s, [bx3, by3] = S(rc.x, rc.y);
-      return <img key={key} className="em-bldg-img" src={`${BASE}house/${rs}/stair-${W_STYLES.has(rs) ? 'w' : 'u'}d-${back ? 'back' : 'front'}.webp`} alt="" draggable={false}
-        style={{ left: bx3 - g3.A[0], top: by3 - g3.A[1], transformOrigin: `${g3.A[0]}px ${g3.A[1]}px`, transform: `scale(${mirror ? -k3 : k3}, ${k3})` }} />;
+      return <img key={key} className="em-bldg-img" src={`${BASE}house/${rs}/stair-${W_STYLES.has(rs) ? 'w' : 'u'}d-${tb ? 'back' : 'front'}.webp`} alt="" draggable={false}
+        style={{ left: bx3 - g3.A[0], top: by3 - g3.A[1], transformOrigin: `${g3.A[0]}px ${g3.A[1]}px`, transform: `scale(${tm ? -k3 : k3}, ${k3})` }} />;
     }
     if (shape === 'u' && !climbing) {
       // A U or W stairwell seen from the floor ABOVE. It is the very same stairwell as the one seen from below (the same camera), so its picture is made from that one: the floor above (the style's own floor, as in

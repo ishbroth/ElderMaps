@@ -14,7 +14,7 @@ function geometry(shape, open) {
   const cu = shape === 'cu', NFx = cu ? 10 : NF, half = WALL / 2, x0 = LAND, x1 = CELL - (cu ? 9 : FAR);   // (cu: a continuous U, no wide landing: the far end is only a single wide step)
   const lanes = shape === 'u' || shape === 'cu' || shape === 'ud' ? { a: [M, CELL / 2 - 2], b: [CELL / 2 + 2, CELL - M] } : { a: [M, 50], mid: [56, CELL - 56], b: [CELL - 50, CELL - M] };
   const down = shape === 'ud' || shape === 'wd';
-  if (shape === 'room' || shape === 'top') { /* handled below */ }
+  if (shape === 'room' || shape === 'top' || shape === 'topc') { /* handled below */ }
   if (shape === 'sp') {
     // a spiral stair of one turn round a central column: its lowest step lies on the middle of the open edge (x = 0, mirrored for the front), it winds up round the column, and its top step ends just beside where it began (the exit is above the entry)
     box(0, CELL, -9, CELL, -9, 0, 0.5);
@@ -28,7 +28,7 @@ function geometry(shape, open) {
       const a = Math.atan2(dy, dx), t = (((a - Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI) / (2 * Math.PI), i = Math.min(NS - 1, Math.floor(t * NS));
       { const zt = (WALL * (i + 1)) / NS; box(gx, gx + cell, gy, gy + cell, Math.max(0, zt - 3.2), zt, i % 2 ? 0.8 : 0.96); }
     }
-  } else if (!down && shape !== 'room' && shape !== 'top') {
+  } else if (!down && shape !== 'room' && shape !== 'top' && shape !== 'topc') {
     box(0, CELL, -9, CELL + 0, -9, 0, 0.5); // the floor slab
     box(0, CELL, 0, 6, 0, WALL, 0.9);       // the back wall (y = 0 side)
     if (open === 'front') B.push([0, 6, 0, CELL, 0, WALL, 0.85]); // the wall at x = 0 stands only when the open end is the other one
@@ -59,6 +59,14 @@ function geometry(shape, open) {
     box(0, CELL, 0, 6, 0, WALL, 0.9);
     if (open === 'front') B.push([0, 6, 0, CELL, 0, WALL, 0.85]);
     box(0, 18, 50, 118, 0, 5, 0.97);   // the foot of the stair: a low flat slab at the middle of the open edge, where the first step goes (the spiral is to begin here)
+  } else if (shape === 'topc') {
+    // the floor above with the stair coming up out of the LEFT corner: the landing is an L along both left edges (upper-left and lower-left), the opening is the rest
+    const hx0 = LANDTOP, hx1 = CELL - 2, hy0 = M, hy1 = CELL - LANDTOP;
+    const fl = (xa, xb, ya, yb) => B.push([xa, xb, ya, yb, -9, 0, 0.5]);
+    fl(0, LANDTOP, 0, CELL); fl(0, CELL, hy1, CELL); fl(hx1, CELL, 0, CELL); fl(0, CELL, 0, hy0);
+    box(0, CELL, 0, 6, 0, WALL, 0.9);
+    const dark = (xa, xb, ya, yb, za, zb) => B.push([xa, xb, ya, yb, za, zb, 0.12, [hx0, hx1, hy0, hy1]]);
+    dark(hx0, hx1, hy0, hy1, -WALL - 9, -WALL); dark(hx0, hx1, hy0, hy0 + 3, -WALL, 0); dark(hx0, hx0 + 3, hy0, hy1, -WALL, 0);
   } else {
     // 'top': the floor above, seen from above: a small landing at the open end and a strip of floor round the edge, the rest an opening; the stairs go down into the dark
     const hy0 = M, hy1 = CELL - M, back = open === 'back';
