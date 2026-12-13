@@ -29,6 +29,12 @@ const any = (v: string, list: string[]): boolean => list.includes(v);
 // ---- the shapes that cross borders (longitude, latitude)
 /** The path from Colorado up between Montana and Idaho to Calgary and Edmonton. */
 const CORRIDOR: [number, number][] = [[-108, 40.6], [-110.6, 43.2], [-113.2, 44.6], [-115.4, 46], [-116.4, 48], [-116, 49.2], [-115.2, 51], [-114.5, 53.9], [-112, 54], [-112.2, 51], [-112.9, 49], [-112.7, 47.5], [-113.2, 45.8], [-111.6, 44.6], [-109.4, 43.4], [-106.5, 41.5]];
+/** The Kola peninsula over to Arkhangelsk, with Karelia down to Petrozavodsk (Nordic; St Petersburg stays Telvanni). */
+const KOLA_KARELIA: [number, number][] = [[29.8, 69.3], [41.5, 69.4], [44, 68.5], [44.5, 66.5], [47, 65.5], [47, 63.8], [44, 62.5], [39, 61.8], [36, 61.1], [33, 61.0], [30.6, 62.5], [29.8, 66]];
+/** The Russian Pacific coast from Vladivostok north to Magadan, with Yakutsk inland (Velothi). */
+const RUSSIAN_EAST: [number, number][] = [[126.5, 63.2], [133, 63.4], [140, 62], [148, 62], [153, 60.5], [155.5, 58.5], [150, 57.5], [143, 55.5], [141.5, 52], [141.5, 48], [139, 44], [133, 42.3], [130.5, 42.3], [130.8, 46], [133.5, 48.5], [131, 50.5], [126.5, 52], [126.5, 56], [126.5, 60]];
+/** South-western France, from Clermont-Ferrand down to Toulouse and across to Bordeaux, Limoges and Bayonne (Breton; Lyon, Marseille, Montpellier and Nice stay Imperial). */
+const FRANCE_SOUTHWEST: [number, number][] = [[-2.2, 43.2], [-2.2, 46.5], [3.6, 46.5], [3.7, 44.9], [2.8, 43.9], [2.0, 42.9], [0.5, 42.7], [-1.8, 43.0]];
 /** The coast of west Africa from Luanda up to Douala, with Kinshasa inland. */
 const WEST_AFRICA_COAST: [number, number][] = [[8.4, 5], [10, 5], [12, 2], [14, -1], [16.8, -3.2], [16.8, -5.6], [14.8, -8], [14, -10], [12, -9.5], [11.5, -5.5], [9, -1], [8.4, 2]];
 /** The river country from Bangkok up to Vientiane. */
@@ -53,6 +59,13 @@ export function styleFor(p: Pt): StyleId {
   if (inPoly(p, WEST_AFRICA_COAST) && any(c, ['AO', 'CD', 'CG', 'GA', 'GQ', 'CM', 'ST'])) return 'argonian'; // Luanda, Kinshasa, Douala
   if (inPoly(p, BANGKOK_VIENTIANE) && any(c, ['TH', 'LA'])) return 'argonian'; // Bangkok up the river to Vientiane
   if (c === 'SG') return 'oblivion';
+  if (c === 'VA' || near(p, 41.9029, 12.4534, 2.5)) return 'oblivion';   // Vatican City (the Shivering Isles) inside Rome
+  if (c === 'RU' && inPoly(p, KOLA_KARELIA)) return 'nordic';          // Murmansk to Arkhangelsk and Petrozavodsk
+  if (c === 'RU' && inPoly(p, RUSSIAN_EAST)) return 'velothi';         // the coast up to Magadan, and Yakutsk
+  if (c === 'FR' && inPoly(p, FRANCE_SOUTHWEST)) return 'breton';      // Clermont-Ferrand, Toulouse, Bordeaux, Limoges, Bayonne
+  if (c === 'DE' && (box(p, 5.8, 49.0, 7.95, 50.6) || (p.lng >= 10.2 && p.lat < 50.8))) return 'breton';   // Koblenz, Trier, Saarbrucken; and Munich, Nuremberg and the east of the south
+  if (c === 'PT' && p.lat >= 40.9) return 'breton';                    // Porto and the north (Vigo is already Breton in Spain)
+  if (any(c, ['MU', 'SC', 'RE', 'YT', 'SZ']) || (c === 'MZ' && p.lat < -23)) return 'khajiit';   // Mauritius, the Seychelles, Reunion, Eswatini and the Maputo area
 
   // ===== the United States
   if (c === 'US') {

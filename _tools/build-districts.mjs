@@ -76,5 +76,11 @@ for (const metro of metros) {
   const dwemer = [15, Math.round(Math.cos(da) * dd * 10), Math.round(Math.sin(da) * dd * 10), Math.round(dr * 10)];
   out.m[metro.id] = [home, dwemer, ...placed.map((p) => [p.s, Math.round(p.x * 10), Math.round(p.y * 10), Math.round(p.r * 10)])];
 }
+// places that are a district of their own whatever their city is (the Vatican, inside Rome, is the Shivering Isles): [metro, style number, lat, lng, radius in hundreds of metres]
+for (const [id, st, la, lo, r] of [['it-07-rome', 13, 41.9022, 12.4539, 6]]) {
+  const m = metros.find((x) => x.id === id), row = out.m[id]; if (!m || !row) continue;
+  const dx = (lo - m.lng) * 111.32 * Math.cos((m.lat * Math.PI) / 180) * 10, dy = (la - m.lat) * 111.32 * 10;
+  row.splice(1, 0, [st, Math.round(dx), Math.round(dy), r]);   // (right after the home: the first circle that holds a spot wins, so this small one is found before the large Dwemer one round it)
+}
 fs.writeFileSync(path.join(DATA, 'districts.json'), JSON.stringify(out));
 console.log('metros', metros.length, 'home style guessed for', missing, 'bytes', fs.statSync(path.join(DATA, 'districts.json')).size);
