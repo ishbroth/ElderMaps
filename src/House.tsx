@@ -50,6 +50,9 @@ const PAINTED_STAIRS = new Set<string>(['altmer', 'argonian', 'bosmer', 'breton'
 /** The grand styles whose U-shaped stairwell is a W: a broad middle flight that splits into a flight down each side. */
 /** The styles whose U or W stairwell seen from the floor above is a painted room picture (stair-ud-* / stair-wd-*), laid like the straight ones; the others are put together in code from the hallway floor and the picture from below. */
 const PAINTED_TOPS = new Set<string>(['telvanni', 'argonian', 'imperial', 'bosmer', 'breton', 'dwarven', 'altmer', 'nordic', 'hlaalu', 'redoran', 'orcish', 'redguard', 'khajiit', 'velothi', 'oblivion', 'argonian']);
+/** How far each style's spiral pictures are turned from the way the game expects them (a quarter-turn each, clockwise): the painted spiral's bottom step does not always enter where the stairwell's open side is, so the pictures are given out to the four sides shifted. 0: as painted. 1: each side uses the picture of the side before it (counter-clockwise); 2: the picture of the opposite side. */
+const SPIRAL_TURN: Record<string, number> = { nordic: 1, imperial: 2 };
+const FACE_RING: Face[] = ['l', 'b', 'r', 'f'];   // (upper-left, upper-right, lower-right, lower-left, as the stairwell's open side)
 const W_STYLES = new Set(['telvanni', 'altmer', 'imperial', 'bosmer', 'breton', 'dwarven', 'nordic', 'hlaalu', 'redoran', 'orcish', 'redguard', 'khajiit', 'velothi', 'oblivion', 'argonian']);
 /** The scale the stair pictures were painted at (pixels to an engine unit) and where the floor's back corner is in each. */
 const STAIR_PIC = { corridor: { s: 4.3, A: [311, 232] }, u: { s: 400 / (KX * CELL), A: [512, 330] } } as const;
@@ -1020,7 +1023,9 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, owns, septims, onBuySty
   };
   /** A painted stairwell: the picture of its kind, put with its floor's back corner on the back corner of the stairwell's floor; a stairwell that opens to the back or the right is the mirror picture of one that opens to the left or front. */
   const stairPicture = (rs: string, rc: Rect, face: Face, shape: 'straight' | 'u', climbing: boolean, key: string): React.ReactElement => {
-    const back = face === 'l' || face === 'b', mirror = face === 'b' || face === 'f';
+    // (a spiral's pictures are given out shifted by the style's turn, so its bottom and top steps lie on the side it is entered from)
+    const pface: Face = shape === 'u' && W_STYLES.has(rs) && SPIRAL_TURN[rs] ? FACE_RING[(FACE_RING.indexOf(face) - SPIRAL_TURN[rs] + 8) % 4] : face;
+    const back = pface === 'l' || pface === 'b', mirror = pface === 'b' || pface === 'f';
     if (shape === 'u' && !climbing && PAINTED_TOPS.has(rs)) {
       const g3 = STAIR_PIC.u, k3 = 1 / g3.s, [bx3, by3] = S(rc.x, rc.y);
       return <img key={key} className="em-bldg-img" src={`${BASE}house/${rs}/stair-${W_STYLES.has(rs) ? 'w' : 'u'}d-${back ? 'back' : 'front'}.webp`} alt="" draggable={false}
