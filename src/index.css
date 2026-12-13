@@ -1401,3 +1401,9 @@ button { font: inherit; }
 .em-appbar { position: fixed; left: 0; right: 0; top: 0; z-index: 400; display: flex; align-items: center; justify-content: center; gap: 12px; padding: calc(env(safe-area-inset-top) + 9px) 44px 9px 14px; background: #050607; color: #f2f2ee; border-bottom: 1px solid rgba(201, 194, 176, 0.6); font-size: 12px; letter-spacing: 0.1em; text-transform: uppercase; text-align: center; }
 .em-appbar a { color: #f2d98a; text-decoration: underline; white-space: nowrap; }
 .em-appbar button { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); width: 32px; height: 32px; background: transparent; color: inherit; border: 0; font-size: 22px; cursor: pointer; }
+
+/* the Holds selector at the size of the look switch (DRAGONVIEW / PARCHMENT): its height and its small letters */
+.em-holds { height: 30px !important; }
+.em-holds .em-holds-label { font-size: 10.5px !important; letter-spacing: 0.1em !important; padding: 0 8px 0 10px !important; }
+.em-holds .em-holds-arrows { width: 22px !important; }
+.em-holds .em-holds-arrows .em-holds-step { font-size: 7px !important; }

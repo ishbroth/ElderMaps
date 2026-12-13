@@ -56,7 +56,8 @@ async function load(): Promise<void> {
       let keep: number[] = []; for (let t = 0; t < idx.length; t += 3) if (!hideRoots.has(find(idx[t])) && !(leg(idx[t]) && leg(idx[t + 1]) && leg(idx[t + 2]))) keep.push(idx[t], idx[t + 1], idx[t + 2]);
       { const p2 = Int32Array.from(weld); const f2 = (a: number): number => { while (p2[a] !== a) { p2[a] = p2[p2[a]]; a = p2[a]; } return a; }; for (let t = 0; t < keep.length; t += 3) { const a = f2(keep[t]); for (const o of [keep[t + 1], keep[t + 2]]) { const b = f2(o); if (a !== b) p2[b] = a; } } const sz = new Map<number, number>(); for (let t = 0; t < keep.length; t += 3) { const r = f2(keep[t]); sz.set(r, (sz.get(r) ?? 0) + 1); } const big = Math.max(...sz.values()); const k2: number[] = []; for (let t = 0; t < keep.length; t += 3) if ((sz.get(f2(keep[t])) ?? 0) >= big * 0.04) k2.push(keep[t], keep[t + 1], keep[t + 2]); keep = k2; }
       g.setIndex(keep); g.deleteAttribute('normal'); g = mergeVertices(g, 1e-4); g.computeVertexNormals(); m.geometry = g;
-      const mat = m.material as import('three').MeshStandardMaterial; mat.side = T.DoubleSide; mat.metalness = 0.12;
+      { const P = g.attributes.position, col = new Float32Array(P.count * 3); for (let i = 0; i < P.count; i++) { const ax = Math.abs(P.getX(i)); const t = Math.min(1, Math.max(0, (ax - 0.2) / 0.22)), u = t * t * (3 - 2 * t); col[i * 3] = 0.6 + 0.5 * u; col[i * 3 + 1] = 0.56 + 0.34 * u; col[i * 3 + 2] = 0.62 + 0.2 * u; } g.setAttribute('color', new T.BufferAttribute(col, 3)); }
+      const mat = m.material as import('three').MeshStandardMaterial; mat.side = T.DoubleSide; mat.metalness = 0.12; mat.vertexColors = true;
       const img = mat.map?.image as CanvasImageSource & { width: number; height: number } | undefined;
       if (img) { const v = detail(T, mat, img); if (v) SKINS.set(m, v); }
     }
@@ -85,7 +86,8 @@ function detail(T: THREE, mat: import('three').MeshStandardMaterial, img: Canvas
     const r = Math.max(0.28, Math.min(0.95, 0.95 - lum[i] * 1.1)); rough.data[i * 4] = rough.data[i * 4 + 1] = rough.data[i * 4 + 2] = r * 255; rough.data[i * 4 + 3] = 255;
     // more colour: a firmer contrast and a richer tone
     const lm = lum[i];
-    for (let k = 0; k < 3; k++) { let c = src.data[i * 4 + k] / 255; c = (c - 0.35) * 1.35 + 0.35; c = lm + (c - lm) * 1.3; col.data[i * 4 + k] = Math.max(0, Math.min(255, c * 255 * 1.12)); } col.data[i * 4 + 3] = 255;
+    const nz = Math.sin(i * 12.9898 + (i % w) * 78.233) * 43758.5453, sp = nz - Math.floor(nz) > 0.965 ? 0.38 : 0;   // (a speckle of lighter grey here and there)
+    for (let k = 0; k < 3; k++) { let c = src.data[i * 4 + k] / 255; c = (c - 0.35) * 1.5 + 0.35; c = lm + (c - lm) * 1.3; c = c + (0.72 - c) * sp; col.data[i * 4 + k] = Math.max(0, Math.min(255, c * 255 * 1.12)); } col.data[i * 4 + 3] = 255;
   }
   // the glow under the skin: faint veins in the creases between the scales (where the paint is darker than round about), and the eyes (the red of the paint), in fire or in frost
   const eyeAt = (i: number): boolean => { const r = src.data[i * 4], gg = src.data[i * 4 + 1]; return r > 185 && gg < 115 && r - gg > 85; };
@@ -128,6 +130,7 @@ function render(p: Parts, q: Pose, element: 'fire' | 'ice', time: number): void 
         if (q.neck || q.thrust || q.headYaw) { const wn = sm(0.12, 0.42, z); if (wn > 0) { const th3 = (q.neck || 0) * wn, dy = y - 0.1, dz2 = z - 0.12; y = 0.1 + dy * Math.cos(th3) - dz2 * Math.sin(th3); zz = 0.12 + dy * Math.sin(th3) + dz2 * Math.cos(th3) + (q.thrust || 0) * wn; const th4 = (q.headYaw || 0) * wn, nx2 = x * Math.cos(th4) + (zz - 0.12) * Math.sin(th4); zz = -x * Math.sin(th4) + (zz - 0.12) * Math.cos(th4) + 0.12; x = nx2; } }
         // the middle of the body is slimmed a little (the front legs are not in the model any more: see where it is loaded)
         
+        { const wl = sm(-0.08, -0.14, y) * sm(0.02, -0.04, zz) * sm(-0.32, -0.2, -zz) * sm(0.03, 0.07, Math.abs(x)); if (wl > 0) { const cy2 = -0.1; y = cy2 + (y - cy2) * (1 + 0.28 * wl) - 0.018 * wl; const cx2 = Math.sign(x) * 0.12; x = cx2 + (x - cx2) * (1 - 0.14 * wl) + Math.sign(x) * 0.012 * wl; zz = -0.08 + (zz + 0.08) * (1 - 0.1 * wl); } }
         if (Math.abs(x) < 0.26 && y < 0.07) x *= 1 - 0.07 * sm(-0.32, -0.05, zz) * sm(0.34, 0.1, zz) * (1 - sm(0.12, 0.26, Math.abs(x)));
         pa.setXYZ(i, x, y, zz);
       }
@@ -162,33 +165,33 @@ function targetPose(e: Enemy, _g: Game, t: number): { pose: Pose; rate: number; 
   let rate = 6, lift = 0;
   if (mode === 'circle') {
     q.yaw = ringYaw; q.roll = -0.4 * d; q.pitch = 0.18; q.scale = 0.78;
-    q.flap = -0.45 + 0.85 * burst * beat; q.tail = 0.16 * Math.sin(t * 1.3);
+    q.flap = -0.85 + 0.7 * burst * beat; q.tail = 0.16 * Math.sin(t * 1.3);
     if (s.far) {
       // rearing back to breathe down on the city: wings lifted, neck back, then the head forward and down (side-on to the player, as the game only starts it there)
       const a = seg(s.far.t, 0, 0.45), b = seg(s.far.t, 0.45, 0.62), z = 1 - seg(s.far.t, 2.35, 2.8);
-      q.neck = (-0.3 * a + 0.6 * b) * z; q.thrust = 0.08 * b * z; q.pitch = 0.1 - 0.25 * a * z + 0.3 * b * z; q.flap = 0.05 * z - 0.45 * (1 - z); q.roll *= 0.4;
+      q.neck = (-0.3 * a + 0.6 * b) * z; q.thrust = 0.08 * b * z; q.pitch = 0.1 - 0.25 * a * z + 0.3 * b * z; q.flap = -0.35 * z - 0.85 * (1 - z); q.roll *= 0.4;
     }
   } else if (mode === 'swoop') {
     // out of the circle toward you: it comes round to face you, the wings swept up and back, the head down, and it grows as it comes
     const k = Math.min(1, s.t / 3);
-    q.yaw = lerp(ringYaw, 0.1, ease(k * 1.4)); q.pitch = 0.2 + 0.25 * ease(k); q.roll = lerp(-0.4 * d, 0, ease(k * 1.5)); q.scale = 0.78; q.flap = -0.4 + 0.5 * Math.sin(t * 5) * (1 - k); q.neck = 0.12 * ease(k); rate = 4;
+    q.yaw = lerp(ringYaw, 0.1, ease(k * 1.4)); q.pitch = 0.2 + 0.25 * ease(k); q.roll = lerp(-0.4 * d, 0, ease(k * 1.5)); q.scale = 0.78; q.flap = -0.8 + 0.5 * Math.sin(t * 5) * (1 - k); q.neck = 0.12 * ease(k); rate = 4;
   } else if (mode === 'hover') {
     const at = s.atkT ?? 0, atk = s.atk;
-    q.yaw = 0.1 + 0.08 * Math.sin(t * 1.2); q.pitch = 0.15; q.scale = 0.95; q.flap = -0.4 + 0.6 * burst * beat; rate = 8; lift = 0;
+    q.yaw = 0.1 + 0.08 * Math.sin(t * 1.2); q.pitch = 0.15; q.scale = 0.95; q.flap = -0.8 + 0.6 * burst * beat; rate = 8; lift = 0;
     if (atk === 'bite') {
       const u = at / ATTACK.bite.total, sn = Math.sin(Math.PI * Math.min(1, u));
       q.neck = -0.18 * (1 - seg(u, 0.2, 0.5)) + 0.4 * seg(u, 0.3, 0.55) * (1 - seg(u, 0.7, 1)); q.thrust = 0.3 * sn * sn; q.scale += 0.18 * sn; q.headYaw = 0.08 * sn; rate = 14;
     } else if (atk === 'breath') {
       const u = at / ATTACK.breath.total, back = seg(u, 0, 0.22), fwd = seg(u, 0.26, 0.34), end = seg(u, 0.85, 1);
-      q.pitch = 0.1 - 0.25 * back + 0.35 * fwd; q.flap = 0.5 - 0.3 * back; q.neck = (-0.28 * back + 0.6 * fwd) * (1 - end); q.thrust = 0.1 * fwd * (1 - end); rate = 12;
+      q.pitch = 0.1 - 0.25 * back + 0.35 * fwd; q.flap = -0.6 - 0.2 * back; q.scale += 0.3 * seg(u, 0, 0.3); q.neck = (-0.28 * back + 0.6 * fwd) * (1 - end); q.thrust = 0.1 * fwd * (1 - end); rate = 12;
     } else if (atk === 'tail') {
       const u = at / ATTACK.tail.total, turn = seg(u, 0, 0.35) * (1 - seg(u, 0.7, 1));
-      q.yaw = 0.1 + 1.25 * turn; q.tail = -0.9 + 1.8 * seg(u, 0.3, 0.6) - 0.9 * seg(u, 0.8, 1); q.scale = 0.95 + 0.05 * turn; rate = 10;
+      q.scale += 0.25 * seg(u, 0, 0.4) * (1 - seg(u, 0.8, 1)); q.yaw = 0.1 + 1.25 * turn; q.tail = -0.9 + 1.8 * seg(u, 0.3, 0.6) - 0.9 * seg(u, 0.8, 1); q.scale = 0.95 + 0.05 * turn; rate = 10;
     }
   } else {
     // away and up, back to the ring (it is turned toward the way it will go as it joins)
     const k = Math.min(1, s.t / 2.5);
-    q.yaw = lerp(0.1, ringYaw, ease(k)); q.pitch = lerp(-0.1, 0.18, ease(k)); q.roll = lerp(0, -0.4 * d, ease(k)); q.scale = 0.8; q.flap = -0.4 + 0.6 * beat; rate = 4;
+    q.yaw = lerp(0.1, ringYaw, ease(k)); q.pitch = lerp(-0.1, 0.18, ease(k)); q.roll = lerp(0, -0.4 * d, ease(k)); q.scale = 0.8; q.flap = -0.8 + 0.6 * beat; rate = 4;
   }
   return { pose: q, rate, lift };
 }
@@ -210,7 +213,6 @@ function draw3d(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, W: number, H: 
   const hgt = g.heightOf(e) * H, D = hgt * (s.mode === 'hover' || s.mode === 'swoop' ? 2.0 : 2.1) * (6.4 / 4.6), x = e.u * W, base = (e.v - e.lift) * H;
   ctx.save();
   if (e.hurt > 0 && Math.floor(e.hurt * 40) % 2 === 0) ctx.globalAlpha = 0.65;
-  if (!(e as { noShadow?: boolean }).noShadow) { ctx.fillStyle = 'rgba(0,0,0,0.32)'; ctx.beginPath(); ctx.ellipse(x, e.v * H, D * 0.3, hgt * 0.06, 0, 0, Math.PI * 2); ctx.fill(); }
   const cx = x, cy = base - hgt * 0.5;
   ctx.drawImage(p.renderer.domElement, cx - D / 2, cy - D / 2, D, D);
   ctx.restore();

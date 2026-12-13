@@ -263,7 +263,7 @@ function define() {
         this.frame = 0;
         const map = this.getMap() as google.maps.Map | null, at = this.at, c = map?.getCenter();
         if (this.dead || !map || !at || !c || (map.getZoom() ?? 0) !== at.zoom) return;
-        if (Math.hypot(worldX(c.lng(), at.zoom) - at.x, worldY(c.lat(), at.zoom) - at.y) > at.margin * 0.35) this.paint();
+        if (Math.hypot(worldX(c.lng(), at.zoom) - at.x, worldY(c.lat(), at.zoom) - at.y) > at.margin * 0.7) this.paint();
       });
     }
 
@@ -287,7 +287,7 @@ function define() {
       const cc = map.getCenter(), pc = cc ? proj.fromLatLngToDivPixel(cc) : null;
       if (!cc || !pc) return;
       if (zoom < 14) { canvas.style.visibility = 'hidden'; return; }
-      const ratio = Math.min(1.5, window.devicePixelRatio || 1);
+      const ratio = Math.min(1.25, window.devicePixelRatio || 1);
       canvas.width = Math.round(w * ratio); canvas.height = Math.round(h * ratio);
       canvas.style.width = `${w}px`; canvas.style.height = `${h}px`;
       canvas.style.left = `${pc.x - w / 2}px`; canvas.style.top = `${pc.y - h / 2}px`;
@@ -331,7 +331,7 @@ function define() {
         const lart = atlasArtOf(pass.style, () => this.soon())?.land;
         const wall = (gc: CanvasRenderingContext2D, im: HTMLImageElement, metres: number): CanvasPattern | null => { const p = gc.createPattern(im, 'repeat'); if (!p) return null; const k = metres / mPerPx / im.naturalWidth; p.setTransform(new DOMMatrix([k, 0, 0, k, -ox, -oy])); return p; };
         const earth = this.pattern(lg, 'earth', mPerPx, ox, oy), scrub = this.pattern(lg, 'scrub', mPerPx, ox, oy);
-        const base = lart?.land?.[0] ? wall(lg, lart.land[0], 38) : null;
+        const base = lart?.ground?.[0] ? wall(lg, lart.ground[0], 40) : lart?.land?.[0] ? wall(lg, lart.land[0], 38) : null;
         lg.fillStyle = base ?? earth ?? '#b8985f'; lg.fillRect(0, 0, w, h);
         if (!base && scrub) { lg.globalAlpha = 0.5; lg.fillStyle = scrub; lg.fillRect(0, 0, w, h); lg.globalAlpha = 1; }
         lg.globalCompositeOperation = 'destination-in';
@@ -354,9 +354,9 @@ function define() {
         {
           // the style's land wallpaper: one cloth of land (trees, rocks, shrubs) laid under every open area, cut to its outline; a dusty cloth for lots, a woodland one for woods
           const la = atlasArtOf(zones.home, () => this.soon())?.land;
-          const list = t === 'forest' ? la?.forest : t === 'lot' ? la?.dusty : la?.land;
+          const list = t === 'forest' ? la?.forest : t === 'lot' ? (la?.dusty ?? la?.ground) : (la?.ground ?? la?.land);   // (open ground is the calm ground colour; only a woodland has trees in it)
           if (list && list.length) {
-            const im = list[(a.kind === 4 ? 1 : a.kind === 3 ? 3 : Math.abs(Math.round(a.minX * 1e4))) % list.length], p = g.createPattern(im, 'repeat');
+            const im = list[(a.kind === 4 ? 1 : a.kind === 3 ? 1 : Math.abs(Math.round(a.minX * 1e4))) % list.length], p = g.createPattern(im, 'repeat');
             if (p) { const kk = (t === 'forest' ? 46 : 38) / mPerPx / im.naturalWidth; p.setTransform(new DOMMatrix([kk, 0, 0, kk, -ox, -oy])); g.fillStyle = p; trace(a, true); g.fill(); continue; }
           }
         }
@@ -431,8 +431,9 @@ function define() {
             for (let t = -((i * 37) % 7) * 0.1 * th; t < len; t += th) g.drawImage(im, -tw / 2, t, tw, th + 1);
             g.restore();
             // the bend: a round patch of the same piece at the joint, so the two stretches meet without a wedge
-            if (i > 0) {
-              stamp(im, x0, y0, ang, tw, th, clipW * 0.62, false);
+            if (i > 0 && len > px(2.5)) {
+              const pa = Math.atan2(y0 - Y(r.ys[i - 1]), x0 - X(r.xs[i - 1])) - Math.PI / 2, turn = Math.abs(((ang - pa + Math.PI * 3) % (Math.PI * 2)) - Math.PI);
+              if (turn > 0.45) stamp(im, x0, y0, ang, tw, th, clipW * 0.62, false);   // (only at a real bend)
             }
           }
         }
@@ -540,6 +541,8 @@ function define() {
               // the shadow, soft and short, falling away from the light
               const off = Math.min(lift * 0.6, 22);
               g.fillStyle = 'rgba(20,12,6,0.30)'; g.beginPath(); pts.forEach(([x, y], i) => { const sx = x - sunX * off, sy = y - sunY * off; if (i === 0) g.moveTo(sx, sy); else g.lineTo(sx, sy); }); g.closePath(); g.fill();
+              // a sliver of wall under the roof's lower edge, so it reads as a little building seen from a slight angle (the footprint drawn a little lower, in the wall's dark tone, then the roof over it)
+              { const sl = Math.min(Math.max(px(1.6), 2), 7); const gwall = g.createLinearGradient(0, minY, 0, maxY + sl); gwall.addColorStop(0, 'rgb(120,88,62)'); gwall.addColorStop(1, 'rgb(70,50,36)'); g.fillStyle = gwall; g.beginPath(); pts.forEach(([x, y], i) => { if (i === 0) g.moveTo(x, y + sl); else g.lineTo(x, y + sl); }); g.closePath(); g.fill(); }
               // the roof: a painted roof for each rectangle the footprint is made of (one for a plain building, two or three for an L, T or U)
               let rects: { cx: number; cy: number; w: number; h: number }[] | null = zoom >= 16 ? roofPieces(pts, cx, cy, ang) : null;
               if (!rects) {

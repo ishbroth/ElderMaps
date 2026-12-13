@@ -1080,11 +1080,10 @@ export default function App() {
     const c = map.getCenter();
     if (!c || (map.getZoom() ?? 0) < MAX_ZOOM) return false;
     const at = { lat: c.lat(), lng: c.lng() };
-    for (const m of world.metros) {
-      if (distanceMeters(at, { lat: m.lat, lng: m.lng }) / 1000 > m.radiusKm || !latestGate.current?.isOpen(m)) continue;
-      void latestGate.current.open(m, at, 'card', undefined, undefined, 13);
-      return true;
-    }
+    // (several metros can cover one point: the one whose Town Atlas is owned comes first, so the atlas toggle appears; then the nearest)
+    const here = world.metros.filter((m) => distanceMeters(at, { lat: m.lat, lng: m.lng }) / 1000 <= m.radiusKm && latestGate.current?.isOpen(m))
+      .sort((p, q) => (legendsRef.current.has(p.id) ? 0 : 1) - (legendsRef.current.has(q.id) ? 0 : 1) || distanceMeters(at, { lat: p.lat, lng: p.lng }) - distanceMeters(at, { lat: q.lat, lng: q.lng }));
+    if (here[0]) { void latestGate.current?.open(here[0], at, 'card', undefined, undefined, 13); return true; }
     return false;
   }, [world]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {

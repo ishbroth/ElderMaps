@@ -637,7 +637,7 @@ function drawDragonEnchanted(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, a
   if (!drawDragon(o, e, g, art, W, H, now)) return false;
   ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(DOFF, 0, 0); ctx.restore();
   // the body's silhouette, small: its points, where it is, and a soft glow in the shape of it
-  const sw = 96, sh = Math.max(24, Math.round(96 * (cv.height / cv.width)));
+  const sw = 200, sh = Math.max(40, Math.round(200 * (cv.height / cv.width)));
   if (DSMALL.width !== sw || DSMALL.height !== sh) { DSMALL.width = sw; DSMALL.height = sh; }
   sc.globalCompositeOperation = 'source-over'; sc.clearRect(0, 0, sw, sh); sc.drawImage(DOFF, 0, 0, sw, sh);
   const d = sc.getImageData(0, 0, sw, sh).data, raw: [number, number][] = [];
@@ -648,7 +648,7 @@ function drawDragonEnchanted(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, a
   const shape = raw.map(([X, Y]) => [(X - cx) / bw, (Y - y1) / bh] as [number, number]);
   sc.globalCompositeOperation = 'source-in'; sc.fillStyle = 'rgb(' + (ENCH_RGB[en.style] ?? ENCH_RGB.fire) + ')'; sc.fillRect(0, 0, sw, sh);
   const env = Math.min(1, en.t / 0.18) * Math.min(1, Math.max(0, (en.life - en.t) / 0.5));
-  ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = env * (en.style === 'shock' ? (Math.floor(now * 24) % 2 ? 0.55 : 0.12) : en.style === 'fire' ? 0.2 + 0.2 * (0.5 + 0.5 * Math.sin(now * 33 + e.id)) : 0.28); ctx.imageSmoothingEnabled = true; ctx.drawImage(DSMALL, 0, 0, W, H); ctx.restore();
+  ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = env * (en.style === 'shock' ? (Math.floor(now * 24) % 2 ? 0.55 : 0.12) : en.style === 'fire' ? 0.2 + 0.2 * (0.5 + 0.5 * Math.sin(now * 33 + e.id)) : 0.28); ctx.imageSmoothingEnabled = true; ctx.drawImage(DSMALL, 0, 0, W, H); ctx.restore();   // (the tint of the body itself, in its own shape)
   ctx.save(); ctx.translate(cx, y1); drawBodyEnchant(ctx, en, undefined, bw, bh, e.id, now, shape); ctx.restore();
   return true;
 }
