@@ -54,7 +54,7 @@ const PAINTED_TOPS = new Set<string>(['telvanni', 'argonian', 'imperial', 'bosme
 const SPIRAL_TURN: Record<string, number> = {};
 /** The styles whose spiral's lowest step is painted at the lower-LEFT: for these the two lower sides swap their pictures, so the lower-left stairwell gets the one whose bottom step lies on the lower-left and the lower-right the one on the lower-right. (The upper sides keep their pictures: no picture has its bottom step on a back edge.) */
 /** Styles whose stairwell top is painted with the stair coming up out of a corner (the landing along two edges), one picture for the left sides and its mirror for the right. */
-const CORNER_TOPS = new Set(['nordic']);
+const CORNER_TOPS = new Set(['nordic', 'redguard']);
 /** Styles whose bottom pictures go the other way round: the stair's exit lies away from the room it is built from, so the two pictures change places (the one built on the lower right goes to the upper-left and lower-right sides, the one built on the lower left to the upper-right and lower-left). */
 const SPIRAL_FLIP = new Set(['redguard']);
 const SPIRAL_LOWER_SWAP = new Set(['nordic', 'imperial', 'hlaalu', 'altmer', 'breton', 'dwarven', 'redguard', 'khajiit', 'argonian', 'telvanni', 'bosmer']);
