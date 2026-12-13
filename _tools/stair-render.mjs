@@ -15,7 +15,20 @@ function geometry(shape, open) {
   const lanes = shape === 'u' || shape === 'cu' || shape === 'ud' ? { a: [M, CELL / 2 - 2], b: [CELL / 2 + 2, CELL - M] } : { a: [M, 50], mid: [56, CELL - 56], b: [CELL - 50, CELL - M] };
   const down = shape === 'ud' || shape === 'wd';
   if (shape === 'room' || shape === 'top') { /* handled below */ }
-  if (!down && shape !== 'room' && shape !== 'top') {
+  if (shape === 'sp') {
+    // a spiral stair of one turn round a central column: its lowest step lies on the middle of the open edge (x = 0, mirrored for the front), it winds up round the column, and its top step ends just beside where it began (the exit is above the entry)
+    box(0, CELL, -9, CELL, -9, 0, 0.5);
+    box(0, CELL, 0, 6, 0, WALL, 0.9);
+    if (open === 'front') B.push([0, 6, 0, CELL, 0, WALL, 0.85]);
+    const mid = CELL / 2, cell = 4, NS = 20;
+    box(mid - 8, mid + 8, mid - 8, mid + 8, 0, WALL + 4, 0.92);   // the column
+    for (let gx = 0; gx < CELL; gx += cell) for (let gy = 0; gy < CELL; gy += cell) {
+      const cx = gx + cell / 2, cy = gy + cell / 2, dx = cx - mid, dy = cy - mid, r = Math.hypot(dx, dy);
+      if (r < 11 || r > 46) continue;
+      const a = Math.atan2(dy, dx), t = (((a - Math.PI) % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI) / (2 * Math.PI), i = Math.min(NS - 1, Math.floor(t * NS));
+      { const zt = (WALL * (i + 1)) / NS; box(gx, gx + cell, gy, gy + cell, Math.max(0, zt - 3.2), zt, i % 2 ? 0.8 : 0.96); }
+    }
+  } else if (!down && shape !== 'room' && shape !== 'top') {
     box(0, CELL, -9, CELL + 0, -9, 0, 0.5); // the floor slab
     box(0, CELL, 0, 6, 0, WALL, 0.9);       // the back wall (y = 0 side)
     if (open === 'front') B.push([0, 6, 0, CELL, 0, WALL, 0.85]); // the wall at x = 0 stands only when the open end is the other one
@@ -45,6 +58,7 @@ function geometry(shape, open) {
     box(0, CELL, -9, CELL, -9, 0, 0.5);
     box(0, CELL, 0, 6, 0, WALL, 0.9);
     if (open === 'front') B.push([0, 6, 0, CELL, 0, WALL, 0.85]);
+    box(0, 18, 50, 118, 0, 5, 0.97);   // the foot of the stair: a low flat slab at the middle of the open edge, where the first step goes (the spiral is to begin here)
   } else {
     // 'top': the floor above, seen from above: a small landing at the open end and a strip of floor round the edge, the rest an opening; the stairs go down into the dark
     const hy0 = M, hy1 = CELL - M, back = open === 'back';
