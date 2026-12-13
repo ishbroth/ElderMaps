@@ -121,6 +121,11 @@ for (const [la, lo] of [[15.05, -23.6], [16.85, -25.0], [16.75, -22.9], [17.05, 
   const r0 = Math.floor((90 - la) / STEP), c0 = Math.floor((lo + 180) / STEP), id = INDEX.get('altmer') as number;
   for (let dr = -2; dr <= 2; dr++) for (let dc = -2; dc <= 2; dc++) if (dr * dr + dc * dc <= 4) grid[(r0 + dr) * W + c0 + dc] = id;
 }
+// Ibiza and Santorini (Oblivion): the islands are painted from the rule's boxes, cell by cell, over the sea round them
+for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) {
+  const lat = 90 - (r + 0.5) * STEP, lng = -180 + (c + 0.5) * STEP;
+  if ((lng >= 1.0 && lng <= 1.75 && lat >= 38.75 && lat <= 39.25) || (lng >= 25.15 && lng <= 25.6 && lat >= 36.28 && lat <= 36.55)) grid[r * W + c] = INDEX.get('oblivion') as number;
+}
 await sharp(grid, { raw: { width: W, height: H, channels: 1 } }).png({ compressionLevel: 9, palette: false }).toFile('public/data/style-grid.png');
 console.log('grid written', (fs.statSync('public/data/style-grid.png').size / 1024).toFixed(0) + ' KB');
 
