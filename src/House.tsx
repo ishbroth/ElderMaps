@@ -55,6 +55,8 @@ const SPIRAL_TURN: Record<string, number> = {};
 /** The styles whose spiral's lowest step is painted at the lower-LEFT: for these the two lower sides swap their pictures, so the lower-left stairwell gets the one whose bottom step lies on the lower-left and the lower-right the one on the lower-right. (The upper sides keep their pictures: no picture has its bottom step on a back edge.) */
 /** Styles whose stairwell top is painted with the stair coming up out of a corner (the landing along two edges), one picture for the left sides and its mirror for the right. */
 const CORNER_TOPS = new Set(['nordic']);
+/** Styles whose bottom pictures go the other way round: the stair's exit lies away from the room it is built from, so the two pictures change places (the one built on the lower right goes to the upper-left and lower-right sides, the one built on the lower left to the upper-right and lower-left). */
+const SPIRAL_FLIP = new Set(['redguard']);
 const SPIRAL_LOWER_SWAP = new Set(['nordic', 'imperial', 'hlaalu', 'altmer', 'breton', 'dwarven', 'redguard', 'khajiit', 'argonian', 'telvanni', 'bosmer']);
 const FACE_RING: Face[] = ['l', 'b', 'r', 'f'];   // (upper-left, upper-right, lower-right, lower-left, as the stairwell's open side)
 const W_STYLES = new Set(['telvanni', 'altmer', 'imperial', 'bosmer', 'breton', 'dwarven', 'nordic', 'hlaalu', 'redoran', 'orcish', 'redguard', 'khajiit', 'velothi', 'oblivion', 'argonian']);
@@ -1031,7 +1033,7 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, owns, septims, onBuySty
     const turned: Face = shape === 'u' && W_STYLES.has(rs) && SPIRAL_TURN[rs] ? FACE_RING[(FACE_RING.indexOf(face) - SPIRAL_TURN[rs] + 8) % 4] : face;
     const swapped: Face = shape === 'u' && W_STYLES.has(rs) && SPIRAL_LOWER_SWAP.has(rs) ? (turned === 'r' ? 'f' : turned === 'f' ? 'r' : turned) : turned;
     // the bottom views: the upper-left stairwell shares the lower-left one's picture, and the upper-right the lower-right one's (the painted bottom steps lie on the lower edges)
-    const pface: Face = shape === 'u' && climbing && W_STYLES.has(rs) && SPIRAL_LOWER_SWAP.has(rs) ? (turned === 'l' || turned === 'f' ? 'r' : 'f') : swapped;
+    const pface: Face = shape === 'u' && climbing && W_STYLES.has(rs) && SPIRAL_LOWER_SWAP.has(rs) ? (SPIRAL_FLIP.has(rs) ? (turned === 'l' || turned === 'f' ? 'f' : 'r') : (turned === 'l' || turned === 'f' ? 'r' : 'f')) : swapped;
     // the tops: where the stair comes up in the LEFT corner (Nordic's), both left sides use that picture and both right sides its mirror
     const topFace: Face = CORNER_TOPS.has(rs) ? (turned === 'l' || turned === 'f' ? 'r' : 'f') : swapped;
     const back = pface === 'l' || pface === 'b', mirror = pface === 'b' || pface === 'f';
