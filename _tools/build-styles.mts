@@ -115,6 +115,12 @@ function smooth(lat0: number, lat1: number, lng0: number, lng1: number, radius: 
   }
 }
 smooth(0, 40, -20, 45, 10, 5);
+// islands too small for the country outlines to reach (Cape Verde and the Azores, Altmer): each island is painted as a small disc
+for (const [la, lo] of [[15.05, -23.6], [16.85, -25.0], [16.75, -22.9], [17.05, -25.2], [14.95, -24.4], [16.1, -22.8], [15.2, -23.2], [16.6, -24.3], [14.85, -24.7],
+  [37.78, -25.5], [38.72, -27.2], [38.58, -28.7], [38.47, -28.3], [39.45, -31.2], [36.97, -25.1], [39.05, -28.0], [38.65, -28.05], [39.7, -31.1]]) {
+  const r0 = Math.floor((90 - la) / STEP), c0 = Math.floor((lo + 180) / STEP), id = INDEX.get('altmer') as number;
+  for (let dr = -2; dr <= 2; dr++) for (let dc = -2; dc <= 2; dc++) if (dr * dr + dc * dc <= 4) grid[(r0 + dr) * W + c0 + dc] = id;
+}
 await sharp(grid, { raw: { width: W, height: H, channels: 1 } }).png({ compressionLevel: 9, palette: false }).toFile('public/data/style-grid.png');
 console.log('grid written', (fs.statSync('public/data/style-grid.png').size / 1024).toFixed(0) + ' KB');
 

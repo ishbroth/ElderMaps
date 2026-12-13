@@ -550,3 +550,9 @@ export function placeLine(province: ProvinceId, region?: string | null, home?: P
   // (where the country's own name is the realm's epithet, it is said once)
   return [first, land, land.toLowerCase() === EPITHET[province].toLowerCase() ? '' : EPITHET[province], p.name].filter(Boolean).join(', ');
 }
+
+/** The line under a place's name on its card: the land it stands in, and, if its people are not the land's own, whose outpost it is ("Cyrodiil [Argonian Outpost]"). */
+export function cardLine(province: ProvinceId, home?: ProvinceId): string {
+  const h = home ?? province;
+  return isOutpost(province, h) ? `${PROVINCES[h].name} [${PEOPLE[province] ?? PROVINCES[province].name} Outpost]` : PROVINCES[h].name;
+}

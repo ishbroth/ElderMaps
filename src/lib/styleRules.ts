@@ -59,6 +59,7 @@ export function styleFor(p: Pt): StyleId {
   if (inPoly(p, WEST_AFRICA_COAST) && any(c, ['AO', 'CD', 'CG', 'GA', 'GQ', 'CM', 'ST'])) return 'argonian'; // Luanda, Kinshasa, Douala
   if (inPoly(p, BANGKOK_VIENTIANE) && any(c, ['TH', 'LA'])) return 'argonian'; // Bangkok up the river to Vientiane
   if (c === 'SG') return 'oblivion';
+  if (c === 'CV' || box(p, -31.5, 36.8, -24.9, 39.9) || box(p, -18.5, 27.4, -13.2, 29.5)) return 'altmer';   // Cape Verde, the Azores and the Canary Islands
   if (c === 'VA' || near(p, 41.9029, 12.4534, 2.5)) return 'oblivion';   // Vatican City (the Shivering Isles) inside Rome
   if (c === 'RU' && inPoly(p, KOLA_KARELIA)) return 'nordic';          // Murmansk to Arkhangelsk and Petrozavodsk
   if (c === 'RU' && inPoly(p, RUSSIAN_EAST)) return 'velothi';         // the coast up to Magadan, and Yakutsk

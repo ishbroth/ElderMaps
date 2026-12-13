@@ -13,7 +13,7 @@ import { createHtmlMarker, type HtmlMarkerHandle } from './lib/htmlMarker';
 import { glyph, glyphForCategory } from './lib/glyphs';
 import { settlementPic, wildPic } from './lib/glyphsMore';
 import { crestSvg, loadCrests } from './lib/crests';
-import { KIND_TITLE, PROVINCES, isOutpost, SEAS, kindTitle, loreName, wildName, saintWords, placeLine, countryOf, readableInk, type ProvinceId } from './lib/lore';
+import { KIND_TITLE, PROVINCES, cardLine, SEAS, loreName, wildName, saintWords, placeLine, countryOf, readableInk, type ProvinceId } from './lib/lore';
 import XpPopups from './XpPop';
 import { showXp } from './lib/xp';
 import { distanceParts, estimateSeconds, ferryUrl, flightsUrl, isFerryByName, formatDistance, formatDistanceLong, formatMinutes, isOverseas, progressAlong, requestRoute, routeBearingAt, setUnits, snapToRoute, streetOf, unitsForCountry, type NavRoute } from './lib/navigation';
@@ -1812,7 +1812,7 @@ export default function App() {
               <div className="em-card-icon" dangerouslySetInnerHTML={{ __html: selected.kind === 'crest' ? crestSvg(selected.real, selected.iso2) : glyph(selected.pic ?? (selected.kind === 'landmark' ? glyphForCategory(selected.note) : selected.kind)) }} />
               <div className="em-card-titles">
                 <h2><span translate="no">{selected.name}</span></h2>
-                <p className="em-card-kind">{selected.pic === 'hearth' && selected.id === account.home?.placeId ? (account.home?.hearthName || 'Hearthstile') : <>{kindTitle(selected.kind, province.id, selected.real)} · {province.name}{world && isOutpost(province.id, world.homeProvinceAt(selected.lat, selected.lng)) ? ' [Outpost]' : ''}</>}</p>
+                <p className="em-card-kind">{selected.pic === 'hearth' && selected.id === account.home?.placeId ? (account.home?.hearthName || 'Hearthstile') : cardLine(province.id, world ? world.homeProvinceAt(selected.lat, selected.lng) : undefined)}</p>
               </div>
             </div>
             <p className="em-card-statusline">{cleared.has(selected.id) ? <span className="em-status">{purgedTag(selected.kind).toUpperCase()}</span> : <>{glimpsed.has(selected.id) ? <span className="em-status">[GLIMPSED]</span> : seen.has(selected.id) ? <span className="em-status">[FOUND]</span> : <span className="em-status">[UNCHARTED]</span>}{(selected.kind === 'crest' || selected.kind === 'town') && <span className="em-status">[GATES UNDER SIEGE]</span>}</>}</p>
