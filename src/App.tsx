@@ -1080,11 +1080,10 @@ export default function App() {
     const c = map.getCenter();
     if (!c || (map.getZoom() ?? 0) < MAX_ZOOM) return false;
     const at = { lat: c.lat(), lng: c.lng() };
-    for (const m of world.metros) {
-      if (distanceMeters(at, { lat: m.lat, lng: m.lng }) / 1000 > m.radiusKm || !latestGate.current?.isOpen(m)) continue;
-      void latestGate.current.open(m, at, 'card', undefined, undefined, 13);
-      return true;
-    }
+    // the metro is chosen the way the locator shield chooses it: the NEAREST one the point lies within (not the first in the list, which could be another city whose area overlaps), and then it is opened like any
+    let metro: Metro | null = null, best = Infinity;
+    for (const m of world.metros) { const d = distanceMeters(at, { lat: m.lat, lng: m.lng }) / 1000; if (d <= m.radiusKm && d < best) { best = d; metro = m; } }
+    if (metro && latestGate.current?.isOpen(metro)) { void latestGate.current.open(metro, at, 'card', undefined, undefined, 13); return true; }
     return false;
   }, [world]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
