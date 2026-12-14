@@ -732,7 +732,7 @@ function define() {
       {
         const hs = worldHold.style;
         if (hs) {
-          g.save(); g.fillStyle = 'rgba(6,8,12,0.34)'; g.beginPath();
+          g.save(); g.fillStyle = 'rgba(6,8,12,0.5)'; g.beginPath();
           if (zones.home === hs) { for (const z of zones.circles) { if (z.style === hs) continue; g.moveTo(X(z.lng) + z.r / mPerPx, Y(z.lat)); g.arc(X(z.lng), Y(z.lat), z.r / mPerPx, 0, Math.PI * 2); } g.fill(); }
           else { g.rect(0, 0, w, h); for (const z of zones.circles) { if (z.style !== hs) continue; g.moveTo(X(z.lng) + z.r / mPerPx, Y(z.lat)); g.arc(X(z.lng), Y(z.lat), z.r / mPerPx, 0, Math.PI * 2, true); } g.fill('nonzero'); }
           g.restore();
