@@ -176,9 +176,9 @@ const loadDistricts = (): Promise<Districts | null> => (districtsP ??= fetch(`${
 let metrosP: Promise<MetroLite[]> | null = null;
 const loadMetros = (): Promise<MetroLite[]> => (metrosP ??= fetch(`${BASE}data/metros-index.json`).then((r) => r.json() as Promise<MetroLite[]>).catch(() => []));
 /** The districts of a metro: its home style and the circles (in lat/lng, radius in metres) of its other styles, the first listed winning where they overlap. */
-interface Zone { style: string; lat: number; lng: number; r: number }
-interface Zones { home: string; circles: Zone[] }
-async function zonesOf(id: string, fallback: string): Promise<Zones> {
+export interface Zone { style: string; lat: number; lng: number; r: number }
+export interface Zones { home: string; circles: Zone[] }
+export async function zonesOf(id: string, fallback: string): Promise<Zones> {
   const [d, ms] = await Promise.all([loadDistricts(), loadMetros()]);
   const m = ms.find((x) => x.id === id), row = d?.m[id];
   if (!d || !m || !row) return { home: fallback, circles: [] };

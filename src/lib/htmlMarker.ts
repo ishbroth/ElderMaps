@@ -20,6 +20,8 @@ export function createHtmlMarker(options: HtmlMarkerOptions): HtmlMarkerHandle {
     class HtmlMarker extends google.maps.OverlayView implements HtmlMarkerHandle {
       private position: google.maps.LatLngLiteral;
       private readonly holder: HTMLDivElement;
+      /** Set when the marker has been taken off the map: Google adds an overlay a moment AFTER setMap(map), so a marker removed in that moment must not be put up when its turn comes (it was left standing, a second castle over the first). */
+      private gone = false;
 
       constructor(options: HtmlMarkerOptions) {
         super();
@@ -31,7 +33,10 @@ export function createHtmlMarker(options: HtmlMarkerOptions): HtmlMarkerHandle {
         this.holder.appendChild(options.element);
       }
 
+      override setMap(map: google.maps.Map | null): void { this.gone = map === null; if (map === null) this.holder.remove(); super.setMap(map); }
+
       onAdd() {
+        if (this.gone) return;
         this.getPanes()?.overlayMouseTarget.appendChild(this.holder);
       }
 

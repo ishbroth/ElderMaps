@@ -45,7 +45,7 @@ import { accountsEnabled, db, loadFound, keepFound, reportDiscovery, useAccount,
 import FaceIdOffer from './FaceIdOffer';
 import RatePrompt from './RatePrompt';
 import DragonCount from './DragonCount';
-import { createWorldLayer, hasWorld, preloadWorld, worldHold } from './lib/worldLayer';
+import { createWorldLayer, hasWorld, preloadWorld, worldHold, zonesOf } from './lib/worldLayer';
 import { createBuildingLayer, type BuildingLayer } from './lib/buildings';
 import { setFrameStyle } from './lib/frame';
 import { landWhoosh, pinTap } from './lib/mapSfx';
@@ -1104,6 +1104,24 @@ export default function App() {
     return () => { window.clearTimeout(t); h.remove(); };
   }, [ready, world, local, trip, enterAtlas]);
 
+  // DISTRICTS on the flat city maps (PLAT and PARCHMENT): with a style chosen, the districts of the other styles are veiled and that style's stay clear (the Town Atlas does its own veiling)
+  const veilPoly = useRef<google.maps.Polygon | null>(null);
+  useEffect(() => {
+    veilPoly.current?.setMap(null); veilPoly.current = null;
+    const map = mapRef.current, m = fogMetro.current;
+    if (!local || legendSkin || hold === 'all' || !map || !m || trip) return;
+    let off = false;
+    void zonesOf(m.id, 'imperial').then((z) => {
+      if (off || !mapRef.current) return;
+      const ring = (lat: number, lng: number, r: number, rev: boolean): google.maps.LatLngLiteral[] => { const out: google.maps.LatLngLiteral[] = []; for (let i = 0; i < 48; i++) { const a2 = (i / 48) * Math.PI * 2 * (rev ? -1 : 1); out.push({ lat: lat + (r * Math.sin(a2)) / 111320, lng: lng + (r * Math.cos(a2)) / (111320 * Math.cos((lat * Math.PI) / 180)) }); } return out; };
+      const R = (m.radiusKm + 8) * 1000, paths: google.maps.LatLngLiteral[][] = [];
+      if (z.home === hold) { for (const c of z.circles) if (c.style !== hold) paths.push(ring(c.lat, c.lng, c.r, false)); }
+      else { paths.push([{ lat: m.lat + R / 111320, lng: m.lng - R / (111320 * Math.cos((m.lat * Math.PI) / 180)) }, { lat: m.lat + R / 111320, lng: m.lng + R / (111320 * Math.cos((m.lat * Math.PI) / 180)) }, { lat: m.lat - R / 111320, lng: m.lng + R / (111320 * Math.cos((m.lat * Math.PI) / 180)) }, { lat: m.lat - R / 111320, lng: m.lng - R / (111320 * Math.cos((m.lat * Math.PI) / 180)) }]); for (const c of z.circles) if (c.style === hold) paths.push(ring(c.lat, c.lng, c.r, true)); }
+      if (!paths.length) return;
+      veilPoly.current = new google.maps.Polygon({ map: mapRef.current, paths, fillColor: '#06080c', fillOpacity: 0.5, strokeWeight: 0, clickable: false, zIndex: 1 });
+    });
+    return () => { off = true; veilPoly.current?.setMap(null); veilPoly.current = null; };
+  }, [local, legendSkin, hold, trip, fogMetro.current?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // the traveller's hearth stays on the city's own map too (when their home is within the city's view)
   const homeLocal = useRef<HtmlMarkerHandle | null>(null);
   const vacationLocal = useRef<HtmlMarkerHandle[]>([]);

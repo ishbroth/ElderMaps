@@ -54,9 +54,9 @@ const PAINTED_TOPS = new Set<string>(['telvanni', 'argonian', 'imperial', 'bosme
 const SPIRAL_TURN: Record<string, number> = {};
 /** The styles whose spiral's lowest step is painted at the lower-LEFT: for these the two lower sides swap their pictures, so the lower-left stairwell gets the one whose bottom step lies on the lower-left and the lower-right the one on the lower-right. (The upper sides keep their pictures: no picture has its bottom step on a back edge.) */
 /** Styles whose stairwell top is painted with the stair coming up out of a corner (the landing along two edges), one picture for the left sides and its mirror for the right. */
-const CORNER_TOPS = new Set(['nordic', 'redguard', 'khajiit', 'breton', 'imperial', 'bosmer', 'oblivion', 'orcish', 'redoran', 'velothi', 'dwarven']);
+const CORNER_TOPS = new Set(['nordic', 'redguard', 'khajiit', 'breton', 'imperial', 'bosmer', 'oblivion', 'orcish', 'redoran', 'velothi', 'dwarven', 'argonian']);
 /** Styles whose bottom pictures go the other way round: the stair's exit lies away from the room it is built from, so the two pictures change places (the one built on the lower right goes to the upper-left and lower-right sides, the one built on the lower left to the upper-right and lower-left). */
-const SPIRAL_FLIP = new Set(['redguard', 'altmer', 'khajiit', 'hlaalu']);
+const SPIRAL_FLIP = new Set(['redguard', 'altmer', 'khajiit', 'hlaalu', 'argonian']);
 /** Styles whose pictures are given out by hand, face by face: [picture, turned about]. (Velothi: the picture that was on the upper-right goes to the upper-left and lower-left, the lower-right's to the lower-right and upper-right.) */
 type Pick = ['back' | 'front', boolean];
 const SPIRAL_BOTTOM_BY_HAND: Record<string, Record<Face, Pick>> = { velothi: { l: ['back', false], f: ['back', false], r: ['front', true], b: ['front', true] } };
