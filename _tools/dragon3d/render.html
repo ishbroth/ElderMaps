@@ -118,5 +118,6 @@ window.mouth = () => {
   const v = new THREE.Vector3(best[0], best[1], best[2]); root.updateMatrixWorld(true); gltf.scene.updateMatrixWorld(true); const w = gltf.scene.localToWorld(v); w.project(camera);
   return [(w.x * 0.5 + 0.5) * W, (-w.y * 0.5 + 0.5) * H];
 };
+window.__hist = (ymax) => { const out = {}; for (const { orig } of flapMeshes) for (let i = 0; i < orig.length; i += 3) { const y = orig[i + 1]; if (y > ymax) continue; const z = Math.round(orig[i + 2] * 20) / 20, side = Math.abs(orig[i]) > 0.05 ? "s" : "c"; const k = z.toFixed(2) + side; out[k] = (out[k] || 0) + 1; } return out; };
 window.__ready = true;
 </script></body></html>

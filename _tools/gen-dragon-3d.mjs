@@ -25,9 +25,10 @@ const uri = async (name, mirror = false) => {
 const imgs = { front: await uri(fN), back: await uri(bN), left: await uri(lN), right: await uri(lN, true) };
 const call = async (url, init) => (await fetch(url, { ...init, headers: { Authorization: `Bearer ${TOKEN}`, 'Content-Type': 'application/json', Prefer: 'wait=60' } })).json();
 const model = which === 'hunyuan' ? 'tencent/hunyuan3d-2mv' : 'firtoz/trellis';
+const SEED = process.env.SEED ? Number(process.env.SEED) : undefined;
 const input = which === 'hunyuan'
   ? { front_image: imgs.front, back_image: imgs.back, left_image: imgs.left, right_image: imgs.right, steps: 30, guidance_scale: 5, octree_resolution: 256, remove_background: true, file_type: 'glb' }
-  : { images: [imgs.front, imgs.back, imgs.left, imgs.right], texture_size: 1024, mesh_simplify: 0.95, generate_color: true, generate_model: true, return_no_background: false };
+  : { images: [imgs.front, imgs.back, imgs.left, imgs.right], texture_size: 1024, mesh_simplify: 0.95, generate_color: true, generate_model: true, return_no_background: false, ...(SEED !== undefined ? { seed: SEED, randomize_seed: false } : {}) };
 // (a community model is started by its version)
 const info = await call(`https://api.replicate.com/v1/models/${model}`);
 let p = await call('https://api.replicate.com/v1/predictions', { method: 'POST', body: JSON.stringify({ version: info.latest_version?.id, input }) });
@@ -38,4 +39,4 @@ if (p.status !== 'succeeded') { console.log(JSON.stringify(p).slice(0, 500)); pr
 const files = [];
 const walk = (v, key) => { if (typeof v === 'string' && /^https?:/.test(v)) files.push([key, v]); else if (Array.isArray(v)) v.forEach((x, i) => walk(x, key + i)); else if (v && typeof v === 'object') Object.entries(v).forEach(([k, x]) => walk(x, k)); };
 walk(p.output, 'out');
-for (const [k, u] of files) { const ext = path.extname(new URL(u).pathname) || '.bin'; const f = path.join(OUT, `${which}-${k}${ext}`); fs.writeFileSync(f, Buffer.from(await (await fetch(u)).arrayBuffer())); console.log('saved', f); }
+for (const [k, u] of files) { const ext = path.extname(new URL(u).pathname) || '.bin'; const f = path.join(OUT, `${which}${SEED !== undefined ? '-s' + SEED : ''}-${k}${ext}`); fs.writeFileSync(f, Buffer.from(await (await fetch(u)).arrayBuffer())); console.log('saved', f); }

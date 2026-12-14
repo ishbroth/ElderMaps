@@ -20,7 +20,7 @@ let parts: Parts | null = null, loading = false, failed = false;
 const SIZE = 512;
 /** The wing is bent about the shoulder, the tail swings, the neck and head pitch (in the model's own units, before it is centred and scaled). */
 const SHOULDER = { x0: 0.07, xm: 0.42, y0: 0.05 };
-const HIDE = new Set([1, 2, 3, 4, 5]);   // the floating fragments of the model
+const HIDE = new Set([1]);   // the floating fragments of the model
 
 async function load(): Promise<void> {
   if (loading || parts || failed) return;
@@ -52,7 +52,7 @@ async function load(): Promise<void> {
       const order = [...size.entries()].sort((a, b) => b[1] - a[1]), biggest = order[0][1];
       const hideRoots = new Set(order.filter(([, c], i) => HIDE.has(i) || c < biggest * 0.04).map(([r]) => r));
       // the front pair of legs is taken off altogether (a dragon's wings are its arms): the triangles of the lower leg, in front of the middle of the body, and then any scrap left loose by it
-      const leg = (v: number): boolean => pos.getY(v) < -0.13 && pos.getZ(v) > 0 && pos.getZ(v) < 0.34 && Math.abs(pos.getX(v)) > 0.07;
+      const leg = (v: number): boolean => pos.getY(v) < -0.13 && pos.getZ(v) > 0.03 && pos.getZ(v) < 0.4 && Math.abs(pos.getX(v)) > 0.05;
       let keep: number[] = []; for (let t = 0; t < idx.length; t += 3) if (!hideRoots.has(find(idx[t])) && !(leg(idx[t]) && leg(idx[t + 1]) && leg(idx[t + 2]))) keep.push(idx[t], idx[t + 1], idx[t + 2]);
       { const p2 = Int32Array.from(weld); const f2 = (a: number): number => { while (p2[a] !== a) { p2[a] = p2[p2[a]]; a = p2[a]; } return a; }; for (let t = 0; t < keep.length; t += 3) { const a = f2(keep[t]); for (const o of [keep[t + 1], keep[t + 2]]) { const b = f2(o); if (a !== b) p2[b] = a; } } const sz = new Map<number, number>(); for (let t = 0; t < keep.length; t += 3) { const r = f2(keep[t]); sz.set(r, (sz.get(r) ?? 0) + 1); } const big = Math.max(...sz.values()); const k2: number[] = []; for (let t = 0; t < keep.length; t += 3) if ((sz.get(f2(keep[t])) ?? 0) >= big * 0.04) k2.push(keep[t], keep[t + 1], keep[t + 2]); keep = k2; }
       g.setIndex(keep); g.deleteAttribute('normal'); g = mergeVertices(g, 1e-4); g.computeVertexNormals(); m.geometry = g;
@@ -130,7 +130,6 @@ function render(p: Parts, q: Pose, element: 'fire' | 'ice', time: number): void 
         if (q.neck || q.thrust || q.headYaw) { const wn = sm(0.12, 0.42, z); if (wn > 0) { const th3 = (q.neck || 0) * wn, dy = y - 0.1, dz2 = z - 0.12; y = 0.1 + dy * Math.cos(th3) - dz2 * Math.sin(th3); zz = 0.12 + dy * Math.sin(th3) + dz2 * Math.cos(th3) + (q.thrust || 0) * wn; const th4 = (q.headYaw || 0) * wn, nx2 = x * Math.cos(th4) + (zz - 0.12) * Math.sin(th4); zz = -x * Math.sin(th4) + (zz - 0.12) * Math.cos(th4) + 0.12; x = nx2; } }
         // the middle of the body is slimmed a little (the front legs are not in the model any more: see where it is loaded)
         
-        { const wl = sm(-0.08, -0.14, y) * sm(0.02, -0.04, zz) * sm(-0.32, -0.2, -zz) * sm(0.03, 0.07, Math.abs(x)); if (wl > 0) { const cy2 = -0.1; y = cy2 + (y - cy2) * (1 + 0.28 * wl) - 0.018 * wl; const cx2 = Math.sign(x) * 0.12; x = cx2 + (x - cx2) * (1 - 0.14 * wl) + Math.sign(x) * 0.012 * wl; zz = -0.08 + (zz + 0.08) * (1 - 0.1 * wl); } }
         if (Math.abs(x) < 0.26 && y < 0.07) x *= 1 - 0.07 * sm(-0.32, -0.05, zz) * sm(0.34, 0.1, zz) * (1 - sm(0.12, 0.26, Math.abs(x)));
         pa.setXYZ(i, x, y, zz);
       }

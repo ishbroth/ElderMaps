@@ -109,3 +109,12 @@ if (process.argv[1] && process.argv[1].endsWith('run.mjs') && process.argv[2] ==
   await sharp({ create: { width: 1280, height: 1280, channels: 4, background: '#8fa7c4' } }).composite(cells.map((b, i) => ({ input: b, left: (i % 2) * 640, top: Math.floor(i / 2) * 640 }))).png().toFile(path.join(ROOT, '_data', 'dragon3d', 'look.png'));
   close(); process.exit(0);
 }
+
+// node _tools/dragon3d/run.mjs rear [model] [extra] -> _data/dragon3d/rear.png: the hips and legs, from the side, behind, below and three-quarters, large
+if (process.argv[1] && process.argv[1].endsWith('run.mjs') && process.argv[2] === 'rear') {
+  const { snap, close } = await open(process.argv[3] || '/_data/dragon3d/trellis-model_file.glb', 640, process.argv[4] || '&hide=1,2,3,4,5&fz=-0.13,0.0,0.34,0.07');
+  const cells = [];
+  for (const p of [{ yaw: Math.PI / 2, pitch: 0, scale: 2.2, x: -0.55 }, { yaw: Math.PI, pitch: 0.1, scale: 1.9, y: -0.1 }, { yaw: Math.PI / 2, pitch: -0.7, scale: 1.9, x: -0.4 }, { yaw: 2.4, pitch: 0.2, scale: 2.0, x: -0.3 }]) cells.push(await snap({ flap: -0.8, ...p }));
+  await sharp({ create: { width: 1280, height: 1280, channels: 4, background: '#8fa7c4' } }).composite(cells.map((b, i) => ({ input: b, left: (i % 2) * 640, top: Math.floor(i / 2) * 640 }))).png().toFile(path.join(ROOT, '_data', 'dragon3d', 'rear.png'));
+  close(); process.exit(0);
+}
