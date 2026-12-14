@@ -41,7 +41,7 @@ import { metroForSpot } from './lib/townLegend';
 import { bearingBetween, riderSvg } from './lib/rider';
 import { createVivid, type Vivid } from './lib/vivid';
 import AccountModal from './Account';
-import { accountsEnabled, db, loadFound, reportDiscovery, useAccount, welcomeBonus } from './lib/account';
+import { accountsEnabled, db, loadFound, keepFound, reportDiscovery, useAccount, welcomeBonus } from './lib/account';
 import FaceIdOffer from './FaceIdOffer';
 import RatePrompt from './RatePrompt';
 import DragonCount from './DragonCount';
@@ -455,6 +455,16 @@ export default function App() {
       else if (r.waiting) { setGiftNote(true); window.setTimeout(() => setGiftNote(false), 6000); }   // (on the website: the gift is waiting in the app)
     });
   }, [account.session]); // eslint-disable-line react-hooks/exhaustive-deps
+  // the traveller's own hearths (the home and each vacation hearth) are found places from the day they are made: an address is not one the discovery loops can ever reach, so they were never put on the found list and sat under ACTIVE with their spoils held
+  useEffect(() => {
+    const who = account.session?.user.id; if (!who || !ledgerReady) return;
+    const mine: { id: string; name: string; lat: number; lng: number }[] = [];
+    const hh = account.home; if (hh?.placeId && hh.lat !== undefined && hh.lng !== undefined) mine.push({ id: hh.placeId, name: (hh.address ?? 'Your hearth').split(',')[0], lat: hh.lat as number, lng: hh.lng as number });
+    for (const v of vacations) mine.push({ id: v.placeId, name: v.name, lat: v.lat, lng: v.lng });
+    const missing = mine.filter((m) => !seenRef.current.has(m.id)); if (!missing.length) return;
+    setSeen((prev) => new Set([...prev, ...missing.map((m) => m.id)]));
+    for (const m of missing) void keepFound(who, m);
+  }, [account.session?.user.id, account.home?.placeId, vacations, ledgerReady]); // eslint-disable-line react-hooks/exhaustive-deps
   const discover = useCallback((spot: Spot, here?: LatLng, metroId?: string) => {
     if (seenRef.current.has(spot.id)) return;
     setSeen((prev) => new Set(prev).add(spot.id));

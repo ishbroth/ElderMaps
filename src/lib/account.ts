@@ -250,3 +250,8 @@ export async function checkSessionAlive(): Promise<void> {
     window.dispatchEvent(new CustomEvent('em-session-ended'));
   }
 }
+
+/** Keeps a place on the account's list of found places (the traveller's own hearths are theirs: never "undiscovered"). */
+export async function keepFound(userId: string, place: { id: string; name: string; lat: number; lng: number }): Promise<void> {
+  await db().from('found_places').upsert({ user_id: userId, place_id: place.id, name: place.name, old_name: null, lat: place.lat, lng: place.lng }, { onConflict: 'user_id,place_id', ignoreDuplicates: true });
+}
