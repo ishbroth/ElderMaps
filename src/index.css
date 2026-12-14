@@ -1407,3 +1407,6 @@ button { font: inherit; }
 .em-holds .em-holds-label { font-size: 10.5px !important; letter-spacing: 0.1em !important; padding: 0 8px 0 10px !important; }
 .em-holds .em-holds-arrows { width: 22px !important; }
 .em-holds .em-holds-arrows .em-holds-step { font-size: 7px !important; }
+.em-holds .em-holds-arrows { width: 20px !important; overflow: hidden; }
+.em-holds .em-holds-arrows .em-holds-step { height: 50% !important; min-height: 0 !important; padding: 0 !important; font-size: 6px !important; line-height: 1 !important; display: grid; place-items: center; overflow: hidden; }
+.em-holds .em-holds-label { user-select: none; -webkit-user-select: none; cursor: ns-resize; }
