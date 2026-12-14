@@ -52,7 +52,7 @@ async function load(): Promise<void> {
       const order = [...size.entries()].sort((a, b) => b[1] - a[1]), biggest = order[0][1];
       const hideRoots = new Set(order.filter(([, c], i) => HIDE.has(i) || c < biggest * 0.04).map(([r]) => r));
       // the front pair of legs is taken off altogether (a dragon's wings are its arms): the triangles of the lower leg, in front of the middle of the body, and then any scrap left loose by it
-      const leg = (v: number): boolean => pos.getY(v) < -0.13 && pos.getZ(v) > 0.03 && pos.getZ(v) < 0.4 && Math.abs(pos.getX(v)) > 0.05;
+      const leg = (v: number): boolean => pos.getY(v) < -0.13 && pos.getZ(v) > 0.03 && pos.getZ(v) < 0.4 && Math.abs(pos.getX(v)) > 0.14;
       let keep: number[] = []; for (let t = 0; t < idx.length; t += 3) if (!hideRoots.has(find(idx[t])) && !(leg(idx[t]) && leg(idx[t + 1]) && leg(idx[t + 2]))) keep.push(idx[t], idx[t + 1], idx[t + 2]);
       { const p2 = Int32Array.from(weld); const f2 = (a: number): number => { while (p2[a] !== a) { p2[a] = p2[p2[a]]; a = p2[a]; } return a; }; for (let t = 0; t < keep.length; t += 3) { const a = f2(keep[t]); for (const o of [keep[t + 1], keep[t + 2]]) { const b = f2(o); if (a !== b) p2[b] = a; } } const sz = new Map<number, number>(); for (let t = 0; t < keep.length; t += 3) { const r = f2(keep[t]); sz.set(r, (sz.get(r) ?? 0) + 1); } const big = Math.max(...sz.values()); const k2: number[] = []; for (let t = 0; t < keep.length; t += 3) if ((sz.get(f2(keep[t])) ?? 0) >= big * 0.04) k2.push(keep[t], keep[t + 1], keep[t + 2]); keep = k2; }
       g.setIndex(keep); g.deleteAttribute('normal'); g = mergeVertices(g, 1e-4); g.computeVertexNormals(); m.geometry = g;
