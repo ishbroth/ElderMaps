@@ -302,7 +302,7 @@ export class Game {
       const strength = Math.max(TAP_STRENGTH, s.charge), big = bigPair && i === 1;
       s.holding = false; s.charging = false;
       const run = () => { this.strike(s, big ? 1 : strength, big ? 'dual' : undefined); s.charge = 0; if (big) this.onBuzz?.('heavy'); };
-      if (i === 0) run(); else this.pending.push({ t: POW_GAP * i, run });
+      if (i === 0) run(); else { s.cd = Math.max(s.cd, POW_GAP * i + 0.02); this.pending.push({ t: POW_GAP * i, run }); }   // (until its own blow is struck this hand is busy: a new press then cannot start a charge the blow would wipe)
     });
     const struck = strikers.length > 0;
     for (const s of hands) {
@@ -673,6 +673,7 @@ export class Game {
     for (const s of this.slots) {
       if (s.cd > 0) s.cd = Math.max(0, s.cd - dt);
       if (s.swing > 0) { s.swing += dt / Math.max(0.05, s.weapon.swing); if (s.swing >= 1) s.swing = 0; }
+      if (s.holding && !s.charging && s.cd <= 0 && s.swing <= 0 && s.weapon.cls !== 'drain') { s.charging = true; s.charge = 0; s.held = 0; }   // (it was still busy when the finger came down: it starts to charge the moment it is free, so the two hands do not fall out of step)
       if (s.charging) s.held += dt;
       if (s.charging && s.weapon.charge > 0) s.charge = Math.min(1, s.charge + dt / s.weapon.charge);
     }
@@ -685,9 +686,10 @@ export class Game {
       if (drain.heat >= DRAIN_LIMIT) { drain.heat = 0; drain.cd = DRAIN_COOL; this.onBuzz?.('rumble'); }
       const t = this.pick(drain.aim.u, drain.aim.v) ?? this.alive.sort((a, b) => b.v - a.v)[0] ?? null;
       if (t && t.p >= (t.sky ? MAGIC_P_SKY : MAGIC_P)) {
-        const dealt = drain.weapon.damage * dt;
+        // what it takes from a foe is at least a share of that foe's whole health (a big foe, a dragon, would otherwise hardly feel it: 12 a second off fourteen hundred), but what it GIVES BACK is by the spell alone
+        const base = drain.weapon.damage * dt, dealt = Math.max(base, t.maxHp * 0.001 * drain.weapon.damage * dt);
         this.drainOn = t; t.hp -= dealt; t.hurt = Math.max(t.hurt, 0.05);
-        this.health = Math.min(this.maxHealth, this.health + dealt * 0.5);
+        this.health = Math.min(this.maxHealth, this.health + base * 0.5);
         if (t.hp <= 0 && t.state !== 'dying') { t.state = 'dying'; t.t = 0; this.killed++; this.killedBy[t.type.id] = (this.killedBy[t.type.id] ?? 0) + 1; if (t.type.id === 'dragon') this.onSfx?.('dragon-death'); }
       }
     }

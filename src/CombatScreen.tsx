@@ -386,6 +386,11 @@ function draw(c: HTMLCanvasElement, img: HTMLImageElement, g: Game, art: CombatA
     const h = g.heightOf(drain);
     const hand = g.slots.find((q) => q.weapon.cls === 'drain');
     const hx = (hand && g.slots.length > 1 ? (hand.hand === 'left' ? 0.35 : 0.65) : hand?.hand === 'left' ? 0.4 : 0.6) * W;
+    { // a faint red aura round what it is draining, breathing a little
+      const cx = drain.u * W, cy = (drain.v - h * 0.5) * H, r = Math.max(30, h * H * 0.75), pulse = 0.5 + 0.5 * Math.sin(performance.now() / 260);
+      const gr = ctx.createRadialGradient(cx, cy, r * 0.15, cx, cy, r); gr.addColorStop(0, `rgba(200,30,40,${0.16 + 0.07 * pulse})`); gr.addColorStop(1, 'rgba(200,30,40,0)');
+      ctx.fillStyle = gr; ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
+    }
     drawDrainBeam(ctx, hx, CH - vw.y0 - H * 0.12, drain.u * W, (drain.v - h * 0.5) * H, performance.now() / 1000);
   }
   ctx.restore();
@@ -637,18 +642,20 @@ function drawDragonEnchanted(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, a
   if (!drawDragon(o, e, g, art, W, H, now)) return false;
   ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(DOFF, 0, 0); ctx.restore();
   // the body's silhouette, small: its points, where it is, and a soft glow in the shape of it
+  // (the spare canvas is the whole canvas: in the picture's own units it starts at ux0, uy0 and is UW wide and UH tall, which is the picture's size only when the picture fills the canvas)
+  const ux0 = -m.e / m.a, uy0 = -m.f / m.d, UW = cv.width / m.a, UH = cv.height / m.d;
   const sw = 200, sh = Math.max(40, Math.round(200 * (cv.height / cv.width)));
   if (DSMALL.width !== sw || DSMALL.height !== sh) { DSMALL.width = sw; DSMALL.height = sh; }
   sc.globalCompositeOperation = 'source-over'; sc.clearRect(0, 0, sw, sh); sc.drawImage(DOFF, 0, 0, sw, sh);
   const d = sc.getImageData(0, 0, sw, sh).data, raw: [number, number][] = [];
   let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
-  for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) if (d[(y * sw + x) * 4 + 3] > 120) { const X = ((x + 0.5) / sw) * W, Y = ((y + 0.5) / sh) * H; raw.push([X, Y]); if (X < x0) x0 = X; if (X > x1) x1 = X; if (Y < y0) y0 = Y; if (Y > y1) y1 = Y; }
+  for (let y = 0; y < sh; y++) for (let x = 0; x < sw; x++) if (d[(y * sw + x) * 4 + 3] > 120) { const X = ux0 + ((x + 0.5) / sw) * UW, Y = uy0 + ((y + 0.5) / sh) * UH; raw.push([X, Y]); if (X < x0) x0 = X; if (X > x1) x1 = X; if (Y < y0) y0 = Y; if (Y > y1) y1 = Y; }
   if (raw.length < 8) return true;
   const bw = Math.max(20, x1 - x0), bh = Math.max(20, y1 - y0), cx = (x0 + x1) / 2;
   const shape = raw.map(([X, Y]) => [(X - cx) / bw, (Y - y1) / bh] as [number, number]);
   sc.globalCompositeOperation = 'source-in'; sc.fillStyle = 'rgb(' + (ENCH_RGB[en.style] ?? ENCH_RGB.fire) + ')'; sc.fillRect(0, 0, sw, sh);
   const env = Math.min(1, en.t / 0.18) * Math.min(1, Math.max(0, (en.life - en.t) / 0.5));
-  ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = env * (en.style === 'shock' ? (Math.floor(now * 24) % 2 ? 0.55 : 0.12) : en.style === 'fire' ? 0.2 + 0.2 * (0.5 + 0.5 * Math.sin(now * 33 + e.id)) : 0.28); ctx.imageSmoothingEnabled = true; ctx.drawImage(DSMALL, 0, 0, W, H); ctx.restore();   // (the tint of the body itself, in its own shape)
+  ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = env * (en.style === 'shock' ? (Math.floor(now * 24) % 2 ? 0.55 : 0.12) : en.style === 'fire' ? 0.2 + 0.2 * (0.5 + 0.5 * Math.sin(now * 33 + e.id)) : 0.28); ctx.imageSmoothingEnabled = true; ctx.drawImage(DSMALL, ux0, uy0, UW, UH); ctx.restore();   // (the tint of the body itself, in its own shape)
   ctx.save(); ctx.translate(cx, y1); drawBodyEnchant(ctx, en, undefined, bw, bh, e.id, now, shape); ctx.restore();
   return true;
 }
