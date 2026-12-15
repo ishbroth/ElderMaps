@@ -29,10 +29,13 @@ export default function TintLayer({ map, world, look, styleMap, hold = 'all' }: 
       ctx.clearRect(0, 0, w, h);
       const fade = zoom <= 5 ? 1 : zoom <= 8 ? 1 - (zoom - 5) / 3.4 : 0;
       el.style.opacity = String(Math.max(0, fade));
+      // (on the parchment the frame lays a paper grain over the whole map, which turns a dark veil under it into blotches: a lit realm's veil goes over it; with no realm lit nothing changes)
+      el.style.zIndex = hold !== 'all' && look === 'oblivion' ? '6' : '';
       el.style.mixBlendMode = hold !== 'all' ? 'normal' : '';   // (a lit realm is laid on plainly: its colour a little brighter, the rest a little darker)
       if (fade <= 0) return;
       // the blur is a fixed number of pixels, which is more kilometres the further out you are
-      el.style.filter = `blur(${Math.round(Math.max(10, 38 - (zoom - 3) * 5) * (look === 'vivid' ? 0.55 : 1))}px)`;
+      // (a lit realm's veil is blurred as little as the dragonview's is on every look: the full soft blur turned it into smoky blotches on the parchment)
+      el.style.filter = `blur(${Math.round(Math.max(10, 38 - (zoom - 3) * 5) * (look === 'vivid' || hold !== 'all' ? 0.55 : 1))}px)`;
       const world256 = 256 * 2 ** zoom;
       const mercY = (lat: number) => { const s = Math.sin((Math.max(-85, Math.min(85, lat)) * Math.PI) / 180); return 0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI); };
       const cx = ((center.lng() + 180) / 360) * world256, cy = mercY(center.lat()) * world256;

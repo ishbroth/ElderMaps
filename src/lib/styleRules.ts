@@ -252,5 +252,5 @@ export const STYLES: { id: StyleId; tint: string; name: string }[] = [
   { id: 'bosmer', tint: '#4d8a3a', name: 'Bosmer' },
   { id: 'altmer', tint: '#efe3a0', name: 'Altmer' },
   { id: 'oblivion', tint: '#d44fa0', name: 'Oblivion' },
-  { id: 'orcish', tint: '#6e6558', name: 'Orcish' },
+  { id: 'orcish', tint: '#6e6558', name: 'Orsimer' },
 ];

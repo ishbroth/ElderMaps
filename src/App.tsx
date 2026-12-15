@@ -556,6 +556,7 @@ export default function App() {
     const map = mapRef.current;
     // the [Gates Cleared] / [Purged] marks only show from the 4th level in (zoom 6): the far map keeps just the shields
     if (map) mapBox.current?.setAttribute('data-far', (map.getZoom() ?? 4) < 6 ? '1' : '0');
+    if (localRef.current && pins.current.size) { pins.current.forEach((p) => p.handle.setMap(null)); pins.current.clear(); }   // (on the city's own map the large map's pins must not be left standing: the hearth is drawn there by the city map itself, and was seen twice)
     if (!map || !world || tripRef.current || localRef.current) return;
     const zoom = Math.round(map.getZoom() ?? 4);
     setZoomShown(zoom);
@@ -1173,6 +1174,7 @@ export default function App() {
     if (c && distanceMeters({ lat: c.lat(), lng: c.lng() }, { lat: hh.lat, lng: hh.lng }) > Math.max(30000, (m?.radiusKm ?? 30) * 1000)) return;
     const spot: Spot = { id: hh.placeId, kind: 'house', real: hh.address ?? 'Your hearth', name: (hh.address ?? 'Your hearth').split(',')[0], province: world.provinceAt(hh.lat, hh.lng), lat: hh.lat, lng: hh.lng, fame: 999, pic: 'hearth', note: 'Your hearth', flags: 1, iso2: pf?.sigilIso ?? undefined, sigilCity: pf?.sigilCity ?? undefined };
     const el = pinElement(spot, readableInk(PROVINCES[spot.province]), true, false, false, () => { pinTap(spot.kind, spot.pic, spot.real); setSelected(spot); showMap(); });
+    { const w = pins.current.get(hh.placeId); if (w) { w.handle.setMap(null); pins.current.delete(hh.placeId); } }
     homeLocal.current = createHtmlMarker({ position: { lat: hh.lat, lng: hh.lng }, element: el, zIndex: 25 });
     homeLocal.current.setMap(map);
     return () => { homeLocal.current?.setMap(null); homeLocal.current = null; };
@@ -1262,6 +1264,7 @@ export default function App() {
     }
     const province = world.provinceOfSpot('', m.lat, m.lng, m.country);
     const put = (spot: Spot, glimpsed: boolean) => {
+      if (spot.pic === 'hearth') return;   // (the traveller's hearths are drawn once, by the city map itself)
       { const hh = accountRef.current?.home; if (hh && hh.lat !== undefined && hh.lng !== undefined && spot.pic !== 'hearth' && distanceMeters({ lat: spot.lat, lng: spot.lng }, { lat: hh.lat, lng: hh.lng }) < 35) return; }
       if (spot.pic !== 'hearth' && vacationsRef.current.some((v) => distanceMeters({ lat: spot.lat, lng: spot.lng }, { lat: v.lat, lng: v.lng }) < 35)) return;   // (the hearth is drawn once: its own icon, not a second one of the address it stands on)
       const el = pinElement(spot, readableInk(PROVINCES[spot.province]), seenRef.current.has(spot.id), false, cleared.has(spot.id), () => { pinTap(spot.kind, spot.pic, spot.real); setSelected(spot); showMap(); });
