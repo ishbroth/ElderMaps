@@ -1522,7 +1522,15 @@ export default function App() {
     void getFix({ timeout: 5000, maximumAge: 300_000 }).then((f) => { if (!off) setCardFix({ lat: f.lat, lng: f.lng }); }).catch(() => undefined);
     return () => { off = true; };
   }, [selected?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** The road is being found: the screen is under a haze of war until the route is plotted, and a second tap cannot start a second journey. */
+  const [roadSearch, setRoadSearch] = useState(false);
+  const roadBusy = useRef(false);
   const startTravel = async (to: Spot) => {
+    if (roadBusy.current) return;
+    roadBusy.current = true; setRoadSearch(true);
+    try { await startTravelNow(to); } finally { roadBusy.current = false; setRoadSearch(false); }
+  };
+  const startTravelNow = async (to: Spot) => {
     buzz('tap');
     const map = mapRef.current;
     if (!map) return;
@@ -1819,6 +1827,7 @@ export default function App() {
   return (
     <div className={`em-app em-${look}${local && !trip ? ' em-citymap' : ''}${trip ? (look === 'oblivion' ? ' em-trip em-road' : ' em-trip') : ''}`} style={{ background: pal.backdrop, ['--zoom-lift' as string]: trip ? navLift + 'px' : (atlasOffer ? '34px' : '0px') }}>
       <div className="em-stage">
+        {roadSearch && <div className="em-haze" role="status" aria-live="polite" onPointerDown={(e) => e.stopPropagation()}><span>FINDING THE ROAD…</span></div>}
         {atlasLoad !== null && <div className="em-atlas-load" role="status" aria-live="polite"><span>LOADING THE ATLAS…</span><div className="em-atlas-bar"><i style={{ width: `${Math.round(atlasLoad * 100)}%` }} /></div></div>}
         <div ref={rotBox} className="em-maprot">
           <div ref={mapBox} className="em-map" />

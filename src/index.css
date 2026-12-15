@@ -123,7 +123,8 @@ button { font: inherit; }
 .em-nav-bottom small { font-size: 12px; letter-spacing: 0.08em; color: var(--nv-dim); }
 .em-nav-bottom .em-nav-buttons { display: flex; flex-direction: row; justify-content: space-between; align-items: center; }
 .em-voice { position: relative; display: inline-block; }
-.em-voice-btn { touch-action: manipulation; -webkit-touch-callout: none; user-select: none; }
+.em-voice-btn { white-space: nowrap; touch-action: manipulation; -webkit-touch-callout: none; user-select: none; }
+.em-voice-name { white-space: nowrap; }   /* (a long name is set a little smaller, so the note and the name stay on one line and the button never grows) */
 .em-voice-btn.on { background: #3b2a1a; color: #e9dcb8; }
 .em-voice-menu { position: absolute; left: 100%; bottom: 100%; margin: 0 0 4px 4px; padding: 0; list-style: none; background: var(--sky-panel); border: 2px solid var(--nv-ink); z-index: 20; min-width: 130px; }
 .em-voice-menu button { display: block; width: 100%; text-align: left; padding: 8px 10px; background: transparent; color: var(--nv-ink); border: 0; border-bottom: 1px solid rgba(59, 42, 26, 0.25); font: inherit; font-size: 12px; letter-spacing: 0.12em; cursor: pointer; }
@@ -1411,3 +1412,14 @@ button { font: inherit; }
 .em-holds .em-holds-arrows .em-holds-step { height: 50% !important; min-height: 0 !important; padding: 0 !important; font-size: 6px !important; line-height: 1 !important; display: grid; place-items: center; overflow: hidden; }
 .em-holds .em-holds-label { user-select: none; -webkit-user-select: none; cursor: ns-resize; }
 .em-holds .em-holds-arrows .em-holds-step svg { display: block; }
+
+/* the haze of war: the screen is clouded and dead to the touch while the road is being found */
+.em-haze { position: fixed; inset: 0; z-index: 100000; display: flex; align-items: center; justify-content: center; pointer-events: auto; touch-action: none; cursor: progress;
+  background: radial-gradient(ellipse at 30% 35%, rgba(70, 18, 14, 0.55), rgba(8, 6, 8, 0.82) 60%), radial-gradient(ellipse at 75% 70%, rgba(40, 10, 20, 0.5), rgba(8, 6, 8, 0.8) 65%), rgba(6, 5, 7, 0.72);
+  backdrop-filter: blur(3px); animation: em-haze-in 0.35s ease-out both; }
+.em-haze::before, .em-haze::after { content: ''; position: absolute; inset: -20%; background: radial-gradient(circle at 20% 30%, rgba(200, 90, 50, 0.16), transparent 38%), radial-gradient(circle at 80% 60%, rgba(120, 40, 60, 0.16), transparent 40%), radial-gradient(circle at 50% 85%, rgba(160, 110, 60, 0.12), transparent 36%); animation: em-haze-drift 9s ease-in-out infinite alternate; }
+.em-haze::after { animation-duration: 13s; animation-direction: alternate-reverse; opacity: 0.8; }
+.em-haze span { position: relative; z-index: 1; color: #eadfc2; letter-spacing: 0.3em; font-size: 14px; text-shadow: 0 0 10px rgba(0, 0, 0, 0.9); animation: em-haze-pulse 1.6s ease-in-out infinite; }
+@keyframes em-haze-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes em-haze-drift { from { transform: translate3d(-3%, -2%, 0) scale(1); } to { transform: translate3d(3%, 2%, 0) scale(1.08); } }
+@keyframes em-haze-pulse { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }

@@ -57,7 +57,7 @@ export default function VoiceButton({ on, onToggle, onNote, signedIn, septims, o
       <button type="button" className={'em-btn em-voice-btn' + (on ? ' on' : ' em-btn-ghost')} aria-pressed={on} aria-label="Road voice: tap to switch on or off, hold to choose a voice"
         onPointerDown={down} onPointerUp={cancel} onContextMenu={(e) => e.preventDefault()}
         onClick={() => { if (held.current) { held.current = false; return; } if (open) { setOpen(false); setOffer(null); return; } onToggle(); }}>
-        <span aria-hidden="true">♪</span> {roadVoice().name}
+        <span aria-hidden="true">♪</span> <span className="em-voice-name" style={{ fontSize: `${Math.min(1, 6.6 / Math.max(1, roadVoice().name.length)).toFixed(2)}em` }}>{roadVoice().name}</span>
       </button>
       {open && (
         <div className="em-voice-menu" role="listbox" aria-label="Voices of the road">
