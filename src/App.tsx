@@ -1255,7 +1255,7 @@ export default function App() {
       // a metro with a prepared world (open map data and painted ground) is drawn as that; the others keep the roofs of the old layer
       void tilesOf(m.id).then((tiles) => {
         if (off) return;
-        if (tiles.length) { tilesOn.current = true; skinLayer.current = createTileLayer(map, tiles); return; }
+        if (tiles.length) { tilesOn.current = true; map.getDiv().classList.add('em-world-on'); skinLayer.current = createTileLayer(map, tiles); return; }
         void hasWorld(m.id).then((yes) => {
         if (off) return;
         if (yes) { setAtlasLoad(0); void preloadWorld(m.id, 'hlaalu', (p) => { if (!off) setAtlasLoad(p); }).then(() => { if (off) return; setAtlasLoad(null); map.getDiv().classList.add('em-world-on'); skinLayer.current = createWorldLayer(map, m.id, 'hlaalu'); }); } else skinLayer.current = createBuildingLayer(map);

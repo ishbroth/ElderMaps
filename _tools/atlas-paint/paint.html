@@ -1,0 +1,172 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>atlas paint</title></head>
+<body style="margin:0;background:#222">
+<script>
+// Paints a whole stretch of a city as ONE soft, quasi-realistic fantasy picture, roads and all, from the prepared map data (public/data/world/<id>.json):
+// painted ground, soft roads, trees, and every building as a rounded little house with a tall body seen a little from the side (its height stretched), a lit side and a shaded side, and a soft roof.
+// Query: ?pack=us-ca-san-diego&s=..&w=..&n=..&e=..&z=18&tall=1.9&tilt=0.5
+const q = new URLSearchParams(location.search);
+const PACK = q.get('pack'), S = +q.get('s'), W = +q.get('w'), N = +q.get('n'), E = +q.get('e'), Z = +(q.get('z') || 18);
+const TALL = +(q.get('tall') || 1.9), TILT = +(q.get('tilt') || 0.5), SEED = +(q.get('seed') || 7);
+const WORLD = 256 * 2 ** Z;
+const wx = (lng) => ((lng + 180) / 360) * WORLD;
+const wy = (lat) => { const s = Math.sin((lat * Math.PI) / 180); return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * WORLD; };
+const X0 = Math.floor(wx(W)), Y0 = Math.floor(wy(N)), CW = Math.ceil(wx(E)) - X0, CH = Math.ceil(wy(S)) - Y0;
+const MPP = (156543.03392 * Math.cos(((S + N) / 2) * Math.PI / 180)) / 2 ** Z;   // metres per pixel
+const px = (m) => m / MPP;
+let seedv = SEED; const rnd = () => { seedv = (seedv * 1664525 + 1013904223) >>> 0; return seedv / 4294967296; };
+const hash = (n) => { const t = Math.sin(n * 127.1 + 311.7) * 43758.5453; return t - Math.floor(t); };
+const cv = document.createElement('canvas'); cv.width = CW; cv.height = CH;
+const g = cv.getContext('2d');
+const mix = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
+const rgb = (c, a = 1) => `rgba(${c[0]},${c[1]},${c[2]},${a})`;
+const hex = (h) => [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)];
+const light = (c, k) => c.map((v) => Math.max(0, Math.min(255, Math.round(v * k))));
+
+function decode(raw) {
+  const UNIT = 1e5, make = (row, skip) => { const n = (row.length - skip) / 2, pts = []; let x = 0, y = 0; for (let i = 0; i < n; i++) { x += row[skip + i * 2]; y += row[skip + i * 2 + 1]; pts.push([wx((raw.o[1] + x) / UNIT) - X0, wy((raw.o[0] + y) / UNIT) - Y0]); } return pts; };
+  return { roads: raw.roads.map((r) => ({ cls: r[0], pts: make(r, 1) })), areas: raw.areas.map((r) => ({ kind: r[0], pts: make(r, 1) })), bldg: raw.bldg.map((r, i) => ({ id: i, levels: r[0], roof: r[1], pts: make(r, 2) })) };
+}
+const poly = (pts) => { g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.closePath(); };
+const area = (pts) => { let a = 0; for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) a += (pts[j][0] + pts[i][0]) * (pts[j][1] - pts[i][1]); return Math.abs(a / 2); };
+const centroid = (pts) => { let x = 0, y = 0; pts.forEach((p) => { x += p[0]; y += p[1]; }); return [x / pts.length, y / pts.length]; };
+const inView = (pts, m = 0) => pts.some(([x, y]) => x > -m && x < CW + m && y > -m && y < CH + m);
+
+// ---- the soft palette
+const PAL = {
+  ground: hex('#dccb9f'), block: hex('#d3c295'), lot: hex('#cdbc92'), sand: hex('#ead9a9'), park: hex('#a3c56f'), wood: hex('#86ad5c'), water: hex('#86bfcb'), plaza: hex('#e6d8b4'),
+  kerb: hex('#b8a273'), road: hex('#e8dec3'), lane: hex('#d6c697'),
+  walls: ['#f1dfb8', '#eed2a4', '#e8c49a', '#f2e6c8', '#dfc9a4', '#ecd9c2', '#d9d2bc', '#c9d3c8', '#e5c9b0'],
+  tiles: ['#cf7a4b', '#c4673f', '#d98f5a', '#b85d3a', '#d4824f'], flat: ['#e3dcc9', '#d5cebc', '#cdd5d0', '#ddd1b8', '#c9c6b8'],
+};
+
+function paintGround(d) {
+  g.fillStyle = rgb(PAL.ground); g.fillRect(0, 0, CW, CH);
+  // soft mottling: broad, faint patches of a warmer and a cooler tone (painted, not photographed)
+  for (let i = 0; i < Math.round((CW * CH) / 26000); i++) { const x = rnd() * CW, y = rnd() * CH, r = 40 + rnd() * 120; const gr = g.createRadialGradient(x, y, 0, x, y, r); const c = rnd() < 0.5 ? [233, 214, 160] : [208, 196, 150]; gr.addColorStop(0, rgb(c, 0.28)); gr.addColorStop(1, rgb(c, 0)); g.fillStyle = gr; g.fillRect(x - r, y - r, r * 2, r * 2); }
+  const tone = { 1: PAL.park, 2: PAL.wood, 3: PAL.sand, 4: PAL.lot, 5: PAL.water, 6: PAL.block, 7: PAL.block, 8: PAL.park, 9: PAL.park, 0: PAL.lot };
+  for (const a of d.areas) {
+    if (!inView(a.pts, 50)) continue;
+    g.fillStyle = rgb(tone[a.kind] ?? PAL.lot); poly(a.pts); g.fill();
+    if (a.kind === 1 || a.kind === 2 || a.kind === 8) {   // (a darker soft rim and a few lighter tufts: the look of a painted lawn)
+      g.save(); poly(a.pts); g.clip(); g.lineJoin = 'round'; g.strokeStyle = rgb(light(tone[a.kind], 0.9), 0.55); g.lineWidth = 10; g.stroke();
+      const b = bounds(a.pts), n = Math.min(260, Math.round(area(a.pts) / 900));
+      for (let i = 0; i < n; i++) { const x = b[0] + rnd() * (b[2] - b[0]), y = b[1] + rnd() * (b[3] - b[1]); g.fillStyle = rgb(light(tone[a.kind], 0.93 + rnd() * 0.2), 0.5); g.beginPath(); g.ellipse(x, y, 6 + rnd() * 12, 3 + rnd() * 5, 0, 0, 7); g.fill(); }
+      g.restore();
+    }
+    if (a.kind === 5) { g.save(); poly(a.pts); g.clip(); g.lineJoin = 'round'; g.strokeStyle = 'rgba(255,255,255,0.35)'; g.lineWidth = 6; g.stroke(); g.restore(); }
+  }
+}
+const bounds = (pts) => { let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; pts.forEach(([x, y]) => { x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }); return [x0, y0, x1, y1]; };
+
+const ROAD_M = { 1: 24, 2: 17, 3: 14, 4: 12, 5: 9.5, 6: 4.2, 7: 2.6 };
+function paintRoads(d) {
+  const roads = d.roads.filter((r) => inView(r.pts, 80) && r.cls <= 5).sort((a, b) => b.cls - a.cls);   // (the small ones first, the big ones over them)
+  const stroke = (r, w, col, dash) => { g.beginPath(); r.pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y))); g.lineWidth = w; g.strokeStyle = col; g.setLineDash(dash || []); g.stroke(); };
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  for (const r of roads) stroke(r, px(ROAD_M[r.cls] ?? 6) + 5, rgb(PAL.kerb, 0.9));          // kerbs: a soft darker rim
+  for (const r of roads) stroke(r, px(ROAD_M[r.cls] ?? 6), rgb(PAL.road));                      // the paving
+  for (const r of roads) if (r.cls <= 5) stroke(r, px(ROAD_M[r.cls] ?? 6) * 0.72, rgb(mix(PAL.road, [255, 250, 235], 0.5), 0.55));   // a lighter, worn middle
+  g.lineCap = 'butt';
+  for (const r of roads) if (r.cls <= 4) stroke(r, 1.8, rgb(PAL.lane, 0.9), [9, 11]);          // a faint dashed centre
+  g.setLineDash([]); g.lineCap = 'round';
+}
+
+function tree(x, y, r, k) {
+  // a soft round tree: a shadow, then a lit canopy of two or three overlapping blobs
+  g.fillStyle = 'rgba(70,60,30,0.22)'; g.beginPath(); g.ellipse(x + r * 0.45, y + r * 0.55, r * 1.05, r * 0.7, 0, 0, 7); g.fill();
+  const base = k < 0.33 ? [112, 160, 78] : k < 0.66 ? [96, 150, 84] : [128, 168, 80];
+  for (const [dx, dy, rr] of [[-0.25, -0.15, 0.85], [0.3, -0.05, 0.8], [0, -0.38, 0.9]]) {
+    const gr = g.createRadialGradient(x + dx * r - r * 0.2, y + dy * r - r * 0.3, r * 0.1, x + dx * r, y + dy * r, r * rr);
+    gr.addColorStop(0, rgb(light(base, 1.22))); gr.addColorStop(1, rgb(light(base, 0.82)));
+    g.fillStyle = gr; g.beginPath(); g.arc(x + dx * r, y + dy * r, r * rr, 0, 7); g.fill();
+  }
+}
+
+function drawBuilding(b) {
+  const pts = b.pts, ar = area(pts) * MPP * MPP;
+  if (ar < 12 || pts.length < 3) return;
+  const lv = b.levels > 0 ? b.levels : 0;
+  const hM = Math.min(190, lv ? lv * 3.3 : 5.5 + hash(b.id) * 5 + Math.min(ar, 1500) / 260);
+  const Hx = hM * TALL, S = px(Hx) * TILT;                                  // how far the roof is lifted up the picture
+  const [cx, cy] = centroid(pts), seedN = b.id * 1.37;
+  const wallBase = hex(PAL.walls[Math.floor(hash(seedN) * PAL.walls.length)]);
+  const pitched = (b.roof === 2 || b.roof === 3 || (!b.roof && ar < 420 && lv <= 3)) && ar < 900;
+  const roofCol = pitched ? hex(PAL.tiles[Math.floor(hash(seedN + 5) * PAL.tiles.length)]) : hex(PAL.flat[Math.floor(hash(seedN + 9) * PAL.flat.length)]);
+  // 1. a soft shadow on the ground, thrown to the lower right
+  g.save(); g.shadowColor = 'rgba(70,50,25,0.34)'; g.shadowBlur = Math.max(6, S * 0.35); g.shadowOffsetX = 30000 + S * 0.35; g.shadowOffsetY = S * 0.14;
+  g.translate(-30000, 0); g.fillStyle = 'rgba(0,0,0,1)'; poly(pts); g.fill(); g.restore();
+  // 2. the walls: a quad for every edge, the farthest first; lit on the left, shaded on the right, darker at the foot
+  const edges = [];
+  for (let i = 0; i < pts.length; i++) { const a = pts[i], c = pts[(i + 1) % pts.length]; edges.push({ a, c, my: (a[1] + c[1]) / 2 }); }
+  edges.sort((p, r) => p.my - r.my);
+  for (const e of edges) {
+    const dx = e.c[0] - e.a[0], dy = e.c[1] - e.a[1], len = Math.hypot(dx, dy); if (len < 0.5) continue;
+    const lit = 0.9 + 0.22 * (dy / len) * Math.sign(dx || 1) * 0.0 + 0.16 * Math.cos(Math.atan2(dy, dx) * 1.0 + 0.9);   // (the faces turn from lit to shaded round the building)
+    const top = Math.min(e.a[1], e.c[1]) - S, bot = Math.max(e.a[1], e.c[1]);
+    const gr = g.createLinearGradient(0, top, 0, bot); gr.addColorStop(0, rgb(light(wallBase, lit * 1.08))); gr.addColorStop(1, rgb(light(wallBase, lit * 0.78)));
+    g.fillStyle = gr; g.beginPath(); g.moveTo(e.a[0], e.a[1]); g.lineTo(e.c[0], e.c[1]); g.lineTo(e.c[0], e.c[1] - S); g.lineTo(e.a[0], e.a[1] - S); g.closePath(); g.fill();
+    g.strokeStyle = rgb(light(wallBase, 0.55), 0.28); g.lineWidth = 1.2; g.lineJoin = 'round'; g.stroke();
+    // the storeys: a few faint soft bands up a tall wall (not windows: just enough to read as height)
+    if (S > 26 && len > 10) { const step = px(3.3 * TALL) * TILT; g.strokeStyle = rgb(light(wallBase, 0.6), 0.16); g.lineWidth = 1.5; for (let h = step; h < S - 3; h += step) { g.beginPath(); g.moveTo(e.a[0], e.a[1] - h); g.lineTo(e.c[0], e.c[1] - h); g.stroke(); } }
+  }
+  // 3. the roof: the footprint lifted, its corners rounded, soft rim; pitched ones get a ridge and a shaded slope
+  g.save(); g.translate(0, -S);
+  g.lineJoin = 'round'; g.fillStyle = rgb(roofCol); g.strokeStyle = rgb(roofCol); g.lineWidth = 4; poly(pts); g.fill(); g.stroke();
+  g.save(); poly(pts); g.clip();
+  const bb = bounds(pts);
+  if (pitched) {
+    // a ridge along the long side, the far slope lit and the near one a little darker
+    const wide = bb[2] - bb[0] >= bb[3] - bb[1];
+    g.fillStyle = rgb(light(roofCol, 0.82), 0.5);
+    if (wide) g.fillRect(bb[0] - 4, cy, bb[2] - bb[0] + 8, bb[3] - cy + 4); else g.fillRect(cx, bb[1] - 4, bb[2] - cx + 4, bb[3] - bb[1] + 8);
+    g.strokeStyle = rgb(light(roofCol, 1.25), 0.9); g.lineWidth = 2.6; g.lineCap = 'round'; g.beginPath();
+    if (wide) { g.moveTo(bb[0] + 3, cy); g.lineTo(bb[2] - 3, cy); } else { g.moveTo(cx, bb[1] + 3); g.lineTo(cx, bb[3] - 3); } g.stroke();
+    // a few soft tile rows
+    g.strokeStyle = rgb(light(roofCol, 0.7), 0.15); g.lineWidth = 1;
+    for (let k = 1; k < 5; k++) { g.beginPath(); if (wide) { const yy = bb[1] + ((bb[3] - bb[1]) * k) / 5; g.moveTo(bb[0], yy); g.lineTo(bb[2], yy); } else { const xx = bb[0] + ((bb[2] - bb[0]) * k) / 5; g.moveTo(xx, bb[1]); g.lineTo(xx, bb[3]); } g.stroke(); }
+  } else {
+    // a flat roof: a soft inner panel with a low parapet rim, and now and then a little rooftop box
+    g.lineWidth = 8; g.strokeStyle = rgb(light(roofCol, 0.9)); poly(pts); g.stroke();
+    g.lineWidth = 2; g.strokeStyle = rgb(light(roofCol, 1.14), 0.9); poly(pts); g.stroke();
+    if (ar > 250 && hash(seedN + 2) > 0.45) { const w = 8 + hash(seedN + 3) * 12, h2 = 6 + hash(seedN + 4) * 9, bx = cx - w / 2 + (hash(seedN + 6) - 0.5) * Math.max(4, (bb[2] - bb[0]) * 0.35), by = cy - h2 / 2; g.fillStyle = rgb(light(roofCol, 0.8)); g.beginPath(); g.roundRect(bx + 3, by + 3, w, h2, 3); g.fill(); g.fillStyle = rgb(light(roofCol, 1.1)); g.beginPath(); g.roundRect(bx, by, w, h2, 3); g.fill(); }
+  }
+  g.restore();
+  g.strokeStyle = rgb(light(roofCol, 0.55), 0.38); g.lineWidth = 1.3; poly(pts); g.stroke();
+  g.restore();
+}
+
+async function main() {
+  const raw = await (await fetch(`/pack/${PACK}.json`)).json();
+  const d = decode(raw);
+  paintGround(d);
+  paintRoads(d);
+  // the things that stand up, drawn from the far side of the picture to the near one so each hides what lies behind it
+  const items = [];
+  for (const b of d.bldg) { if (!inView(b.pts, 600)) continue; const bb = bounds(b.pts); items.push({ y: bb[3], run: () => drawBuilding(b) }); }
+  // street trees at even steps along the bigger streets (kept off the carriageway), and trees through the parks
+  for (const r of d.roads) {
+    if (r.cls < 3 || r.cls > 5 || !inView(r.pts, 80)) continue;
+    const off = px(ROAD_M[r.cls] / 2 + 2.2); let carry = hash(r.pts[0][0]) * 40;
+    for (let i = 0; i + 1 < r.pts.length; i++) {
+      const [x0, y0] = r.pts[i], [x1, y1] = r.pts[i + 1], len = Math.hypot(x1 - x0, y1 - y0); if (len < 1) continue;
+      const nx = -(y1 - y0) / len, ny = (x1 - x0) / len;
+      for (let t = carry; t < len; t += px(17)) { const side = Math.floor(t / px(17)) % 2 ? 1 : -1; const x = x0 + ((x1 - x0) * t) / len + nx * off * side, y = y0 + ((y1 - y0) * t) / len + ny * off * side; if (x < -20 || y < -20 || x > CW + 20 || y > CH + 20) continue; const k = hash(x * 3.1 + y); if (k > 0.12) items.push({ y: y + 8, run: () => tree(x, y, 6 + k * 5, k) }); }
+      carry = ((carry + Math.ceil((len - carry) / px(17)) * px(17)) - len);
+    }
+  }
+  for (const a of d.areas) {
+    if (a.kind !== 1 && a.kind !== 2 || !inView(a.pts, 40)) continue;
+    const bb = bounds(a.pts), n = Math.min(160, Math.round(area(a.pts) / (a.kind === 2 ? 700 : 2600)));
+    for (let i = 0; i < n; i++) { const x = bb[0] + rnd() * (bb[2] - bb[0]), y = bb[1] + rnd() * (bb[3] - bb[1]); let c = false; for (let p = 0, j = a.pts.length - 1; p < a.pts.length; j = p++) if ((a.pts[p][1] > y) !== (a.pts[j][1] > y) && x < ((a.pts[j][0] - a.pts[p][0]) * (y - a.pts[p][1])) / (a.pts[j][1] - a.pts[p][1]) + a.pts[p][0]) c = !c; if (c) { const k = rnd(); items.push({ y, run: () => tree(x, y, 8 + k * 7, k) }); } }
+  }
+  items.sort((a, b) => a.y - b.y);
+  for (const it of items) it.run();
+  // the finish: a very light softening and a touch more warmth, so the whole reads as one painted picture
+  const out = document.createElement('canvas'); out.width = CW; out.height = CH; const o = out.getContext('2d');
+  o.filter = 'blur(0.55px) saturate(1.1) contrast(1.02) brightness(1.02)'; o.drawImage(cv, 0, 0);
+  window.__out = out; window.__done = { w: CW, h: CH, x0: X0, y0: Y0 };
+}
+window.strip = (i, hh) => { const y = i * hh, h = Math.min(hh, CH - y); if (h <= 0) return null; const s = document.createElement('canvas'); s.width = CW; s.height = h; s.getContext('2d').drawImage(window.__out, 0, y, CW, h, 0, 0, CW, h); return s.toDataURL('image/png'); };
+main().catch((e) => { window.__err = String(e && e.stack || e); });
+</script></body></html>
