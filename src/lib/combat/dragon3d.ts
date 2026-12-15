@@ -12,6 +12,8 @@ const enabled = (): boolean => DRAGON_3D && !(typeof location !== 'undefined' &&
 const ease = (x: number): number => (x < 0 ? 0 : x > 1 ? 1 : x * x * (3 - 2 * x));
 const seg = (t: number, a: number, b: number): number => ease((t - a) / (b - a));
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
+/** Blends two angles the SHORT way round (a plain blend can go nearly half a turn the wrong way: the dragon then spins like a horse on a pole). */
+const lerpAngle = (a: number, b: number, t: number): number => a + (((b - a + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI) * t;
 const wrap = (a: number): number => ((a + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
 
 type THREE = typeof import('three');
@@ -116,7 +118,7 @@ let lastDeformKey = 'none';
 /** Bends the wings, tail, neck and head into the pose, and draws it (to the spare canvas). */
 function render(p: Parts, q: Pose, element: 'fire' | 'ice', time: number): void {
   for (const { m } of p.flap) { const v = SKINS.get(m); if (v) { const mm = element === 'ice' ? v.ice : v.fire; m.material = mm; mm.emissiveIntensity = 0.85 + 0.25 * Math.sin(time * 1.7); } }
-  const key = [q.flap, q.tail, q.neck, q.thrust, q.headYaw].map((v) => v.toFixed(3)).join() + (lastDeformKey === 'none' ? 'first' : '');
+  const key = [q.flap, q.tail, q.neck, q.thrust, q.headYaw, time * 30].map((v) => v.toFixed(3)).join() + (lastDeformKey === 'none' ? 'first' : '');
   if (key !== lastDeformKey) {
     lastDeformKey = key;
     const sm = (a: number, b: number, v: number) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -128,6 +130,8 @@ function render(p: Parts, q: Pose, element: 'fire' | 'ice', time: number): void 
         if (w > 0 && q.flap !== 0) { const th = q.flap * w * side, dx = x - side * SHOULDER.x0, dy = y - SHOULDER.y0; x = side * SHOULDER.x0 + dx * Math.cos(th) - dy * Math.sin(th); y = SHOULDER.y0 + dx * Math.sin(th) + dy * Math.cos(th); }
         if (q.tail) { const wt = sm(-0.08, -0.5, z); if (wt > 0) { const th2 = q.tail * wt, dz = z + 0.08; const nx = x * Math.cos(th2) + dz * Math.sin(th2), nz = -x * Math.sin(th2) + dz * Math.cos(th2); x = nx; zz = nz - 0.08; } }
         if (q.neck || q.thrust || q.headYaw) { const wn = sm(0.12, 0.42, z); if (wn > 0) { const th3 = (q.neck || 0) * wn, dy = y - 0.1, dz2 = z - 0.12; y = 0.1 + dy * Math.cos(th3) - dz2 * Math.sin(th3); zz = 0.12 + dy * Math.sin(th3) + dz2 * Math.cos(th3) + (q.thrust || 0) * wn; const th4 = (q.headYaw || 0) * wn, nx2 = x * Math.cos(th4) + (zz - 0.12) * Math.sin(th4); zz = -x * Math.sin(th4) + (zz - 0.12) * Math.cos(th4) + 0.12; x = nx2; } }
+        // the body snakes: a wave runs from the shoulders down the spine and the tail (the further back, the wider), the body heaving a little with it, as a flying dragon's does
+        { const back = sm(0.2, -0.55, z), mid = 0.18 + 0.82 * back, head = 1 - sm(0.3, 0.45, z), ph = time * 5.2 - z * 7.5; x += 0.085 * mid * head * Math.sin(ph) * (z < 0.3 ? 1 : 0.3); y += 0.035 * mid * head * Math.sin(ph - 1.1) + 0.02 * back * Math.sin(time * 5.2 * 2 - 0.6); }
         // the middle of the body is slimmed a little (the front legs are not in the model any more: see where it is loaded)
         
         if (Math.abs(x) < 0.26 && y < 0.07) x *= 1 - 0.07 * sm(-0.32, -0.05, zz) * sm(0.34, 0.1, zz) * (1 - sm(0.12, 0.26, Math.abs(x)));
@@ -173,7 +177,7 @@ function targetPose(e: Enemy, _g: Game, t: number): { pose: Pose; rate: number; 
   } else if (mode === 'swoop') {
     // out of the circle toward you: it comes round to face you, the wings swept up and back, the head down, and it grows as it comes
     const k = Math.min(1, s.t / 3);
-    q.yaw = lerp(ringYaw, 0.1, ease(k * 1.4)); q.pitch = 0.2 + 0.25 * ease(k); q.roll = lerp(-0.4 * d, 0, ease(k * 1.5)); q.scale = 0.78; q.flap = -0.8 + 0.5 * Math.sin(t * 5) * (1 - k); q.neck = 0.12 * ease(k); rate = 4;
+    q.yaw = lerpAngle(ringYaw, 0.1, ease(k * 1.4)); q.pitch = 0.2 + 0.25 * ease(k); q.roll = lerp(-0.4 * d, 0, ease(k * 1.5)) + 0.5 * Math.sign(Math.sin(ringYaw - 0.1) || 1) * Math.sin(Math.PI * Math.min(1, k * 1.4)); q.scale = 0.78; q.flap = -0.8 + 0.5 * Math.sin(t * 5) * (1 - k); q.neck = 0.12 * ease(k); rate = 4;
   } else if (mode === 'hover') {
     const at = s.atkT ?? 0, atk = s.atk;
     q.yaw = 0.1 + 0.08 * Math.sin(t * 1.2); q.pitch = 0.15; q.scale = 0.95; q.flap = -0.8 + 0.6 * burst * beat; rate = 8; lift = 0;
@@ -190,7 +194,7 @@ function targetPose(e: Enemy, _g: Game, t: number): { pose: Pose; rate: number; 
   } else {
     // away and up, back to the ring (it is turned toward the way it will go as it joins)
     const k = Math.min(1, s.t / 2.5);
-    q.yaw = lerp(0.1, ringYaw, ease(k)); q.pitch = lerp(-0.1, 0.18, ease(k)); q.roll = lerp(0, -0.4 * d, ease(k)); q.scale = 0.8; q.flap = -0.8 + 0.6 * beat; rate = 4;
+    q.yaw = lerpAngle(0.1, ringYaw, ease(k)); q.pitch = lerp(-0.1, 0.18, ease(k)); q.roll = lerp(0, -0.4 * d, ease(k)) + 0.5 * Math.sign(Math.sin(0.1 - ringYaw) || 1) * Math.sin(Math.PI * k); q.scale = 0.8; q.flap = -0.8 + 0.6 * beat; rate = 4;
   }
   return { pose: q, rate, lift };
 }
