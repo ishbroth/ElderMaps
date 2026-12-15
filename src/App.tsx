@@ -2,7 +2,9 @@ import { levelInfo } from './lib/points';
 import CrossPromo, { PROMO_KEY } from './CrossPromo';
 import House, { HouseTest, type VacationApi } from './House';
 import { signedOutByChoice } from './lib/faceid';
-import { isNative, onAppUrl, openExternal, storeUrl } from './lib/native';
+import { isNative, onAppUrl, onResume, openExternal, storeUrl } from './lib/native';
+/** How long the realm lit under Holds is kept after the app is left (the rest of the map's state is kept for good). */
+const HOLD_KEEP_MS = 10 * 60 * 1000;
 import { keepScreenOn } from './lib/awake';
 import { Share as NativeShare } from '@capacitor/share';
 import { completeSignInFromUrl } from './lib/account';
@@ -46,6 +48,8 @@ import FaceIdOffer from './FaceIdOffer';
 import RatePrompt from './RatePrompt';
 import DragonCount from './DragonCount';
 import { createWorldLayer, hasWorld, preloadWorld, worldHold, zonesOf } from './lib/worldLayer';
+import { createTileLayer, tilesOf } from './lib/atlasTiles';
+import { loadRecentTrips, pushRecentTrip } from './lib/recentTrips';
 import { createBuildingLayer, type BuildingLayer } from './lib/buildings';
 import { setFrameStyle } from './lib/frame';
 import { landWhoosh, pinTap } from './lib/mapSfx';
@@ -199,6 +203,7 @@ export default function App() {
     if (d?.vacations) setVacations(d.vacations);
     if (typeof d?.rooms === 'number') setHomeRooms(d.rooms);
   }, []);
+  const [recentTrips, setRecentTrips] = useState<string[]>([]);
   const vacationsRef = useRef(vacations);
   vacationsRef.current = vacations;
   useEffect(() => { refresh(); }, [vacations]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -249,13 +254,29 @@ export default function App() {
   const [legend, setLegend] = useState<Metro | null>(null);
   /** The city's own map dressed in its Town Atlas (the textured buildings, every place and address rendered there): on in place, when the legend is owned. */
   /** The realm lit on the map ('Holds' at the lower left): 'all' lights nothing. */
-  const [hold, setHoldState] = useState<Hold>(() => { try { const h = localStorage.getItem('eldermaps:hold'); return (h as Hold) || 'all'; } catch { return 'all'; } });
-  const setHold = (h: Hold) => { setHoldState(h); try { localStorage.setItem('eldermaps:hold', h); } catch { /* not kept */ } };
+  // (the realm lit is kept for about ten minutes after the app is left, the site is navigated away from or the person signs out; after that it goes back to All: the rest of what the map showed is kept for good)
+  const [hold, setHoldState] = useState<Hold>(() => { try { const h = localStorage.getItem('eldermaps:hold'), seen = Number(localStorage.getItem('eldermaps:holdSeen') || 0); return h && Date.now() - seen <= HOLD_KEEP_MS ? (h as Hold) : 'all'; } catch { return 'all'; } });
+  const setHold = (h: Hold) => { setHoldState(h); try { localStorage.setItem('eldermaps:hold', h); localStorage.setItem('eldermaps:holdSeen', String(Date.now())); } catch { /* not kept */ } };
+  useEffect(() => {
+    // while the app is in front the stamp is kept fresh; the moment it goes away the stamp is where the ten minutes count from, and on return, if more than ten have passed, the realm goes back to All
+    const stamp = () => { try { localStorage.setItem('eldermaps:holdSeen', String(Date.now())); } catch { /* not kept */ } };
+    stamp();
+    const timer = window.setInterval(() => { if (!document.hidden) stamp(); }, 30000);
+    const away = () => { if (document.hidden) stamp(); };
+    const back = onResume(() => {
+      let seen = 0; try { seen = Number(localStorage.getItem('eldermaps:holdSeen') || 0); } catch { /* none */ }
+      if (Date.now() - seen > HOLD_KEEP_MS) setHold('all'); else stamp();
+    });
+    document.addEventListener('visibilitychange', away); window.addEventListener('pagehide', stamp);
+    return () => { window.clearInterval(timer); document.removeEventListener('visibilitychange', away); window.removeEventListener('pagehide', stamp); back(); };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { worldHold.style = hold === 'all' ? null : hold; const m = mapRef.current; if (m) google.maps.event.trigger(m, 'idle'); }, [hold]);
   const [legendSkin, setLegendSkin] = useState(false);
   /** How far the Town Atlas has got in loading (0 to 1) while it is, otherwise null: the map shows a loading bar over it. */
   const [atlasLoad, setAtlasLoad] = useState<number | null>(null);
   const legendSkinRef = useRef(false);
+  /** A pre-rendered tile atlas is on the map: it is locked in position (no heading-up turning). */
+  const tilesOn = useRef(false);
   legendSkinRef.current = legendSkin;
   const skinLayer = useRef<BuildingLayer | null>(null);
   const skinPins = useRef<HtmlMarkerHandle[]>([]);
@@ -396,6 +417,9 @@ export default function App() {
     return () => { off = true; };
   }, [selected, viewing]);
   // signed in, the places found on the account fill in on the map (with what this device already knew)
+  useEffect(() => { setRecentTrips(loadRecentTrips(account.session?.user.id ?? 'anon')); }, [account.session]);
+  /** What the search field offers on an empty field after the hearthstile: the vacation hearths, then the places most recently travelled to. */
+  const suggested = useMemo(() => { const out: string[] = [], home = account.home?.address; for (const t of [...vacations.map((v) => v.name), ...recentTrips]) if (t && t !== home && !out.includes(t)) out.push(t); return out.slice(0, 6); }, [vacations, recentTrips, account.home?.address]);
   const accountRef = useRef(account);
   // in the iPhone app: a purchase that was paid for but never reached the server is picked up again here
   const signedUser = account.session?.user.id;
@@ -1216,16 +1240,20 @@ export default function App() {
   }, [local, cityQuests, cleared]); // eslint-disable-line react-hooks/exhaustive-deps
   // the Town Atlas skin on the city's own map, in place (it keeps up with panning because it is drawn by the map's own overlay): the textured buildings, the marks of the whole city and every address rendered there
   useEffect(() => {
-    skinLayer.current?.detach(); skinLayer.current = null; mapRef.current?.getDiv().classList.remove('em-world-on');
+    skinLayer.current?.detach(); skinLayer.current = null; tilesOn.current = false; mapRef.current?.getDiv().classList.remove('em-world-on');
     skinPins.current.forEach((h) => h.setMap(null)); skinPins.current = [];
     const map = mapRef.current, m = fogMetro.current;
     if (!local || !map || !world || !m) { setLegendSpots([]); return; }
     let off = false;
     if (legendSkin) {
       // a metro with a prepared world (open map data and painted ground) is drawn as that; the others keep the roofs of the old layer
-      void hasWorld(m.id).then((yes) => {
+      void tilesOf(m.id).then((tiles) => {
+        if (off) return;
+        if (tiles.length) { tilesOn.current = true; skinLayer.current = createTileLayer(map, tiles); return; }
+        void hasWorld(m.id).then((yes) => {
         if (off) return;
         if (yes) { setAtlasLoad(0); void preloadWorld(m.id, 'hlaalu', (p) => { if (!off) setAtlasLoad(p); }).then(() => { if (off) return; setAtlasLoad(null); map.getDiv().classList.add('em-world-on'); skinLayer.current = createWorldLayer(map, m.id, 'hlaalu'); }); } else skinLayer.current = createBuildingLayer(map);
+        });
       });
     }
     const province = world.provinceOfSpot('', m.lat, m.lng, m.country);
@@ -1240,7 +1268,7 @@ export default function App() {
     base.forEach((sp) => put(sp, false));
     setLegendSpots(base);
     if (legendSkin) void legendGlimpsed(m, province).then((list) => { if (off) return; list.forEach((sp) => put(sp, true)); setLegendSpots((prev) => [...prev, ...list]); });
-    return () => { off = true; setAtlasLoad(null); mapRef.current?.getDiv().classList.remove('em-world-on'); skinLayer.current?.detach(); skinLayer.current = null; skinPins.current.forEach((h) => h.setMap(null)); skinPins.current = []; };
+    return () => { off = true; tilesOn.current = false; setAtlasLoad(null); mapRef.current?.getDiv().classList.remove('em-world-on'); skinLayer.current?.detach(); skinLayer.current = null; skinPins.current.forEach((h) => h.setMap(null)); skinPins.current = []; };
   }, [local, legendSkin, world]); // eslint-disable-line react-hooks/exhaustive-deps
   const locate = async () => {
     const map = mapRef.current;
@@ -1306,7 +1334,7 @@ export default function App() {
     }
     if (navFogRef.current !== fog) { navFogRef.current = fog; setNavFog(fog); }
     if (fog) window.setTimeout(drawFog, 30);
-    const want = city && Date.now() >= overviewUntil.current;
+    const want = city && !tilesOn.current && Date.now() >= overviewUntil.current;   // (a pre-rendered atlas never turns: it is locked north-up)
     if (box.classList.contains('em-nav-rot') !== want) {
       box.classList.toggle('em-nav-rot', want);
       window.setTimeout(() => { google.maps.event.trigger(map, 'resize'); const p = riderPos.current; if (p) map.setCenter(p); drawFog(); }, 80);
@@ -1412,6 +1440,7 @@ export default function App() {
     if (arrived.current) return; // (every position fix near the end came here, and the line was started over each time)
     arrived.current = true;
     setArrivedUi(true);
+    { const text = (to.real || to.name || '').trim(); if (text) setRecentTrips(pushRecentTrip(accountRef.current?.session?.user.id ?? 'anon', text)); }
     buzz('success');
     discover(to);
     say(`YOU HAVE ARRIVED AT ${to.name.toUpperCase()}`);
@@ -1927,7 +1956,7 @@ export default function App() {
       {!trip && <div className="em-count"><DragonCount text={`${(() => { const have = new Set(foundSpots.map((x) => x.id)); return (local ? [...legendSpots, ...cityQuests] : nearby).filter((x) => !(have.has(x.id) && glimpsed.has(x.id) && cleared.has(x.id))).length; })()} QUESTS AVAILABLE${hint ? ` · ${hint}` : ''}`} /></div>}
       {!trip && (
         <Ledger mapSaveBlocked={!!(local && fogBar && fogMetro.current)} seenIds={seen} onOpenPlaceId={(id) => { const sp = world ? spotById(world, id) : null; if (sp) { { const b = mapRef.current?.getBounds(); if (!localRef.current && b && b.contains({ lat: sp.lat, lng: sp.lng })) pinTap(sp.kind, sp.pic, sp.real); else if (localRef.current) pinTap(sp.kind, sp.pic, sp.real); else landWhoosh(); } setViewing(null); setSelected(sp); showMap(); mapRef.current?.panTo({ lat: sp.lat, lng: sp.lng }); } }} mapCenter={() => { const c = mapRef.current?.getCenter(); return c ? { lat: c.lat(), lng: c.lng() } : null; }} mapLink={() => { const m = mapRef.current; const c = m?.getCenter(); return c ? `${window.location.origin}/?at=${c.lat().toFixed(4)},${c.lng().toFixed(4)},${m?.getZoom() ?? 5}` : window.location.origin; }} mapWhere={() => { const c = mapRef.current?.getCenter(); return c ? `${Math.abs(c.lat()).toFixed(2)}°${c.lat() >= 0 ? 'N' : 'S'}  ${Math.abs(c.lng()).toFixed(2)}°${c.lng() >= 0 ? 'E' : 'W'}` : ''; }} mapTitle={() => (region ?? 'The Realm')} glimpsed={glimpsed} zoom={zoomShown} account={account} found={foundSpots} cleared={cleared} selected={selected} onOpenSpot={(sp) => { landWhoosh(); setViewing(null); setSelected(sp); showMap(); mapRef.current?.panTo({ lat: sp.lat, lng: sp.lng }); }}
-          onAccount={() => setAccountOpen(true)} onShop={() => setShopOpen(true)} onBuy={() => setBuyOpen(true)} onShareMap={() => void shareMap()} query={query} onQuery={setQuery} onSearch={(e) => void search(e)} onPick={(t) => { setQuery(t); showMap(); void searchFor(t); }}
+          onAccount={() => setAccountOpen(true)} onShop={() => setShopOpen(true)} onBuy={() => setBuyOpen(true)} onShareMap={() => void shareMap()} query={query} onQuery={setQuery} suggested={suggested} onSearch={(e) => void search(e)} onPick={(t) => { setQuery(t); showMap(); void searchFor(t); }}
           following={following} onToggleFollow={() => { if (following) { setFollowing(false); rememberFollow(false); } else { say('KEEP AUTO-DISCOVER ON ALL THE TIME: THE REALM IS BEST PLAYED THAT WAY, WITH PLACES FOUND AS YOU TRAVEL'); void locate(); } }} voiceOn={voiceOn} onToggleVoice={() => { setVoiceEnabled(!voiceOn); setVoiceOn(!voiceOn); }}
           onConscript={accountsEnabled && !account.session ? () => { buzz('tap'); setAccountOpen(true); } : undefined} onHouse={() => setHouseOpen(true)} nearby={local && cityQuests.length ? cityQuests : nearby} legendSpots={local && fogMetro.current ? [...legendSpots, ...cityQuests] : null} legendName={local && fogMetro.current && world ? loreName(fogMetro.current.name, world.provinceOfSpot('', fogMetro.current.lat, fogMetro.current.lng, fogMetro.current.country)) : null} invent={(name, iso, at) => { if (!world) return ''; if (at) { for (const tier of ['crest', 'town', 'village'] as const) { const m = world.cities[tier].find((x) => x[0] === name && Math.abs(x[1] - at.lat) < 0.5); if (m) return loreName(m[0], world.provinceOfSpot(`c:${m[0]}:${m[1]}`, m[1], m[2], m[5]), { lat: m[1], lng: m[2] }); } } return loreName(name, world.provinceOfCountry(iso)); }} originName={originName} homeAddress={homeAddress} region={region} hapticsOn={hapticsOn} onToggleHaptics={() => { setHapticsEnabled(!hapticsOn); setHapticsOn(!hapticsOn); }} onTryCity={(c) => { const m = mapRef.current; if (!m) return; m.panTo({ lat: c.lat, lng: c.lng }); m.setZoom(Math.min(MAX_ZOOM, 9)); }} />
       )}

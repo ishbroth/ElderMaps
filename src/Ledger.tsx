@@ -36,6 +36,8 @@ interface Props {
   /** The search for a city, a keep or a waterfall (it sits above the tabs, off the map). */
   query: string;
   onQuery: (q: string) => void;
+  /** Offered on the empty search field after the hearthstile: the vacation hearths, then the places most recently travelled to. */
+  suggested?: string[];
   onSearch: (e: React.FormEvent) => void;
   /** A suggestion from the list under the search was chosen: search for it. */
   onPick: (text: string) => void;
@@ -150,7 +152,7 @@ function DeleteLine({ onDeleted }: { onDeleted: () => void }) {
 }
 
 /** The Wayfarer's Ledger: the places found, the traveller's record and what can be shared (the twin of WastelandMaps' Locations, Data and Share tabs). */
-export default function Ledger({ mapSaveBlocked, seenIds, onOpenPlaceId, mapCenter, account, found, cleared, onOpenSpot, onAccount, onBuy, query: placeQuery, onQuery, onSearch, onPick, following, onToggleFollow, voiceOn, onToggleVoice, hapticsOn, onToggleHaptics, onConscript, homeAddress, region, onTryCity, originName, nearby, legendSpots, legendName, invent, glimpsed, zoom, mapLink, mapWhere, mapTitle }: Props) {
+export default function Ledger({ mapSaveBlocked, seenIds, onOpenPlaceId, mapCenter, account, found, cleared, onOpenSpot, onAccount, onBuy, query: placeQuery, onQuery, suggested = [], onSearch, onPick, following, onToggleFollow, voiceOn, onToggleVoice, hapticsOn, onToggleHaptics, onConscript, homeAddress, region, onTryCity, originName, nearby, legendSpots, legendName, invent, glimpsed, zoom, mapLink, mapWhere, mapTitle }: Props) {
   const [tab, setTab] = useState<Tab>('quests');
   const tryRow = useRef<HTMLDivElement>(null);
   // the addresses and places Google suggests as you type, a short wait after the last key
@@ -224,7 +226,7 @@ export default function Ledger({ mapSaveBlocked, seenIds, onOpenPlaceId, mapCent
   const shownTips = (() => {
     const q = placeQuery.trim().toLowerCase();
     if (!focused) return []; // (tapping away from the field closes the list)
-    if (homeTip && q.length === 0) return [homeTip];
+    if (q.length === 0) { const first = homeTip ? [homeTip] : []; const list = [...first, ...suggested]; if (list.length) return list.slice(0, 7); }
     if (q.length < 1) return tips;
     const rest = tips.filter((t) => t !== homeTip);
     return homeTip && homeTip.toLowerCase().includes(q) ? [homeTip, ...rest].slice(0, 6) : tips;
