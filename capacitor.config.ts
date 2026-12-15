@@ -11,8 +11,16 @@ const config: CapacitorConfig = {
     androidScheme: 'https',
   },
   ios: { contentInset: 'never', backgroundColor: '#0b0d10' },
-  android: { backgroundColor: '#0b0d10', adjustMarginsForEdgeToEdge: 'force' },
+  android: {
+    backgroundColor: '#0b0d10', adjustMarginsForEdgeToEdge: 'force',
+    // keeps position updates coming after five minutes in the background (needed by background discovery)
+    useLegacyBridge: true,
+  },
   plugins: {
+    // web requests go through the phone's own networking: Android throttles the web view's requests after five minutes in the background, and the
+    // discoveries found while the phone is in a pocket have to reach the server
+    CapacitorHttp: { enabled: true },
+    LocalNotifications: { iconColor: '#c9a24a' },
     SplashScreen: { launchAutoHide: false, backgroundColor: '#000000', showSpinner: false },
   },
 };

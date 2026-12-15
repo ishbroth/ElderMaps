@@ -49,6 +49,7 @@ import RatePrompt from './RatePrompt';
 import DragonCount from './DragonCount';
 import { createWorldLayer, hasWorld, preloadWorld, worldHold, zonesOf } from './lib/worldLayer';
 import { createTileLayer, tilesOf } from './lib/atlasTiles';
+import { enableNotifications, pushNotice } from './lib/notify';
 import { loadRecentTrips, pushRecentTrip } from './lib/recentTrips';
 import { createBuildingLayer, type BuildingLayer } from './lib/buildings';
 import { setFrameStyle } from './lib/frame';
@@ -493,9 +494,10 @@ export default function App() {
     if (seenRef.current.has(spot.id)) return;
     setSeen((prev) => new Set(prev).add(spot.id));
     say(`DISCOVERED: ${spot.name.toUpperCase()}`); buzz('success');
+    void pushNotice('Discovered', spot.name);   // (with the phone in a pocket the toast is not seen: the phone's own notification says it)
     // signed in and on the spot: the server checks the position, keeps the place on the account and gives the points
     const who = accountRef.current?.session;
-    if (who && here) void reportDiscovery(who.user.id, spot, here, metroId).then((r) => { if (r && r.added > 0) { say(`DISCOVERED: ${spot.name.toUpperCase()}${r.septims ? ` · FOUND ${r.septims} SEPTIMS!` : ''}`); showXp(r.added); void accountRef.current?.refresh(); } else if (r?.septims) { say(`FOUND ${r.septims} SEPTIMS!`); void accountRef.current?.refresh(); } });
+    if (who && here) void reportDiscovery(who.user.id, spot, here, metroId).then((r) => { if (r && r.added > 0) { say(`DISCOVERED: ${spot.name.toUpperCase()}${r.septims ? ` · FOUND ${r.septims} SEPTIMS!` : ''}`); if (r.septims) void pushNotice(`Discovered ${spot.name}`, `Found ${r.septims} septims!`); showXp(r.added); void accountRef.current?.refresh(); } else if (r?.septims) { say(`FOUND ${r.septims} SEPTIMS!`); void accountRef.current?.refresh(); } });
   }, [say]);
 
   // ---- start: Google and the world's data ----
@@ -741,6 +743,8 @@ export default function App() {
   const stillAnchor = useRef<LatLng | null>(null);
   const stillSince = useRef(Date.now());
   useEffect(() => { restRef.current = resting; }, [resting]);
+  // (the phone is asked once for permission to show a notice when a place is found with the app in a pocket)
+  useEffect(() => { if (following) void enableNotifications(); }, [following]);
   useEffect(() => {
     if (!following || trip) { setResting(false); return; }
     stillSince.current = Date.now();
