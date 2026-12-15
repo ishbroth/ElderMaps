@@ -619,7 +619,8 @@ export class Game {
       }
       s.attacking = !!s.atk; s.bite = s.atk === 'bite' ? Math.min(1, (s.atkT ?? 0) / 1.2) : 0;
       // it leaves when it has had its few attacks (never half way through one)
-      if (!s.atk && s.t >= 8.5) { s.mode = 'retreat'; s.t = 0; s.attacking = false; s.bite = 0; s.u0 = e.u; s.p0 = e.p; { const left = e.u < 0.5; s.dir = left ? 1 : -1; s.ph = left ? -1.3 : 1.3; s.vel = 0.4 * s.dir; } }
+      // (it joins the ring going AWAY from you, round the back, as it is flying away: going the other way it would join facing you and then have to turn right round)
+      if (!s.atk && s.t >= 8.5) { s.mode = 'retreat'; s.t = 0; s.attacking = false; s.bite = 0; s.u0 = e.u; s.p0 = e.p; { const left = e.u < 0.5; s.dir = left ? -1 : 1; s.ph = left ? -1.3 : 1.3; s.vel = 0.4 * s.dir; } }
     } else {
       // it climbs away along a curve that ends on the ring, at the point of the ring it would be at: the same path, so there is nothing to jump when it joins the circle
       const r = ring(s.ph, s.dp);
