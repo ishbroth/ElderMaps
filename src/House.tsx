@@ -59,7 +59,13 @@ const CORNER_TOPS = new Set(['nordic', 'redguard', 'khajiit', 'breton', 'imperia
 const SPIRAL_FLIP = new Set(['redguard', 'altmer', 'khajiit', 'hlaalu', 'argonian']);
 /** Styles whose pictures are given out by hand, face by face: [picture, turned about]. (Velothi: the picture that was on the upper-right goes to the upper-left and lower-left, the lower-right's to the lower-right and upper-right.) */
 type Pick = ['back' | 'front', boolean];
-const SPIRAL_BOTTOM_BY_HAND: Record<string, Record<Face, Pick>> = { velothi: { l: ['back', false], f: ['back', false], r: ['front', true], b: ['front', true] } };
+const SPIRAL_BOTTOM_BY_HAND: Record<string, Record<Face, Pick>> = {
+  velothi: { l: ['back', false], f: ['back', false], r: ['front', true], b: ['front', true] },
+  // (Orcish: the picture that was on the upper-right (the back one, turned about) goes to the upper-left and lower-left; the lower-right's keeps the lower-right and upper-right)
+  orcish: { l: ['back', true], f: ['back', true], r: ['front', false], b: ['front', false] },
+  // (Nordic: the picture the left sides had goes to the right sides, and the right sides' to the left)
+  nordic: { l: ['front', true], f: ['front', true], r: ['front', false], b: ['front', false] },
+};
 /** The same for the stairwell tops (Telvanni: the picture of the upper-right goes to the upper-left and lower-left, the lower-right's to the lower-right and upper-right). */
 const SPIRAL_TOP_BY_HAND: Record<string, Record<Face, Pick>> = { telvanni: { l: ['back', false], f: ['back', false], r: ['front', false], b: ['front', false] } };
 const SPIRAL_LOWER_SWAP = new Set(['nordic', 'imperial', 'hlaalu', 'altmer', 'breton', 'dwarven', 'redguard', 'khajiit', 'argonian', 'telvanni', 'bosmer']);
