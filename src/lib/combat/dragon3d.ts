@@ -188,8 +188,14 @@ function targetPose(e: Enemy, _g: Game, t: number): { pose: Pose; rate: number; 
       const u = at / ATTACK.breath.total, back = seg(u, 0, 0.22), fwd = seg(u, 0.26, 0.34), end = seg(u, 0.85, 1);
       q.pitch = 0.1 - 0.25 * back + 0.35 * fwd; q.flap = -0.6 - 0.2 * back; q.scale += 0.3 * seg(u, 0, 0.3); q.neck = (-0.28 * back + 0.6 * fwd) * (1 - end); q.thrust = 0.1 * fwd * (1 - end); rate = 12;
     } else if (atk === 'tail') {
-      const u = at / ATTACK.tail.total, turn = seg(u, 0, 0.35) * (1 - seg(u, 0.7, 1));
-      q.scale += 0.25 * seg(u, 0, 0.4) * (1 - seg(u, 0.8, 1)); q.yaw = 0.1 + 1.25 * turn; q.tail = -0.9 + 1.8 * seg(u, 0.3, 0.6) - 0.9 * seg(u, 0.8, 1); q.scale = 0.95 + 0.05 * turn; rate = 10;
+      // the tail whip: the body wheels away quickly (the tail comes round toward you), the tail is cocked, then it SNAPS across the screen as the body comes back, and settles
+      const u = at / ATTACK.tail.total, out = (x: number): number => 1 - (1 - Math.min(1, Math.max(0, x))) ** 3;
+      const wind = out(u / 0.3), snap = out((u - 0.3) / 0.26), back = ease((u - 0.58) / 0.38);
+      q.yaw = lerp(0.1, 2.5, wind) - 0.5 * snap + (0.1 - 2.0) * back;
+      q.roll = 0.35 * wind * (1 - snap) - 0.25 * snap * (1 - back);
+      q.pitch = 0.15 - 0.1 * wind + 0.12 * snap * (1 - back);
+      q.tail = -1.15 * wind + 2.6 * snap - 1.45 * back;
+      q.scale = 0.95 + 0.12 * wind + 0.22 * snap * (1 - back); rate = 16;
     }
   } else {
     // away and up, back to the ring (it is turned toward the way it will go as it joins)
