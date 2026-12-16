@@ -1426,3 +1426,8 @@ button { font: inherit; }
 
 /* the credit at the lower-left of a Gazetteer neighbourhood: a map marker, so it never grows with the zoom; always this small */
 .em-plotted { transform: translate(5px, -15px); font-size: 8px; letter-spacing: 0.06em; line-height: 1; white-space: nowrap; pointer-events: none; color: #f4ecd2; text-shadow: 0 0 2px #000, 0 0 3px #000, 0 1px 2px rgba(0,0,0,0.9); }
+
+/* the address search once it has come up to the top of the screen: a bigger bar (taller, not wider), bigger letters in it, and bigger suggestions (hearth, vacation hearths, recent trips, and what Google offers) */
+.em-ledger-searchwrap.em-takeover .em-ledger-search input, .em-takeover-layer .em-ledger-search input { font-size: 19px; padding: 16px 12px; }
+.em-ledger-searchwrap.em-takeover .em-ledger-search button, .em-takeover-layer .em-ledger-search button { font-size: 24px; }
+.em-ledger-searchwrap.em-takeover .em-ledger-tips button, .em-takeover-layer .em-ledger-tips button { font-size: 18px; padding: 15px 12px; line-height: 1.3; letter-spacing: 0.02em; }

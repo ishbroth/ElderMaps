@@ -5,6 +5,7 @@
 // Real names are replaced by lore names (The Meat Market, Ashlander General Goods...) unless the real name already sounds like the games.
 import fs from 'node:fs';
 import path from 'node:path';
+import { loreNameFor } from './hood-names.mjs';
 const ROOT = path.resolve(import.meta.dirname, '..');
 const [metro, ...hoodIds] = process.argv.slice(2);
 const hoodsFile = path.join(ROOT, 'public', 'atlas', 'hoods', metro + '.json');
@@ -29,6 +30,12 @@ const CATS = {
   herbs: { pic: 'herbs', kind: 'town', names: ['The Alchemist\'s Cupboard', 'Nightshade & Nettle', 'The Healing Hand', 'Moonpetal Apothecary', 'The Mortar & Pestle'], lore: ['Jars of dried root and bottled draughts line the walls, each labelled in a hand nobody else can read.'] },
   bank: { pic: 'bank', kind: 'town', names: ['The Gilded Vault', 'Septim Counting House', 'The Ledger & Crown', 'Brass Door Bank'], lore: ['Where every septim is counted twice and every loan is remembered for ever.'] },
   guild: { pic: 'guild', kind: 'town', names: ["The Merchants' Guildhall", "The Crafters' Hall", "The Veterans' Lodge", 'The Legion Hall', 'The Fellowship Hall', "The Bards' College"], lore: ['Members only past the second door, and the first door is not easy either.', 'Old soldiers, quiet oaths and a banner older than the street it hangs over.'] },
+  meadery: { pic: 'tavern', kind: 'town', names: ['The Honeyed Meadery', 'The Skooma Still', 'Blackbarrel Brewhouse', 'The Golden Cask', 'Sujamma Cellars', 'The Fermented Flagon', 'Ironhop Ale House', "The Brewmaster's Vat", 'The Foaming Tun', 'Hearthstone Brewery', 'The Amber Ale Cellar', 'Wheatsheaf Brewhouse'], lore: ['Barrels stacked to the rafters and a sweet, heady smell that carries three streets; the brewer swears the recipe is older than the city.', 'Their strongest batch is kept behind a locked door, and the guards pretend not to know why.', 'Dark ale, pale ale and a stout thick enough to stand a spoon in, drawn fresh from the cask and argued over nightly.'] },
+  keep: { pic: 'townhall', kind: 'town', names: ["The Burgomaster's Keep", 'The Moot Hall', 'The Longhouse of Council', "The Steward's Hall", "The Magistrate's Seat"], lore: ['Where the suburb\'s elders argue over roads and taxes beneath an old banner, and where every petition begins.', 'A stout hall of oak and stone; justice is slow here, but it is rarely wrong.'] },
+  barracks: { pic: 'weapons', kind: 'town', names: ['The Watch Barracks', 'The Guardhouse', 'The Training Yard', 'The Shield-Brothers\' Hall', 'The City Watch Post'], lore: ['Boots on the flagstones at dawn, blunted swords on the practice ground and a captain who never seems to sleep.', 'Every guard in the quarter drilled here, and every thief knows the schedule better than they do.'] },
+  healing: { pic: 'herbs', kind: 'town', names: ['The House of Healing', 'The Temple Infirmary', 'The Mender\'s Hall', 'The Sisters of Mercy'], lore: ['Clean linen, bitter draughts and quiet prayers; nobody who has come through the door has been turned away.'] },
+  academy: { pic: 'mage', kind: 'town', names: ['The Scholars\' Academy', 'The Apprentices\' Hall', 'The Lecture House', 'The College of Letters'], lore: ['Young apprentices in ink-stained robes crowd the steps, and the masters inside argue about everything.'] },
+  courier: { pic: 'goods', kind: 'town', names: ['The Courier\'s Rest', 'The Swift Hand Post', 'The Letterhouse'], lore: ['Parcels, sealed letters and fast horses; if it has an address, it can be delivered, eventually.'] },
   curios: { pic: 'mage', kind: 'town', names: ['The Hall of Curiosities', "The Wizards' Cabinet", "The Collector's Hall", 'The Gallery of Wonders', "The Scholars' Rest"], lore: ['Cases of strange relics and painted wonders, hushed rooms and a curator who answers every question with another.'] },
   books: { pic: 'mage', kind: 'town', names: ['The Dusty Tome', 'Scrolls & Quills', 'The Silver Page', 'Arcane Leaves'], lore: ['Shelves of crumbling tomes, some of which have been known to whisper.'] },
 };
@@ -43,6 +50,12 @@ const catOf = (t) => {
   if (['hardware', 'doityourself', 'tools', 'sports', 'outdoor', 'weapons', 'bicycle', 'motorcycle', 'car_repair'].includes(t.shop) || t.craft === 'blacksmith') return 'smith';
   if (t.amenity === 'pharmacy' || ['chemist', 'herbalist', 'health_food', 'florist', 'garden_centre', 'cosmetics'].includes(t.shop)) return 'herbs';
   if (t.amenity === 'bank') return 'bank';
+  if (t.craft === 'brewery' || t.craft === 'distillery' || t.craft === 'winery' || t.industrial === 'brewery' || t.industrial === 'distillery' || t.microbrewery === 'yes' || t.shop === 'brewing_supplies' || t.man_made === 'winery') return 'meadery';
+  if (['townhall', 'courthouse'].includes(t.amenity) || t.office === 'government') return 'keep';
+  if (['fire_station', 'police'].includes(t.amenity)) return 'barracks';
+  if (['hospital', 'clinic', 'doctors', 'dentist', 'veterinary'].includes(t.amenity)) return 'healing';
+  if (['school', 'kindergarten'].includes(t.amenity)) return 'academy';
+  if (t.amenity === 'post_office') return 'courier';
   if (['social_club', 'community_centre', 'club', 'lodge', 'veterans', 'theatre', 'arts_centre', 'conference_centre'].includes(t.amenity) || t.club || t.office === 'association' || t.office === 'guild' || /\b(legion|lodge|guild|society|club|union|association)\b/i.test(t.name ?? '')) return 'guild';
   if (['museum', 'gallery', 'aquarium', 'planetarium'].includes(t.tourism) || t.amenity === 'university' || t.amenity === 'college') return 'curios';
   if (t.craft === 'gardener' || t.craft === 'beekeeper' || t.shop === 'nursery') return 'herbs';
@@ -53,14 +66,15 @@ const GAMEY = /\b(dragon|raven|crown|stag|wolf|golden|gilded|silver|iron|moon|su
 const BRAND = /\b(starbucks|mcdonald|subway|walmart|target|cvs|walgreens|7-?eleven|whole foods|safeway|ralph|vons|trader joe|costco|home depot|lowe|best buy|chevron|shell|ups|fedex|bank of america|chase|wells fargo|burger king|taco bell|domino|pizza hut|kfc|wendy|chipotle|panda|jack in the box|dunkin|aldi|walmart|sprouts|ross|marshalls|tj ?maxx|h&m|zara|nike|apple|gap|old navy)\b/i;
 
 async function overpass(q) {
-  for (let t = 0; t < 5; t++) {
+  for (let t = 0; t < 6; t++) {
     for (const url of MIRRORS) {
       try {
         const r = await fetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': UA } });
         if (r.ok) return await r.json();
       } catch { /* next */ }
-      await sleep(3000);
+      await sleep(4000);
     }
+    await sleep(15000 * (t + 1));   // (the shared mirrors throttle: wait longer each round)
   }
   throw new Error('overpass failed');
 }
@@ -95,7 +109,7 @@ const thumbUrl = (title, w = 480) => 'https://commons.wikimedia.org/wiki/Special
 for (const hid of hoodIds) {
   const h = hoods.find((x) => x.id === hid); if (!h) { console.log('no hood', hid); continue; }
   const bb = `${h.south},${h.west},${h.north},${h.east}`;
-  const q = `[out:json][timeout:90];(nwr["amenity"~"^(pub|bar|biergarten|restaurant|cafe|marketplace|pharmacy|bank|library|food_court|nightclub)$"](${bb});nwr["shop"](${bb});nwr["tourism"~"^(hotel|hostel|guest_house)$"](${bb});nwr["craft"~"^(blacksmith|gardener|beekeeper)$"](${bb});nwr["amenity"~"^(social_club|community_centre|theatre|arts_centre|university|college)$"](${bb});nwr["club"](${bb});nwr["office"~"^(association|guild)$"](${bb});nwr["tourism"~"^(museum|gallery|aquarium)$"](${bb});nwr["shop"="nursery"](${bb}););out center tags 4000;`;
+  const q = `[out:json][timeout:90];(nwr["amenity"~"^(pub|bar|biergarten|restaurant|cafe|marketplace|pharmacy|bank|library|food_court|nightclub)$"](${bb});nwr["shop"](${bb});nwr["tourism"~"^(hotel|hostel|guest_house)$"](${bb});nwr["craft"~"^(blacksmith|gardener|beekeeper)$"](${bb});nwr["amenity"~"^(social_club|community_centre|theatre|arts_centre|university|college)$"](${bb});nwr["club"](${bb});nwr["office"~"^(association|guild)$"](${bb});nwr["tourism"~"^(museum|gallery|aquarium)$"](${bb});nwr["shop"="nursery"](${bb});nwr["amenity"~"^(townhall|courthouse|fire_station|police|hospital|clinic|school|post_office)$"](${bb});nwr["craft"~"^(brewery|distillery|winery)$"](${bb});nwr["industrial"~"^(brewery|distillery)$"](${bb});nwr["microbrewery"="yes"](${bb});nwr["man_made"="winery"](${bb});nwr["office"="government"](${bb}););out center tags 4000;`;
   const j = await overpass(q);
   const toCands = (elements) => {
   const cands = [];
@@ -115,7 +129,7 @@ for (const hid of hoodIds) {
   const picked = [], perCat = {};
   let tried = 0;
   // round the kinds in order of what a visitor expects to find (taverns and shops first), the best of each, then a second of each
-  const ORDER = ['tavern', 'market', 'goods', 'smith', 'herbs', 'inn', 'food', 'guild', 'pawn', 'bank', 'curios', 'books'];
+  const ORDER = ['tavern', 'market', 'goods', 'smith', 'herbs', 'inn', 'meadery', 'keep', 'food', 'barracks', 'guild', 'healing', 'pawn', 'bank', 'courier', 'academy', 'curios', 'books'];
   const queue = [];
   for (let round = 0; round < 2; round++) for (const k of ORDER) { const c = cands.filter((x) => x.cat === k && !BRAND.test(x.name))[round]; if (c) queue.push(c); }
   for (const c of cands) if (!queue.includes(c) && !BRAND.test(c.name)) queue.push(c);
@@ -144,7 +158,7 @@ for (const hid of hoodIds) {
   console.log(' kept', picked.length, picked.map((p) => `${p.cat}:${p.name}`).join(' | '));
   const used = new Set(), out = [];
   for (const p of picked) {
-    const C = CATS[p.cat], pool = C.names.filter((n) => !used.has(n)), pick = pool[Math.floor(hash(p.name + h.id) * pool.length)] ?? C.names[0];
+    const C = CATS[p.cat], pick = loreNameFor(h.style, p.cat, p.name + h.id, used);   // (a name in the voice of the neighbourhood's own style)
     const keepReal = GAMEY.test(p.name) && !BRAND.test(p.name) && p.name.length <= 28;
     const name = keepReal ? p.name : pick; used.add(name);
     out.push({ id: `p:${metro}:${h.id}:${p.el.type[0]}${p.el.id}`, hood: h.id, real: p.name, name, cat: p.cat, kind: C.kind, pic: C.pic, lat: p.lat, lng: p.lon, lore: C.lore[Math.floor(hash(p.name + 'l') * C.lore.length)], photo: p.ph ? { title: p.ph.file, page: fileUrl(p.ph.file), thumb: thumbUrl(p.ph.file) } : null, qid: p.t.wikidata });
