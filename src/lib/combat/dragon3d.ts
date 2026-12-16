@@ -9,6 +9,58 @@ import { drawCloseBreath, drawDragon, drawJet } from './dragonDraw';
 export const DRAGON_3D = true;
 const enabled = (): boolean => DRAGON_3D && !(typeof location !== 'undefined' && /[?&]dragon3d=0/.test(location.search));
 
+/** The hind legs a little smaller (85%), and each foot given curved talons hanging down: the model's own feet are short round toes that read as a dog's. Done on the loaded geometry (positions, then extra claw geometry merged in). */
+function legsAndClaws(T: THREE, g0: import('three').BufferGeometry, mergeGeometries: (g: import('three').BufferGeometry[]) => import('three').BufferGeometry | null): import('three').BufferGeometry {
+  const g = g0, pos = g.attributes.position, uv = g.attributes.uv;
+  const sm = (a: number, b: number, v: number): number => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+  // 1. the legs at 85%: everything low, at the back of the belly and near the middle, drawn in toward the hip
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
+    const w = sm(-0.11, -0.2, y) * sm(0.09, 0.05, z) * sm(-0.17, -0.12, z) * sm(0.17, 0.12, Math.abs(x));
+    if (w <= 0) continue;
+    const px = Math.sign(x || 1) * 0.06, py = -0.1, pz = -0.03, k = 1 - 0.15 * w;
+    pos.setXYZ(i, px + (x - px) * k, py + (y - py) * k, pz + (z - pz) * k);
+  }
+  // 2. the feet: the lowest points on each side
+  const claws: import('three').BufferGeometry[] = [];
+  for (const side of [-1, 1]) {
+    let minY = 1e9; for (let i = 0; i < pos.count; i++) if (pos.getX(i) * side > 0.02 && pos.getZ(i) > -0.14 && pos.getZ(i) < 0.1 && pos.getY(i) < minY) minY = pos.getY(i);
+    let zMin = 1e9, zMax = -1e9, xMin = 1e9, xMax = -1e9, near = -1, nd = 1e9;
+    for (let i = 0; i < pos.count; i++) { const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i); if (x * side > 0.02 && z > -0.14 && z < 0.1 && y < minY + 0.05) { zMin = Math.min(zMin, z); zMax = Math.max(zMax, z); xMin = Math.min(xMin, x); xMax = Math.max(xMax, x); const d = y - minY; if (d < nd) { nd = d; near = i; } } }
+    if (near < 0) continue;
+    const u0 = uv ? uv.getX(near) : 0.5, v0 = uv ? uv.getY(near) : 0.5, cx = (xMin + xMax) / 2, wid = Math.max(0.03, xMax - xMin);
+    // four talons across the front of the foot, curving forward, down and back under, and a dewclaw behind
+    const specs: [number, number, number, number][] = [[-0.36, 1, 0.082, 0.9], [-0.12, 1, 0.095, 1], [0.12, 1, 0.095, 1], [0.36, 1, 0.082, 0.9], [0, -1, 0.06, 0.8]];
+    for (const [fx, dir, len, rr] of specs) {
+      const bx = cx + fx * wid, by = minY + 0.012, bz = dir > 0 ? zMax - 0.012 : zMin + 0.012, r0 = 0.0125 * rr, N = 8, M = 6;
+      const P: number[] = [], U: number[] = [], I: number[] = [];
+      const c = (t: number): [number, number, number] => [bx + fx * 0.05 * t * side * 0 + fx * 0.03 * t, by - len * (0.18 * t + 0.82 * t * t), bz + dir * len * 0.62 * t * (1.55 - 1.15 * t)];
+      for (let a = 0; a <= N; a++) {
+        const t = a / N, p = c(t), q = c(Math.min(1, t + 0.02)), q0 = c(Math.max(0, t - 0.02));
+        let tx = q[0] - q0[0], ty = q[1] - q0[1], tz = q[2] - q0[2]; const tl = Math.hypot(tx, ty, tz) || 1; tx /= tl; ty /= tl; tz /= tl;
+        // two directions across the claw
+        let n1x = ty * 0 - tz * 0, n1y = tz * 1 - tx * 0, n1z = tx * 0 - ty * 1;   // tangent x (1,0,0)... replaced below
+        n1x = 0; n1y = tz; n1z = -ty; { const l = Math.hypot(n1x, n1y, n1z) || 1; n1y /= l; n1z /= l; }
+        const n2x = ty * n1z - tz * n1y, n2y = tz * n1x - tx * n1z, n2z = tx * n1y - ty * n1x;
+        const r = r0 * Math.pow(1 - t, 0.85) + (t >= 1 ? 0 : 0.0008);
+        for (let b = 0; b < M; b++) { const ang = (b / M) * Math.PI * 2, ca = Math.cos(ang) * r, sa = Math.sin(ang) * r * 0.8; P.push(p[0] + n1x * ca + n2x * sa, p[1] + n1y * ca + n2y * sa, p[2] + n1z * ca + n2z * sa); U.push(u0, v0); }
+      }
+      for (let a = 0; a < N; a++) for (let b = 0; b < M; b++) { const i0 = a * M + b, i1 = a * M + ((b + 1) % M), i2 = (a + 1) * M + b, i3 = (a + 1) * M + ((b + 1) % M); I.push(i0, i2, i1, i1, i2, i3); }
+      const cg = new T.BufferGeometry();
+      cg.setAttribute('position', new T.Float32BufferAttribute(P, 3)); cg.setAttribute('uv', new T.Float32BufferAttribute(U, 2)); cg.setIndex(I); cg.computeVertexNormals();
+      claws.push(cg);
+    }
+  }
+  if (!claws.length) return g;
+  const keepNames = ['position', 'normal', 'uv'];
+  g.computeVertexNormals();
+  for (const name of Object.keys(g.attributes)) if (!keepNames.includes(name)) g.deleteAttribute(name);
+  const from = g.attributes.position.count;
+  const merged = mergeGeometries([g, ...claws]);
+  if (!merged) return g;
+  merged.userData.clawFrom = from;
+  return merged;
+}
 const ease = (x: number): number => (x < 0 ? 0 : x > 1 ? 1 : x * x * (3 - 2 * x));
 const seg = (t: number, a: number, b: number): number => ease((t - a) / (b - a));
 const lerp = (a: number, b: number, t: number): number => a + (b - a) * t;
@@ -30,7 +82,7 @@ async function load(): Promise<void> {
   try {
     const T = (await import('three')) as THREE;
     const { GLTFLoader } = await import('three/examples/jsm/loaders/GLTFLoader.js');
-    const { mergeVertices } = await import('three/examples/jsm/utils/BufferGeometryUtils.js');
+    const { mergeVertices, mergeGeometries } = await import('three/examples/jsm/utils/BufferGeometryUtils.js');
     const canvas = document.createElement('canvas'); canvas.width = SIZE; canvas.height = SIZE;
     const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, premultipliedAlpha: true });
     renderer.setPixelRatio(1); renderer.setSize(SIZE, SIZE, false); renderer.setClearColor(0x000000, 0);
@@ -57,8 +109,8 @@ async function load(): Promise<void> {
       const leg = (v: number): boolean => pos.getY(v) < -0.13 && pos.getZ(v) > 0.03 && pos.getZ(v) < 0.4 && Math.abs(pos.getX(v)) > 0.14;
       let keep: number[] = []; for (let t = 0; t < idx.length; t += 3) if (!hideRoots.has(find(idx[t])) && !(leg(idx[t]) && leg(idx[t + 1]) && leg(idx[t + 2]))) keep.push(idx[t], idx[t + 1], idx[t + 2]);
       { const p2 = Int32Array.from(weld); const f2 = (a: number): number => { while (p2[a] !== a) { p2[a] = p2[p2[a]]; a = p2[a]; } return a; }; for (let t = 0; t < keep.length; t += 3) { const a = f2(keep[t]); for (const o of [keep[t + 1], keep[t + 2]]) { const b = f2(o); if (a !== b) p2[b] = a; } } const sz = new Map<number, number>(); for (let t = 0; t < keep.length; t += 3) { const r = f2(keep[t]); sz.set(r, (sz.get(r) ?? 0) + 1); } const big = Math.max(...sz.values()); const k2: number[] = []; for (let t = 0; t < keep.length; t += 3) if ((sz.get(f2(keep[t])) ?? 0) >= big * 0.04) k2.push(keep[t], keep[t + 1], keep[t + 2]); keep = k2; }
-      g.setIndex(keep); g.deleteAttribute('normal'); g = mergeVertices(g, 1e-4); g.computeVertexNormals(); m.geometry = g;
-      { const P = g.attributes.position, col = new Float32Array(P.count * 3); for (let i = 0; i < P.count; i++) { const ax = Math.abs(P.getX(i)); const t = Math.min(1, Math.max(0, (ax - 0.2) / 0.22)), u = t * t * (3 - 2 * t); col[i * 3] = 0.6 + 0.5 * u; col[i * 3 + 1] = 0.56 + 0.34 * u; col[i * 3 + 2] = 0.62 + 0.2 * u; } g.setAttribute('color', new T.BufferAttribute(col, 3)); }
+      g.setIndex(keep); g.deleteAttribute('normal'); g = mergeVertices(g, 1e-4); g = legsAndClaws(T, g, mergeGeometries as never); g.computeVertexNormals(); m.geometry = g;
+      { const P = g.attributes.position, col = new Float32Array(P.count * 3); for (let i = 0; i < P.count; i++) { const ax = Math.abs(P.getX(i)); const t = Math.min(1, Math.max(0, (ax - 0.2) / 0.22)), u = t * t * (3 - 2 * t); col[i * 3] = 0.6 + 0.5 * u; col[i * 3 + 1] = 0.56 + 0.34 * u; col[i * 3 + 2] = 0.62 + 0.2 * u; } { const cf = g.userData.clawFrom as number | undefined; if (cf !== undefined) for (let i = cf; i < P.count; i++) { col[i * 3] = 0.34; col[i * 3 + 1] = 0.3; col[i * 3 + 2] = 0.28; } } g.setAttribute('color', new T.BufferAttribute(col, 3)); }
       const mat = m.material as import('three').MeshStandardMaterial; mat.side = T.DoubleSide; mat.metalness = 0.12; mat.vertexColors = true;
       const img = mat.map?.image as CanvasImageSource & { width: number; height: number } | undefined;
       if (img) { const v = detail(T, mat, img); if (v) SKINS.set(m, v); }
@@ -112,13 +164,13 @@ function detail(T: THREE, mat: import('three').MeshStandardMaterial, img: Canvas
   return { fire: mat, ice: iceMat };
 }
 
-interface Pose { yaw: number; pitch: number; roll: number; flap: number; tail: number; neck: number; thrust: number; headYaw: number; scale: number }
-const REST: Pose = { yaw: 0, pitch: 0.15, roll: 0, flap: 0.2, tail: 0, neck: 0, thrust: 0, headYaw: 0, scale: 0.8 };
+interface Pose { yaw: number; pitch: number; roll: number; flap: number; /** The same beat a moment later: what the elbow and the tip follow, so the wing bends in one wave from the shoulder out. */ flap2: number; tail: number; neck: number; thrust: number; headYaw: number; scale: number }
+const REST: Pose = { yaw: 0, pitch: 0.15, roll: 0, flap: 0.2, flap2: 0.2, tail: 0, neck: 0, thrust: 0, headYaw: 0, scale: 0.8 };
 let lastDeformKey = 'none';
 /** Bends the wings, tail, neck and head into the pose, and draws it (to the spare canvas). */
 function render(p: Parts, q: Pose, element: 'fire' | 'ice', time: number): void {
   for (const { m } of p.flap) { const v = SKINS.get(m); if (v) { const mm = element === 'ice' ? v.ice : v.fire; m.material = mm; mm.emissiveIntensity = 0.85 + 0.25 * Math.sin(time * 1.7); } }
-  const key = [q.flap, q.tail, q.neck, q.thrust, q.headYaw, time * 30].map((v) => v.toFixed(3)).join() + (lastDeformKey === 'none' ? 'first' : '');
+  const key = [q.flap, q.flap2, q.tail, q.neck, q.thrust, q.headYaw, time * 30].map((v) => v.toFixed(3)).join() + (lastDeformKey === 'none' ? 'first' : '');
   if (key !== lastDeformKey) {
     lastDeformKey = key;
     const sm = (a: number, b: number, v: number) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -127,7 +179,8 @@ function render(p: Parts, q: Pose, element: 'fire' | 'ice', time: number): void 
       for (let i = 0; i < pa.count; i++) {
         let x = orig[i * 3], y = orig[i * 3 + 1], zz = orig[i * 3 + 2];
         const z = zz, side = x >= 0 ? 1 : -1, w0 = Math.min(1, Math.max(0, (Math.abs(x) - SHOULDER.x0) / (SHOULDER.xm - SHOULDER.x0))), w = w0 * w0 * (3 - 2 * w0);
-        if (w > 0 && q.flap !== 0) { const th = q.flap * w * side, dx = x - side * SHOULDER.x0, dy = y - SHOULDER.y0; x = side * SHOULDER.x0 + dx * Math.cos(th) - dy * Math.sin(th); y = SHOULDER.y0 + dx * Math.sin(th) + dy * Math.cos(th); }
+        const ws0 = Math.min(1, Math.max(0, (Math.abs(x) - 0.1) / 0.16)), ws = ws0 * ws0 * (3 - 2 * ws0);   // (the wing's root swings with the shoulder, ahead of the rest)
+        if ((w > 0 || ws > 0) && (q.flap !== 0 || q.flap2 !== 0)) { const th = (q.flap * 0.5 * ws + q.flap2 * 0.62 * w) * side, dx = x - side * SHOULDER.x0, dy = y - SHOULDER.y0; x = side * SHOULDER.x0 + dx * Math.cos(th) - dy * Math.sin(th); y = SHOULDER.y0 + dx * Math.sin(th) + dy * Math.cos(th); }
         if (q.tail) { const wt = sm(-0.08, -0.5, z); if (wt > 0) { const th2 = q.tail * wt, dz = z + 0.08; const nx = x * Math.cos(th2) + dz * Math.sin(th2), nz = -x * Math.sin(th2) + dz * Math.cos(th2); x = nx; zz = nz - 0.08; } }
         if (q.neck || q.thrust || q.headYaw) { const wn = sm(0.12, 0.42, z); if (wn > 0) { const th3 = (q.neck || 0) * wn, dy = y - 0.1, dz2 = z - 0.12; y = 0.1 + dy * Math.cos(th3) - dz2 * Math.sin(th3); zz = 0.12 + dy * Math.sin(th3) + dz2 * Math.cos(th3) + (q.thrust || 0) * wn; const th4 = (q.headYaw || 0) * wn, nx2 = x * Math.cos(th4) + (zz - 0.12) * Math.sin(th4); zz = -x * Math.sin(th4) + (zz - 0.12) * Math.cos(th4) + 0.12; x = nx2; } }
         // the body snakes: a wave runs from the shoulders down the spine and the tail (the further back, the wider), the body heaving a little with it, as a flying dragon's does
@@ -180,13 +233,13 @@ function targetPose(e: Enemy, _g: Game, t: number): { pose: Pose; rate: number; 
     q.yaw = lerpAngle(ringYaw, 0.1, ease(k * 1.4)); q.pitch = 0.2 + 0.25 * ease(k); q.roll = lerp(-0.4 * d, 0, ease(k * 1.5)) + 0.5 * Math.sign(Math.sin(ringYaw - 0.1) || 1) * Math.sin(Math.PI * Math.min(1, k * 1.4)); q.scale = 0.78; q.flap = -0.8 + 0.5 * Math.sin(t * 5) * (1 - k); q.neck = 0.12 * ease(k); rate = 4;
   } else if (mode === 'hover') {
     const at = s.atkT ?? 0, atk = s.atk;
-    q.yaw = 0.1 + 0.08 * Math.sin(t * 1.2); q.pitch = 0.15; q.scale = 0.95; q.flap = -0.8 + 0.6 * burst * beat; rate = 8; lift = 0;
+    q.yaw = 0.1 + 0.08 * Math.sin(t * 1.2); q.pitch = 0.15; q.scale = 0.95; q.flap = -1.2 + 0.52 * burst * beat; rate = 8; lift = 0;
     if (atk === 'bite') {
       const u = at / ATTACK.bite.total, sn = Math.sin(Math.PI * Math.min(1, u));
       q.neck = -0.18 * (1 - seg(u, 0.2, 0.5)) + 0.4 * seg(u, 0.3, 0.55) * (1 - seg(u, 0.7, 1)); q.thrust = 0.3 * sn * sn; q.scale += 0.18 * sn; q.headYaw = 0.08 * sn; rate = 14;
     } else if (atk === 'breath') {
       const u = at / ATTACK.breath.total, back = seg(u, 0, 0.22), fwd = seg(u, 0.26, 0.34), end = seg(u, 0.85, 1);
-      q.pitch = 0.1 - 0.25 * back + 0.35 * fwd; q.flap = -0.6 - 0.2 * back; q.scale += 0.3 * seg(u, 0, 0.3); q.neck = (-0.28 * back + 0.6 * fwd) * (1 - end); q.thrust = 0.1 * fwd * (1 - end); rate = 12;
+      q.pitch = 0.1 - 0.25 * back + 0.35 * fwd; q.flap = -0.98 - 0.2 * back; q.scale += 0.3 * seg(u, 0, 0.3); q.neck = (-0.28 * back + 0.6 * fwd) * (1 - end); q.thrust = 0.1 * fwd * (1 - end); rate = 12;
     } else if (atk === 'tail') {
       // the tail whip: the body wheels away quickly (the tail comes round toward you), the tail is cocked, then it SNAPS across the screen as the body comes back, and settles
       const u = at / ATTACK.tail.total, out = (x: number): number => 1 - (1 - Math.min(1, Math.max(0, x))) ** 3;
@@ -216,6 +269,7 @@ function draw3d(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, W: number, H: 
   const dt = Math.min(0.1, Math.max(0.001, time - st.at)); st.at = time;
   const k = Math.min(1, dt * want.rate);
   const cur = st.pose;
+  cur.flap2 += (cur.flap - cur.flap2) * Math.min(1, dt * 9);   // (the elbow and tip follow the shoulder a moment later)
   { const dy = wrap(want.pose.yaw - cur.yaw), lim = (s.mode === 'circle' ? 1.6 : 4) * dt; cur.yaw += Math.max(-lim, Math.min(lim, dy * k)); }
   for (const f of ['pitch', 'roll', 'flap', 'tail', 'neck', 'thrust', 'headYaw', 'scale'] as const) cur[f] += (want.pose[f] - cur[f]) * Math.min(1, dt * (f === 'flap' ? 14 : want.rate));
   render(p, cur, s.element ?? 'fire', time);
