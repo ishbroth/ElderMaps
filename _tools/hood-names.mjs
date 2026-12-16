@@ -41,7 +41,7 @@ const T = {
   books: (v, s) => [`The ${pick(v.adj, s + 'a')} Tome`, `${pick(v.beast, s + 'b')} & Quill Booksellers`],
   bank: (v, s) => [`The ${pick(v.adj, s + 'a')} Vault`, `${pick(v.beast, s + 'b')} Counting House`],
 };
-const twice = (n) => { const w = n.toLowerCase().replace(/[^a-z ]/g, '').split(/s+/).filter((x) => x.length > 3); return new Set(w).size < w.length; };
+const twice = (n) => { const w = n.toLowerCase().replace(/[^a-z ]/g, '').split(/\s+/).filter((x) => x.length > 3); return new Set(w).size < w.length; };
 export function loreNameFor(style, cat, seed, used = new Set()) {
   const v = V[style] ?? V.imperial, f = T[cat] ?? T.goods;
   for (let i = 0; i < 12; i++) {
