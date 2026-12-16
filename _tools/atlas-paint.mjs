@@ -28,7 +28,7 @@ const run = async (code) => (await send('Runtime.evaluate', { expression: code, 
 await send('Page.enable'); await send('Runtime.enable');
 await send('Page.navigate', { url: `http://localhost:5413/paint.html?pack=${pack}&s=${S}&w=${W}&n=${N}&e=${E}&z=${Z}&tall=${TALL}&tilt=${TILT}` });
 let info = null;
-for (let i = 0; i < 400 && !info; i++) { await wait(1500); info = await run('JSON.stringify(window.__done || null)'); const err = await run('window.__err || null'); if (err) { console.log('error', err); break; } }
+for (let i = 0; i < 400 && !info; i++) { await wait(1500); info = await run('window.__done ? JSON.stringify(window.__done) : ""') || null; const err = await run('window.__err || null'); if (err) { console.log('error', err); break; } }
 if (!info) { chrome.kill(); srv.close(); process.exit(1); }
 const { w, h } = JSON.parse(info); console.log('painted', w, 'x', h);
 const HH = 500, parts = [];
