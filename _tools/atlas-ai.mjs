@@ -13,9 +13,16 @@ const meta = await sharp(guideF).metadata();
 const W = meta.width, H = meta.height;
 const cols = Math.ceil((W - OV) / STEP), rows = Math.ceil((H - OV) / STEP);
 console.log('guide', W, H, 'chunks', cols * rows);
-const RAW = path.join(ROOT, '_data', 'atlas-bake', 'ai-chunks'); fs.mkdirSync(RAW, { recursive: true });
+const RAW = path.join(ROOT, '_data', 'atlas-bake', 'ai-chunks-' + (process.env.TAG || style)); fs.mkdirSync(RAW, { recursive: true });
+const hsrc = fs.readFileSync(path.join(ROOT, '_tools', 'gen-house-batch.mjs'), 'utf8');
+const STYLES = new Function('return ' + hsrc.slice(hsrc.indexOf('const STYLES = {') + 'const STYLES = '.length, hsrc.indexOf('\n};', hsrc.indexOf('const STYLES = {')) + 2))();
+// what the TOWN built in this style looks like from above (the rooms' own description is of interiors)
+const TOWN = {
+  hlaalu: 'HLAALU buildings of a Morrowind trading town like Balmora: rounded, soft-cornered buildings of warm cream and sand plaster with curved eaves and exposed curved wooden rib-beams, low domed and flat plaster roofs in sand and cream with some terracotta tile, striped awnings, hanging paper lanterns, stepped platforms and plank decks, reed mats, painted clay pots. NO slate roofs, NO dark half-timbering, NO steep gables, NO northern or medieval-European look.',
+  telvanni: 'TELVANNI buildings: houses grown from giant living mushrooms: smooth bulbous organic domes and towers in pale cream and purple-grey, veined and ridged like fungus, shelf-like fungal roofs and stairs, glowing blue and amber bioluminescent lamps, hanging spore pods, curling stalks, mossy damp ground with fungus and ferns. NO slate roofs, NO timber framing, NO brick or terracotta, NO medieval-European look.',
+}[style] ?? '';
 const refs = await Promise.all(['living', 'hallway'].map(async (n) => (await sharp(path.join(ROOT, 'public', 'house', style, n + '.webp')).flatten({ background: '#202020' }).resize(640, 640, { fit: 'inside' }).png().toBuffer()).toString('base64')));
-const prompt = `The FIRST picture is an exact top-down map guide of a piece of a fantasy city, seen a little from the side: roads, lawns, trees and tall rounded buildings with lit and shaded walls and roofs. Repaint it EXACTLY: every road, building, tree, lawn and plaza stays precisely where it is, with the same outline, size and height; add nothing, remove nothing, and keep all the empty ground empty. Paint it in the very style of the OTHER pictures (finished rooms of a house from The Elder Scrolls games): rich painterly high-fantasy video game textures, warm soft lighting, but quasi-realistic and CARTOONY-SOFT with rounded edges, playful app-smooth shapes and only moderate detail (not photographic). The roads are painted worn cobblestone and flagstone with soft edges; the buildings get plaster and timber and stone walls, tiled and slate roofs, little doors and windows suggested softly; the trees are lush, painterly and round; the ground is warm sandy earth and grass. One consistent warm daylight from the upper left. The picture fills the whole square, with no text, no border, no people, no vehicles, no UI.`;
+const prompt = `The FIRST picture is an exact top-down map guide of a piece of a fantasy city, seen a little from the side: roads, lawns, trees and tall rounded buildings with lit and shaded walls and roofs. Repaint it EXACTLY: every road, building, tree, lawn and plaza stays precisely where it is, with the same outline, size and height; add nothing, remove nothing, and keep all the empty ground empty. Paint it in the very style of the OTHER pictures (finished rooms of ${STYLES[style]}), as if the whole town were built in that architecture: ${TOWN} Rich painterly high-fantasy video game textures, warm soft lighting, but quasi-realistic and CARTOONY-SOFT with rounded edges, playful app-smooth shapes and only moderate detail (not photographic). The roads are painted worn cobblestone and flagstone with soft edges; the buildings get plaster and timber and stone walls, tiled and slate roofs, little doors and windows suggested softly; the trees are lush, painterly and round; the ground is warm sandy earth and grass. One consistent warm daylight from the upper left. The picture fills the whole square, with no text, no border, no people, no vehicles, no UI.`;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const chunks = [];
 let calls = 0;
@@ -25,7 +32,7 @@ for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
   const file = path.join(RAW, `c${c}_r${r}.png`);
   if (!fs.existsSync(file)) {
     if (calls >= MAX) { console.log('stopped at the limit', MAX); process.exit(2); }
-    const guide = await sharp(guideF).extract({ left: Math.max(0, x), top: Math.max(0, y), width: Math.min(CH, W), height: Math.min(CH, H) }).flatten({ background: '#dccb9f' }).png().toBuffer();
+    const guide = await sharp(guideF).extract({ left: Math.max(0, x), top: Math.max(0, y), width: Math.min(CH, W), height: Math.min(CH, H) }).flatten({ background: process.env.BG || '#dccb9f' }).png().toBuffer();
     let ok = false;
     for (let a = 0; a < 3 && !ok; a++) {
       calls++;
@@ -40,19 +47,17 @@ for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
   chunks.push({ file, x, y });
 }
 if (only) process.exit(0);
-// blend: each chunk with a feathered edge (only where another chunk overlaps it), laid in order
-const acc = new Float32Array(W * H * 3), wsum = new Float32Array(W * H);
+// laid one over the next: a chunk covers what is under it, with only a short feather along its top and left edges (averaging two paintings of the same place makes buildings ghost)
+const FE = Number(process.env.FEATHER || 28);
+const acc = Buffer.alloc(W * H * 4, 0);
 for (const { file, x, y } of chunks) {
   const { data } = await sharp(file).removeAlpha().raw().toBuffer({ resolveWithObject: true });
   for (let j = 0; j < CH; j++) for (let i = 0; i < CH; i++) {
     const X = x + i, Y = y + j; if (X >= W || Y >= H) continue;
-    const fx = Math.min(i, CH - 1 - i) / OV, fy = Math.min(j, CH - 1 - j) / OV;
-    const edgeL = x === 0 && i < OV ? 1 : 0, edgeR = x + CH >= W && i > CH - OV ? 1 : 0, edgeT = y === 0 && j < OV ? 1 : 0, edgeB = y + CH >= H && j > CH - OV ? 1 : 0;
-    const w = Math.max(0.001, Math.min(1, (edgeL || edgeR ? 1 : fx)) * Math.min(1, (edgeT || edgeB ? 1 : fy)));
-    const o = Y * W + X; for (let k = 0; k < 3; k++) acc[o * 3 + k] += data[(j * CH + i) * 3 + k] * w; wsum[o] += w;
+    const a = Math.min(1, x === 0 ? 1 : i / FE, y === 0 ? 1 : j / FE), o = (Y * W + X) * 4;
+    for (let k = 0; k < 3; k++) acc[o + k] = Math.round(acc[o + k] * (1 - a) + data[(j * CH + i) * 3 + k] * a);
+    acc[o + 3] = 255;
   }
 }
-const out = Buffer.alloc(W * H * 4);
-for (let o = 0; o < W * H; o++) { const w = wsum[o] || 1; for (let k = 0; k < 3; k++) out[o * 4 + k] = Math.round(acc[o * 3 + k] / w); out[o * 4 + 3] = 255; }
-await sharp(out, { raw: { width: W, height: H, channels: 4 } }).png().toFile(outF);
+await sharp(acc, { raw: { width: W, height: H, channels: 4 } }).png().toFile(outF);
 console.log('wrote', outF, 'calls', calls);

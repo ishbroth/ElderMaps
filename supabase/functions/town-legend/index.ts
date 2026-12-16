@@ -1,5 +1,5 @@
-// The Town Atlas: the map of one whole city (its streets in the style of its land, the villages and mills round it, and every place travellers have glimpsed there). Bought once per
-// metro for 44 credits (4,400 septims).
+// The Gazetteer: the rendered picture of ONE NEIGHBOURHOOD of a city and every place travellers have rendered in it. Bought once per neighbourhood for 44 credits (4,400 septims).
+// The id is '<metro id>:<neighbourhood id>' (see public/atlas/neighbourhoods.json); a plain metro id still works (the old whole-city Town Atlas, kept for those who bought it).
 //
 // POST { action: 'status', metroId }  ->  { unlocked, count, cost }      (count: how many glimpsed places there are in that metro)
 // POST { action: 'unlock', metroId }  ->  { ok, charged } | { error: 'no_credits' }
@@ -18,6 +18,16 @@ async function metroExists(id: string): Promise<boolean> {
   }
   return known.size === 0 ? /^[a-z0-9-]{3,80}$/.test(id) : known.has(id);
 }
+type Hood = { id: string; south: number; west: number; north: number; east: number };
+let hoods: Record<string, Hood[]> | null = null;
+async function hoodOf(key: string): Promise<{ metro: string; hood: Hood | null } | null> {
+  const [metro, hid] = key.split(':');
+  if (!(await metroExists(metro))) return null;
+  if (!hid) return { metro, hood: null };
+  if (!hoods) { try { hoods = (await (await fetch(`${SITE}/atlas/neighbourhoods.json`)).json()) as Record<string, Hood[]>; } catch { hoods = {}; } }
+  const hood = (hoods[metro] ?? []).find((h) => h.id === hid);
+  return hood ? { metro, hood } : null;
+}
 
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders(req) });
@@ -25,12 +35,14 @@ Deno.serve(async (req) => {
   const user = await callerId(req);
   if (!user) return reply(req, { error: 'sign_in' }, 401);
   const { action, metroId } = (await req.json().catch(() => ({}))) as { action?: string; metroId?: string };
-  if (!metroId || !(await metroExists(metroId))) return reply(req, { error: 'bad_metro' }, 400);
+  const where = metroId ? await hoodOf(metroId) : null;
+  if (!metroId || !where) return reply(req, { error: 'bad_metro' }, 400);
   const db = serviceClient();
   const { data: has } = await db.from('metro_unlocks').select('metro_id').eq('user_id', user).eq('metro_id', metroId).maybeSingle();
 
   if (action === 'status') {
-    const { count } = await db.from('renders').select('place_id', { count: 'exact', head: true }).eq('metro_id', metroId).eq('status', 'ready');
+    const { count } = await db.from('renders').select('place_id', { count: 'exact', head: true })
+      .eq('metro_id', where.metro).eq('status', 'ready').gte('lat', where.hood?.south ?? -90).lte('lat', where.hood?.north ?? 90).gte('lng', where.hood?.west ?? -180).lte('lng', where.hood?.east ?? 180);
     return reply(req, { unlocked: !!has, count: count ?? 0, cost: COST });
   }
   if (action === 'unlock') {
@@ -41,7 +53,7 @@ Deno.serve(async (req) => {
   }
   if (action === 'places') {
     if (!has) return reply(req, { error: 'locked' }, 403);
-    const { data } = await db.from('renders').select('place_id,place_name,kind,lat,lng').eq('metro_id', metroId).eq('status', 'ready').limit(3000);
+    const { data } = await db.from('renders').select('place_id,place_name,kind,lat,lng').eq('metro_id', where.metro).eq('status', 'ready').gte('lat', where.hood?.south ?? -90).lte('lat', where.hood?.north ?? 90).gte('lng', where.hood?.west ?? -180).lte('lng', where.hood?.east ?? 180).limit(3000);
     return reply(req, { places: (data ?? []).map((r) => ({ id: r.place_id, name: r.place_name, kind: r.kind ?? 'landmark', lat: r.lat, lng: r.lng })) });
   }
   return reply(req, { error: 'bad_action' }, 400);

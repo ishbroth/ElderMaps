@@ -47,15 +47,14 @@ import { accountsEnabled, db, loadFound, keepFound, reportDiscovery, useAccount,
 import FaceIdOffer from './FaceIdOffer';
 import RatePrompt from './RatePrompt';
 import DragonCount from './DragonCount';
-import { createWorldLayer, hasWorld, preloadWorld, worldHold, zonesOf } from './lib/worldLayer';
-import { createTileLayer, tilesOf } from './lib/atlasTiles';
+import { createWorldLayer, hasWorld, worldHold, zonesOf } from './lib/worldLayer';
+import { GAZETTEER_ZOOM, createTileLayer, hoodAt, hoodKey, hoodsOf, tilesOfHoods, type Hood } from './lib/atlasTiles';
 import { enableNotifications, pushNotice } from './lib/notify';
 import { loadRecentTrips, pushRecentTrip } from './lib/recentTrips';
 import { createBuildingLayer, type BuildingLayer } from './lib/buildings';
 import { setFrameStyle } from './lib/frame';
 import { landWhoosh, pinTap } from './lib/mapSfx';
 import { legendBaseSpots, legendGlimpsed } from './lib/legendSpots';
-import Coin from './Coin';
 import { savedFaceIds } from './lib/faceid';
 import { buzz, hapticsEnabled, setHapticsEnabled } from './lib/haptics';
 import VoiceButton from './VoiceButton';
@@ -253,6 +252,10 @@ export default function App() {
   const clearedRef = useRef(cleared);
   // the Town Atlas (the map of a whole city) that is open, if any
   const [legend, setLegend] = useState<Metro | null>(null);
+  /** The neighbourhoods the city map is divided into (the Gazetteers sold), and the one under the middle of the map now. */
+  const [hoodList, setHoodList] = useState<Hood[]>([]);
+  const [hoodNow, setHoodNow] = useState<Hood | null>(null);
+  const [legendHood, setLegendHood] = useState<Hood | null>(null);
   /** The city's own map dressed in its Town Atlas (the textured buildings, every place and address rendered there): on in place, when the legend is owned. */
   /** The realm lit on the map ('Holds' at the lower left): 'all' lights nothing. */
   // (the realm lit is kept for about ten minutes after the app is left, the site is navigated away from or the person signs out; after that it goes back to All: the rest of what the map showed is kept for good)
@@ -1017,7 +1020,6 @@ export default function App() {
   const anchorOf = (metro: Metro): string | null => { let id: string | null = null, gap = 30; for (const c of [...world!.cities.crest, ...world!.cities.town]) { const d = distanceMeters({ lat: c[1], lng: c[2] }, { lat: metro.lat, lng: metro.lng }) / 1000; if (d < gap) { gap = d; id = `c:${c[0]}:${c[1]}`; } } return id; };
   /** Are the gates of this metro open to the traveller (the dragon slain, or the Town Atlas theirs)? Then the haze is gone and the city map may be entered and left freely. */
   const metroOpen = (m: Metro): boolean => {
-    if (legendsRef.current.has(m.id)) return true;
     if (!world) return false;
     const a = anchorOf(m);
     if (a && clearedRef.current.has(a)) return true;
@@ -1027,20 +1029,20 @@ export default function App() {
   /** The rules of the fogged city for this person: the Town Atlas bought; the city's own glimpse paid and its guard (the dragon or foes it gave) cleared; and the bubbles of what they have paid to have pictured. */
   const gateOf = async (metro: Metro) => {
     const cityId = anchorOf(metro);
-    let owned = (import.meta.env.DEV && new URLSearchParams(window.location.search).has('legendtest')) || legendsRef.current.has(metro.id); // (while developing, ?legendtest owns every legend)
+    let owned = (import.meta.env.DEV && new URLSearchParams(window.location.search).has('legendtest')) || [...legendsRef.current].some((k) => k === metro.id || k.startsWith(metro.id + ':')); // (while developing, ?legendtest owns every legend)
     const bubbles: { lat: number; lng: number; r: number }[] = [];
     if (account.session) {
       const uid = account.session.user.id;
       const [mu, un] = await Promise.all([db().from('metro_unlocks').select('metro_id').eq('user_id', uid), db().from('unlocks').select('place_id').eq('user_id', uid)]);
       // (an atlas already known to be owned stays owned: a lookup that fails or comes back empty on the way back in from the large map must not take it away)
-      owned = owned || legendsRef.current.has(metro.id) || (!mu.error && ((mu.data ?? []) as { metro_id: string }[]).some((r) => r.metro_id === metro.id));
+      owned = owned || [...legendsRef.current].some((k) => k === metro.id || k.startsWith(metro.id + ':')) || (!mu.error && ((mu.data ?? []) as { metro_id: string }[]).some((r) => r.metro_id === metro.id || r.metro_id.startsWith(metro.id + ':')));
       for (const r of (un.data ?? []) as { place_id: string }[]) {
         if (r.place_id === cityId) continue; // the city's own picture does not light up its streets
         const sp = spotById(world!, r.place_id);
         if (sp && distanceMeters({ lat: sp.lat, lng: sp.lng }, { lat: metro.lat, lng: metro.lng }) / 1000 <= metro.radiusKm * 1.1) bubbles.push({ lat: sp.lat, lng: sp.lng, r: 450 });
       }
     }
-    return { owned, cleared: (!!cityId && cleared.has(cityId)) || metroOpen(metro), bubbles, cityId };
+    return { owned, cleared: (import.meta.env.DEV && new URLSearchParams(window.location.search).has('legendtest')) || (!!cityId && cleared.has(cityId)) || metroOpen(metro), bubbles, cityId };
   };
   /** How the open fogged view behaves: whether it may be panned, where it is held, and how it came about. */
   const fogCtx = useRef<{ canPan: boolean; lock: { lat: number; lng: number } | null; mode: 'me' | 'lookup' | 'card'; lastNote: number }>({ canPan: false, lock: null, mode: 'me', lastNote: 0 });
@@ -1069,7 +1071,7 @@ export default function App() {
     }, 200);
     return () => { window.clearInterval(t); ro?.disconnect(); };
   }, [trip]);
-  const atlasOffer = !!local && !!fogMetro.current && fogOpen && !legendsOwned.has(fogMetro.current.id);
+  const atlasOffer = !!local && !!fogMetro.current && fogOpen && !!hoodNow?.dir && !legendsOwned.has(hoodKey(fogMetro.current.id, hoodNow));
   const GATE_NOTE = 'A HAZE OF SMOKE AND ASH CLOUDS THIS CITY. SLAY THE DRAGON AT THE GATES, OR MOUNT YOUR STEED AND LET THE VOICE OF THE QUEST GUIDE YOU TO THIS LOCATION.';
   const NAV_NOTE = GATE_NOTE;
   const flashNote = (text: string) => { if (fogOpenRef.current) return; const now = Date.now(); if (now - fogCtx.current.lastNote > 3500) { fogCtx.current.lastNote = now; say(text); } };
@@ -1080,9 +1082,8 @@ export default function App() {
     if (!map || !world) return;
     if (!localRef.current && mode !== 'me') landWhoosh();   // (the large map coming down into a city; ME does its own)
     const gate = await gateOf(metro);
-    const owned = gate.owned;
-    if (owned) setLegendsOwned((p) => (p.has(metro.id) ? p : new Set(p).add(metro.id)));
-    const open = owned || gate.cleared;   // (the dragon slain or the Town Atlas bought: no haze, and the whole city may be explored)
+    const owned = gate.owned;   // (a Gazetteer owned here: only a neighbourhood's own picture; it opens nothing else)
+    const open = gate.cleared;   // (the dragon slain: no haze, and the whole city may be explored)
     fogOpenRef.current = open; setFogOpen(open);
     const canPan = open;
     if (mode === 'card' && !canPan) { say(GATE_NOTE); return; }
@@ -1206,14 +1207,14 @@ export default function App() {
   const questMarks = useRef<HtmlMarkerHandle[]>([]);
   useEffect(() => {
     const m = fogMetro.current;
-    if (!local || !m || !world || !legendsOwned.has(m.id)) { setCityQuests([]); return; }
+    if (!local || !m || !world || !fogOpen) { setCityQuests([]); return; }
     let off = false;
     void fetch(`${import.meta.env.BASE_URL}data/cityquests/${m.id}.json`).then((r) => (r.ok ? r.json() : null)).then((d: { quests: { id: string; real: string; name: string; kind: string; pic: string; lat: number; lng: number; lore: string }[] } | null) => {
       if (off || !d) return;
       setCityQuests(d.quests.map((q) => { const prov = world.provinceAt(q.lat, q.lng); return { id: q.id, kind: q.kind, real: q.real, name: saintWords(q.name, prov), province: prov, lat: q.lat, lng: q.lng, fame: 500, pic: q.pic, note: saintWords(q.lore, prov) }; }));
     }).catch(() => undefined);
     return () => { off = true; };
-  }, [local, world, legendsOwned]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [local, world, fogOpen]); // eslint-disable-line react-hooks/exhaustive-deps
   // a plotted quest whose very building the person has already paid to have pictured (as a landmark of the large map) counts as theirs: glimpsed, purged and found the same way
   useEffect(() => {
     const m = fogMetro.current;
@@ -1250,16 +1251,20 @@ export default function App() {
     skinPins.current.forEach((h) => h.setMap(null)); skinPins.current = [];
     const map = mapRef.current, m = fogMetro.current;
     if (!local || !map || !world || !m) { setLegendSpots([]); return; }
-    let off = false;
-    if (legendSkin) {
-      // a metro with a prepared world (open map data and painted ground) is drawn as that; the others keep the roofs of the old layer
-      void tilesOf(m.id).then((tiles) => {
-        if (off) return;
-        if (tiles.length) { tilesOn.current = true; map.getDiv().classList.add('em-world-on'); skinLayer.current = createTileLayer(map, tiles); return; }
-        void hasWorld(m.id).then((yes) => {
-        if (off) return;
-        if (yes) { setAtlasLoad(0); void preloadWorld(m.id, 'hlaalu', (p) => { if (!off) setAtlasLoad(p); }).then(() => { if (off) return; setAtlasLoad(null); map.getDiv().classList.add('em-world-on'); skinLayer.current = createWorldLayer(map, m.id, 'hlaalu'); }); } else skinLayer.current = createBuildingLayer(map);
-        });
+    let off = false; const lockL: google.maps.MapsEventListener[] = [];
+    // the Gazetteer: the pictures of the neighbourhoods this person owns, laid on the plat. Panning over one switches it on (the map is then held north-up, from the third level of the city map in); elsewhere the plat shows.
+    const ownedHoods = hoodList.filter((h) => legendsOwned.has(hoodKey(m.id, h)));
+    if (legendSkin && ownedHoods.length) {
+      void tilesOfHoods(ownedHoods).then((tiles) => {
+        if (off || !tiles.length) return;
+        skinLayer.current = createTileLayer(map, tiles);
+        const drawn = ownedHoods.filter((h) => h.dir);
+        const lock = () => {
+          const z = map.getZoom() ?? 0, c = map.getCenter(), inside = !!c && z >= GAZETTEER_ZOOM && !!hoodAt(drawn, c.lat(), c.lng());
+          tilesOn.current = inside; map.getDiv().classList.toggle('em-world-on', inside);
+          if (inside && (map.getHeading?.() ?? 0) !== 0) map.setHeading?.(0);
+        };
+        lockL.push(map.addListener('idle', lock), map.addListener('zoom_changed', lock)); lock();
       });
     }
     const province = world.provinceOfSpot('', m.lat, m.lng, m.country);
@@ -1274,9 +1279,23 @@ export default function App() {
     const base = legendBaseSpots(world, m, province);
     base.forEach((sp) => put(sp, false));
     setLegendSpots(base);
-    if (legendSkin) void legendGlimpsed(m, province).then((list) => { if (off) return; list.forEach((sp) => put(sp, true)); setLegendSpots((prev) => [...prev, ...list]); });
-    return () => { off = true; tilesOn.current = false; setAtlasLoad(null); mapRef.current?.getDiv().classList.remove('em-world-on'); skinLayer.current?.detach(); skinLayer.current = null; skinPins.current.forEach((h) => h.setMap(null)); skinPins.current = []; };
-  }, [local, legendSkin, world]); // eslint-disable-line react-hooks/exhaustive-deps
+    if (legendSkin) for (const h of ownedHoods) void legendGlimpsed(m, province, hoodKey(m.id, h)).then((list) => { if (off) return; list.forEach((sp) => put(sp, true)); setLegendSpots((prev) => [...prev, ...list]); });
+    return () => { off = true; lockL.forEach((l) => l.remove()); tilesOn.current = false; setAtlasLoad(null); mapRef.current?.getDiv().classList.remove('em-world-on'); skinLayer.current?.detach(); skinLayer.current = null; skinPins.current.forEach((h) => h.setMap(null)); skinPins.current = []; };
+  }, [local, legendSkin, world, hoodList, legendsOwned]); // eslint-disable-line react-hooks/exhaustive-deps
+  // the neighbourhoods of the open city, and which one is under the middle of the map
+  useEffect(() => {
+    const map = mapRef.current, m = fogMetro.current;
+    if (!local || !map || !m) { setHoodList([]); setHoodNow(null); return; }
+    let off = false; let l: google.maps.MapsEventListener | null = null;
+    void hoodsOf(m.id).then((list) => {
+      if (off) return;
+      setHoodList(list);
+      if (import.meta.env.DEV && new URLSearchParams(window.location.search).has('legendtest')) setLegendsOwned(new Set(list.map((h) => hoodKey(m.id, h))));   // (developing: every neighbourhood is owned)
+      const upd = () => { const c = map.getCenter(); const h = c ? hoodAt(list, c.lat(), c.lng()) : null; setHoodNow((p) => (p?.id === h?.id ? p : h)); };
+      upd(); l = map.addListener('idle', upd);
+    });
+    return () => { off = true; l?.remove(); };
+  }, [local, fogMetro.current?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const locate = async () => {
     const map = mapRef.current;
     if (!map || !world) return;
@@ -1319,7 +1338,7 @@ export default function App() {
       skinLayer.current?.detach(); skinLayer.current = null;
       const c = map.getCenter();
       const here = c && world ? world.metros.find((x) => distanceMeters({ lat: c.lat(), lng: c.lng() }, { lat: x.lat, lng: x.lng }) / 1000 <= x.radiusKm) : null;
-      if (here && legendsRef.current.has(here.id)) skinLayer.current = createBuildingLayer(map);
+      if (here && false /* (the old live Town Atlas skin is gone: the Gazetteer is the pre-rendered picture) */) { /* none */ }
     } else {
       streets.current?.detach(); streets.current = null;
       if (!localRef.current) { skinLayer.current?.detach(); skinLayer.current = null; }
@@ -1337,7 +1356,7 @@ export default function App() {
     const c = map.getCenter();
     if (city && c && world) {
       let best = Infinity, owned = false;
-      for (const m of world.metros) { const d = distanceMeters({ lat: c.lat(), lng: c.lng() }, { lat: m.lat, lng: m.lng }) / 1000; if (d <= m.radiusKm && d < best) { best = d; owned = legendsRef.current.has(m.id); fog = !owned; } }
+      for (const m of world.metros) { const d = distanceMeters({ lat: c.lat(), lng: c.lng() }, { lat: m.lat, lng: m.lng }) / 1000; if (d <= m.radiusKm && d < best) { best = d; owned = metroOpen(m); fog = !owned; } }
     }
     if (navFogRef.current !== fog) { navFogRef.current = fog; setNavFog(fog); }
     if (fog) window.setTimeout(drawFog, 30);
@@ -1583,7 +1602,7 @@ export default function App() {
     navApply(inMetro ? 'city' : 'wide');
     drawFog();
     // with the Town Atlas of the city the journey is in, and its look chosen, the houses stand up from the road as the atlas draws them (they lean toward the top of the screen as the map turns)
-    { const here0 = world?.metros.find((m) => legendsRef.current.has(m.id) && distanceMeters(from, { lat: m.lat, lng: m.lng }) / 1000 <= m.radiusKm); skinLayer.current?.detach(); skinLayer.current = null; if (here0 && legendSkinRef.current) { setBuildingHeading(() => parseFloat(rotBox.current?.style.getPropertyValue('--nav-rot') || '0') || 0); const at = here0.id; void hasWorld(at).then((yes) => { if (!legendSkinRef.current || skinLayer.current) return; if (yes) { map.getDiv().classList.add('em-world-on'); skinLayer.current = createWorldLayer(map, at, 'hlaalu'); } else skinLayer.current = createBuildingLayer(map); }); } }
+    { const here0 = world?.metros.find((m) => false && distanceMeters(from, { lat: m.lat, lng: m.lng }) / 1000 <= m.radiusKm); skinLayer.current?.detach(); skinLayer.current = null; if (here0 && legendSkinRef.current) { setBuildingHeading(() => parseFloat(rotBox.current?.style.getPropertyValue('--nav-rot') || '0') || 0); const at = here0.id; void hasWorld(at).then((yes) => { if (!legendSkinRef.current || skinLayer.current) return; if (yes) { map.getDiv().classList.add('em-world-on'); skinLayer.current = createWorldLayer(map, at, 'hlaalu'); } else skinLayer.current = createBuildingLayer(map); }); } }
     const bounds = new google.maps.LatLngBounds();
     route.path.forEach((p) => bounds.extend(p));
     map.fitBounds(bounds, 90);
@@ -1838,7 +1857,7 @@ export default function App() {
           <button type="button" aria-label="Zoom out" onClick={() => { const m = mapRef.current; if (m) m.setZoom(Math.max(3, (m.getZoom() ?? 5) - 1)); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16" /></svg></button>
         </div>
         {atlasOffer && fogMetro.current && (
-          <div className="em-fog-note"><span>THE TOWN ATLAS DRAWS THIS CITY IN FULL: REALISTIC STREETS, TERRAIN AND HOUSES, AND IT PLOTS THE LOCATIONS FELLOW ADVENTURERS HAVE GLIMPSED WITHIN THE CITY WALLS</span><button type="button" className="em-btn em-legend-buy" onClick={() => { const m = fogMetro.current; if (m) setLegend(m); }}><span>TOWN ATLAS</span><span className="em-legend-price"><Coin size={13} /> 4,400</span></button></div>
+          <div className="em-fog-note"><span>VIEW THE GAZETTEER FOR {hoodNow ? hoodNow.name.toUpperCase() : 'THIS VILLAGE'}!</span><button type="button" className="em-btn em-legend-buy" onClick={() => { const m = fogMetro.current; if (m && hoodNow) { setLegendHood(hoodNow); setLegend(m); } }}><span>GLANCE</span></button></div>
         )}
         {ready && world && <TintLayer map={mapRef.current} world={world} look={look} styleMap={styleMap} hold={hold} />}
         {!trip && <HoldsButton hold={hold} onHold={setHold} word={local ? 'Districts' : 'Holds'} />}
@@ -1855,7 +1874,7 @@ export default function App() {
                   ? <button type="button" className={look === 'oblivion' || legendSkin ? '' : 'on'} aria-pressed={look !== 'oblivion' && !legendSkin} onClick={() => { setLegendSkin(false); setLook('skyrim'); }}>PLAT</button>
                   : <button type="button" className={look === 'vivid' ? 'on' : ''} aria-pressed={look === 'vivid'} onClick={() => setLook('vivid')}>DRAGONVIEW</button>}
                 <button type="button" className={look === 'oblivion' && !legendSkin ? 'on' : ''} aria-pressed={look === 'oblivion' && !legendSkin} onClick={() => { setLegendSkin(false); setLook('oblivion'); }}>PARCHMENT</button>
-                {local && fogMetro.current && legendsOwned.has(fogMetro.current.id) && <button type="button" className={legendSkin ? 'on' : ''} aria-pressed={legendSkin} onClick={() => { setLegendSkin(true); if (look === 'oblivion') setLook('skyrim'); }}>ATLAS</button>}
+                {local && fogMetro.current && hoodList.some((h) => legendsOwned.has(hoodKey(fogMetro.current!.id, h))) && <button type="button" className={legendSkin ? 'on' : ''} aria-pressed={legendSkin} onClick={() => { setLegendSkin(true); if (look === 'oblivion') setLook('skyrim'); }}>GAZETTEER</button>}
               </div>
             </div>
           </header>
@@ -1914,7 +1933,7 @@ export default function App() {
 
         {legend && world && !trip && (
           <TownLegend metro={legend} province={world.provinceOfSpot('', legend.lat, legend.lng, legend.country)} signedIn={!!account.session} septims={account.septims}
-            onNeedsAccount={() => { setLegend(null); setAccountOpen(true); }} onSpent={() => void account.refresh()} onOwned={(m) => { setLegend(null); void openFogged(m, { lat: m.lat, lng: m.lng }, 'card'); }} onClose={() => setLegend(null)} />
+            onNeedsAccount={() => { setLegend(null); setAccountOpen(true); }} onSpent={() => void account.refresh()} hood={legendHood} onOwned={(m, key) => { setLegend(null); setLegendHood(null); setLegendsOwned((p) => new Set(p).add(key)); if (localRef.current) setLegendSkin(true); else void openFogged(m, { lat: m.lat, lng: m.lng }, 'card'); }} onClose={() => { setLegend(null); setLegendHood(null); }} />
         )}
 
         {import.meta.env.DEV && new URLSearchParams(window.location.search).has('revealtest') && <div style={{ position: 'fixed', inset: 0, zIndex: 90, background: '#0b0d10', padding: 20 }}><Reveal glimpse={{ url: '/_test-wide.png', before: '/_test-before.png', credit: null, discovered: { by: 'Test', at: '' } } as never} name="Reveal test" /></div>}

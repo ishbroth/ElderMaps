@@ -31,8 +31,8 @@ export function legendBaseSpots(world: World, metro: Metro, province: ProvinceId
 }
 
 /** Every place travellers have glimpsed in the city (only for a metro whose legend is owned). */
-export async function legendGlimpsed(metro: Metro, province: ProvinceId): Promise<Spot[]> {
-  const r = await legendPlaces(metro.id);
+export async function legendGlimpsed(metro: Metro, province: ProvinceId, key?: string): Promise<Spot[]> {
+  const r = await legendPlaces(key ?? metro.id);
   if (!r.ok) return [];
   return r.data.places.map((p) => ({ id: p.id, kind: p.kind, real: p.name, name: p.name, province, lat: p.lat, lng: p.lng, fame: 0, pic: wildPic(p.kind, p.name), note: 'Glimpsed by travellers' }));
 }
