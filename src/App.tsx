@@ -1204,6 +1204,27 @@ export default function App() {
   useEffect(() => { if (local && look === 'vivid') setLook('skyrim'); else if (!local && look === 'skyrim') setLook('vivid'); }, [local]); // eslint-disable-line react-hooks/exhaustive-deps
   // the famous buildings of the city (its own quests), on the city's map only: large marks so they are seen well even when zoomed out, and in the Quests lists while in the city
   const [cityQuests, setCityQuests] = useState<Spot[]>([]);
+  /** The city map's view now, so the places of its neighbourhoods can appear as it is zoomed in and panned (one in each neighbourhood at first, then more). */
+  const [cityView, setCityView] = useState<{ z: number; n: number; s: number; e: number; w: number } | null>(null);
+  const hoodRank = useRef(new Map<string, number>());
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!local || !map) { setCityView(null); return; }
+    const upd = () => { const b = map.getBounds()?.toJSON(), z = Math.round(map.getZoom() ?? 15); if (b) setCityView((p) => (p && p.z === z && Math.abs(p.n - b.north) < 1e-4 && Math.abs(p.e - b.east) < 1e-4 && Math.abs(p.s - b.south) < 1e-4 && Math.abs(p.w - b.west) < 1e-4 ? p : { z, n: b.north, s: b.south, e: b.east, w: b.west })); };
+    upd();
+    const l = [map.addListener('idle', upd), map.addListener('zoom_changed', upd)];
+    return () => l.forEach((x) => x.remove());
+  }, [local]);
+  /** The city's places that are showing now: its landmark quests always; the places picked for its neighbourhoods by zoom (the first in each at the city map's first level, three at the second, all from the third in); only what is in view. */
+  const cityShown = useMemo(() => {
+    const v = cityView;
+    const per = !v || v.z >= 15 ? 99 : v.z === 14 ? 3 : 1;
+    const padLat = v ? (v.n - v.s) * 0.1 : 0, padLng = v ? (v.e - v.w) * 0.1 : 0;
+    return cityQuests.filter((q) => {
+      if (q.id.startsWith('p:') && (hoodRank.current.get(q.id) ?? 0) >= per) return false;
+      return !v || (q.lat <= v.n + padLat && q.lat >= v.s - padLat && q.lng <= v.e + padLng && q.lng >= v.w - padLng);
+    });
+  }, [cityQuests, cityView]);
   const questMarks = useRef<HtmlMarkerHandle[]>([]);
   useEffect(() => {
     const m = fogMetro.current;
@@ -1214,6 +1235,7 @@ export default function App() {
     // the city's landmark quests, and the shops, taverns and markets picked for each of its neighbourhoods (both appear once the dragon is cleared; neither needs a Gazetteer)
     void Promise.all([get(`cityquests/${m.id}`), get(`hoodplaces/${m.id}`)]).then(([quests, shops]) => {
       if (off) return;
+      { const seen2 = new Map<string, number>(); hoodRank.current = new Map(); for (const sp of shops as (Q & { hood?: string })[]) { const k = sp.hood ?? ''; const r = seen2.get(k) ?? 0; seen2.set(k, r + 1); hoodRank.current.set(sp.id, r); } }
       setCityQuests([...quests, ...shops].map((q) => { const prov = world.provinceAt(q.lat, q.lng); return { id: q.id, kind: q.kind, real: q.real, name: saintWords(q.name, prov), province: prov, lat: q.lat, lng: q.lng, fame: 500, pic: q.pic, note: saintWords(q.lore, prov) }; }));
     });
     return () => { off = true; };
@@ -1240,14 +1262,14 @@ export default function App() {
   useEffect(() => {
     questMarks.current.forEach((h) => h.setMap(null)); questMarks.current = [];
     const map = mapRef.current;
-    if (!local || !map || !cityQuests.length) return;
-    for (const q of cityQuests) {
+    if (!local || !map || !cityShown.length) return;
+    for (const q of cityShown) {
       const el = pinElement(q, readableInk(PROVINCES[q.province]), seenRef.current.has(q.id), false, cleared.has(q.id), () => { pinTap(q.kind, q.pic, q.real); setSelected(q); showMap(); });
       const h = createHtmlMarker({ position: { lat: q.lat, lng: q.lng }, element: el, zIndex: 20 });
       h.setMap(map); questMarks.current.push(h);
     }
     return () => { questMarks.current.forEach((h) => h.setMap(null)); questMarks.current = []; };
-  }, [local, cityQuests, cleared]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [local, cityShown, cleared]); // eslint-disable-line react-hooks/exhaustive-deps
   // the Town Atlas skin on the city's own map, in place (it keeps up with panning because it is drawn by the map's own overlay): the textured buildings, the marks of the whole city and every address rendered there
   useEffect(() => {
     skinLayer.current?.detach(); skinLayer.current = null; tilesOn.current = false; mapRef.current?.getDiv().classList.remove('em-world-on');
@@ -1994,12 +2016,12 @@ export default function App() {
           );
         })()}
       </div>
-      {!trip && <div className="em-count"><DragonCount text={`${(() => { const have = new Set(foundSpots.map((x) => x.id)); return (local ? [...legendSpots, ...cityQuests] : nearby).filter((x) => !(have.has(x.id) && glimpsed.has(x.id) && cleared.has(x.id))).length; })()} QUESTS AVAILABLE${hint ? ` · ${hint}` : ''}`} /></div>}
+      {!trip && <div className="em-count"><DragonCount text={`${(() => { const have = new Set(foundSpots.map((x) => x.id)); return (local ? [...legendSpots, ...cityShown] : nearby).filter((x) => !(have.has(x.id) && glimpsed.has(x.id) && cleared.has(x.id))).length; })()} QUESTS AVAILABLE${hint ? ` · ${hint}` : ''}`} /></div>}
       {!trip && (
         <Ledger mapSaveBlocked={!!(local && fogBar && fogMetro.current)} seenIds={seen} onOpenPlaceId={(id) => { const sp = world ? spotById(world, id) : null; if (sp) { { const b = mapRef.current?.getBounds(); if (!localRef.current && b && b.contains({ lat: sp.lat, lng: sp.lng })) pinTap(sp.kind, sp.pic, sp.real); else if (localRef.current) pinTap(sp.kind, sp.pic, sp.real); else landWhoosh(); } setViewing(null); setSelected(sp); showMap(); mapRef.current?.panTo({ lat: sp.lat, lng: sp.lng }); } }} mapCenter={() => { const c = mapRef.current?.getCenter(); return c ? { lat: c.lat(), lng: c.lng() } : null; }} mapLink={() => { const m = mapRef.current; const c = m?.getCenter(); return c ? `${window.location.origin}/?at=${c.lat().toFixed(4)},${c.lng().toFixed(4)},${m?.getZoom() ?? 5}` : window.location.origin; }} mapWhere={() => { const c = mapRef.current?.getCenter(); return c ? `${Math.abs(c.lat()).toFixed(2)}°${c.lat() >= 0 ? 'N' : 'S'}  ${Math.abs(c.lng()).toFixed(2)}°${c.lng() >= 0 ? 'E' : 'W'}` : ''; }} mapTitle={() => (region ?? 'The Realm')} glimpsed={glimpsed} zoom={zoomShown} account={account} found={foundSpots} cleared={cleared} selected={selected} onOpenSpot={(sp) => { landWhoosh(); setViewing(null); setSelected(sp); showMap(); mapRef.current?.panTo({ lat: sp.lat, lng: sp.lng }); }}
           onAccount={() => setAccountOpen(true)} onShop={() => setShopOpen(true)} onBuy={() => setBuyOpen(true)} onShareMap={() => void shareMap()} query={query} onQuery={setQuery} suggested={suggested} onSearch={(e) => void search(e)} onPick={(t) => { setQuery(t); showMap(); void searchFor(t); }}
           following={following} onToggleFollow={() => { if (following) { setFollowing(false); rememberFollow(false); } else { say('KEEP AUTO-DISCOVER ON ALL THE TIME: THE REALM IS BEST PLAYED THAT WAY, WITH PLACES FOUND AS YOU TRAVEL'); void locate(); } }} voiceOn={voiceOn} onToggleVoice={() => { setVoiceEnabled(!voiceOn); setVoiceOn(!voiceOn); }}
-          onConscript={accountsEnabled && !account.session ? () => { buzz('tap'); setAccountOpen(true); } : undefined} onHouse={() => setHouseOpen(true)} nearby={local && cityQuests.length ? cityQuests : nearby} legendSpots={local && fogMetro.current ? [...legendSpots, ...cityQuests] : null} legendName={local && fogMetro.current && world ? loreName(fogMetro.current.name, world.provinceOfSpot('', fogMetro.current.lat, fogMetro.current.lng, fogMetro.current.country)) : null} invent={(name, iso, at) => { if (!world) return ''; if (at) { for (const tier of ['crest', 'town', 'village'] as const) { const m = world.cities[tier].find((x) => x[0] === name && Math.abs(x[1] - at.lat) < 0.5); if (m) return loreName(m[0], world.provinceOfSpot(`c:${m[0]}:${m[1]}`, m[1], m[2], m[5]), { lat: m[1], lng: m[2] }); } } return loreName(name, world.provinceOfCountry(iso)); }} originName={originName} homeAddress={homeAddress} region={region} hapticsOn={hapticsOn} onToggleHaptics={() => { setHapticsEnabled(!hapticsOn); setHapticsOn(!hapticsOn); }} onTryCity={(c) => { const m = mapRef.current; if (!m) return; m.panTo({ lat: c.lat, lng: c.lng }); m.setZoom(Math.min(MAX_ZOOM, 9)); }} />
+          onConscript={accountsEnabled && !account.session ? () => { buzz('tap'); setAccountOpen(true); } : undefined} onHouse={() => setHouseOpen(true)} nearby={local && cityQuests.length ? cityShown : nearby} legendSpots={local && fogMetro.current ? [...legendSpots, ...cityQuests] : null} legendName={local && fogMetro.current && world ? loreName(fogMetro.current.name, world.provinceOfSpot('', fogMetro.current.lat, fogMetro.current.lng, fogMetro.current.country)) : null} invent={(name, iso, at) => { if (!world) return ''; if (at) { for (const tier of ['crest', 'town', 'village'] as const) { const m = world.cities[tier].find((x) => x[0] === name && Math.abs(x[1] - at.lat) < 0.5); if (m) return loreName(m[0], world.provinceOfSpot(`c:${m[0]}:${m[1]}`, m[1], m[2], m[5]), { lat: m[1], lng: m[2] }); } } return loreName(name, world.provinceOfCountry(iso)); }} originName={originName} homeAddress={homeAddress} region={region} hapticsOn={hapticsOn} onToggleHaptics={() => { setHapticsEnabled(!hapticsOn); setHapticsOn(!hapticsOn); }} onTryCity={(c) => { const m = mapRef.current; if (!m) return; m.panTo({ lat: c.lat, lng: c.lng }); m.setZoom(Math.min(MAX_ZOOM, 9)); }} />
       )}
     </div>
   );

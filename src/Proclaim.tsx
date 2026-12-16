@@ -203,6 +203,10 @@ export default function Proclaim({ mapSaveBlocked, onOpenPlace, account, mapCent
   const [boardFailed, setBoardFailed] = useState(false);
   const [top, setTop] = useState<{ name: string; n: number }[] | null>(null);
   const [progress, setProgress] = useState<{ label: string; pct: number; done: number; total: number }[] | null>(null);
+  /** What every traveller together has had pictured, by land (Earthriel Rendered), and the top contributors of the city the map is on. */
+  const [rendered, setRendered] = useState<{ label: string; pct: number; done: number; total: number }[] | null>(null);
+  const [topHere, setTopHere] = useState<{ name: string; n: number }[]>([]);
+  const [topCity, setTopCity] = useState('');
   const [myLand, setMyLand] = useState<{ label: string; pct: number }[]>([]);
   const accountRef = useRef(account); accountRef.current = account;
   useEffect(() => {
@@ -214,69 +218,87 @@ export default function Proclaim({ mapSaveBlocked, onOpenPlace, account, mapCent
       if (signedIn) { const m = await db().rpc('board_me'); const r = (m.data as { rank: number | string; name: string; points: number | string; places: number | string }[] | null)?.[0]; if (!off && r) setMe({ rank: Number(r.rank), name: r.name, points: Number(r.points), places: Number(r.places), mine: true }); }
       const t = await db().rpc('top_contributors', { p_limit: 50 });
       if (!off) setTop(t.error || !t.data ? [] : (t.data as { name: string; n: number | string }[]).map((x) => ({ name: x.name, n: Number(x.n) })));
-      const rs = await db().rpc('render_spots');
       const w = await loadWorld();
+      const extra = (await fetch(`${import.meta.env.BASE_URL}data/placecounts.json`).then((r) => (r.ok ? r.json() : {})).catch(() => ({}))) as Record<string, [number, number]>;
       if (off) return;
-      const total: Partial<Record<ProvinceId, number>> = {}, done: Partial<Record<ProvinceId, number>> = {};
-      const add = (m: Partial<Record<ProvinceId, number>>, p: ProvinceId) => { m[p] = (m[p] ?? 0) + 1; };
+      type M = { id: string; lat: number; lng: number; country: string; radiusKm: number; name: string; places?: number };
+      const idx = w.metros as unknown as M[], byId = new Map(idx.map((m) => [m.id, m]));
+      const provOf = (m: M): ProvinceId => w.provinceOfSpot('', m.lat, m.lng, m.country);
+      // every pre-plotted place there is: the cities, the key places and landmarks of every metro, the wild places, each city's landmark quests and the places picked for its neighbourhoods
+      const total: Partial<Record<ProvinceId, number>> = {};
+      const add = (m: Partial<Record<ProvinceId, number>>, p: ProvinceId, k = 1) => { m[p] = (m[p] ?? 0) + k; };
       for (const tier of [w.cities.crest, w.cities.town, w.cities.village]) for (const c of tier) add(total, w.provinceOfSpot('', c[1], c[2], c[5]));
       for (const list of Object.values(w.keys)) for (const k of list) add(total, w.provinceOfSpot('', k[1], k[2]));
       for (const k of w.wild) add(total, w.provinceOfSpot('', k[2], k[3]));
-      for (const s of ((rs.data ?? []) as { lat: number; lng: number }[])) add(done, w.provinceOfSpot('', s.lat, s.lng));
-      const sum = (m: Partial<Record<ProvinceId, number>>) => Object.values(m).reduce((a, b) => a + (b ?? 0), 0);
-      const out = [{ label: 'Total of all Earthriel', done: sum(done), total: sum(total), pct: 0 }];
-      // Morrowind is one: the Dunmer houses (Redoran, Hlaalu, Telvanni, Velothi), the Cinderlands, Solstheim and Atmora count toward it
+      for (const [mid, [q, p]] of Object.entries(extra)) { const m = byId.get(mid); if (m) add(total, provOf(m), q + p); }
+      const metroTotal = (m: M): number => (m.places ?? 0) + (extra[m.id]?.[0] ?? 0) + (extra[m.id]?.[1] ?? 0);
+      // where a place id is: its land and its city
+      const cityAt = new Map<string, [number, number, string]>(); for (const tier of [w.cities.crest, w.cities.town, w.cities.village]) for (const c of tier) cityAt.set(`c:${c[0]}:${c[1]}`, [c[1], c[2], c[5]]);
+      const wildAt = new Map<string, [number, number]>(); for (const k of w.wild) wildAt.set(`w:${k[0]}`, [k[2], k[3]]);
+      const metroNear = (lat: number, lng: number): M | null => { let best: { m: M; d: number } | null = null; for (const m of idx) { if (Math.abs(m.lat - lat) > 1.5 || Math.abs(m.lng - lng) > 2.5) continue; const d = distanceMeters({ lat, lng }, { lat: m.lat, lng: m.lng }) / 1000; if (d <= m.radiusKm && (!best || d < best.d)) best = { m, d }; } return best?.m ?? null; };
+      const placeInfo = (id: string): { prov: ProvinceId; metro: M | null } | null => {
+        const head = id.slice(0, 2);
+        if (head === 'c:') { const c = cityAt.get(id); return c ? { prov: w.provinceOfSpot('', c[0], c[1], c[2]), metro: metroNear(c[0], c[1]) } : null; }
+        if (head === 'w:') { const k = wildAt.get(id); return k ? { prov: w.provinceAt(k[0], k[1]), metro: metroNear(k[0], k[1]) } : null; }
+        if (head === 'k:' || head === 'q:' || head === 'p:') { const m = byId.get(id.split(':')[1]); return m ? { prov: provOf(m), metro: m } : null; }
+        return null;   // (a looked-up address, a hearth: not a pre-plotted place)
+      };
+      // the lands, as the realm explored names them (Morrowind is one; Atmora counts toward Skyrim)
       const MORROWIND: ProvinceId[] = ['morrowind', 'redoran', 'hlaalu', 'telvanni', 'velothi'];
-      // Atmora (the far south) counts toward Skyrim
       const SKYRIM: ProvinceId[] = ['skyrim', 'solstheim', 'atmora'];
       const groups: { label: string; ids: ProvinceId[] }[] = [{ label: 'Morrowind', ids: MORROWIND }, { label: PROVINCES.skyrim.name, ids: SKYRIM }, ...(Object.keys(PROVINCES) as ProvinceId[]).filter((id) => !MORROWIND.includes(id) && !SKYRIM.includes(id)).map((id) => ({ label: PROVINCES[id].name, ids: [id] }))];
-      groups.sort((p, q) => p.label.localeCompare(q.label));   // (the total stays at the top; the lands follow in alphabetical order)
-      for (const g of groups) {
-        const t = g.ids.reduce((n, id) => n + (total[id] ?? 0), 0), d = g.ids.reduce((n, id) => n + Math.min(done[id] ?? 0, total[id] ?? 0), 0);
-        if (t) out.push({ label: g.label, done: d, total: t, pct: 0 });
-      }
-      for (const o of out) o.pct = o.total ? (o.done / o.total) * 100 : 0;
-      setProgress(out);
-      // the city the map is on (or being looked at), its state when the land has states, and its country: how much of each has been rendered
-      const at = mapCenter?.() ?? (accountRef.current.home?.lat !== undefined && accountRef.current.home?.lng !== undefined ? { lat: accountRef.current.home.lat as number, lng: accountRef.current.home.lng as number } : null);
-      if (at) {
-        const rendered = new Map<string, number>();
-        const spots = (rs.data ?? []) as { lat: number; lng: number }[];
-        for (const sp of spots) {
-          let best: { id: string; d: number } | null = null;
-          for (const m of w.metros) {
-            if (Math.abs(m.lat - sp.lat) > 1.5 || Math.abs(m.lng - sp.lng) > 2.5) continue;
-            const d = distanceMeters({ lat: sp.lat, lng: sp.lng }, { lat: m.lat, lng: m.lng }) / 1000;
-            if (d <= m.radiusKm && (!best || d < best.d)) best = { id: m.id, d };
-          }
-          if (best) rendered.set(best.id, (rendered.get(best.id) ?? 0) + 1);
+      groups.sort((p, q) => p.label.localeCompare(q.label));
+      const rowsFor = (done: Partial<Record<ProvinceId, number>>): { label: string; done: number; total: number; pct: number }[] => {
+        const out: { label: string; done: number; total: number; pct: number }[] = [];
+        for (const g of groups) {
+          const t = g.ids.reduce((x, id) => x + (total[id] ?? 0), 0), d = g.ids.reduce((x, id) => x + Math.min(done[id] ?? 0, total[id] ?? 0), 0);
+          if (t) out.push({ label: g.label, done: d, total: t, pct: (d / t) * 100 });
         }
-        const near = w.metros.map((m) => ({ m, d: distanceMeters(at, { lat: m.lat, lng: m.lng }) / 1000 })).filter((x) => x.d <= x.m.radiusKm * 1.3).sort((p, q) => p.d - q.d)[0]?.m;
-        const mine: { label: string; pct: number }[] = [];
-        const metro = near;
+        return out;
+      };
+      const withTotal = (rows: { label: string; done: number; total: number; pct: number }[], label: string, atTop: boolean) => {
+        const d = rows.reduce((x, r) => x + r.done, 0), t = rows.reduce((x, r) => x + r.total, 0), tr = { label, done: d, total: t, pct: t ? (d / t) * 100 : 0 };
+        return atTop ? [tr, ...rows] : [...rows, tr];
+      };
+      // ---- what everyone has had rendered (pre-plotted places only), by land
+      const rr = await db().rpc('rendered_place_ids');
+      const doneR: Partial<Record<ProvinceId, number>> = {};
+      for (const r of ((rr.data ?? []) as { place_id: string }[])) { const pi = placeInfo(r.place_id); if (pi) add(doneR, pi.prov); }
+      if (!off) setRendered(withTotal(rowsFor(doneR), 'Total Earthriel Rendered', false));
+      if (!signedIn) { if (!off) { setProgress(null); setMyLand([]); setTopHere([]); } return; }
+      // ---- what this person has discovered, by land and by city
+      const mine = await db().from('discoveries').select('place_id');
+      const doneP: Partial<Record<ProvinceId, number>> = {}, doneM = new Map<string, number>();
+      for (const r of ((mine.data ?? []) as { place_id: string }[])) { const pi = placeInfo(r.place_id); if (!pi) continue; add(doneP, pi.prov); if (pi.metro) doneM.set(pi.metro.id, (doneM.get(pi.metro.id) ?? 0) + 1); }
+      if (off) return;
+      setProgress(withTotal(rowsFor(doneP), 'Total of all Earthriel', true));
+      // the city the map is on (or being looked at), its state when the land has states, and its country: how much of each THIS PERSON has discovered
+      const at = mapCenter?.() ?? (accountRef.current.home?.lat !== undefined && accountRef.current.home?.lng !== undefined ? { lat: accountRef.current.home.lat as number, lng: accountRef.current.home.lng as number } : null);
+      const lines: { label: string; pct: number }[] = [];
+      let metro: M | null = null;
+      if (at) {
+        metro = idx.map((m) => ({ m, d: distanceMeters(at, { lat: m.lat, lng: m.lng }) / 1000 })).filter((x) => x.d <= x.m.radiusKm * 1.3).sort((p, q) => p.d - q.d)[0]?.m ?? null;
         if (metro) {
-          const idx = (w.metros as unknown as { id: string; places?: number }[]);
-          const placesOf = (id: string): number => idx.find((m) => m.id === id)?.places ?? 0;
-          const prov = w.provinceOfSpot('', metro.lat, metro.lng, metro.country);
-          const cityTotal = placesOf(metro.id);
-          if (cityTotal > 0) mine.push({ label: loreName(metro.name, prov), pct: (Math.min(rendered.get(metro.id) ?? 0, cityTotal) / cityTotal) * 100 });
-          const cc = metro.id.split('-')[0];
-          // the state (or province, or region) only in the lands that have them: every city of the same state, by the code in the city's name
+          const prov = provOf(metro), cc = metro.id.split('-')[0];
+          const cityT = metroTotal(metro);
+          if (cityT > 0) lines.push({ label: loreName(metro.name, prov), pct: (Math.min(doneM.get(metro.id) ?? 0, cityT) / cityT) * 100 });
           if (STATE_LANDS.has(cc.toUpperCase())) {
             const prefix = metro.id.split('-').slice(0, 2).join('-');
             const same = idx.filter((m) => m.id.split('-').slice(0, 2).join('-') === prefix);
-            const stTotal = same.reduce((n, m) => n + (m.places ?? 0), 0), stDone = same.reduce((n, m) => n + Math.min(rendered.get(m.id) ?? 0, m.places ?? 0), 0);
+            const stT = same.reduce((x, m) => x + metroTotal(m), 0), stD = same.reduce((x, m) => x + Math.min(doneM.get(m.id) ?? 0, metroTotal(m)), 0);
             const name = await stateNameOf(metro.id, metro.lat, metro.lng, cc);
-            if (stTotal > 0 && name) mine.push({ label: loreName(name, prov), pct: (stDone / stTotal) * 100 });
+            if (stT > 0 && name) lines.push({ label: loreName(name, prov), pct: (stD / stT) * 100 });
           }
-          // the country: every city of it
           const land = idx.filter((m) => m.id.split('-')[0] === cc);
-          const lTotal = land.reduce((n, m) => n + (m.places ?? 0), 0), lDone = land.reduce((n, m) => n + Math.min(rendered.get(m.id) ?? 0, m.places ?? 0), 0);
+          const lT = land.reduce((x, m) => x + metroTotal(m), 0), lD = land.reduce((x, m) => x + Math.min(doneM.get(m.id) ?? 0, metroTotal(m)), 0);
           const country = w.countries.find((c) => c.iso2.toLowerCase() === cc)?.name;
-          if (lTotal > 0 && country) mine.push({ label: loreName(country, prov), pct: (lDone / lTotal) * 100 });
+          if (lT > 0 && country) lines.push({ label: loreName(country, prov), pct: (lD / lT) * 100 });
         }
-        if (!off) setMyLand(mine);
       }
+      if (off) return;
+      setMyLand(lines);
+      // the top contributors of pictures in this city
+      if (metro) { const t = await db().rpc('top_contributors_metro', { p_metro: metro.id, p_limit: 20 }); if (!off) { setTopHere(t.error || !t.data ? [] : (t.data as { name: string; n: number | string }[]).map((x) => ({ name: x.name, n: Number(x.n) }))); setTopCity(loreName(metro.name, provOf(metro))); } }
     })();
     return () => { off = true; };
   }, [signedIn]);
@@ -330,13 +352,15 @@ export default function Proclaim({ mapSaveBlocked, onOpenPlace, account, mapCent
         )}
       </section>
 
-      <div className="em-board">
-        <h3>REALM EXPLORED</h3>
-        {myLand.length > 0 && <ul className="em-progress-rows em-myland">{myLand.map((r) => <li key={r.label}><span translate="no">{r.label}:</span> <b>{share(r.pct)}</b></li>)}</ul>}
-        {progress === null ? <p className="em-fine">Counting…</p> : (
-          <ul className="em-progress-rows em-progress-all">{progress.map((r, i) => <li key={r.label} className={i === 0 ? 'em-progress-total' : ''}><span>{r.label}:</span> <b>{share(r.pct)}</b></li>)}</ul>
-        )}
-      </div>
+      {signedIn && (
+        <div className="em-board">
+          <h3>REALM EXPLORED</h3>
+          {myLand.length > 0 && <ul className="em-progress-rows em-myland">{myLand.map((r) => <li key={r.label}><span translate="no">{r.label}:</span> <b>{share(r.pct)}</b></li>)}</ul>}
+          {progress === null ? <p className="em-fine">Counting…</p> : (
+            <ul className="em-progress-rows em-progress-all">{progress.map((r, i) => <li key={r.label} className={i === 0 ? 'em-progress-total' : ''}><span>{r.label}:</span> <b>{share(r.pct)}</b></li>)}</ul>
+          )}
+        </div>
+      )}
       <div className="em-board">
         <h3>LEADERBOARD</h3>
         {boardFailed && <p className="em-fine">The leaderboard is not open yet. Check back soon.</p>}
@@ -359,6 +383,22 @@ export default function Proclaim({ mapSaveBlocked, onOpenPlace, account, mapCent
           </Window>
         )}
       </div>
+      {signedIn && topHere.length > 0 && (
+        <div className="em-board">
+          <h4>TOP CONTRIBUTORS: {topCity.toUpperCase()}</h4>
+          <Window count={topHere.length} rows={5} label="Top contributors of this city">
+            {topHere.map((r, i) => <li key={`${i}-${r.name}`} className="em-board-row"><span className="em-board-rank">{i + 1}</span><b translate="no">{r.name}</b><span /><span>{r.n} {r.n === 1 ? 'PICTURE' : 'PICTURES'}</span></li>)}
+          </Window>
+        </div>
+      )}
+      {signedIn && (
+        <div className="em-board">
+          <h3>EARTHRIEL RENDERED:</h3>
+          {rendered === null ? <p className="em-fine">Counting…</p> : (
+            <ul className="em-progress-rows em-progress-all">{rendered.map((r, i) => <li key={r.label} className={i === rendered.length - 1 ? 'em-progress-total' : ''}><span>{r.label}:</span> <b>{share(r.pct)}</b></li>)}</ul>
+          )}
+        </div>
+      )}
       <p className="em-fine em-legal-line">Map imagery belongs to Google and is for your own use; ElderMaps is an unofficial fan project and is not affiliated with any game publisher or developer.</p>
     </div>
   );
