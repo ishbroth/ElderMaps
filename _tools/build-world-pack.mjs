@@ -1,4 +1,4 @@
-// Prepares the shapes of a piece of a metro for the Town Atlas map: public/data/world/<id>.json
+// Prepares the shapes of a piece of a metro for the Town Atlas map: _data/world-packs/<id>.json
 //   node _tools/build-world-pack.mjs us-ca-san-diego 32.690 -117.200 32.745 -117.120      (south west north east, in degrees)
 // Read from OpenStreetMap through an Overpass mirror in squares of 0.04 degrees, a request every few seconds (the mirrors are shared: be gentle). Everything is kept as whole counts of 1e-5 degrees (about 1.1 m),
 // each shape as its first point and then the steps from the one before. Format (v1):
@@ -69,6 +69,6 @@ for (let lat = south; lat < north; lat += STEP) for (let lng = west; lng < east;
   console.log(`tile ${tiles} ${bb}: ${nb} buildings, ${nr} roads, ${na} areas`);
   await sleep(2500);
 }
-fs.mkdirSync('public/data/world', { recursive: true });
-fs.writeFileSync(`public/data/world/${id}.json`, JSON.stringify(out));
-console.log('wrote', id, 'buildings', out.bldg.length, 'roads', out.roads.length, 'areas', out.areas.length, 'tiles failed', failed, 'size MB', (fs.statSync(`public/data/world/${id}.json`).size / 1e6).toFixed(1));
+fs.mkdirSync('_data/world-packs', { recursive: true });
+fs.writeFileSync(`_data/world-packs/${id}.json`, JSON.stringify(out));
+console.log('wrote', id, 'buildings', out.bldg.length, 'roads', out.roads.length, 'areas', out.areas.length, 'tiles failed', failed, 'size MB', (fs.statSync(`_data/world-packs/${id}.json`).size / 1e6).toFixed(1));

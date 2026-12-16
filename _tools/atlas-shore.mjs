@@ -28,9 +28,13 @@ const lines = ways.map((w) => `<polyline fill="none" stroke="#fff" stroke-width=
 const coast = await sharp(Buffer.from(`<svg width="${mw}" height="${mh}" xmlns="http://www.w3.org/2000/svg"><rect width="${mw}" height="${mh}" fill="#000"/>${lines}</svg>`)).greyscale().raw().toBuffer();
 // flood fill the sea from the sea point
 const sea = new Uint8Array(mw * mh), stack = [];
-const sx = Math.round((wx(Number(seaLng)) - x0) / K), sy = Math.round((wy(Number(seaLat)) - y0) / K);
-if (coast[sy * mw + sx] > 100) { console.log('sea point is on the coastline'); process.exit(1); }
-stack.push(sy * mw + sx); sea[sy * mw + sx] = 1;
+// (several sea points may be given in the lat place, as  lat,lng;lat,lng  : a narrow island has water on both sides)
+const seeds = String(seaLat).includes(';') || String(seaLat).includes(',') ? String(seaLat).split(';').map((p) => p.split(',').map(Number)) : [[Number(seaLat), Number(seaLng)]];
+for (const [la, ln] of seeds) {
+  const sx = Math.round((wx(ln) - x0) / K), sy = Math.round((wy(la) - y0) / K);
+  if (coast[sy * mw + sx] > 100) { console.log('sea point on the coastline, skipped', la, ln); continue; }
+  if (!sea[sy * mw + sx]) { stack.push(sy * mw + sx); sea[sy * mw + sx] = 1; }
+}
 while (stack.length) {
   const i = stack.pop(), x = i % mw, y = (i - x) / mw;
   for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
@@ -39,7 +43,9 @@ while (stack.length) {
   }
 }
 if (process.env.DEBUG_MASK) { await sharp(Buffer.from(coast.map((v, i) => Math.max(v, sea[i] * 90))), { raw: { width: mw, height: mh, channels: 1 } }).png().toFile(process.env.DEBUG_MASK); }
-let n = 0; for (const v of sea) n += v; console.log('sea share', (n / sea.length).toFixed(2));
+let n = 0; for (const v of sea) n += v; const share = n / sea.length; console.log('sea share', share.toFixed(2));
+// the guard: a cell that is nearly all water is not worth painting, and a share this large almost always means a sea point on land that flooded through the coast line (check before paying for a render)
+if (share > Number(process.env.MAX_SEA || 0.8)) { console.log('TOO MUCH WATER: more than', process.env.MAX_SEA || 0.8, 'of this cell would be sea; not written'); process.exit(2); }
 // (the coast line itself is kept as land: the sea mask is grown by nothing, and made soft at the edge)
 const maskPng = await sharp(Buffer.from(sea.map((v) => v * 255)), { raw: { width: mw, height: mh, channels: 1 } }).resize(meta.width, meta.height, { kernel: 'cubic' }).blur(1.2).extractChannel(0).raw().toBuffer();
 const pic = await sharp(src).ensureAlpha().raw().toBuffer();

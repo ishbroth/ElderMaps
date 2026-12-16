@@ -11,7 +11,7 @@ const srv = http.createServer((q, s) => {
   const u = new URL(q.url, 'http://x');
   let f = null, type = 'text/plain';
   if (u.pathname === '/paint.html') { f = path.join(ROOT, '_tools', 'atlas-paint', 'paint.html'); type = 'text/html'; }
-  else if (u.pathname.startsWith('/pack/')) { f = path.join(ROOT, 'public', 'data', 'world', path.basename(u.pathname)); type = 'application/json'; }
+  else if (u.pathname.startsWith('/pack/')) { f = path.join(ROOT, '_data', 'world-packs', path.basename(u.pathname)); type = 'application/json'; }
   if (!f || !fs.existsSync(f)) { s.writeHead(404); s.end(); return; }
   s.writeHead(200, { 'Content-Type': type }); fs.createReadStream(f).pipe(s);
 }).listen(5413);

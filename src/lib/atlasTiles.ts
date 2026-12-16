@@ -4,6 +4,8 @@
 // public/atlas/tiles/<dir>/meta.json  { zoom, minZoom, bounds, tiles: { z: [x0, y0, x1, y1] }, name, look }
 
 const BASE = `${import.meta.env.BASE_URL}atlas/`;
+/** The rendered neighbourhoods (their tiles and meta.json) are kept in the public Supabase bucket "gazetteer", not in the app: one folder for each, named by its dir. */
+const STORE = import.meta.env.VITE_SUPABASE_URL ? `${import.meta.env.VITE_SUPABASE_URL}/storage/v1/object/public/gazetteer/` : `${BASE}tiles/`;
 /** The city-map level (counting the first one the city map opens at as 1) at which a neighbourhood's picture shows and the map is held north-up: the third. */
 export const GAZETTEER_ZOOM = 15;
 
@@ -23,7 +25,7 @@ export const hoodAt = (hoods: Hood[], lat: number, lng: number): Hood | null => 
 export const hoodKey = (metroId: string, hood: Hood): string => `${metroId}:${hood.id}`;
 
 export async function tilesOfHoods(hoods: Hood[]): Promise<Meta[]> {
-  const metas = await Promise.all(hoods.filter((h) => h.dir).map((h) => fetch(`${BASE}tiles/${h.dir}/meta.json`).then((r) => (r.ok ? r.json() : null)).then((m) => (m ? ({ ...m, dir: h.dir } as Meta) : null)).catch(() => null)));
+  const metas = await Promise.all(hoods.filter((h) => h.dir).map((h) => fetch(`${STORE}${h.dir}/meta.json`).then((r) => (r.ok ? r.json() : null)).then((m) => (m ? ({ ...m, dir: h.dir } as Meta) : null)).catch(() => null)));
   return metas.filter((m): m is Meta => !!m);
 }
 
@@ -40,7 +42,7 @@ export function createTileLayer(map: google.maps.Map, metas: Meta[]): TileLayer 
         const x = coord.x >> d, y = coord.y >> d, box = meta.tiles[zs];
         if (!box || x < box[0] || x > box[2] || y < box[1] || y > box[3]) return el;
         const im = doc.createElement('img'), k = 2 ** d;
-        im.src = `${BASE}tiles/${meta.dir}/${zs}/${x}/${y}.webp`; im.decoding = 'async'; im.draggable = false;
+        im.src = `${STORE}${meta.dir}/${zs}/${x}/${y}.webp`; im.decoding = 'async'; im.draggable = false;
         im.style.cssText = `position:absolute;left:${-(coord.x - x * k) * 256}px;top:${-(coord.y - y * k) * 256}px;width:${256 * k}px;height:${256 * k}px;max-width:none`;
         im.onerror = () => { im.style.display = 'none'; };
         el.appendChild(im);

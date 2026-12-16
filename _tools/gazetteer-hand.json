@@ -52,5 +52,54 @@
    "dir": "us-fl-miami-downtown",
    "style": "argonian"
   }
+ ],
+ "us-ny-new-york-city": [
+  {
+   "id": "downtown",
+   "name": "Downtown New York City",
+   "south": 40.70035,
+   "west": -74.02434,
+   "north": 40.72819,
+   "east": -73.9876,
+   "dir": "us-ny-new-york-city-downtown",
+   "style": "imperial"
+  },
+  {
+   "id": "midtown",
+   "name": "Midtown Manhattan",
+   "south": 40.7441,
+   "west": -74.0034,
+   "north": 40.77195,
+   "east": -73.9667,
+   "dir": "us-ny-new-york-city-midtown"
+  },
+  {
+   "id": "upper-west-side",
+   "name": "Upper West Side",
+   "south": 40.772,
+   "west": -74.0021,
+   "north": 40.79985,
+   "east": -73.9654
+  },
+  {
+   "id": "upper-east-side",
+   "name": "Upper East Side",
+   "south": 40.772,
+   "west": -73.9654,
+   "north": 40.79985,
+   "east": -73.9287
+  }
+ ],
+ "us-ca-los-angeles": [
+  {
+   "id": "downtown",
+   "name": "Downtown Los Angeles",
+   "south": 34.03831,
+   "west": -118.26049,
+   "north": 34.06615,
+   "east": -118.22687,
+   "dir": "us-ca-los-angeles-downtown",
+   "style": "velothi"
+  }
  ]
 }
