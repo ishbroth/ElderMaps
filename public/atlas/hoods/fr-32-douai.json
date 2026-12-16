@@ -1,1 +1,1 @@
-{"metro":"fr-32-douai","hoods":[{"id":"downtown","name":"Downtown Douai","south":50.35677,"west":3.05739,"north":50.38461,"east":3.10105,"style":"breton"},{"id":"east-lille","name":"East Lille","south":50.60739,"west":3.05739,"north":50.63524,"east":3.10105,"style":"breton"}]}
+{"metro":"fr-32-douai","hoods":[{"id":"downtown","name":"Downtown Douai","south":50.35677,"west":3.05739,"north":50.38461,"east":3.10105,"style":"breton"},{"id":"lille","name":"Lille","south":50.61998,"west":3.03327,"north":50.64782,"east":3.07693,"style":"breton"}]}

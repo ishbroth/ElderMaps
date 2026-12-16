@@ -1,1 +1,1 @@
-{"metro":"cn-08-aihui","hoods":[{"id":"downtown","name":"Downtown Aihui","south":49.96554,"west":127.45954,"north":49.99338,"east":127.50284,"style":"velothi"},{"id":"south-heihe","name":"South Heihe","south":50.21616,"west":127.45954,"north":50.24401,"east":127.50284,"style":"altmer"}]}
+{"metro":"cn-08-aihui","hoods":[{"id":"downtown","name":"Downtown Aihui","south":49.96554,"west":127.45954,"north":49.99338,"east":127.50284,"style":"velothi"},{"id":"heihe","name":"Heihe","south":50.23018,"west":127.46855,"north":50.25802,"east":127.51185,"style":"altmer"}]}

@@ -1,1 +1,1 @@
-{"metro":"it-20-rovigo","hoods":[{"id":"ferrara","name":"Ferrara","south":44.83312,"west":11.61278,"north":44.86096,"east":11.65221,"style":"imperial"},{"id":"downtown","name":"Downtown Rovigo","south":45.0559,"west":11.7705,"north":45.08374,"east":11.80994,"style":"dwarven"}]}
+{"metro":"it-20-rovigo","hoods":[{"id":"downtown","name":"Downtown Rovigo","south":45.0559,"west":11.7705,"north":45.08374,"east":11.80994,"style":"dwarven"},{"id":"ferrara","name":"Ferrara","south":44.82408,"west":11.60088,"north":44.85192,"east":11.64032,"style":"imperial"}]}

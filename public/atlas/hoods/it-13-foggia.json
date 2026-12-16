@@ -1,1 +1,1 @@
-{"metro":"it-13-foggia","hoods":[{"id":"downtown","name":"Downtown Foggia","south":41.44453,"west":15.5333,"north":41.47237,"east":15.57046,"style":"dwarven"},{"id":"east-san-severo","name":"East San Severo","south":41.66731,"west":15.38467,"north":41.69515,"east":15.42183,"style":"nordic"}]}
+{"metro":"it-13-foggia","hoods":[{"id":"downtown","name":"Downtown Foggia","south":41.44453,"west":15.5333,"north":41.47237,"east":15.57046,"style":"dwarven"},{"id":"san-severo","name":"San Severo","south":41.67168,"west":15.36292,"north":41.69952,"east":15.40008,"style":"imperial"}]}

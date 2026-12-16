@@ -35,6 +35,7 @@ for (const m of metros) {
   const inHand = (la, ln) => handCells.some((h) => la >= h.south && la <= h.north && ln >= h.west && ln <= h.east);
   const cells = handCells.map((h) => ({ ...h }));
   const maxR = Math.min(m.radiusKm, 28), n = Math.ceil(maxR / CELL_KM) + 1;
+  // 1. every grid cell near something built, with the anchor (neighbourhood or town) nearest it
   const mine = [];
   for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) {
     const la = m.lat + j * dLat, ln = m.lng + i * dLng;
@@ -44,18 +45,33 @@ for (const m of metros) {
     let best = null, bd = 1e9;
     for (const a of anchors) { const d = km(la, ln, a.lat, a.lng); const dd = a.hood ? d * 0.8 : d; if (dd < bd) { bd = dd; best = a; } }
     if (!core && (!best || km(la, ln, best.lat, best.lng) > (best.hood ? REACH_KM + 0.8 : REACH_KM + 1.2))) continue;
-    mine.push({ la, ln, core, best, i, j });
+    mine.push({ la, ln, core, best });
+  }
+  // 2. the cells' middles: the core stays on the city's core; each anchor's nearest cell is moved to sit ON the anchor (so a suburb's cell is centred on the suburb, not on the grid); the other cells keep their grid places
+  //    and are left out when they would sit on top of one already placed
+  const placed = handCells.map((h) => ({ la: (h.south + h.north) / 2, ln: (h.west + h.east) / 2 }));
+  const final = [];
+  const near = (la, ln, r) => placed.some((p) => km(la, ln, p.la, p.ln) < r);
+  for (const c of mine.filter((x) => x.core)) { final.push({ ...c }); placed.push({ la: c.la, ln: c.ln }); }
+  const byAnchor = new Map();
+  for (const c of mine) if (!c.core && c.best) { const k = c.best.name + c.best.lat; (byAnchor.get(k) ?? byAnchor.set(k, []).get(k)).push(c); }
+  const order = [...byAnchor.values()].sort((p, q) => km(p[0].best.lat, p[0].best.lng, m.lat, m.lng) - km(q[0].best.lat, q[0].best.lng, m.lat, m.lng));
+  for (const group of order) {
+    const a = group[0].best;
+    group.sort((p, q) => km(p.la, p.ln, a.lat, a.lng) - km(q.la, q.ln, a.lat, a.lng));
+    if (!near(a.lat, a.lng, CELL_KM * 0.7)) { final.push({ la: a.lat, ln: a.lng, core: false, best: a }); placed.push({ la: a.lat, ln: a.lng }); }
+    for (const c of group) if (!near(c.la, c.ln, CELL_KM * 0.75)) { final.push(c); placed.push({ la: c.la, ln: c.ln }); }
   }
   const used = new Map();
-  for (const c of mine) {
+  for (const c of final) {
     let name = c.core ? `Downtown ${m.name}` : c.best.name;
     if (!c.core && used.has(name)) {
       const a = c.best, dir = Math.abs(c.la - a.lat) * KM > Math.abs(c.ln - a.lng) * KM * Math.cos((a.lat * Math.PI) / 180) ? (c.la > a.lat ? 'North' : 'South') : (c.ln > a.lng ? 'East' : 'West');
-      const base = /^(North|South|East|West|Outer)/.test(c.best.name) ? 'Outer ' + c.best.name.replace(/^(North|South|East|West)s+/, '') : `${dir} ${c.best.name}`;
+      const base = /^(North|South|East|West|Outer)\b/.test(c.best.name) ? 'Outer ' + c.best.name.replace(/^(North|South|East|West)\s+/, '') : `${dir} ${c.best.name}`;
       name = base; for (const w of ['', ' Heights', ' Vale', ' Reach', ' Crossing', ' Rise']) { name = base + w; if (!used.has(name)) break; }
     }
     used.set(name, (used.get(name) ?? 0) + 1);
-    used.set(c.best?.name ?? name, used.get(c.best?.name ?? name) ?? 1);
+    if (!c.core) used.set(c.best.name, used.get(c.best.name) ?? 1);
     let id = c.core ? 'downtown' : slug(name); if (cells.some((x) => x.id === id)) id += '-' + (cells.length + 1);
     cells.push({ id, name, south: +(c.la - dLat / 2).toFixed(5), west: +(c.ln - dLng / 2).toFixed(5), north: +(c.la + dLat / 2).toFixed(5), east: +(c.ln + dLng / 2).toFixed(5), style: styleAt(c.la, c.ln) });
   }
