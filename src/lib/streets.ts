@@ -104,6 +104,8 @@ return class StreetLayerImpl extends google.maps.OverlayView implements StreetLa
   private listeners: google.maps.MapsEventListener[] = [];
   private timer: number | undefined;
   private dead = false;
+  /** Set when the layer has been taken off the map: Google puts an overlay up a moment AFTER setMap(map), so a layer removed in that moment must not put its canvas up when its turn comes (a stale copy of the streets was left standing, off to one side of the real ones). */
+  private gone = false;
   /** Where the canvas was last painted (the map's middle, in world pixels at that zoom), and the frame asked for to repaint while the map is dragged. */
   private paintedAt: { x: number; y: number; zoom: number; margin: number } | null = null;
   private panFrame = 0;
@@ -116,7 +118,12 @@ return class StreetLayerImpl extends google.maps.OverlayView implements StreetLa
     this.setMap(map);
   }
 
+  override setMap(map: google.maps.Map | null): void { if (map === null) { this.gone = true; this.dead = true; window.clearTimeout(this.timer); this.canvas?.remove(); this.canvas = null; } super.setMap(map); }
+
   onAdd() {
+    if (this.gone) return;
+    // any canvas of an earlier street layer still standing is swept away first
+    this.getPanes()?.overlayLayer.querySelectorAll('canvas.em-streets-canvas').forEach((c) => c.remove());
     this.canvas = document.createElement('canvas'); this.canvas.className = 'em-streets-canvas';
     this.canvas.style.cssText = 'position:absolute;pointer-events:none;';
     this.getPanes()?.overlayLayer.appendChild(this.canvas);

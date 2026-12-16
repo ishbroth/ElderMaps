@@ -65,6 +65,27 @@ const catOf = (t) => {
 const GAMEY = /\b(dragon|raven|crown|stag|wolf|golden|gilded|silver|iron|moon|sun|star|ember|rose|oak|phoenix|griffin|lion|hawk|eagle|anchor|bell|lantern|harbou?r|bay|wayfarer|tavern|hearth|kettle|barrel|cask|flagon|tankard|forge|anvil|ale|mead|rest|inn)\b/i;
 const BRAND = /\b(starbucks|mcdonald|subway|walmart|target|cvs|walgreens|7-?eleven|whole foods|safeway|ralph|vons|trader joe|costco|home depot|lowe|best buy|chevron|shell|ups|fedex|bank of america|chase|wells fargo|burger king|taco bell|domino|pizza hut|kfc|wendy|chipotle|panda|jack in the box|dunkin|aldi|walmart|sprouts|ross|marshalls|tj ?maxx|h&m|zara|nike|apple|gap|old navy)\b/i;
 
+// the famous places of a neighbourhood from Wikidata (the same source as the countryside's waterfalls and lighthouses): items of these kinds inside the rectangle, the better known (more language editions) first; most have a picture already
+const WD = { tavern: ['Q212198', 'Q187456', 'Q131734', 'Q156362', 'Q1190554x'], inn: ['Q27686', 'Q5056x'], food: ['Q11707'], market: ['Q330284', 'Q180846', 'Q216107', 'Q31374404', 'Q11315'], keep: ['Q543654', 'Q1137809'], barracks: ['Q494829', 'Q17374517'], guild: ['Q24354', 'Q1329623', 'Q988108', 'Q4989906'], curios: ['Q33506', 'Q1007870', 'Q7075', 'Q3918', 'Q16970x'], healing: ['Q16917'], bank: ['Q22687'], academy: ['Q3914'], courier: ['Q35054'] };
+async function wikidataIn(h) {
+  const vals = Object.entries(WD).flatMap(([k, l]) => l.filter((x) => /^Q\d+$/.test(x)).map((q) => `(wd:${q} "${k}")`)).join(' ');
+  const q = `SELECT ?item ?itemLabel ?coord ?img ?links ?kind WHERE { SERVICE wikibase:box { ?item wdt:P625 ?coord . bd:serviceParam wikibase:cornerSouthWest "Point(${h.west} ${h.south})"^^geo:wktLiteral . bd:serviceParam wikibase:cornerNorthEast "Point(${h.east} ${h.north})"^^geo:wktLiteral . } VALUES (?cls ?kind) { ${vals} } ?item wdt:P31/wdt:P279* ?cls . ?item wikibase:sitelinks ?links . OPTIONAL { ?item wdt:P18 ?img } SERVICE wikibase:label { bd:serviceParam wikibase:language "en". } } LIMIT 500`;
+  for (let t = 0; t < 3; t++) {
+    try {
+      const r = await fetch('https://query.wikidata.org/sparql?format=json&query=' + encodeURIComponent(q), { headers: { 'User-Agent': UA, Accept: 'application/sparql-results+json' } });
+      if (!r.ok) { await sleep(8000 * (t + 1)); continue; }
+      const rows = (await r.json()).results.bindings, seen = new Map();
+      for (const x of rows) {
+        if (!x.img || /^Q\d+$/.test(x.itemLabel.value)) continue;   // (only those with a picture, and a real name)
+        const m = /Point\(([-\d.]+) ([-\d.]+)\)/.exec(x.coord.value); if (!m) continue;
+        const id = x.item.value.split('/').pop(), file = 'File:' + decodeURIComponent(x.img.value.split('/').pop()).replace(/_/g, ' ');
+        if (!seen.has(id)) seen.set(id, { el: { type: 'wikidata', id }, t: { wikidata: id, name: x.itemLabel.value }, name: x.itemLabel.value, cat: x.kind.value, lat: Number(m[2]), lon: Number(m[1]), notable: Number(x.links.value), ph: { file, via: 'wikidata' } });
+      }
+      return [...seen.values()].sort((a, b) => b.notable - a.notable);
+    } catch { await sleep(8000 * (t + 1)); }
+  }
+  return [];
+}
 async function overpass(q) {
   for (let t = 0; t < 6; t++) {
     for (const url of MIRRORS) {
@@ -128,6 +149,12 @@ for (const hid of hoodIds) {
   // pick 4 to 6 with a picture, no more than two of a kind
   const picked = [], perCat = {};
   let tried = 0;
+  for (const c of await wikidataIn(h)) {
+    if (picked.length >= 3) break;
+    if ((perCat[c.cat] ?? 0) >= 1 || picked.some((p) => p.name === c.name) || BRAND.test(c.name)) continue;
+    picked.push(c); perCat[c.cat] = 1;
+  }
+  console.log(' from Wikidata', picked.length, picked.map((p) => p.cat + ':' + p.name).join(' | '));
   // round the kinds in order of what a visitor expects to find (taverns and shops first), the best of each, then a second of each
   const ORDER = ['tavern', 'market', 'goods', 'smith', 'herbs', 'inn', 'meadery', 'keep', 'food', 'barracks', 'guild', 'healing', 'pawn', 'bank', 'courier', 'academy', 'curios', 'books'];
   const queue = [];
