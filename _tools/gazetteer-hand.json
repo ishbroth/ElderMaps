@@ -40,5 +40,17 @@
    "dir": "us-wa-seattle-downtown",
    "style": "telvanni"
   }
+ ],
+ "us-fl-miami": [
+  {
+   "id": "downtown",
+   "name": "Downtown Miami",
+   "south": 25.76035,
+   "west": -80.20912,
+   "north": 25.78819,
+   "east": -80.1782,
+   "dir": "us-fl-miami-downtown",
+   "style": "argonian"
+  }
  ]
 }

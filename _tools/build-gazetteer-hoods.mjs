@@ -76,6 +76,8 @@ for (const m of metros) {
     cells.push({ id, name, south: +(c.la - dLat / 2).toFixed(5), west: +(c.ln - dLng / 2).toFixed(5), north: +(c.la + dLat / 2).toFixed(5), east: +(c.ln + dLng / 2).toFixed(5), style: styleAt(c.la, c.ln) });
   }
   for (const h of cells) if (!h.style) h.style = styleAt((h.south + h.north) / 2, (h.west + h.east) / 2);
+  // a city's downtown is always the territory's own style; only the other neighbourhoods and suburbs take district styles (the roads and terrain stay the territory's)
+  for (const h of cells) if (h.id === 'downtown') h.style = home;
   fs.writeFileSync(path.join(OUT, m.id + '.json'), JSON.stringify({ metro: m.id, hoods: cells }));
   total += cells.length; files++;
 }
