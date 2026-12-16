@@ -43,7 +43,7 @@ const GROUP: Record<string, string> = {
   crest: 'city', town: 'town', village: 'village', keep: 'fort', fort: 'fort', camp: 'camp', mill: 'mill', waterfall: 'waterfall', spring: 'water', cave: 'cave', ruin: 'ruin', stones: 'ruin', shrine: 'shrine',
   lighthouse: 'sea', grove: 'forest', peak: 'wind', volcano: 'fire', glacier: 'wind', pass: 'wind', tower: 'wind', house: 'hearth',
   // the finer marks (by their picture)
-  tavern: 'tavern', inn: 'tavern', casino: 'shop', bank: 'shop', guild: 'shop', weapons: 'shop', herbs: 'forest', pines: 'forest', townhall: 'town', courthouse: 'town', watermill: 'mill', windmill: 'wind', farm: 'village', barn: 'village', granary: 'village',
+  tavern: 'tavern', inn: 'tavern', goods: 'shop', market: 'shop', casino: 'shop', bank: 'shop', guild: 'shop', weapons: 'shop', herbs: 'forest', pines: 'forest', townhall: 'town', courthouse: 'town', watermill: 'mill', windmill: 'wind', farm: 'village', barn: 'village', granary: 'village',
   cottage: 'hearth', manor: 'hearth', cemetery: 'ruin', chapel: 'shrine', chapelvillage: 'shrine', temple: 'shrine', ruinchapel: 'shrine', ruinarch: 'ruin', ruincastle: 'fort', ruincircle: 'ruin', ruincolumns: 'ruin', ruinhall: 'ruin', ruintower: 'ruin', ruinwall: 'ruin', ruinziggurat: 'ruin',
   landmark: 'town', fortgate: 'fort', fortkeep: 'fort', watchtower: 'wind', beacon: 'fire', cavemouth: 'cave', mine: 'cave', obelisk: 'ruin', statue: 'ruin', arena: 'arena', stadium: 'arena', daedric: 'ruin', mage: 'shrine',
 };

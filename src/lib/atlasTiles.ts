@@ -1,20 +1,22 @@
 // The Gazetteer: a neighbourhood of a city rendered ahead of time (see docs/atlas-neighbourhood-recipe.md) and laid on the city map as tile overlays on the same grid as the map.
 // Where a neighbourhood is not owned or not rendered the map beneath (the plat) simply shows. The layer never turns: it is a flat picture on the map.
-// public/atlas/neighbourhoods.json  { "<metro id>": [{ id, name, south, west, north, east, dir?, look? }] }   (dir: the folder of its tiles in public/atlas/tiles/, once it has been rendered)
+// public/atlas/hoods/<metro id>.json  { hoods: [{ id, name, south, west, north, east, style, dir? }] }   (made by _tools/build-gazetteer-hoods.mjs; dir: the folder of its tiles in public/atlas/tiles/, once it has been rendered)
 // public/atlas/tiles/<dir>/meta.json  { zoom, minZoom, bounds, tiles: { z: [x0, y0, x1, y1] }, name, look }
 
 const BASE = `${import.meta.env.BASE_URL}atlas/`;
 /** The city-map level (counting the first one the city map opens at as 1) at which a neighbourhood's picture shows and the map is held north-up: the third. */
 export const GAZETTEER_ZOOM = 15;
 
-export interface Hood { id: string; name: string; south: number; west: number; north: number; east: number; dir?: string; look?: string }
+export interface Hood { id: string; name: string; south: number; west: number; north: number; east: number; dir?: string; style?: string }
 interface Meta { zoom: number; minZoom: number; bounds: { south: number; west: number; north: number; east: number }; tiles: Record<string, [number, number, number, number]>; dir: string }
 
-let all: Promise<Record<string, Hood[]>> | null = null;
-const loadAll = (): Promise<Record<string, Hood[]>> => (all ??= fetch(`${BASE}neighbourhoods.json`).then((r) => (r.ok ? r.json() : {})).catch(() => ({})));
-
+const loaded = new Map<string, Promise<Hood[]>>();
 /** The neighbourhoods a city is divided into (the ones sold as Gazetteers). */
-export const hoodsOf = async (metroId: string): Promise<Hood[]> => (await loadAll())[metroId] ?? [];
+export const hoodsOf = (metroId: string): Promise<Hood[]> => {
+  let p = loaded.get(metroId);
+  if (!p) { p = fetch(`${BASE}hoods/${metroId}.json`).then((r) => (r.ok ? r.json() : { hoods: [] })).then((j: { hoods: Hood[] }) => j.hoods ?? []).catch(() => []); loaded.set(metroId, p); }
+  return p;
+};
 /** The neighbourhood a point lies in, if any. */
 export const hoodAt = (hoods: Hood[], lat: number, lng: number): Hood | null => hoods.find((h) => lat >= h.south && lat <= h.north && lng >= h.west && lng <= h.east) ?? null;
 /** The id the server keeps a purchase under. */

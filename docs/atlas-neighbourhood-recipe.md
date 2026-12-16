@@ -28,3 +28,8 @@ Source: `public/data/world/<metro>.json` (OpenStreetMap roads, land areas, build
 - Costs: about $0.14 per 1024 chunk; a neighbourhood of 3 km x 3 km is about 16 chunks. A render is made once and stored; everyone after sees the same picture (like address and skyline renders).
 - Consistency levers: fixed TALL/TILT, the same reference rooms and prompt, one style per region. Tiles can be stored per neighbourhood (about 2 MB).
 - To improve: render at zoom 18 for closer detail (4x the chunks and cost); give each chunk its already-painted neighbour strip as a reference to cut seam drift.
+
+## Neighbourhoods and places (added)
+- `node _tools/build-gazetteer-hoods.mjs [metro ...]` divides every city into cells of about 3.1 km (centred on the core; the middle cell is "Downtown <city>"), kept only near a named neighbourhood (`public/data/hoods.json`) or a suburb town of 40,000+ (`public/data/cities.json`). Each cell is named for the most famous one nearest its middle and takes its district style (`public/data/districts.json`). Output: `public/atlas/hoods/<metro>.json` (3,757 metros, 33,525 cells). Countryside has no cells, so no offer. Hand-made cells (the rendered downtowns) are in `_tools/gazetteer-hand.json`.
+- `_tools/atlas-styles.mjs` holds the architecture prompt for all 15 styles; `atlas-ai.mjs <guide> <out> <style>` uses it.
+- `node _tools/build-hood-places.mjs <metro> <hood id> ...` finds 4 to 6 shops, taverns, markets, inns, guild halls and herbalists per neighbourhood from OpenStreetMap, keeping only places with a free Wikimedia Commons picture (own tag, Wikidata image, a name-matching photo taken within 45 m, or a Commons name search), and gives them lore names. Output: `public/data/hoodplaces/<metro>.json`. Run it slowly (Commons throttles).

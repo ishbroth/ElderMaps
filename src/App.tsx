@@ -1209,10 +1209,13 @@ export default function App() {
     const m = fogMetro.current;
     if (!local || !m || !world || !fogOpen) { setCityQuests([]); return; }
     let off = false;
-    void fetch(`${import.meta.env.BASE_URL}data/cityquests/${m.id}.json`).then((r) => (r.ok ? r.json() : null)).then((d: { quests: { id: string; real: string; name: string; kind: string; pic: string; lat: number; lng: number; lore: string }[] } | null) => {
-      if (off || !d) return;
-      setCityQuests(d.quests.map((q) => { const prov = world.provinceAt(q.lat, q.lng); return { id: q.id, kind: q.kind, real: q.real, name: saintWords(q.name, prov), province: prov, lat: q.lat, lng: q.lng, fame: 500, pic: q.pic, note: saintWords(q.lore, prov) }; }));
-    }).catch(() => undefined);
+    type Q = { id: string; real: string; name: string; kind: string; pic: string; lat: number; lng: number; lore: string };
+    const get = (f: string): Promise<Q[]> => fetch(`${import.meta.env.BASE_URL}data/${f}.json`).then((r) => (r.ok ? r.json() : null)).then((d: { quests?: Q[]; places?: Q[] } | null) => d?.quests ?? d?.places ?? []).catch(() => []);
+    // the city's landmark quests, and the shops, taverns and markets picked for each of its neighbourhoods (both appear once the dragon is cleared; neither needs a Gazetteer)
+    void Promise.all([get(`cityquests/${m.id}`), get(`hoodplaces/${m.id}`)]).then(([quests, shops]) => {
+      if (off) return;
+      setCityQuests([...quests, ...shops].map((q) => { const prov = world.provinceAt(q.lat, q.lng); return { id: q.id, kind: q.kind, real: q.real, name: saintWords(q.name, prov), province: prov, lat: q.lat, lng: q.lng, fame: 500, pic: q.pic, note: saintWords(q.lore, prov) }; }));
+    });
     return () => { off = true; };
   }, [local, world, fogOpen]); // eslint-disable-line react-hooks/exhaustive-deps
   // a plotted quest whose very building the person has already paid to have pictured (as a landmark of the large map) counts as theirs: glimpsed, purged and found the same way
@@ -1290,7 +1293,7 @@ export default function App() {
     void hoodsOf(m.id).then((list) => {
       if (off) return;
       setHoodList(list);
-      if (import.meta.env.DEV && new URLSearchParams(window.location.search).has('legendtest')) setLegendsOwned(new Set(list.map((h) => hoodKey(m.id, h))));   // (developing: every neighbourhood is owned)
+      if (import.meta.env.DEV && new URLSearchParams(window.location.search).has('legendtest') && !new URLSearchParams(window.location.search).has('nogaz')) setLegendsOwned(new Set(list.map((h) => hoodKey(m.id, h))));   // (developing: every neighbourhood is owned)
       const upd = () => { const c = map.getCenter(); const h = c ? hoodAt(list, c.lat(), c.lng()) : null; setHoodNow((p) => (p?.id === h?.id ? p : h)); };
       upd(); l = map.addListener('idle', upd);
     });

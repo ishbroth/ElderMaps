@@ -1,5 +1,5 @@
 // The Gazetteer: the rendered picture of ONE NEIGHBOURHOOD of a city and every place travellers have rendered in it. Bought once per neighbourhood for 44 credits (4,400 septims).
-// The id is '<metro id>:<neighbourhood id>' (see public/atlas/neighbourhoods.json); a plain metro id still works (the old whole-city Town Atlas, kept for those who bought it).
+// The id is '<metro id>:<neighbourhood id>' (see public/atlas/hoods/<metro>.json); a plain metro id still works (the old whole-city Town Atlas, kept for those who bought it).
 //
 // POST { action: 'status', metroId }  ->  { unlocked, count, cost }      (count: how many glimpsed places there are in that metro)
 // POST { action: 'unlock', metroId }  ->  { ok, charged } | { error: 'no_credits' }
@@ -24,8 +24,9 @@ async function hoodOf(key: string): Promise<{ metro: string; hood: Hood | null }
   const [metro, hid] = key.split(':');
   if (!(await metroExists(metro))) return null;
   if (!hid) return { metro, hood: null };
-  if (!hoods) { try { hoods = (await (await fetch(`${SITE}/atlas/neighbourhoods.json`)).json()) as Record<string, Hood[]>; } catch { hoods = {}; } }
-  const hood = (hoods[metro] ?? []).find((h) => h.id === hid);
+  if (!hoods) hoods = {};
+  if (!hoods[metro]) { try { hoods[metro] = ((await (await fetch(`${SITE}/atlas/hoods/${metro}.json`)).json()) as { hoods: Hood[] }).hoods; } catch { hoods[metro] = []; } }
+  const hood = hoods[metro].find((h) => h.id === hid);
   return hood ? { metro, hood } : null;
 }
 
