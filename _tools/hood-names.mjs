@@ -51,3 +51,25 @@ export function loreNameFor(style, cat, seed, used = new Set()) {
   const n = f(v, seed)[0] + ' II'; used.add(n); return n;
 }
 export const STYLE_VOCAB = V;
+
+// what each kind of place shows as on the map (its icon and kind) and a line of lore for it
+export const CAT_INFO = {
+  tavern: { pic: 'tavern', kind: 'town', lore: ['Mead, ale and a fire that has not gone out in an age. The regulars swear the stools were here before the walls.', 'A low-beamed taproom where bards trade lies for coin and every corner has an ear.'] },
+  inn: { pic: 'inn', kind: 'town', lore: ['Clean beds, hot bread and a landlady who knows every traveller\'s business by morning.', 'Weary journeyors trade stories by the fire, and the best room has a view of the road.'] },
+  food: { pic: 'inn', kind: 'town', lore: ['A busy cookhouse of spiced stews and warm bread, loud from noon till the lamps are lit.'] },
+  market: { pic: 'market', kind: 'town', lore: ['Stalls of fish, fruit and fat sausages under striped awnings, and bargains for anyone who can haggle.', 'The whole neighbourhood eats from here, and half of it gossips here.'] },
+  goods: { pic: 'goods', kind: 'town', lore: ['Rope, lanterns, flour and nails, and a shopkeeper who has a use for everything.'] },
+  pawn: { pic: 'goods', kind: 'town', lore: ['Heirlooms, helms and the odd stolen candlestick, no questions asked, or at least none answered.'] },
+  smith: { pic: 'weapons', kind: 'town', lore: ['Steel, hammer and the ring of the forge from dawn; the smith will sharpen anything but a grudge.'] },
+  herbs: { pic: 'herbs', kind: 'town', lore: ['Jars of dried root and bottled draughts line the walls, each labelled in a hand nobody else can read.'] },
+  bank: { pic: 'bank', kind: 'town', lore: ['Where every septim is counted twice and every loan is remembered for ever.'] },
+  guild: { pic: 'guild', kind: 'town', lore: ['Members only past the second door, and the first door is not easy either.', 'Old soldiers, quiet oaths and a banner older than the street it hangs over.'] },
+  curios: { pic: 'mage', kind: 'town', lore: ['Cases of strange relics and painted wonders, hushed rooms and a curator who answers every question with another.'] },
+  books: { pic: 'mage', kind: 'town', lore: ['Shelves of crumbling tomes, some of which have been known to whisper.'] },
+  meadery: { pic: 'tavern', kind: 'town', lore: ['Barrels stacked to the rafters and a sweet, heady smell that carries three streets.', 'Dark ale, pale ale and a stout thick enough to stand a spoon in, argued over nightly.'] },
+  keep: { pic: 'townhall', kind: 'town', lore: ['Where the suburb\'s elders argue over roads and taxes beneath an old banner, and where every petition begins.'] },
+  barracks: { pic: 'weapons', kind: 'town', lore: ['Boots on the flagstones at dawn, blunted swords on the practice ground and a captain who never seems to sleep.'] },
+  healing: { pic: 'herbs', kind: 'town', lore: ['Clean linen, bitter draughts and quiet prayers; nobody who has come through the door has been turned away.'] },
+  academy: { pic: 'mage', kind: 'town', lore: ['Young apprentices in ink-stained robes crowd the steps, and the masters inside argue about everything.'] },
+  courier: { pic: 'goods', kind: 'town', lore: ['Parcels, sealed letters and fast horses; if it has an address, it can be delivered, eventually.'] },
+};
