@@ -8,7 +8,7 @@ const BASE = `${import.meta.env.BASE_URL}atlas/`;
 export const GAZETTEER_ZOOM = 15;
 
 export interface Hood { id: string; name: string; south: number; west: number; north: number; east: number; dir?: string; style?: string }
-interface Meta { zoom: number; minZoom: number; bounds: { south: number; west: number; north: number; east: number }; tiles: Record<string, [number, number, number, number]>; dir: string }
+interface Meta { zoom: number; minZoom: number; bounds: { south: number; west: number; north: number; east: number }; tiles: Record<string, [number, number, number, number]>; dir: string; name?: string; /** Who plotted (rendered) this neighbourhood: a small credit at its lower-left corner. */ plottedBy?: string }
 
 const loaded = new Map<string, Promise<Hood[]>>();
 /** The neighbourhoods a city is divided into (the ones sold as Gazetteers). */

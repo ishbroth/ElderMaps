@@ -40,7 +40,7 @@ const catOf = (t) => {
   if (t.amenity === 'marketplace' || ['supermarket', 'butcher', 'greengrocer', 'seafood', 'farm', 'wine', 'alcohol'].includes(t.shop)) return 'market';
   if (['convenience', 'general', 'department_store', 'mall', 'variety_store', 'clothes', 'shoes', 'gift', 'boutique', 'jewelry', 'furniture'].includes(t.shop)) return 'goods';
   if (t.shop === 'pawnbroker' || t.shop === 'second_hand' || t.shop === 'antiques') return 'pawn';
-  if (['hardware', 'doityourself', 'trade', 'tools', 'sports', 'outdoor', 'weapons', 'bicycle', 'motorcycle', 'car_repair'].includes(t.shop) || t.craft === 'blacksmith') return 'smith';
+  if (['hardware', 'doityourself', 'tools', 'sports', 'outdoor', 'weapons', 'bicycle', 'motorcycle', 'car_repair'].includes(t.shop) || t.craft === 'blacksmith') return 'smith';
   if (t.amenity === 'pharmacy' || ['chemist', 'herbalist', 'health_food', 'florist', 'garden_centre', 'cosmetics'].includes(t.shop)) return 'herbs';
   if (t.amenity === 'bank') return 'bank';
   if (['social_club', 'community_centre', 'club', 'lodge', 'veterans', 'theatre', 'arts_centre', 'conference_centre'].includes(t.amenity) || t.club || t.office === 'association' || t.office === 'guild' || /\b(legion|lodge|guild|society|club|union|association)\b/i.test(t.name ?? '')) return 'guild';
@@ -65,7 +65,7 @@ async function overpass(q) {
   throw new Error('overpass failed');
 }
 const commons = async (params) => { for (let t = 0; t < 4; t++) { const r = await fetch('https://commons.wikimedia.org/w/api.php?format=json&origin=*&' + new URLSearchParams(params), { headers: { 'User-Agent': UA } }); if (r.status === 429 || r.status >= 500) { await sleep(2500 * (t + 1)); continue; } return await r.json(); } return {}; };
-async function photoFor(el) {
+async function photoFor(el, loose = false) {
   const t = el.tags ?? {}, lat = el.lat ?? el.center?.lat, lon = el.lon ?? el.center?.lon;
   const direct = t.wikimedia_commons && t.wikimedia_commons.startsWith('File:') ? t.wikimedia_commons : null;
   if (direct) return { file: direct, via: 'tag' };
@@ -76,6 +76,7 @@ async function photoFor(el) {
     const f = (j.query?.geosearch ?? []).map((x) => x.title).find((x) => /.(jpe?g|png)$/i.test(x) && !/logo|map|diagram|plan|flag|coat|seal|sign/i.test(x) && words.some((w) => x.toLowerCase().includes(w)));   // (a nearby picture counts only if its name shares a word with the place's: the others are often of something else on the street)
     if (f) return { file: f, via: 'near' };
   } catch { /* none */ }
+  if (loose) { try { const j = await commons({ action: 'query', list: 'geosearch', gscoord: `${lat}|${lon}`, gsradius: 60, gsnamespace: 6, gslimit: 20 }); const f = (j.query?.geosearch ?? []).map((x) => x.title).find((x) => /\.(jpe?g|png)$/i.test(x) && !/logo|map|diagram|plan|flag|coat|seal|sign/i.test(x)); if (f) return { file: f, via: 'loose' }; } catch { /* none */ } }
   // the place's own Wikidata picture
   if (t.wikidata) { try { const w = await (await fetch('https://www.wikidata.org/w/api.php?format=json&action=wbgetclaims&property=P18&entity=' + t.wikidata, { headers: { 'User-Agent': UA } })).json(); const v = w.claims?.P18?.[0]?.mainsnak?.datavalue?.value; if (v) return { file: 'File:' + v, via: 'wikidata' }; } catch { /* none */ } }
   // a Commons search for the place by name and city
@@ -96,8 +97,9 @@ for (const hid of hoodIds) {
   const bb = `${h.south},${h.west},${h.north},${h.east}`;
   const q = `[out:json][timeout:90];(nwr["amenity"~"^(pub|bar|biergarten|restaurant|cafe|marketplace|pharmacy|bank|library|food_court|nightclub)$"](${bb});nwr["shop"](${bb});nwr["tourism"~"^(hotel|hostel|guest_house)$"](${bb});nwr["craft"~"^(blacksmith|gardener|beekeeper)$"](${bb});nwr["amenity"~"^(social_club|community_centre|theatre|arts_centre|university|college)$"](${bb});nwr["club"](${bb});nwr["office"~"^(association|guild)$"](${bb});nwr["tourism"~"^(museum|gallery|aquarium)$"](${bb});nwr["shop"="nursery"](${bb}););out center tags 4000;`;
   const j = await overpass(q);
+  const toCands = (elements) => {
   const cands = [];
-  for (const el of j.elements) {
+  for (const el of elements) {
     const t = el.tags ?? {}; const name = t.name; if (!name) continue;
     const cat = catOf(t); if (!cat) continue;
     const lat = el.lat ?? el.center?.lat, lon = el.lon ?? el.center?.lon; if (lat == null) continue;
@@ -105,6 +107,9 @@ for (const hid of hoodIds) {
     cands.push({ el, t, name, cat, lat, lon, notable });
   }
   cands.sort((a, b) => b.notable - a.notable);
+  return cands;
+  };
+  const cands = toCands(j.elements);
   console.log(h.name, 'candidates', cands.length);
   // pick 4 to 6 with a picture, no more than two of a kind
   const picked = [], perCat = {};
@@ -117,12 +122,24 @@ for (const hid of hoodIds) {
   const tail = new Map();
   for (const c of queue) {
     if (picked.length >= 6 || tried >= 120) break;
-    if ((perCat[c.cat] ?? 0) >= 2) continue;
+    if ((perCat[c.cat] ?? 0) >= 2 || picked.some((p) => p.name === c.name)) continue;
     if (picked.some((p) => Math.hypot((p.lat - c.lat) * 111320, (p.lon - c.lon) * 92000) < 120)) continue;   // (spread out)
     tried++; await sleep(900);
     const ph = await photoFor(c.el);
     if (!ph) { const n = (tail.get(c.cat) ?? 0) + 1; tail.set(c.cat, n); continue; }
     picked.push({ ...c, ph }); perCat[c.cat] = (perCat[c.cat] ?? 0) + 1;
+  }
+  // a neighbourhood is never left with fewer than two: every candidate, then a wider area, then any photo within 60 m, and last of all the best places even without a picture
+  const MINP = 2, brandless = (l) => l.filter((c) => !BRAND.test(c.name));
+  const more = async (list, loose) => { for (const c of list) { if (picked.length >= MINP) break; if (picked.some((p) => p.el === c.el || p.name === c.name)) continue; await sleep(900); const ph = await photoFor(c.el, loose); if (ph) picked.push({ ...c, ph }); } };
+  if (picked.length < MINP) { console.log(' fewer than 2: trying every candidate'); await more(brandless(queue), false); }
+  if (picked.length < MINP) {
+    console.log(' still fewer than 2: a wider area');
+    const dLa = (h.north - h.south) * 0.25, dLo = (h.east - h.west) * 0.25, bb2 = (h.south - dLa) + ',' + (h.west - dLo) + ',' + (h.north + dLa) + ',' + (h.east + dLo);
+    const wide = toCands((await overpass(q.split(bb).join(bb2))).elements);
+    await more(brandless(wide), false);
+    if (picked.length < MINP) { console.log(' still fewer than 2: any photo within 60 m'); await more(brandless(wide), true); }
+    if (picked.length < MINP) { console.log(' still fewer than 2: the best places, without a picture'); for (const c of brandless(wide)) { if (picked.length >= MINP) break; if (!picked.some((p) => p.el === c.el || p.name === c.name)) picked.push({ ...c, ph: null }); } }
   }
   console.log(' kept', picked.length, picked.map((p) => `${p.cat}:${p.name}`).join(' | '));
   const used = new Set(), out = [];
@@ -130,7 +147,7 @@ for (const hid of hoodIds) {
     const C = CATS[p.cat], pool = C.names.filter((n) => !used.has(n)), pick = pool[Math.floor(hash(p.name + h.id) * pool.length)] ?? C.names[0];
     const keepReal = GAMEY.test(p.name) && !BRAND.test(p.name) && p.name.length <= 28;
     const name = keepReal ? p.name : pick; used.add(name);
-    out.push({ id: `p:${metro}:${h.id}:${p.el.type[0]}${p.el.id}`, hood: h.id, real: p.name, name, cat: p.cat, kind: C.kind, pic: C.pic, lat: p.lat, lng: p.lon, lore: C.lore[Math.floor(hash(p.name + 'l') * C.lore.length)], photo: { title: p.ph.file, page: fileUrl(p.ph.file), thumb: thumbUrl(p.ph.file) }, qid: p.t.wikidata });
+    out.push({ id: `p:${metro}:${h.id}:${p.el.type[0]}${p.el.id}`, hood: h.id, real: p.name, name, cat: p.cat, kind: C.kind, pic: C.pic, lat: p.lat, lng: p.lon, lore: C.lore[Math.floor(hash(p.name + 'l') * C.lore.length)], photo: p.ph ? { title: p.ph.file, page: fileUrl(p.ph.file), thumb: thumbUrl(p.ph.file) } : null, qid: p.t.wikidata });
   }
   have.places = have.places.filter((x) => x.hood !== h.id).concat(out);
   fs.writeFileSync(OUT, JSON.stringify(have));

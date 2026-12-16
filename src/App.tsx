@@ -1261,10 +1261,13 @@ export default function App() {
       void tilesOfHoods(ownedHoods).then((tiles) => {
         if (off || !tiles.length) return;
         skinLayer.current = createTileLayer(map, tiles);
+        // "Plotted by ...": a tiny fixed-size credit at the lower-left corner of each neighbourhood's picture (map markers do not grow as the map is zoomed, so it stays the same size)
+        const credits = tiles.filter((x) => x.plottedBy).map((x) => { const el = document.createElement('div'); el.className = 'em-plotted'; el.textContent = 'Plotted by ' + x.plottedBy; const h = createHtmlMarker({ position: { lat: x.bounds.south, lng: x.bounds.west }, element: el, zIndex: 5 }); h.setMap(map); skinPins.current.push(h); return el; });
         const drawn = ownedHoods.filter((h) => h.dir);
         const lock = () => {
           const z = map.getZoom() ?? 0, c = map.getCenter(), inside = !!c && z >= GAZETTEER_ZOOM && !!hoodAt(drawn, c.lat(), c.lng());
           tilesOn.current = inside; map.getDiv().classList.toggle('em-world-on', inside);
+          credits.forEach((el) => { el.style.display = z >= GAZETTEER_ZOOM ? '' : 'none'; });
           if (inside && (map.getHeading?.() ?? 0) !== 0) map.setHeading?.(0);
         };
         lockL.push(map.addListener('idle', lock), map.addListener('zoom_changed', lock)); lock();

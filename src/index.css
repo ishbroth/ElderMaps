@@ -1423,3 +1423,6 @@ button { font: inherit; }
 @keyframes em-haze-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes em-haze-drift { from { transform: translate3d(-3%, -2%, 0) scale(1); } to { transform: translate3d(3%, 2%, 0) scale(1.08); } }
 @keyframes em-haze-pulse { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
+
+/* the credit at the lower-left of a Gazetteer neighbourhood: a map marker, so it never grows with the zoom; always this small */
+.em-plotted { transform: translate(5px, -15px); font-size: 8px; letter-spacing: 0.06em; line-height: 1; white-space: nowrap; pointer-events: none; color: #f4ecd2; text-shadow: 0 0 2px #000, 0 0 3px #000, 0 1px 2px rgba(0,0,0,0.9); }
