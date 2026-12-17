@@ -1104,8 +1104,14 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, owns, septims, onBuySty
     // (a U or W stairwell is seen from below on the lower level, and from above, looking down into it, on the upper one: where that picture is painted)
     const name = shape === 'u' ? (W_STYLES.has(rs) ? 'w' : 'u') : climbing ? 'su' : 'sd';
     const [ax, ay] = S(rc.x, rc.y);
-    return <img key={key} className="em-bldg-img" src={`${BASE}house/${rs}/stair-${name}-${back ? 'back' : 'front'}.webp`} alt="" draggable={false}
+    const pic = <img key={key} className="em-bldg-img" src={`${BASE}house/${rs}/stair-${name}-${back ? 'back' : 'front'}.webp`} alt="" draggable={false}
       style={{ left: ax - g.A[0], top: ay - g.A[1], transformOrigin: `${g.A[0]}px ${g.A[1]}px`, transform: `scale(${mirror ? -k : k}, ${k})` }} />;
+    // a "back" picture is painted open on the upper-left edge (the upper-right when it is turned about) and has no wall there: these styles show BOTH back walls like every other stairwell, so the style's own wall is put on that bare edge, behind the stairs
+    if (shape === 'u' && climbing && back && (rs === 'velothi' || rs === 'oblivion' || rs === 'orcish')) {
+      const hall = place(`${BASE}house/${rs}/hallway.webp`, { x: rc.x, y: rc.y, w: CELL, d: CELL }, false);
+      return <Fragment key={key}>{mirror ? hall.rightImg(key + 'wr') : hall.leftImg(key + 'wl')}{pic}</Fragment>;
+    }
+    return pic;
   };
   const capOf = (rc: Rect): [number, number][] => {
     const z = WS * keep;

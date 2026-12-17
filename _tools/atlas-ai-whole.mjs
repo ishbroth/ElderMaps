@@ -1,0 +1,25 @@
+// Paints a whole neighbourhood guide in ONE image-model call (so there are no squares to disagree on tint or building size), at the model's largest output size.
+//   node _tools/atlas-ai-whole.mjs <guide.png> <out.png> <style> [size=4K]        BG='#86bfcb' for a picture with a sea in it
+import fs from 'node:fs';
+import path from 'node:path';
+import sharp from 'sharp';
+import { TOWN } from './atlas-styles.mjs';
+const ROOT = path.resolve(import.meta.dirname, '..');
+const env = Object.fromEntries(fs.readFileSync(path.join(ROOT, '.env.local'), 'utf8').split(/\r?\n/).filter((l) => l.includes('=') && !l.startsWith('#')).map((l) => [l.slice(0, l.indexOf('=')).trim(), l.slice(l.indexOf('=') + 1).trim()]));
+const KEY = process.env.GEMINI_API_KEY || env.GEMINI_API_KEY, model = process.env.GEMINI_MODEL || 'gemini-3-pro-image';
+const [guideF, outF, style = 'hlaalu', size = '4K'] = process.argv.slice(2);
+const hsrc = fs.readFileSync(path.join(ROOT, '_tools', 'gen-house-batch.mjs'), 'utf8');
+const STYLES = new Function('return ' + hsrc.slice(hsrc.indexOf('const STYLES = {') + 'const STYLES = '.length, hsrc.indexOf('\n};', hsrc.indexOf('const STYLES = {')) + 2))();
+const meta = await sharp(guideF).metadata(), W = meta.width, H = meta.height;
+const SIDE = size === '4K' ? 4096 : size === '2K' ? 2048 : 1024;
+const guide = await sharp(guideF).flatten({ background: process.env.BG || '#dccb9f' }).resize(SIDE, SIDE, { fit: 'fill' }).png().toBuffer();
+const refs = await Promise.all(['living', 'hallway'].map(async (n) => (await sharp(path.join(ROOT, 'public', 'house', style, n + '.webp')).flatten({ background: '#202020' }).resize(640, 640, { fit: 'inside' }).png().toBuffer()).toString('base64')));
+const prompt = `The FIRST picture is an exact top-down map guide of a whole neighbourhood of a fantasy city, seen a little from the side: roads, lawns, trees and tall rounded buildings with lit and shaded walls and roofs. Repaint the WHOLE picture EXACTLY: every road, building, tree, lawn and plaza stays precisely where it is, with the same outline, size and height; add nothing, remove nothing, keep all the empty ground empty, and keep every building the same size relative to the others across the whole picture (a building at the edge is as big as the same building would be in the middle; the scale does not change anywhere). One single, consistent painting with the same light, the same colour grade and the same level of detail everywhere, from edge to edge. Paint it in the very style of the OTHER pictures (finished rooms of ${STYLES[style]}), as if the whole town were built in that architecture: ${TOWN[style] ?? ''} Rich painterly high-fantasy video game textures, warm soft lighting, but quasi-realistic and CARTOONY-SOFT with rounded edges, playful app-smooth shapes and only moderate detail (not photographic). The roads are painted worn cobblestone and flagstone with soft edges; the ground is the style's own earth. One consistent warm daylight from the upper left. The picture fills the whole square, with no text, no border, no people, no vehicles, no UI.`;
+const parts = [{ text: prompt }, { inlineData: { mimeType: 'image/png', data: guide.toString('base64') } }, ...refs.map((d) => ({ inlineData: { mimeType: 'image/png', data: d } }))];
+const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${KEY}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ contents: [{ parts }], generationConfig: { responseModalities: ['IMAGE'], imageConfig: { aspectRatio: '1:1', imageSize: size } } }) });
+const j = await r.json(), img = j.candidates?.[0]?.content?.parts?.find((p) => p.inlineData);
+if (!img) { console.log('no image', JSON.stringify(j).slice(0, 300)); process.exit(1); }
+const raw = Buffer.from(img.inlineData.data, 'base64'), m2 = await sharp(raw).metadata();
+console.log('got', m2.width, 'x', m2.height);
+await sharp(raw).resize(W, H, { fit: 'fill', kernel: 'lanczos3' }).png().toFile(outF);
+console.log('wrote', outF, W, 'x', H);
