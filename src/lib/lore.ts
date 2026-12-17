@@ -178,6 +178,7 @@ const NAME_OVERRIDES: Record<string, string> = {
   'Riverside|*': 'Riverskar',
   'Tijuana|*': 'Aldjuana',
   'Dallas|*': 'Dallasus',
+  'Havana|*': 'Kavana',
   'London|*': 'Lunden',
   'Belo Horizonte|*': 'Below Horizon',
   'Madrid|*': 'Madridge',

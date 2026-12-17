@@ -26,15 +26,15 @@ function legsAndClaws(T: THREE, g0: import('three').BufferGeometry, mergeGeometr
   for (const side of [-1, 1]) {
     let minY = 1e9; for (let i = 0; i < pos.count; i++) if (pos.getX(i) * side > 0.02 && pos.getZ(i) > -0.14 && pos.getZ(i) < 0.1 && pos.getY(i) < minY) minY = pos.getY(i);
     let zMin = 1e9, zMax = -1e9, xMin = 1e9, xMax = -1e9, near = -1, nd = 1e9;
-    for (let i = 0; i < pos.count; i++) { const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i); if (x * side > 0.02 && z > -0.14 && z < 0.1 && y < minY + 0.05) { zMin = Math.min(zMin, z); zMax = Math.max(zMax, z); xMin = Math.min(xMin, x); xMax = Math.max(xMax, x); const d = y - minY; if (d < nd) { nd = d; near = i; } } }
+    for (let i = 0; i < pos.count; i++) { const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i); if (x * side > 0.02 && Math.abs(x) < 0.2 && z > -0.14 && z < 0.1 && y < minY + 0.06) { zMin = Math.min(zMin, z); zMax = Math.max(zMax, z); xMin = Math.min(xMin, x); xMax = Math.max(xMax, x); const d = y - minY; if (d < nd) { nd = d; near = i; } } }
     if (near < 0) continue;
     const u0 = uv ? uv.getX(near) : 0.5, v0 = uv ? uv.getY(near) : 0.5, cx = (xMin + xMax) / 2, wid = Math.max(0.03, xMax - xMin);
     // four talons across the front of the foot, curving forward, down and back under, and a dewclaw behind
-    const specs: [number, number, number, number][] = [[-0.36, 1, 0.082, 0.9], [-0.12, 1, 0.095, 1], [0.12, 1, 0.095, 1], [0.36, 1, 0.082, 0.9], [0, -1, 0.06, 0.8]];
+    const specs: [number, number, number, number][] = [[-0.36, 1, 0.048, 0.9], [-0.12, 1, 0.056, 1], [0.12, 1, 0.056, 1], [0.36, 1, 0.048, 0.9], [0, -1, 0.034, 0.8]];
     for (const [fx, dir, len, rr] of specs) {
-      const bx = cx + fx * wid, by = minY + 0.012, bz = dir > 0 ? zMax - 0.012 : zMin + 0.012, r0 = 0.0125 * rr, N = 8, M = 6;
+      const bx = cx + fx * wid * 0.9, by = minY + 0.034, bz = dir > 0 ? zMax - 0.03 : zMin + 0.03, r0 = 0.019 * rr, N = 8, M = 6;   // (rooted well inside the toe, a little up from the sole)
       const P: number[] = [], U: number[] = [], I: number[] = [];
-      const c = (t: number): [number, number, number] => [bx + fx * 0.05 * t * side * 0 + fx * 0.03 * t, by - len * (0.18 * t + 0.82 * t * t), bz + dir * len * 0.62 * t * (1.55 - 1.15 * t)];
+      const c = (t: number): [number, number, number] => [bx + fx * 0.05 * t * side * 0 + fx * 0.03 * t, by - len * (0.3 * t + 0.7 * t * t) - 0.034 * t, bz + dir * len * 0.95 * (1 - (1 - t) * (1 - t)) * (1 - 0.5 * t)];
       for (let a = 0; a <= N; a++) {
         const t = a / N, p = c(t), q = c(Math.min(1, t + 0.02)), q0 = c(Math.max(0, t - 0.02));
         let tx = q[0] - q0[0], ty = q[1] - q0[1], tz = q[2] - q0[2]; const tl = Math.hypot(tx, ty, tz) || 1; tx /= tl; ty /= tl; tz /= tl;
@@ -117,6 +117,7 @@ async function load(): Promise<void> {
     }
     const box = new T.Box3().setFromObject(gltf.scene), sz = box.getSize(new T.Vector3()), c = box.getCenter(new T.Vector3());
     gltf.scene.position.sub(c); const base = 2.2 / Math.max(sz.x, sz.y, sz.z); root.scale.setScalar(base); root.add(gltf.scene);
+    if (import.meta.env.DEV) (window as unknown as { __d3dMeshes?: unknown }).__d3dMeshes = meshes;
     parts = { T, renderer, scene, camera, root, model: gltf.scene, base, SIZE, flap: meshes.map((m) => ({ m, orig: Float32Array.from(m.geometry.attributes.position.array as ArrayLike<number>) })) };
   } catch { failed = true; }
   loading = false;
@@ -272,6 +273,7 @@ function draw3d(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, W: number, H: 
   cur.flap2 += (cur.flap - cur.flap2) * Math.min(1, dt * 9);   // (the elbow and tip follow the shoulder a moment later)
   { const dy = wrap(want.pose.yaw - cur.yaw), lim = (s.mode === 'circle' ? 1.6 : 4) * dt; cur.yaw += Math.max(-lim, Math.min(lim, dy * k)); }
   for (const f of ['pitch', 'roll', 'flap', 'tail', 'neck', 'thrust', 'headYaw', 'scale'] as const) cur[f] += (want.pose[f] - cur[f]) * Math.min(1, dt * (f === 'flap' ? 14 : want.rate));
+  if (import.meta.env.DEV) { const f = (window as unknown as { __d3dForce?: Partial<Pose> }).__d3dForce; if (f) Object.assign(cur, f); }   // (development: hold the dragon in a pose, to look at it)
   render(p, cur, s.element ?? 'fire', time);
   const hgt = g.heightOf(e) * H, D = hgt * (s.mode === 'hover' || s.mode === 'swoop' ? 2.0 : 2.1) * (6.4 / 4.6), x = e.u * W, base = (e.v - e.lift) * H;
   ctx.save();

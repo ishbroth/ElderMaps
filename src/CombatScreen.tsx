@@ -141,6 +141,10 @@ export default function CombatScreen({ enchants, held = '', title, imageUrl, pla
       if (g && c && img) try {
         const vw = viewFor(img.naturalWidth / img.naturalHeight, c.width, c.height);
         g.view = { u0: Math.max(0, -vw.x0 / vw.pw), u1: Math.min(1, (c.width - vw.x0) / vw.pw), v0: Math.max(0, -vw.y0 / vw.ph) };
+        { const L = aimLimits.current, m = 0.03, v1 = Math.min(1, (c.height - vw.y0) / vw.ph);
+          L.u0 = Math.min(0.5, g.view.u0 + m); L.u1 = Math.max(0.5, g.view.u1 - m); L.v0 = Math.min(0.5, g.view.v0 + m + 0.02); L.v1 = Math.max(0.5, v1 - m);
+          const a = padAim.current, u = Math.max(L.u0, Math.min(L.u1, a.u)), v = Math.max(L.v0, Math.min(L.v1, a.v));
+          if (u !== a.u || v !== a.v) { a.u = u; a.v = v; zoomAt.current = { u, v }; g.setAim(u, v); g.move(u, v); } }
         g.update(dt);
         if (shownHp.current < 0) { shownHp.current = g.health; lastHp.current = g.health; }
         { const d = g.health - lastHp.current; lastHp.current = g.health; if (d < 0) shownHp.current = Math.max(0, shownHp.current + d); shownHp.current = Math.min(g.health, shownHp.current + g.maxHealth * 0.5 * dt); }
@@ -160,6 +164,9 @@ export default function CombatScreen({ enchants, held = '', title, imageUrl, pla
   // The thumb pad at the right: a swipe on it moves the blue aiming target (as a track pad: the target moves by the swipe), a tap attacks and a hold charges until it is let go. One pad works every hand:
   // with two hands up one tap strikes with both ("pow, POW", right then left).
   const padAim = useRef({ u: 0.5, v: 0.6 });
+  /** The part of the picture that is on the screen now (the aim never leaves it, in either way up of a phone). */
+  const aimLimits = useRef({ u0: 0.02, u1: 0.98, v0: 0.05, v1: 0.97 });
+  const deskPad = (): boolean => typeof window !== 'undefined' && window.matchMedia('(pointer: fine) and (min-width: 700px)').matches;
   const padFinger = useRef<{ id: number; x: number; y: number } | null>(null);
   const padDown = (e: React.PointerEvent) => {
     if (wheel || padFinger.current) return;
@@ -170,8 +177,11 @@ export default function CombatScreen({ enchants, held = '', title, imageUrl, pla
   const padMove = (e: React.PointerEvent) => {
     const f = padFinger.current; if (!f || f.id !== e.pointerId) return;
     const r = canvas.current?.getBoundingClientRect(); if (!r) return;
-    const a = padAim.current;
-    a.u = Math.max(0.02, Math.min(0.98, a.u + ((e.clientX - f.x) / r.width) * 1.7)); a.v = Math.max(0.05, Math.min(0.97, a.v + ((e.clientY - f.y) / r.height) * 1.7));
+    const a = padAim.current, L = aimLimits.current;
+    // a phone: the swipe is a share of the screen as before; a computer: a share of the PAD's own size, so a sweep across the pad (which the cursor cannot leave) sweeps the target across the picture
+    const pr = (e.currentTarget as Element).getBoundingClientRect(), desk = deskPad();
+    const du = desk ? ((e.clientX - f.x) / pr.width) * 1.25 : ((e.clientX - f.x) / r.width) * 1.7, dv = desk ? ((e.clientY - f.y) / pr.height) * 1.25 : ((e.clientY - f.y) / r.height) * 1.7;
+    a.u = Math.max(L.u0, Math.min(L.u1, a.u + du)); a.v = Math.max(L.v0, Math.min(L.v1, a.v + dv));
     f.x = e.clientX; f.y = e.clientY;
     zoomAt.current = { u: a.u, v: a.v };
     const gg = game.current; if (gg) { gg.setAim(a.u, a.v); gg.move(a.u, a.v); }

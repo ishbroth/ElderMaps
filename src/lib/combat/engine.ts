@@ -589,7 +589,8 @@ export class Game {
       // now and then it breathes fire or frost down onto the city, for show
       if (s.far) { s.far.t += dt; if (s.far.t >= 2.8) { s.far = null; s.nextFar = s.t + 1.5 + this.random() * 2; } }
       else if (((s.t >= (s.nextFar ?? 1.2) && s.next - s.t > 2.6) || s.owed) && Math.abs(Math.cos(s.ph)) > 0.9) { s.far = { kind: s.element ?? 'fire', t: 0 }; s.owed = false; }
-      if (s.t >= s.next && !s.far && (Math.cos(s.ph) < -0.55 || s.t >= s.next + 5)) { s.mode = 'swoop'; s.t = 0; s.far = null; s.p0 = e.p; s.dv = e.v - (s.baseV + (0.84 - s.baseV) * ((e.p - 0.12) / 0.74)); }
+      // it leaves the ring for the attack at the side where the ring itself is turning it toward you (its heading there is already toward the player), never from the far side with its back to you, so it never has to spin round
+      if (s.t >= s.next && !s.far && (Math.sin(s.ph) * (Math.sign(s.vel ?? s.dir ?? 1) || 1) < -0.82 || s.t >= s.next + 16)) { s.mode = 'swoop'; s.t = 0; s.far = null; s.p0 = e.p; s.dv = e.v - (s.baseV + (0.84 - s.baseV) * ((e.p - 0.12) / 0.74)); }
     } else if (s.mode === 'swoop') {
       e.p = Math.min(0.86, e.p + dt / 3);
       e.u += (0.5 - e.u) * Math.min(1, dt * 2.2);
