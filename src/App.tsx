@@ -1289,11 +1289,12 @@ export default function App() {
         const drawn = ownedHoods.filter((h) => h.dir);
         const lock = () => {
           const z = map.getZoom() ?? 0, c = map.getCenter(), inside = !!c && z >= GAZETTEER_ZOOM && !!hoodAt(drawn, c.lat(), c.lng());
-          tilesOn.current = inside; map.getDiv().classList.toggle('em-world-on', inside);
+          const was = tilesOn.current; tilesOn.current = inside; map.getDiv().classList.toggle('em-world-on', inside);
+          if (was !== inside && tripRef.current) window.setTimeout(() => navSettleRef.current?.(), 0);   // (over a neighbourhood of one's own the turned, heading-up map turns back to north; off it, it turns up again)
           credits.forEach((el) => { el.style.display = z >= GAZETTEER_ZOOM ? '' : 'none'; });
           if (inside && (map.getHeading?.() ?? 0) !== 0) map.setHeading?.(0);
         };
-        lockL.push(map.addListener('idle', lock), map.addListener('zoom_changed', lock)); lock();
+        lockL.push(map.addListener('idle', lock), map.addListener('zoom_changed', lock), map.addListener('center_changed', lock)); lock();
       });
     }
     const province = world.provinceOfSpot('', m.lat, m.lng, m.country);
@@ -1377,6 +1378,7 @@ export default function App() {
     map.data.setStyle(() => ({ visible: false, clickable: false }));
   };
   /** What follows the map's level: the fog beyond the road (inside a city whose Town Atlas is not owned), and the turned, heading-up layer (city map, once the overview is over). */
+  const navSettleRef = useRef<(() => void) | null>(null);
   const navSettle = () => {
     const map = mapRef.current, box = rotBox.current;
     if (!map || !box || !tripRef.current) return;
@@ -1395,6 +1397,7 @@ export default function App() {
       window.setTimeout(() => { google.maps.event.trigger(map, 'resize'); const p = riderPos.current; if (p) map.setCenter(p); drawFog(); }, 80);
     }
   };
+  navSettleRef.current = navSettle;
   /** The map turns so the way ahead is straight up the screen, and the fog's clear path is cut along the road ahead of the rider. */
   const aimMap = (pos: LatLng, goingTo?: number) => {
     riderPos.current = pos;
