@@ -62,12 +62,22 @@ type Pick = ['back' | 'front', boolean];
 const SPIRAL_BOTTOM_BY_HAND: Record<string, Record<Face, Pick>> = {
   velothi: { l: ['back', false], f: ['back', false], r: ['front', true], b: ['front', true] },
   // (Orcish: the picture that was on the upper-right (the back one, turned about) goes to the upper-left and lower-left; the lower-right's keeps the lower-right and upper-right)
-  orcish: { l: ['back', true], f: ['back', true], r: ['front', false], b: ['front', false] },
+  // (Orcish, turned again: the left sides' picture to the right sides and the right sides' to the left)
+  orcish: { l: ['front', false], f: ['front', false], r: ['back', true], b: ['back', true] },
+  // (Redguard and Altmer: the left sides' picture goes to the right sides, and the right sides' to the left)
+  redguard: { l: ['front', false], f: ['front', false], r: ['front', true], b: ['front', true] },
+  altmer: { l: ['front', false], f: ['front', false], r: ['front', true], b: ['front', true] },
+  // (Oblivion: each left side swaps with the right side across from it)
+  oblivion: { l: ['back', true], b: ['back', false], f: ['front', false], r: ['front', true] },
   // (Nordic: the picture the left sides had goes to the right sides, and the right sides' to the left)
   nordic: { l: ['front', true], f: ['front', true], r: ['front', false], b: ['front', false] },
 };
 /** The same for the stairwell tops (Telvanni: the picture of the upper-right goes to the upper-left and lower-left, the lower-right's to the lower-right and upper-right). */
-const SPIRAL_TOP_BY_HAND: Record<string, Record<Face, Pick>> = { telvanni: { l: ['back', false], f: ['back', false], r: ['front', false], b: ['front', false] } };
+const SPIRAL_TOP_BY_HAND: Record<string, Record<Face, Pick>> = {
+  telvanni: { l: ['back', false], f: ['back', false], r: ['front', false], b: ['front', false] },
+  // (Khajiit: the picture of the upper-right goes to both the right and the left lower sides, and the other way round)
+  khajiit: { l: ['front', true], f: ['front', true], r: ['front', false], b: ['front', false] },
+};
 const SPIRAL_LOWER_SWAP = new Set(['nordic', 'imperial', 'hlaalu', 'altmer', 'breton', 'dwarven', 'redguard', 'khajiit', 'argonian', 'telvanni', 'bosmer']);
 const FACE_RING: Face[] = ['l', 'b', 'r', 'f'];   // (upper-left, upper-right, lower-right, lower-left, as the stairwell's open side)
 const W_STYLES = new Set(['telvanni', 'altmer', 'imperial', 'bosmer', 'breton', 'dwarven', 'nordic', 'hlaalu', 'redoran', 'orcish', 'redguard', 'khajiit', 'velothi', 'oblivion', 'argonian']);
