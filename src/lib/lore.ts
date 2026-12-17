@@ -399,6 +399,39 @@ export function loreName(realIn: string, province: ProvinceId, at?: { lat: numbe
   return out.charAt(0).toUpperCase() + out.slice(1);
 }
 
+/** The words each family of lands has for a stretch of open country, used for 'Park': a knoll, a meadow, a lea, a marsh, grasslands, plains, a moor ... */
+export type LandGroup = 'nord' | 'ash' | 'orc' | 'desert' | 'cat' | 'wood' | 'bret' | 'alt' | 'marsh' | 'imp';
+export const LAND_GROUP: Record<string, LandGroup> = {
+  skyrim: 'nord', solstheim: 'nord', atmora: 'nord', shivering: 'imp', highrock: 'bret', cyrodiil: 'imp', telvanni: 'ash', redoran: 'ash', hlaalu: 'ash', velothi: 'ash', morrowind: 'ash',
+  hammerfell: 'desert', elsweyr: 'cat', valenwood: 'wood', orsinium: 'orc', summerset: 'alt', blackmarsh: 'marsh',
+};
+const PARK_WORDS: Record<LandGroup, string[]> = {
+  imp: ['Meadow', 'Lea', 'Knoll', 'Grasslands', 'Plains', 'Marsh', 'Heath', 'Dale', 'Weald'],
+  nord: ['Moor', 'Heath', 'Downs', 'Barrens', 'Knoll', 'Plains', 'Wilds', 'Meadow'],
+  ash: ['Wastes', 'Flats', 'Plains', 'Barrens', 'Marsh', 'Moor', 'Knoll'],
+  orc: ['Barrens', 'Moor', 'Plains', 'Knoll', 'Wilds', 'Heath'],
+  desert: ['Savannah', 'Plains', 'Grasslands', 'Flats', 'Meadow', 'Knoll'],
+  cat: ['Savannah', 'Plains', 'Grasslands', 'Scrub', 'Meadow', 'Lea'],
+  wood: ['Weald', 'Meadow', 'Glade', 'Lea', 'Wilds', 'Marsh', 'Grasslands'],
+  bret: ['Lea', 'Meadow', 'Moor', 'Heath', 'Dale', 'Knoll', 'Downs', 'Glen'],
+  alt: ['Meadow', 'Lea', 'Grasslands', 'Plains', 'Knoll', 'Dale'],
+  marsh: ['Marsh', 'Swamp', 'Fen', 'Bog', 'Meadow', 'Lea'],
+};
+const PARK_KIND = /\s+((national|state|provincial|regional|county|city|municipal|nature|natural|country|marine|forest|wildlife|historical?|heritage|public|urban|memorial|archaeological|biosphere|game|conservation|protected|recreation)\s+)*(park|parks|reserve|preserve|wilderness|refuge|recreation area|conservation area|national monument|natural monument|historic site|historical site|nature reserve|game reserve|forest reserve|national forest)\b.*$/i;
+const PARK_HEAD = /^(national|state|provincial|regional|county|city|municipal)\s+(park|reserve)\s+(of|de|du|di)?\s*/i;
+/** A park, reserve, preserve or national monument is told as an open country of the land (Yellowstone National Park -> Yellowstone Moor), and what trails after it ('and', a comma, a plus) is cut off. */
+export function parkWords(real: string, province: ProvinceId): string {
+  let s = real.replace(/\s*\([^)]*\)/g, '').trim();
+  s = s.replace(PARK_HEAD, '').trim() || s;
+  const m = PARK_KIND.exec(s);
+  const bare = /^(.+?)\s+park$/i.exec(s);
+  if (!m && !bare) return s === real ? real : s;
+  const head = (m ? s.slice(0, m.index) : bare![1]).split(/\s*(?:,|\+|;|\s-\s|\sand\s|\s&\s)\s*/i)[0].replace(/\s+(and|&|of|de|du)$/i, '').trim();
+  if (!head || /^(the)$/i.test(head)) return real;
+  const list = PARK_WORDS[LAND_GROUP[province] ?? 'imp'];
+  return `${head} ${list[hash(real) % list.length]}`;
+}
+
 /** The word each natural or ruined place kind goes by, and the words that already say it (no pattern of characters is needed: the words of a name are compared one by one). */
 const WILD_WORD: Record<string, [string, string[]]> = {
   cave: ['Cave', ['cave', 'caves', 'cavern', 'caverns', 'grotto', 'hole', 'tunnel']],
@@ -423,7 +456,8 @@ const key = (w: string): string => w.toLowerCase().split('.').join('').split(','
 const once = (s: string): string => { const out: string[] = []; for (const w of words(s)) if (!out.length || key(out[out.length - 1]) !== key(w)) out.push(w); return out.join(' '); };
 
 /** The name of a natural or ruined place (a cave, falls, ruin, spring, pass, fort, mill, keep...): it says what it is once (its own word for it is kept, and added only if the name has none, so never "Havasu Falls Falls"). A name already made of plain old words is left just as it is (Ash Cave); a proper name from the real world (Havasu) is touched lightly with an ending of the land (Havasium Falls). It is not given a town's name (no 'Fort Ash', no 'Cavefort'). */
-export function wildName(real: string, kind: string, province: ProvinceId, at?: { lat: number; lng: number }): string {
+export function wildName(realIn: string, kind: string, province: ProvinceId, at?: { lat: number; lng: number }): string {
+  const real = parkWords(realIn, province);
   if (['peak', 'volcano', 'glacier', 'grove'].includes(kind)) return real;
   const w = WILD_WORD[kind];
   if (!w) return loreName(real, province, at);

@@ -4,7 +4,7 @@
 //     (a falconry field, a longhouse, a star-watch tower, an arena, a waystation ...), one of several, by the land and the name;
 //  3. the noise (Comic-Con, International, Regional ...) is dropped, and a name left over (Marshall) is touched into the land's tongue (Marshallus).
 
-import { KNOWN_PLACES, NAME_OVERRIDES, hash, loreName, saintWords, type ProvinceId } from './lore';
+import { KNOWN_PLACES, NAME_OVERRIDES, hash, loreName, parkWords, saintWords, type ProvinceId } from './lore';
 
 type Group = 'nord' | 'ash' | 'orc' | 'desert' | 'cat' | 'wood' | 'bret' | 'alt' | 'marsh' | 'imp';
 const GROUP: Record<ProvinceId, Group> = {
@@ -56,7 +56,7 @@ const once = (s: string): string => { const o: string[] = []; for (const w of s.
 
 /** What a landmark of a city is called in the realm. (`metroReal` is the city's real name; the name is left as it is when it has nothing modern in it.) */
 export function landmarkName(real: string, metroReal: string, province: ProvinceId, at?: { lat: number; lng: number }): string {
-  let s = real.replace(/\s*\([^)]*\)/g, '').trim();
+  let s = parkWords(real, province);   // (a park, a national park, a reserve ... is open country of the land: a knoll, a meadow, a lea, a marsh, grasslands ...)
   if (!s) return real;
   // the city's own name first (it may be written with Saint / San / New in it), then any other known city
   let found = false;
