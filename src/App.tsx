@@ -1547,12 +1547,12 @@ export default function App() {
     if (!trip) { riderMode.current = 'ride'; return; }
     if (!el) return;
     const want: 'ride' | 'walk' = trip.walking ? 'walk' : 'ride';
-    if (riderMode.current === want) return;
+    if (riderMode.current === want) { if (!el.dataset.mode) el.dataset.mode = want; return; } // a new marker (after a re-route) starts in the right way of travelling
     riderMode.current = want;
     window.clearTimeout(riderTimer.current);
     el.dataset.mode = want === 'walk' ? 'dismount' : 'mount';
     riderTimer.current = window.setTimeout(() => { el.dataset.mode = want; }, 1450);
-  }, [trip?.walking, !!trip]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [trip?.walking, !!trip, trip?.route]); // eslint-disable-line react-hooks/exhaustive-deps
   /** The walking man: on foot instead of riding (and back): the road is asked for again, the other way of travelling, from where the rider is. */
   const toggleWalking = async () => {
     const t = tripRef.current;
@@ -1654,6 +1654,7 @@ export default function App() {
     const meEl = document.createElement('div');
     meEl.className = 'em-rider';
     meEl.innerHTML = `<div class="em-rider-body">${riderSvg()}</div>`;
+    meEl.dataset.mode = riderMode.current;
     riderEl.current = meEl;
     lastHere.current = null;
     faceRider(route.path.length > 1 ? bearingBetween(route.path[0], route.path[Math.min(8, route.path.length - 1)]) : 0);
@@ -2007,7 +2008,7 @@ export default function App() {
             <div className="em-nav-buttons">
               {voiceAvailable() && <VoiceButton on={voiceOn} onToggle={() => { setVoiceEnabled(!voiceOn); setVoiceOn(!voiceOn); }} onNote={say} signedIn={!!account.session} septims={account.septims} onNeedsAccount={() => setAccountOpen(true)} onSpent={() => void account.refresh()} />}
               <button type="button" className={'em-btn em-nav-walk' + (trip.walking ? ' on' : ' em-btn-ghost')} onClick={() => void toggleWalking()} aria-pressed={!!trip.walking} aria-label={trip.walking ? 'Back to riding directions' : 'Walking directions'} title={trip.walking ? 'Walking directions' : 'Riding directions'}>
-                <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="13.5" cy="4.2" r="1.9" fill="currentColor" /><path d="M12.6 8.6 11 14.2M12.6 9.6 9.2 12.4M12.8 9.6l3.6 2.4M11 14.2l-3 7M11 14.2l3.4 3.2.8 4" /></svg>
+                {trip.walking ? <HorseRider className="em-embark-icon" /> : <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><circle cx="13.5" cy="4.2" r="1.9" fill="currentColor" /><path d="M12.6 8.6 11 14.2M12.6 9.6 9.2 12.4M12.8 9.6l3.6 2.4M11 14.2l-3 7M11 14.2l3.4 3.2.8 4" /></svg>}
               </button>
               {!trip.gps && <button type="button" className="em-btn em-btn-ghost" onClick={nextStep}>NEXT</button>}
               <button type="button" className={'em-btn' + (arrivedUi ? ' em-nav-arrived' : '')} onClick={endEarly}>{arrivedUi ? 'ARRIVED' : 'END'}</button>

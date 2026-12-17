@@ -38,13 +38,13 @@ export interface RoadVoice {
 }
 export const ROAD_VOICES: RoadVoice[] = [
   { id: 'imperial', name: 'IMPERIAL', pitch: 0.98, rate: 1.1, free: true, lang: /en-GB/i, gender: 'm', blurb: 'a brisk, cheerful Cyrodiilic guide' },
-  { id: 'nord', name: 'NORD', pitch: 0.5, rate: 0.9, free: false, lang: /en-US/i, gender: 'm', prefer: /\b(aaron|evan|nathan|tom|alex|fred|lee|arthur)\b/i, blurb: 'a big, booming, plain-spoken northern voice' },
+  { id: 'nord', name: 'NORD', pitch: 0.66, rate: 0.86, free: false, lang: /en-(GB|IE)/i, gender: 'm', accent: /^(nb|no|nn|sv|da|is|fi)(-|$)/i, blurb: 'a big, gruff, slow northern voice, with a Scandinavian ring where the phone has one' },
   { id: 'breton', name: 'BRETON', pitch: 1.0, rate: 0.95, free: false, lang: /en-(IE|GB)/i, gender: 'f', blurb: 'a lilting, courtly voice' },
   { id: 'redguard', name: 'REDGUARD', pitch: 0.7, rate: 1.0, free: false, lang: /en-US/i, gender: 'm', prefer: /\b(reed|eddy|aaron|evan|nathan)\b/i, blurb: 'a warm, swift, rhythmic voice' },
   { id: 'dunmer', name: 'DUNMER', pitch: 0.62, rate: 0.8, free: false, lang: /en-(ZA|IE)/i, gender: 'm', blurb: 'a dry, grim ash-land rasp' },
   { id: 'altmer', name: 'ALTMER', pitch: 1.4, rate: 0.76, free: false, lang: /en-GB/i, gender: 'f', layer: 'shimmer', blurb: 'a high, dreamy, angelic golden voice' },
   { id: 'bosmer', name: 'BOSMER', pitch: 1.1, rate: 1.1, free: false, lang: /en-(AU|NZ)/i, gender: 'f', blurb: 'a quick, playful forest voice' },
-  { id: 'orsimer', name: 'ORSIMER', pitch: 0, rate: 0.6, free: false, lang: /en-US|en-ZA/i, gender: 'm', layer: 'growl', prefer: /\b(ralph|bad news|fred|albert|bruce|rocko)\b/i, blurb: 'a deep, booming, growling voice' },
+  { id: 'orsimer', name: 'ORSIMER', pitch: 0.45, rate: 0.66, free: false, lang: /en-US|en-ZA|en-AU/i, gender: 'm', layer: 'growl', accent: /^(ru|de|pl|cs|uk|ro|bg)(-|$)/i, blurb: 'a harsh, deep, slow, growling voice, with the rasp of a guttural tongue where the phone has one' },
   { id: 'khajiit', name: 'KHAJIIT', pitch: 0.55, rate: 0.84, free: false, lang: /en-US|en-ZA/i, gender: 'm', layer: 'purr', blurb: 'a smooth voice with a low purr now and then' },
   { id: 'argonian', name: 'ARGONIAN', pitch: 0.28, rate: 0.7, free: false, lang: /en-US|en-ZA/i, gender: 'm', layer: 'hiss', blurb: 'a low, slow voice that hisses at the end of its words' },
 ];

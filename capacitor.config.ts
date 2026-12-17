@@ -17,9 +17,7 @@ const config: CapacitorConfig = {
     useLegacyBridge: true,
   },
   plugins: {
-    // web requests go through the phone's own networking: Android throttles the web view's requests after five minutes in the background, and the
-    // discoveries found while the phone is in a pocket have to reach the server
-    CapacitorHttp: { enabled: true },
+    // (CapacitorHttp stays OFF: it sends every web request through the phone's own networking WITHOUT the web address the Google key is limited to, and Google's address suggestions then refuse to answer)
     LocalNotifications: { iconColor: '#c9a24a' },
     SplashScreen: { launchAutoHide: false, backgroundColor: '#000000', showSpinner: false },
   },
