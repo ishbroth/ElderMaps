@@ -1,27 +1,38 @@
 {
- "us-ca-san-diego": [],
+ "us-ca-san-diego": [
+  {
+   "id": "downtown",
+   "name": "Downtown San Diego",
+   "south": 32.7101,
+   "west": -117.17593,
+   "north": 32.72132,
+   "east": -117.16258,
+   "style": "hlaalu",
+   "dir": "us-ca-san-diego-downtown"
+  }
+ ],
  "us-wa-seattle": [
   {
    "id": "downtown",
    "name": "Downtown Seattle",
-   "south": 47.599,
-   "west": -122.351,
-   "north": 47.6215,
-   "east": -122.32,
-   "dir": "us-wa-seattle-downtown",
-   "style": "telvanni"
+   "south": 47.60392,
+   "west": -122.35028,
+   "north": 47.61514,
+   "east": -122.33363,
+   "style": "telvanni",
+   "dir": "us-wa-seattle-downtown"
   }
  ],
  "us-fl-miami": [
   {
    "id": "downtown",
    "name": "Downtown Miami",
-   "south": 25.76035,
-   "west": -80.20912,
-   "north": 25.78819,
-   "east": -80.1782,
-   "dir": "us-fl-miami-downtown",
-   "style": "argonian"
+   "south": 25.76515,
+   "west": -80.20025,
+   "north": 25.77638,
+   "east": -80.18778,
+   "style": "argonian",
+   "dir": "us-fl-miami-downtown"
   }
  ],
  "us-ny-new-york-city": [
@@ -50,12 +61,12 @@
   {
    "id": "downtown",
    "name": "Downtown Los Angeles",
-   "south": 34.03831,
-   "west": -118.26049,
-   "north": 34.06615,
-   "east": -118.22687,
-   "dir": "us-ca-los-angeles-downtown",
-   "style": "velothi"
+   "south": 34.04239,
+   "west": -118.25888,
+   "north": 34.05361,
+   "east": -118.24532,
+   "style": "velothi",
+   "dir": "us-ca-los-angeles-downtown"
   }
  ],
  "us-il-chicago": [
@@ -68,6 +79,30 @@
    "east": -87.6237,
    "dir": "us-il-chicago-downtown",
    "style": "imperial"
+  }
+ ],
+ "us-ma-boston": [
+  {
+   "id": "downtown",
+   "name": "Downtown Boston",
+   "south": 42.3533,
+   "west": -71.0675,
+   "north": 42.3645,
+   "east": -71.0527,
+   "style": "imperial",
+   "dir": "us-ma-boston-downtown"
+  }
+ ],
+ "us-dc-washington": [
+  {
+   "id": "downtown",
+   "name": "Downtown Washington",
+   "south": 38.8905,
+   "west": -77.04,
+   "north": 38.9017,
+   "east": -77.0252,
+   "style": "imperial",
+   "dir": "us-dc-washington-downtown"
   }
  ]
 }
