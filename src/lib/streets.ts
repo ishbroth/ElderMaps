@@ -40,7 +40,7 @@ function shade(hex: string, f: number): string {
 }
 
 /** A small tile of road surface, made once, that the road is painted with (stones, ruts, ash, sand or mud). */
-function surfaceTile(pattern: Pattern, kit: RoadKit): HTMLCanvasElement {
+export function surfaceTile(pattern: Pattern, kit: RoadKit): HTMLCanvasElement {
   const S = 48;
   const c = document.createElement('canvas'); c.width = c.height = S;
   const g = c.getContext('2d') as CanvasRenderingContext2D;
@@ -48,17 +48,47 @@ function surfaceTile(pattern: Pattern, kit: RoadKit): HTMLCanvasElement {
   let seed = 7; const r = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
   const dark = shade(kit.roadFill, 0.68), mid = shade(kit.roadFill, 0.86), light = shade(kit.roadFill, 1.18);
   if (pattern === 'cobble') {
-    // rows of rounded stones, each a little different, with dark joints
-    const rows = 6, h = S / rows;
-    for (let y = 0; y < rows; y++) {
-      const n = 5 + (y % 2), w = S / n, off = y % 2 ? w / 2 : 0;
-      for (let i = -1; i <= n; i++) {
-        const x = i * w + off + (r() - 0.5) * 2, cy = y * h;
-        g.fillStyle = r() > 0.5 ? light : mid;
-        g.strokeStyle = dark; g.lineWidth = 1.3;
-        g.beginPath(); g.roundRect(x + 1, cy + 1, w - 2, h - 2, 3); g.fill(); g.stroke();
+    // set stones, each its own: a dark joint of packed grit between them, irregular rounded blocks in staggered courses (every stone a different size, tint and outline), a lit upper-left edge and a shaded lower-right one, grain, a few chips and cracks, and moss in the joints. Everything wraps round the tile's edges so it repeats without a seam.
+    const T = 96;
+    c.width = c.height = T; g.fillStyle = shade(kit.roadFill, 0.46); g.fillRect(0, 0, T, T);
+    for (let i = 0; i < 260; i++) { g.fillStyle = r() > 0.5 ? shade(kit.roadFill, 0.36) : shade(kit.roadFill, 0.6); g.globalAlpha = 0.5; g.fillRect(r() * T, r() * T, 1, 1); }
+    g.globalAlpha = 1;
+    const tints = [0.78, 0.86, 0.94, 1.02, 1.1, 1.18], rows = 7, rh = T / rows;
+    const stone = (x: number, y: number, w: number, h: number): void => {
+      // an irregular rounded outline: eight points pushed in and out a little
+      const cx = x + w / 2, cy = y + h / 2, pts: [number, number][] = [];
+      for (let k = 0; k < 10; k++) { const an = (k / 10) * Math.PI * 2, sq = 0.5 + 0.12 * Math.sign(Math.cos(an)) * 0 ; const ex = Math.cos(an), ey = Math.sin(an); const kx = Math.sign(ex) * Math.pow(Math.abs(ex), 0.6), ky = Math.sign(ey) * Math.pow(Math.abs(ey), 0.6); const j = 0.9 + r() * 0.16; pts.push([cx + kx * w * sq * j, cy + ky * h * sq * j]); }
+      const path = (): void => { g.beginPath(); pts.forEach((p, k) => { const q = pts[(k + 1) % pts.length], m: [number, number] = [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2]; if (k === 0) g.moveTo((pts[pts.length - 1][0] + p[0]) / 2, (pts[pts.length - 1][1] + p[1]) / 2); g.quadraticCurveTo(p[0], p[1], m[0], m[1]); }); g.closePath(); };
+      const base = shade(kit.roadFill, tints[Math.floor(r() * tints.length)] * (0.94 + r() * 0.1));
+      // a soft shadow under the stone, then its body with a light-to-dark gradient from the upper left
+      g.save(); g.translate(1.1, 1.3); path(); g.fillStyle = 'rgba(0,0,0,0.5)'; g.fill(); g.restore();
+      path(); const gr = g.createLinearGradient(x, y, x + w, y + h); gr.addColorStop(0, shade(kit.roadFill, 1.34)); gr.addColorStop(0.4, base); gr.addColorStop(1, shade(kit.roadFill, 0.7)); g.fillStyle = gr; g.fill();
+      g.save(); path(); g.clip();
+      // grain
+      for (let k = 0; k < 16; k++) { g.fillStyle = r() > 0.5 ? 'rgba(255,255,240,0.18)' : 'rgba(0,0,0,0.2)'; g.fillRect(x + r() * w, y + r() * h, 1 + r(), 1); }
+      // a crack on some, a pale chip on others
+      if (r() < 0.2) { g.strokeStyle = 'rgba(0,0,0,0.4)'; g.lineWidth = 0.7; g.beginPath(); const sx = x + w * (0.2 + r() * 0.6), sy = y + h * 0.1; g.moveTo(sx, sy); g.lineTo(sx + (r() - 0.5) * w * 0.4, sy + h * 0.4); g.lineTo(sx + (r() - 0.5) * w * 0.5, y + h * 0.9); g.stroke(); }
+      if (r() < 0.25) { g.fillStyle = 'rgba(255,250,230,0.3)'; g.beginPath(); g.ellipse(x + w * (0.25 + r() * 0.5), y + h * (0.25 + r() * 0.4), w * 0.1, h * 0.07, r() * 3, 0, Math.PI * 2); g.fill(); }
+      g.restore();
+      // the rim: lit on the upper left, dark on the lower right
+      path(); g.lineWidth = 0.9; const rim = g.createLinearGradient(x, y, x + w, y + h); rim.addColorStop(0, 'rgba(255,255,235,0.55)'); rim.addColorStop(0.5, 'rgba(0,0,0,0.1)'); rim.addColorStop(1, 'rgba(0,0,0,0.6)'); g.strokeStyle = rim; g.stroke();
+    };
+    // courses of stones, staggered; every course a slightly different height and every stone a different width
+    let y = 0;
+    for (let row = 0; row < rows; row++) {
+      const h = rh * (0.88 + r() * 0.24), n = 5 + Math.floor(r() * 2); let x = -r() * 10;
+      const widths: number[] = []; let tot = 0; for (let i = 0; i < n + 1; i++) { const w = 0.7 + r() * 0.6; widths.push(w); tot += w; }
+      const k = (T + 0) / (tot - widths[n]); // the first n stones fill the tile exactly
+      for (let i = 0; i < n; i++) {
+        const w = widths[i] * k, sh = h * (0.9 + r() * 0.15);
+        for (const dx of [-T, 0, T]) for (const dy of [-T, 0, T]) { const px = x + dx, py = y + dy; if (px < T && px + w > 0 && py < T && py + sh > 0) stone(px + 1.1, py + 1.1, w - 2.2, sh - 2.2); }
+        x += w;
       }
+      y += rh;
     }
+    // moss and weeds in the joints
+    for (let i = 0; i < 40; i++) { g.fillStyle = 'rgba(70,95,40,' + (0.1 + r() * 0.18).toFixed(2) + ')'; g.beginPath(); g.arc(r() * T, r() * T, 0.8 + r() * 1.6, 0, Math.PI * 2); g.fill(); }
+    return c;
   } else {
     // speckle: pebbles and grit, heavier for dirt, mud and ash; sand is fine and pale
     const count = pattern === 'sand' ? 220 : 160;

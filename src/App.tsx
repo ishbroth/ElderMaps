@@ -1071,7 +1071,8 @@ export default function App() {
     }, 200);
     return () => { window.clearInterval(t); ro?.disconnect(); };
   }, [trip]);
-  const atlasOffer = !!local && !!fogMetro.current && fogOpen && !!hoodNow?.dir && !legendsOwned.has(hoodKey(fogMetro.current.id, hoodNow));
+  const atlasOffer = !!local && !!fogMetro.current && fogOpen && !!hoodNow; // (the banner stays up over the whole city map as it is panned; only the name of the neighbourhood changes)
+  const hoodOwned = !!hoodNow && !!fogMetro.current && legendsOwned.has(hoodKey(fogMetro.current.id, hoodNow));
   const GATE_NOTE = 'A HAZE OF SMOKE AND ASH CLOUDS THIS CITY. SLAY THE DRAGON AT THE GATES, OR MOUNT YOUR STEED AND LET THE VOICE OF THE QUEST GUIDE YOU TO THIS LOCATION.';
   const NAV_NOTE = GATE_NOTE;
   const flashNote = (text: string) => { if (fogOpenRef.current) return; const now = Date.now(); if (now - fogCtx.current.lastNote > 3500) { fogCtx.current.lastNote = now; say(text); } };
@@ -1886,7 +1887,7 @@ export default function App() {
           <button type="button" aria-label="Zoom out" onClick={() => { const m = mapRef.current; if (m) m.setZoom(Math.max(3, (m.getZoom() ?? 5) - 1)); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16" /></svg></button>
         </div>
         {atlasOffer && fogMetro.current && (
-          <div className="em-fog-note"><span>VIEW THE GAZETTEER FOR {hoodNow ? hoodNow.name.toUpperCase() : 'THIS VILLAGE'}!</span><button type="button" className="em-btn em-legend-buy" onClick={() => { const m = fogMetro.current; if (m && hoodNow) { setLegendHood(hoodNow); setLegend(m); } }}><span>GLANCE</span></button></div>
+          <div className="em-fog-note"><span>{hoodOwned ? 'THE GAZETTEER FOR ' : 'VIEW THE GAZETTEER FOR '}{hoodNow ? hoodNow.name.toUpperCase() : 'THIS VILLAGE'}{hoodOwned ? ' IS YOURS' : '!'}</span>{!hoodOwned && <button type="button" className="em-btn em-legend-buy" onClick={() => { const m = fogMetro.current; if (m && hoodNow) { setLegendHood(hoodNow); setLegend(m); } }}><span>GLANCE</span></button>}</div>
         )}
         {ready && world && <TintLayer map={mapRef.current} world={world} look={look} styleMap={styleMap} hold={hold} />}
         {!trip && <HoldsButton hold={hold} onHold={setHold} word={local ? 'Districts' : 'Holds'} />}
