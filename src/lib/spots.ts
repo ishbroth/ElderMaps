@@ -1,6 +1,7 @@
 // A discovered place is remembered by its id; this turns an id back into a mark the map can open (the same marks the map draws).
 
 import type { Spot } from '../App';
+import { landmarkName } from './placeNames';
 import { settlementPic, wildPic } from './glyphsMore';
 import { KIND_TITLE, loreName, wildName } from './lore';
 import type { World } from './world';
@@ -42,7 +43,7 @@ export function spotById(world: World, id: string): Spot | null {
     const k = world.keys[metroId]?.find((x) => x[0] === name);
     if (!m || !k) return null;
     const province = world.provinceOfSpot('', m.lat, m.lng, m.country);
-    return { id, kind: k[3], real: k[0], name: k[3] === 'keep' ? `${loreName(m.name, province)} Keep` : k[0], province, lat: k[1], lng: k[2], fame: k[5], note: k[3] === 'landmark' ? k[4] : `Round ${loreName(m.name, province)}` };
+    return { id, kind: k[3], real: k[0], name: k[3] === 'keep' ? `${loreName(m.name, province)} Keep` : landmarkName(k[0], m.name, province, { lat: k[1], lng: k[2] }), province, lat: k[1], lng: k[2], fame: k[5], note: k[3] === 'landmark' ? k[4] : `Round ${loreName(m.name, province)}` };
   }
   return null;
 }

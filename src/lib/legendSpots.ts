@@ -2,6 +2,7 @@
 // (The same marks the large map has, plus the glimpsed addresses.)
 
 import type { Spot } from '../App';
+import { landmarkName } from './placeNames';
 import { settlementPic, wildPic } from './glyphsMore';
 import { loreName, wildName, type ProvinceId } from './lore';
 import { legendPlaces } from './townLegend';
@@ -25,7 +26,7 @@ export function legendBaseSpots(world: World, metro: Metro, province: ProvinceId
   }
   for (const [name, lat, lng, kind, category, fame] of world.keys[metro.id] ?? []) {
     if (kind === 'town') continue;
-    out.push({ id: `k:${metro.id}:${name}`, kind, real: name, name: kind === 'keep' ? `${loreName(metro.name, province)} Keep` : name, province, lat, lng, fame, note: kind === 'landmark' ? category : `Round ${loreName(metro.name, province)}` });
+    out.push({ id: `k:${metro.id}:${name}`, kind, real: name, name: kind === 'keep' ? `${loreName(metro.name, province)} Keep` : landmarkName(name, metro.name, province, { lat, lng }), province, lat, lng, fame, note: kind === 'landmark' ? category : `Round ${loreName(metro.name, province)}` });
   }
   return out;
 }

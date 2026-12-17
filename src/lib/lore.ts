@@ -109,7 +109,7 @@ export function provinceOf(iso3: string, continent: string, subregion: string): 
 export interface CountryBox { province: ProvinceId; iso3: string; minLat: number; maxLat: number; minLng: number; maxLng: number; area: number }
 
 // ---- names ----
-const hash = (s: string): number => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
+export const hash = (s: string): number => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return h >>> 0; };
 
 /** The stem of a real name: first word(s), letters only, accents folded, with a closing vowel dropped so a suffix joins neatly. */
 function stem(name: string): string {
@@ -173,7 +173,7 @@ export function fortBlend(base: string, h: number): string {
 
 /** The lore name of a real place in a province. Famous names stay recognisable; it only adds the flavour of the land. */
 /** Names chosen by hand for a place (by its real name and the realm it stands in), which win over the made-up ones. */
-const NAME_OVERRIDES: Record<string, string> = {
+export const NAME_OVERRIDES: Record<string, string> = {
   'Las Vegas|*': 'Mar Vega',
   'Riverside|*': 'Riverskar',
   'Tijuana|*': 'Aldjuana',
@@ -203,7 +203,7 @@ const NAME_OVERRIDES: Record<string, string> = {
   'Nashville|*': 'Nashvale',
   'Memphis|*': 'Memfist',
   'Birmingham|*': 'Burningham',
-  'Huntsville|*': 'Huntvile',
+  'Huntsville|*': 'Huntsvale',
   'Mobile|*': 'Mog Bile',
   'Pensacola|*': 'Pensacolagh',
   'Toledo|*': 'Toledus',
@@ -352,7 +352,7 @@ export function saintWords(text: string, province: ProvinceId): string {
 }
 
 /** Every real city name there is (set by the world loader), so a 'North Miami' is known to lie by a Miami. */
-const KNOWN_PLACES = new Set<string>();
+export const KNOWN_PLACES = new Set<string>();
 export function registerPlaces(names: Iterable<string>): void { for (const n of names) KNOWN_PLACES.add(n); }
 /** Real names that are the same place as a bigger one: the largest mark by Pensacola is the census place 'East Pensacola Heights', which is Pensacola. */
 const REAL_AS: Record<string, string> = { 'East Pensacola Heights': 'Pensacola' };
