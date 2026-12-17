@@ -46,7 +46,7 @@ export function surfaceTile(pattern: Pattern, kit: RoadKit): HTMLCanvasElement {
   const g = c.getContext('2d') as CanvasRenderingContext2D;
   g.fillStyle = kit.roadFill; g.fillRect(0, 0, S, S);
   let seed = 7; const r = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
-  const dark = shade(kit.roadFill, 0.68), mid = shade(kit.roadFill, 0.86), light = shade(kit.roadFill, 1.18);
+  const dark = shade(kit.roadFill, 0.68), light = shade(kit.roadFill, 1.18);
   if (pattern === 'cobble') {
     // set stones, each its own: a dark joint of packed grit between them, irregular rounded blocks in staggered courses (every stone a different size, tint and outline), a lit upper-left edge and a shaded lower-right one, grain, a few chips and cracks, and moss in the joints. Everything wraps round the tile's edges so it repeats without a seam.
     const T = 96;
