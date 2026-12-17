@@ -399,7 +399,7 @@ export default function Proclaim({ mapSaveBlocked, onOpenPlace, account, mapCent
           )}
         </div>
       )}
-      <p className="em-fine em-legal-line">Map imagery belongs to Google and is for your own use; ElderMaps is an unofficial fan project and is not affiliated with any game publisher or developer.</p>
+      <p className="em-fine em-legal-line">Map imagery belongs to Google and is for your own use. Places and streets include data from OpenStreetMap (© OpenStreetMap contributors, ODbL) and Wikidata and Wikimedia Commons (free licences; each picture's author is on its page); ElderMaps is an unofficial fan project and is not affiliated with any game publisher or developer.</p>
     </div>
   );
 }
