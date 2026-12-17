@@ -9,56 +9,62 @@ import { drawCloseBreath, drawDragon, drawJet } from './dragonDraw';
 export const DRAGON_3D = true;
 const enabled = (): boolean => DRAGON_3D && !(typeof location !== 'undefined' && /[?&]dragon3d=0/.test(location.search));
 
-/** The hind legs a little smaller (85%), and each foot given curved talons hanging down: the model's own feet are short round toes that read as a dog's. Done on the loaded geometry (positions, then extra claw geometry merged in). */
+/** The hind legs, made again from scratch: the model's own legs (short stubs that splay out of the sides and sweep back) are cut away, and a leg is built under each side of the body the way a person's is hung: a thigh that comes down and forward to the knee, a shin that goes down and back to the ankle (with the dog-leg dewclaw spur behind it), then the foot with three toes, each ending in a curved talon. */
 function legsAndClaws(T: THREE, g0: import('three').BufferGeometry, mergeGeometries: (g: import('three').BufferGeometry[]) => import('three').BufferGeometry | null): import('three').BufferGeometry {
   const g = g0, pos = g.attributes.position, uv = g.attributes.uv;
-  const sm = (a: number, b: number, v: number): number => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
-  // 1. the legs at 85%: everything low, at the back of the belly and near the middle, drawn in toward the hip
-  for (let i = 0; i < pos.count; i++) {
-    const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i);
-    const w = sm(-0.11, -0.2, y) * sm(0.09, 0.05, z) * sm(-0.17, -0.12, z) * sm(0.17, 0.12, Math.abs(x));
-    if (w <= 0) continue;
-    const px = Math.sign(x || 1) * 0.06, py = -0.1, pz = -0.03, k = 1 - 0.15 * w;
-    pos.setXYZ(i, px + (x - px) * k, py + (y - py) * k, pz + (z - pz) * k);
-  }
-  // 2. the feet: the lowest points on each side
-  const claws: import('three').BufferGeometry[] = [];
-  for (const side of [-1, 1]) {
-    let minY = 1e9; for (let i = 0; i < pos.count; i++) if (pos.getX(i) * side > 0.02 && pos.getZ(i) > -0.14 && pos.getZ(i) < 0.1 && pos.getY(i) < minY) minY = pos.getY(i);
-    let zMin = 1e9, zMax = -1e9, xMin = 1e9, xMax = -1e9, near = -1, nd = 1e9;
-    for (let i = 0; i < pos.count; i++) { const x = pos.getX(i), y = pos.getY(i), z = pos.getZ(i); if (x * side > 0.02 && Math.abs(x) < 0.2 && z > -0.14 && z < 0.1 && y < minY + 0.06) { zMin = Math.min(zMin, z); zMax = Math.max(zMax, z); xMin = Math.min(xMin, x); xMax = Math.max(xMax, x); const d = y - minY; if (d < nd) { nd = d; near = i; } } }
-    if (near < 0) continue;
-    const u0 = uv ? uv.getX(near) : 0.5, v0 = uv ? uv.getY(near) : 0.5, cx = (xMin + xMax) / 2, wid = Math.max(0.03, xMax - xMin);
-    // four talons across the front of the foot, curving forward, down and back under, and a dewclaw behind
-    const specs: [number, number, number, number][] = [[-0.36, 1, 0.048, 0.9], [-0.12, 1, 0.056, 1], [0.12, 1, 0.056, 1], [0.36, 1, 0.048, 0.9], [0, -1, 0.034, 0.8]];
-    for (const [fx, dir, len, rr] of specs) {
-      const bx = cx + fx * wid * 0.9, by = minY + 0.034, bz = dir > 0 ? zMax - 0.03 : zMin + 0.03, r0 = 0.019 * rr, N = 8, M = 6;   // (rooted well inside the toe, a little up from the sole)
-      const P: number[] = [], U: number[] = [], I: number[] = [];
-      const c = (t: number): [number, number, number] => [bx + fx * 0.05 * t * side * 0 + fx * 0.03 * t, by - len * (0.3 * t + 0.7 * t * t) - 0.034 * t, bz + dir * len * 0.95 * (1 - (1 - t) * (1 - t)) * (1 - 0.5 * t)];
-      for (let a = 0; a <= N; a++) {
-        const t = a / N, p = c(t), q = c(Math.min(1, t + 0.02)), q0 = c(Math.max(0, t - 0.02));
-        let tx = q[0] - q0[0], ty = q[1] - q0[1], tz = q[2] - q0[2]; const tl = Math.hypot(tx, ty, tz) || 1; tx /= tl; ty /= tl; tz /= tl;
-        // two directions across the claw
-        let n1x = ty * 0 - tz * 0, n1y = tz * 1 - tx * 0, n1z = tx * 0 - ty * 1;   // tangent x (1,0,0)... replaced below
-        n1x = 0; n1y = tz; n1z = -ty; { const l = Math.hypot(n1x, n1y, n1z) || 1; n1y /= l; n1z /= l; }
-        const n2x = ty * n1z - tz * n1y, n2y = tz * n1x - tx * n1z, n2z = tx * n1y - ty * n1x;
-        const r = r0 * Math.pow(1 - t, 0.85) + (t >= 1 ? 0 : 0.0008);
-        for (let b = 0; b < M; b++) { const ang = (b / M) * Math.PI * 2, ca = Math.cos(ang) * r, sa = Math.sin(ang) * r * 0.8; P.push(p[0] + n1x * ca + n2x * sa, p[1] + n1y * ca + n2y * sa, p[2] + n1z * ca + n2z * sa); U.push(u0, v0); }
-      }
-      for (let a = 0; a < N; a++) for (let b = 0; b < M; b++) { const i0 = a * M + b, i1 = a * M + ((b + 1) % M), i2 = (a + 1) * M + b, i3 = (a + 1) * M + ((b + 1) % M); I.push(i0, i2, i1, i1, i2, i3); }
-      const cg = new T.BufferGeometry();
-      cg.setAttribute('position', new T.Float32BufferAttribute(P, 3)); cg.setAttribute('uv', new T.Float32BufferAttribute(U, 2)); cg.setIndex(I); cg.computeVertexNormals();
-      claws.push(cg);
+  type V3 = [number, number, number];
+  // 1. the old legs away: every triangle of the lower side of the body (below the belly's keel at the sides) goes
+  const old = (i: number): boolean => { const x = Math.abs(pos.getX(i)), y = pos.getY(i), z = pos.getZ(i); return x > 0.035 && x < 0.2 && y < -0.262 && z > -0.2 && z < 0.2; };
+  const idx = g.index ? Array.from(g.index.array) : null;
+  if (idx) { const keep: number[] = []; for (let t = 0; t < idx.length; t += 3) if (!(old(idx[t]) && old(idx[t + 1]) && old(idx[t + 2]))) keep.push(idx[t], idx[t + 1], idx[t + 2]); g.setIndex(keep); }
+  // the skin the new legs wear: a point of the belly's own picture
+  let near = 0, nd = 1e9; for (let i = 0; i < pos.count; i++) { const d = Math.hypot(pos.getX(i) - 0.12, pos.getY(i) + 0.02, pos.getZ(i) + 0.02); if (d < nd) { nd = d; near = i; } }
+  const u0 = uv ? uv.getX(near) : 0.5, v0 = uv ? uv.getY(near) : 0.5;
+  // a smooth tube along a path (Catmull-Rom), with its own radius at each point and closed at both ends
+  const tube = (pts: V3[], radii: number[], ring = 9, sub = 5): import('three').BufferGeometry => {
+    const P: V3[] = [], R: number[] = [];
+    for (let i = 0; i < pts.length - 1; i++) for (let k = 0; k < sub; k++) { const t = k / sub, p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(pts.length - 1, i + 2)]; const cr = (a: number, b: number, c: number, d: number): number => 0.5 * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (-a + 3 * b - 3 * c + d) * t * t * t); P.push([cr(p0[0], p1[0], p2[0], p3[0]), cr(p0[1], p1[1], p2[1], p3[1]), cr(p0[2], p1[2], p2[2], p3[2])]); R.push(radii[i] + (radii[i + 1] - radii[i]) * t); }
+    P.push(pts[pts.length - 1]); R.push(radii[radii.length - 1]);
+    const pa: number[] = [], ua: number[] = [], ia: number[] = [];
+    for (let i = 0; i < P.length; i++) {
+      const p = P[i], q = P[Math.min(P.length - 1, i + 1)], r0 = P[Math.max(0, i - 1)];
+      let tx = q[0] - r0[0], ty = q[1] - r0[1], tz = q[2] - r0[2]; const tl = Math.hypot(tx, ty, tz) || 1; tx /= tl; ty /= tl; tz /= tl;
+      // two directions across the tube (the side one is the x axis taken out of the tangent)
+      let sx = 1 - tx * tx, sy = -tx * ty, sz = -tx * tz; const sl = Math.hypot(sx, sy, sz) || 1; sx /= sl; sy /= sl; sz /= sl;
+      const ux = ty * sz - tz * sy, uy = tz * sx - tx * sz, uz = tx * sy - ty * sx;
+      const rr = i === 0 || i === P.length - 1 ? R[i] * 0.15 : R[i];
+      for (let k = 0; k < ring; k++) { const an = (k / ring) * Math.PI * 2, c = Math.cos(an) * rr, sn = Math.sin(an) * rr * 0.9; pa.push(p[0] + sx * c + ux * sn, p[1] + sy * c + uy * sn, p[2] + sz * c + uz * sn); ua.push(u0, v0); }
     }
+    for (let i = 0; i < P.length - 1; i++) for (let k = 0; k < ring; k++) { const a0 = i * ring + k, a1 = i * ring + ((k + 1) % ring), b0 = (i + 1) * ring + k, b1 = (i + 1) * ring + ((k + 1) % ring); ia.push(a0, b0, a1, a1, b0, b1); }
+    const tg = new T.BufferGeometry(); tg.setAttribute('position', new T.Float32BufferAttribute(pa, 3)); tg.setAttribute('uv', new T.Float32BufferAttribute(ua, 2)); tg.setIndex(ia); tg.computeVertexNormals(); return tg;
+  };
+  const legs: import('three').BufferGeometry[] = [], claws: import('three').BufferGeometry[] = [];
+  for (const sd of [-1, 1]) {
+    const X = (x: number): number => sd * x;
+    const knee: V3 = [X(0.094), -0.245, 0.062], ankle: V3 = [X(0.082), -0.335, -0.002], heel: V3 = [X(0.082), -0.352, -0.012], toe: V3 = [X(0.082), -0.356, 0.058];
+    // ONE tapering limb, hip (inside the body) to knee to ankle to heel, so it has no joints to show
+    legs.push(tube([[X(0.074), -0.2, 0.02], [X(0.082), -0.235, 0.045], knee, [X(0.09), -0.29, 0.032], [X(0.084), -0.32, 0.01], ankle, heel], [0.042, 0.036, 0.03, 0.021, 0.018, 0.016, 0.015], 16, 7));
+    legs.push(tube([heel, [X(0.082), -0.357, 0.02], toe], [0.016, 0.017, 0.014], 12, 5));
+    // the toes: three, fanned a little, each ending in a talon that hooks forward and then down
+    const talon = (base: V3, fx: number, len: number, r0: number): void => {
+      const p = (t: number): V3 => [base[0] + fx * 0.02 * t, base[1] - len * (0.1 * t + 0.85 * t * t) , base[2] + len * 0.78 * (1 - (1 - t) * (1 - t)) * (1 - 0.25 * t)];
+      const pts: V3[] = [p(0), p(0.3), p(0.62), p(1)]; claws.push(tube(pts, [r0, r0 * 0.78, r0 * 0.5, r0 * 0.12], 10, 5));
+    };
+    for (const fx of [-1, 0, 1]) {
+      const tb: V3 = [toe[0] + sd * fx * 0.026, toe[1] + 0.004, toe[2] + 0.004];
+      legs.push(tube([[toe[0], toe[1] + 0.002, toe[2] - 0.012], [toe[0] + sd * fx * 0.014, toe[1] + 0.004, toe[2] + 0.006], tb], [0.012, 0.011, 0.01], 10, 3));
+      talon(tb, sd * fx * 0.6, 0.05, 0.0095);
+    }
+    // the dewclaw: the spur behind the ankle that makes the dog-leg, before the foot
+    claws.push(tube([[ankle[0], ankle[1] + 0.018, ankle[2] - 0.008], [ankle[0], ankle[1] + 0.006, ankle[2] - 0.034], [ankle[0], ankle[1] - 0.016, ankle[2] - 0.052]], [0.011, 0.008, 0.002], 6, 4));
   }
-  if (!claws.length) return g;
-  const keepNames = ['position', 'normal', 'uv'];
   g.computeVertexNormals();
-  for (const name of Object.keys(g.attributes)) if (!keepNames.includes(name)) g.deleteAttribute(name);
-  const from = g.attributes.position.count;
-  const merged = mergeGeometries([g, ...claws]);
+  for (const name of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(name)) g.deleteAttribute(name);
+  const legFrom = g.attributes.position.count;
+  const from = g.attributes.position.count + legs.reduce((n, x) => n + x.attributes.position.count, 0);
+  const merged = mergeGeometries([g, ...legs, ...claws]);
   if (!merged) return g;
-  merged.userData.clawFrom = from;
+  merged.userData.clawFrom = from; merged.userData.legFrom = legFrom;
   return merged;
 }
 const ease = (x: number): number => (x < 0 ? 0 : x > 1 ? 1 : x * x * (3 - 2 * x));
@@ -110,7 +116,7 @@ async function load(): Promise<void> {
       let keep: number[] = []; for (let t = 0; t < idx.length; t += 3) if (!hideRoots.has(find(idx[t])) && !(leg(idx[t]) && leg(idx[t + 1]) && leg(idx[t + 2]))) keep.push(idx[t], idx[t + 1], idx[t + 2]);
       { const p2 = Int32Array.from(weld); const f2 = (a: number): number => { while (p2[a] !== a) { p2[a] = p2[p2[a]]; a = p2[a]; } return a; }; for (let t = 0; t < keep.length; t += 3) { const a = f2(keep[t]); for (const o of [keep[t + 1], keep[t + 2]]) { const b = f2(o); if (a !== b) p2[b] = a; } } const sz = new Map<number, number>(); for (let t = 0; t < keep.length; t += 3) { const r = f2(keep[t]); sz.set(r, (sz.get(r) ?? 0) + 1); } const big = Math.max(...sz.values()); const k2: number[] = []; for (let t = 0; t < keep.length; t += 3) if ((sz.get(f2(keep[t])) ?? 0) >= big * 0.04) k2.push(keep[t], keep[t + 1], keep[t + 2]); keep = k2; }
       g.setIndex(keep); g.deleteAttribute('normal'); g = mergeVertices(g, 1e-4); g = legsAndClaws(T, g, mergeGeometries as never); g.computeVertexNormals(); m.geometry = g;
-      { const P = g.attributes.position, col = new Float32Array(P.count * 3); for (let i = 0; i < P.count; i++) { const ax = Math.abs(P.getX(i)); const t = Math.min(1, Math.max(0, (ax - 0.2) / 0.22)), u = t * t * (3 - 2 * t); col[i * 3] = 0.6 + 0.5 * u; col[i * 3 + 1] = 0.56 + 0.34 * u; col[i * 3 + 2] = 0.62 + 0.2 * u; } { const cf = g.userData.clawFrom as number | undefined; if (cf !== undefined) for (let i = cf; i < P.count; i++) { col[i * 3] = 0.34; col[i * 3 + 1] = 0.3; col[i * 3 + 2] = 0.28; } } g.setAttribute('color', new T.BufferAttribute(col, 3)); }
+      { const P = g.attributes.position, col = new Float32Array(P.count * 3); for (let i = 0; i < P.count; i++) { const ax = Math.abs(P.getX(i)); const t = Math.min(1, Math.max(0, (ax - 0.2) / 0.22)), u = t * t * (3 - 2 * t); col[i * 3] = 0.6 + 0.5 * u; col[i * 3 + 1] = 0.56 + 0.34 * u; col[i * 3 + 2] = 0.62 + 0.2 * u; } { const cf = g.userData.clawFrom as number | undefined, lf = g.userData.legFrom as number | undefined; if (cf !== undefined && lf !== undefined) { for (let i = lf; i < cf; i++) { col[i * 3] = 1.25; col[i * 3 + 1] = 1.12; col[i * 3 + 2] = 1.25; } for (let i = cf; i < P.count; i++) { col[i * 3] = 0.42; col[i * 3 + 1] = 0.37; col[i * 3 + 2] = 0.33; } } } g.setAttribute('color', new T.BufferAttribute(col, 3)); }
       const mat = m.material as import('three').MeshStandardMaterial; mat.side = T.DoubleSide; mat.metalness = 0.12; mat.vertexColors = true;
       const img = mat.map?.image as CanvasImageSource & { width: number; height: number } | undefined;
       if (img) { const v = detail(T, mat, img); if (v) SKINS.set(m, v); }
