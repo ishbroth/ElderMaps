@@ -11,6 +11,7 @@
 // Cells already painted (the hand-made ones in _tools/gazetteer-hand.json that have a "dir") stay as they are, and nothing is generated on top of them.
 import fs from 'node:fs';
 import path from 'node:path';
+import { makeCoreOf } from './gazetteer-core.mjs';
 const ROOT = path.resolve(import.meta.dirname, '..'), D = path.join(ROOT, 'public', 'data');
 const GEO = path.join(ROOT, '_data', 'geo'); fs.mkdirSync(GEO, { recursive: true });
 const OUT = path.join(ROOT, '_data', 'hoods2'); fs.mkdirSync(OUT, { recursive: true });
@@ -21,7 +22,7 @@ const UA = 'eldermaps-gazetteer/1.0 (map game; neighbourhood grid)';
 const J = (f) => JSON.parse(fs.readFileSync(path.join(D, f), 'utf8'));
 const metros = J('metros-index.json').sort((a, b) => b.pop - a.pop), hoodsAll = J('hoods.json').m, cities = J('cities.json'), dist = J('districts.json');
 const hand = fs.existsSync(path.join(ROOT, '_tools', 'gazetteer-hand.json')) ? JSON.parse(fs.readFileSync(path.join(ROOT, '_tools', 'gazetteer-hand.json'), 'utf8')) : {};
-const only = process.argv.slice(2);
+const args = process.argv.slice(2), only = args.filter((a) => !a.startsWith('--')), shard = (args.find((a) => a.startsWith('--shard=')) ?? '--shard=0/1').slice(8).split('/').map(Number);   // --shard=i/n: this worker takes every n-th metro, so several can run at once
 const slug = (s) => s.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'hood';
 const km = (la, ln, la2, ln2) => Math.hypot((la - la2) * KM, (ln - ln2) * KM * Math.cos((la * Math.PI) / 180));
 
@@ -38,8 +39,8 @@ async function overpass(q) {
 /** What OpenStreetMap says round a city: its sea shore and main rivers near the core (as points, in km east/north of the core), and the names of its neighbourhoods. */
 async function geoOf(m) {
   const file = path.join(GEO, m.id + '.json');
-  if (fs.existsSync(file)) return JSON.parse(fs.readFileSync(file, 'utf8'));
-  const R = Math.min(m.radiusKm, 30) * 1000;
+  if (fs.existsSync(file)) { const c = JSON.parse(fs.readFileSync(file, 'utf8')); if (!c.at || (Math.abs(c.at[0] - m.lat) < 1e-4 && Math.abs(c.at[1] - m.lng) < 1e-4)) return c; }   // (kept only for the core it was made for)
+  const R = Math.min(m.radiusKm, 20) * 1000;
   const q = `[out:json][timeout:90];(way["natural"="coastline"](around:2600,${m.lat},${m.lng});way["waterway"="river"]["name"](around:2600,${m.lat},${m.lng});node["place"~"^(suburb|neighbourhood|quarter|borough|city_block)$"]["name"](around:${R},${m.lat},${m.lng}););out geom 6000;`;
   // (the Great Lakes are not tagged as coastline in OpenStreetMap: their shore is the edge of the lake's own water relation, taken only near the city)
   const lakeQ = `[out:json][timeout:90];rel(around:3400,${m.lat},${m.lng})["natural"="water"]["name"~"^Lake (Michigan|Huron|Erie|Ontario|Superior)$"];way(r)(around:3400,${m.lat},${m.lng});out geom 3000;`;
@@ -53,9 +54,9 @@ async function geoOf(m) {
     if (e.type === 'way' && e.geometry) dens(e.geometry, e.tags?.natural === 'coastline' ? coast : river);
     else if (e.type === 'node' && e.tags?.name) names.push([e.tags.name, +e.lat.toFixed(5), +e.lon.toFixed(5), e.tags.place]);
   }
-  const out = { coast: coast.map((p) => [+p[0].toFixed(3), +p[1].toFixed(3)]), river: river.map((p) => [+p[0].toFixed(3), +p[1].toFixed(3)]), names };
+  const out = { at: [m.lat, m.lng], coast: coast.map((p) => [+p[0].toFixed(3), +p[1].toFixed(3)]), river: river.map((p) => [+p[0].toFixed(3), +p[1].toFixed(3)]), names };
   fs.writeFileSync(file, JSON.stringify(out));
-  await sleep(1800);
+  await sleep(900);
   return out;
 }
 
@@ -89,18 +90,25 @@ export function fitDowntown(coast, river) {
 
 const handFor = (id) => (hand[id] ?? []).filter((h) => h.dir);
 let total = 0, files = 0;
-const coreFile = path.join(ROOT, '_tools', 'gazetteer-core.json'), CORES = fs.existsSync(coreFile) ? JSON.parse(fs.readFileSync(coreFile, 'utf8')) : {};   // (a city whose census centre is not its downtown: the real core)
+const coreOf = makeCoreOf(ROOT, overpass, km, sleep);   // (a city whose given centre is not its downtown: the real core, found once and kept)
+let mi = -1;
 for (const m0 of metros) {
+  mi++;
+  if (mi % shard[1] !== shard[0]) continue;
   if (only.length && !only.includes(m0.id)) continue;
-  const m = CORES[m0.id] ? { ...m0, lat: CORES[m0.id].lat, lng: CORES[m0.id].lng } : m0;
-  const g = await geoOf(m);
+  { const sinceArg = args.find((a) => a.startsWith('--since=')); const out0 = path.join(OUT, m0.id + '.json'); if (sinceArg && fs.existsSync(out0) && fs.statSync(out0).mtimeMs > Number(sinceArg.slice(8))) continue; }   // --since=<ms>: already made after that moment
+  const core = await coreOf(m0);
+  if (!core) { console.log('no core', m0.id); continue; }
+  const m = { ...m0, lat: core.lat, lng: core.lng };
+  const g = (m0.pop ?? 0) < 3e5 ? null : await geoOf(m);   // (the smaller cities are not asked of OpenStreetMap: too many; their downtown stays on the given point)
   const row = dist.m[m.id], styleName = (n) => dist.styles[n - 1] ?? 'imperial', home = row ? styleName(row[0]) : 'imperial';
   const circles = []; if (row) for (let i = 1; i < row.length; i++) { const [st, x, y, r] = row[i]; circles.push({ style: styleName(st), lat: m.lat + (y * 100) / 111320, lng: m.lng + (x * 100) / (111320 * Math.cos((m.lat * Math.PI) / 180)), r: (r * 100) / 1000 }); }
   const styleAt = (la, ln) => { for (const c of circles) if (km(la, ln, c.lat, c.lng) <= c.r) return c.style; return home; };
   const cx = Math.cos((m.lat * Math.PI) / 180), dLat = CELL / KM, dLng = CELL / (KM * cx);
   const painted = handFor(m.id);
   const cells = painted.map((h) => ({ ...h }));
-  const insidePainted = (la, ln) => painted.some((h) => la >= h.south && la <= h.north && ln >= h.west && ln <= h.east);
+  // a cell is not made where it would lie over a painted one by more than a third of its area
+  const insidePainted = (la, ln) => painted.some((h) => { const ox = Math.min(ln + dLng / 2, h.east) - Math.max(ln - dLng / 2, h.west), oy = Math.min(la + dLat / 2, h.north) - Math.max(la - dLat / 2, h.south); return ox > 0 && oy > 0 && (ox * oy) / (dLng * dLat) > 0.33; });
   // the downtown cell
   const fit = g ? fitDowntown(g.coast, g.river) : { shift: [0, 0], notes: [] };
   const dcLat = m.lat + fit.shift[1] / KM, dcLng = m.lng + fit.shift[0] / (KM * cx);

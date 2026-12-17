@@ -26,12 +26,20 @@ const ways = json.elements.filter((e) => e.geometry);
 console.log('coastline ways', ways.length);
 const lines = ways.map((w) => `<polyline fill="none" stroke="#fff" stroke-width="3" stroke-linejoin="round" points="${w.geometry.map((p) => `${((wx(p.lon) - x0) / K).toFixed(1)},${((wy(p.lat) - y0) / K).toFixed(1)}`).join(' ')}"/>`).join('');
 const coast = await sharp(Buffer.from(`<svg width="${mw}" height="${mh}" xmlns="http://www.w3.org/2000/svg"><rect width="${mw}" height="${mh}" fill="#000"/>${lines}</svg>`)).greyscale().raw().toBuffer();
+// a shore that runs up and down the picture with a gap in OpenStreetMap's line (a lagoon mouth): CLOSE_WEST=<fraction of the width to look in> joins the rows that have no shore to the shore above and below them
+if (process.env.CLOSE_WEST) {
+  const lim = Math.floor(mw * Number(process.env.CLOSE_WEST)), xs = new Array(mh).fill(-1);
+  for (let y = 0; y < mh; y++) for (let x = lim - 1; x >= 0; x--) if (coast[y * mw + x] > 100) { xs[y] = x; break; }
+  let last = -1;
+  for (let y = 0; y < mh; y++) { if (xs[y] >= 0) { if (last >= 0 && y - last > 1) { for (let k = last + 1; k < y; k++) { const t = (k - last) / (y - last), x = Math.round(xs[last] + (xs[y] - xs[last]) * t); for (let dx = -1; dx <= 1; dx++) coast[k * mw + Math.max(0, x + dx)] = 255; } } last = y; } }
+}
 // flood fill the sea from the sea point
 const sea = new Uint8Array(mw * mh), stack = [];
 // (several sea points may be given in the lat place, as  lat,lng;lat,lng  : a narrow island has water on both sides)
 const seeds = String(seaLat).includes(';') || String(seaLat).includes(',') ? String(seaLat).split(';').map((p) => p.split(',').map(Number)) : [[Number(seaLat), Number(seaLng)]];
 for (const [la, ln] of seeds) {
   const sx = Math.round((wx(ln) - x0) / K), sy = Math.round((wy(la) - y0) / K);
+  if (process.env.DEBUG_MASK) console.log('seed', la, ln, '->', sx, sy, 'of', mw, mh);
   if (coast[sy * mw + sx] > 100) { console.log('sea point on the coastline, skipped', la, ln); continue; }
   if (!sea[sy * mw + sx]) { stack.push(sy * mw + sx); sea[sy * mw + sx] = 1; }
 }

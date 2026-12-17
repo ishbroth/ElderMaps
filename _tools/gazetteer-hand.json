@@ -1,34 +1,5 @@
 {
- "us-ca-san-diego": [
-  {
-   "id": "downtown",
-   "name": "Downtown San Diego",
-   "south": 32.7104,
-   "west": -117.16918,
-   "north": 32.7216,
-   "east": -117.15582,
-   "dir": "us-ca-san-diego-downtown-s",
-   "style": "hlaalu"
-  },
-  {
-   "id": "hillcrest",
-   "name": "Hillcrest",
-   "south": 32.733,
-   "west": -117.19,
-   "north": 32.752,
-   "east": -117.1455,
-   "style": "hlaalu"
-  },
-  {
-   "id": "north-park",
-   "name": "North Park",
-   "south": 32.733,
-   "west": -117.1455,
-   "north": 32.7575,
-   "east": -117.111,
-   "style": "hlaalu"
-  }
- ],
+ "us-ca-san-diego": [],
  "us-wa-seattle": [
   {
    "id": "downtown",
@@ -56,38 +27,23 @@
  "us-ny-new-york-city": [
   {
    "id": "downtown",
-   "name": "Downtown New York City",
-   "south": 40.70035,
-   "west": -74.02434,
-   "north": 40.72819,
-   "east": -73.9876,
-   "dir": "us-ny-new-york-city-downtown",
+   "name": "Times Square",
+   "south": 40.75238,
+   "west": -73.99292,
+   "north": 40.76362,
+   "east": -73.97808,
+   "dir": "us-ny-new-york-city-times-square",
    "style": "imperial"
   },
   {
-   "id": "midtown",
-   "name": "Midtown Manhattan",
-   "south": 40.7441,
-   "west": -74.0034,
-   "north": 40.77195,
-   "east": -73.9667,
-   "dir": "us-ny-new-york-city-midtown"
-  },
-  {
-   "id": "upper-west-side",
-   "name": "Upper West Side",
-   "south": 40.772,
-   "west": -74.0021,
-   "north": 40.79985,
-   "east": -73.9654
-  },
-  {
-   "id": "upper-east-side",
-   "name": "Upper East Side",
-   "south": 40.772,
-   "west": -73.9654,
-   "north": 40.79985,
-   "east": -73.9287
+   "id": "financial-district",
+   "name": "Financial District",
+   "south": 40.699,
+   "west": -74.0195,
+   "north": 40.7103,
+   "east": -74.0047,
+   "dir": "us-ny-new-york-city-financial-district",
+   "style": "imperial"
   }
  ],
  "us-ca-los-angeles": [
@@ -100,6 +56,18 @@
    "east": -118.22687,
    "dir": "us-ca-los-angeles-downtown",
    "style": "velothi"
+  }
+ ],
+ "us-il-chicago": [
+  {
+   "id": "downtown",
+   "name": "Downtown Chicago",
+   "south": 41.8784,
+   "west": -87.6385,
+   "north": 41.8897,
+   "east": -87.6237,
+   "dir": "us-il-chicago-downtown",
+   "style": "imperial"
   }
  ]
 }
