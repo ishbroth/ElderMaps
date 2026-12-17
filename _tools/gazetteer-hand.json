@@ -3,11 +3,11 @@
   {
    "id": "downtown",
    "name": "Downtown San Diego",
-   "south": 32.7052,
-   "west": -117.18,
-   "north": 32.733,
-   "east": -117.1455,
-   "dir": "us-ca-san-diego-downtown",
+   "south": 32.7104,
+   "west": -117.16918,
+   "north": 32.7216,
+   "east": -117.15582,
+   "dir": "us-ca-san-diego-downtown-s",
    "style": "hlaalu"
   },
   {
