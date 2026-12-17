@@ -55,8 +55,10 @@ function cityWords(text: string, province: ProvinceId, at?: { lat: number; lng: 
 const once = (s: string): string => { const o: string[] = []; for (const w of s.split(' ').filter(Boolean)) if (!o.length || o[o.length - 1].toLowerCase() !== w.toLowerCase()) o.push(w); return o.join(' '); };
 
 /** What a landmark of a city is called in the realm. (`metroReal` is the city's real name; the name is left as it is when it has nothing modern in it.) */
-export function landmarkName(real: string, metroReal: string, province: ProvinceId, at?: { lat: number; lng: number }): string {
-  let s = parkWords(real, province);   // (a park, a national park, a reserve ... is open country of the land: a knoll, a meadow, a lea, a marsh, grasslands ...)
+const ARENA_TAIL = /\s+(park|field|grounds?|oval|gardens?|dome|bowl|speedway)$/i;
+export function landmarkName(real: string, metroReal: string, province: ProvinceId, at?: { lat: number; lng: number }, category?: string): string {
+  // a 'Park' that is an arena (a ballpark: Petco Park, Fenway Park) is an arena; a real park (category park, or no word of its own) is open country: a knoll, a meadow, a lea ...
+  let s = category === 'arena' ? real.replace(ARENA_TAIL, ' Stadium') : parkWords(real, province);   // (a park, a national park, a reserve ... is open country of the land: a knoll, a meadow, a lea, a marsh, grasslands ...)
   if (!s) return real;
   // the city's own name first (it may be written with Saint / San / New in it), then any other known city
   let found = false;

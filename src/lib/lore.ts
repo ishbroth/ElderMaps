@@ -428,6 +428,7 @@ export function parkWords(real: string, province: ProvinceId): string {
   if (!m && !bare) return s === real ? real : s;
   const head = (m ? s.slice(0, m.index) : bare![1]).split(/\s*(?:,|\+|;|\s-\s|\sand\s|\s&\s)\s*/i)[0].replace(/\s+(and|&|of|de|du)$/i, '').trim();
   if (!head || /^(the)$/i.test(head)) return real;
+  if (m && /monument/i.test(m[0])) return `${head} Monument`;   // (a monument stays a monument: Toba Waterfall Monument)
   const list = PARK_WORDS[LAND_GROUP[province] ?? 'imp'];
   return `${head} ${list[hash(real) % list.length]}`;
 }

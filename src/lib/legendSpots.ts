@@ -26,7 +26,7 @@ export function legendBaseSpots(world: World, metro: Metro, province: ProvinceId
   }
   for (const [name, lat, lng, kind, category, fame] of world.keys[metro.id] ?? []) {
     if (kind === 'town') continue;
-    out.push({ id: `k:${metro.id}:${name}`, kind, real: name, name: kind === 'keep' ? `${loreName(metro.name, province)} Keep` : landmarkName(name, metro.name, province, { lat, lng }), province, lat, lng, fame, note: kind === 'landmark' ? category : `Round ${loreName(metro.name, province)}` });
+    out.push({ id: `k:${metro.id}:${name}`, kind, real: name, name: kind === 'keep' ? `${loreName(metro.name, province)} Keep` : landmarkName(name, metro.name, province, { lat, lng }, category), province, lat, lng, fame, note: kind === 'landmark' ? category : `Round ${loreName(metro.name, province)}` });
   }
   return out;
 }

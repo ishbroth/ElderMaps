@@ -638,7 +638,7 @@ export default function App() {
           // the keep stands where the crest does unless the seat of government is out in the city
           if (kind === 'keep' && distanceMeters({ lat, lng }, { lat: m.lat, lng: m.lng }) < 2500) continue;
           used[kind]++;
-          add({ id: `k:${m.id}:${name}`, kind, real: name, name: kind === 'keep' ? `${loreName(m.name, province)} Keep` : landmarkName(name, m.name, province, { lat, lng }), province, lat, lng, fame, note: kind === 'landmark' ? category : `Round ${loreName(m.name, province)}` }, kind !== 'landmark' || zoom >= 10);
+          add({ id: `k:${m.id}:${name}`, kind, real: name, name: kind === 'keep' ? `${loreName(m.name, province)} Keep` : landmarkName(name, m.name, province, { lat, lng }, category), province, lat, lng, fame, note: kind === 'landmark' ? category : `Round ${loreName(m.name, province)}` }, kind !== 'landmark' || zoom >= 10);
           count++;
         }
       }
@@ -818,8 +818,8 @@ export default function App() {
       if (!tripRef.current) {
         for (const m of world.metros.slice(0, 1500)) {
           if (Math.abs(m.lat - here.lat) > 0.2 || Math.abs(m.lng - here.lng) > 0.3) continue;
-          for (const [name, lat, lng, kind] of world.keys[m.id] ?? []) {
-            if (distanceMeters(here, { lat, lng }) < 500) discover({ id: `k:${m.id}:${name}`, kind, real: name, name: kind === 'keep' ? name : landmarkName(name, m.name, world.provinceAt(lat, lng), { lat, lng }), province: 'cyrodiil', lat, lng, fame: 0, note: '' }, here);
+          for (const [name, lat, lng, kind, category] of world.keys[m.id] ?? []) {
+            if (distanceMeters(here, { lat, lng }) < 500) discover({ id: `k:${m.id}:${name}`, kind, real: name, name: kind === 'keep' ? name : landmarkName(name, m.name, world.provinceAt(lat, lng), { lat, lng }, category), province: 'cyrodiil', lat, lng, fame: 0, note: '' }, here);
           }
         }
         for (const [id, name, lat, lng, type] of world.wild) {

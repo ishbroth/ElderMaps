@@ -38,9 +38,12 @@ async function metroOf(lat: number, lng: number): Promise<string | null> {
 }
 
 /** What it costs, in credits (1 credit = 100 septims): an address (a street-view picture, one that is not pre-plotted) 4, every plotted place (a city's skyline, a landmark, any icon) 1. */
-async function costOf(placeId: string): Promise<number> {
+async function costOf(db: ReturnType<typeof serviceClient>, placeId: string): Promise<number> {
   if (isStarter(placeId)) return 0;   // the starter cities are free
-  return placeId.startsWith('a:') ? 4 : 1;
+  if (!placeId.startsWith('a:')) return 1;
+  // an address nobody has pictured yet is 4 credits; once somebody has made the picture, everyone after pays the usual 1
+  const { data: made } = await db.from('renders').select('status').eq('place_id', placeId).maybeSingle();
+  return made?.status === 'ready' ? 1 : 4;
 }
 
 async function download(url: string): Promise<{ bytes: Uint8Array; mime: string } | null> {
@@ -113,7 +116,7 @@ Deno.serve(async (req) => {
   };
 
   // 1. the payment (nothing is charged for a place this person already paid for)
-  const cost = await costOf(placeId);
+  const cost = await costOf(db, placeId);
   const { data: spent, error: spendError } = await db.rpc('unlock_place', { p_user: user, p_place: placeId, p_cost: cost });
   if (spendError) return reply(req, { error: 'failed' }, 500);
   if (spent === 'no_credits') return reply(req, { error: 'no_credits', cost }, 402);
