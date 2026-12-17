@@ -4,6 +4,7 @@
 
 import { SHIRES, shirePic, singleShire } from './shires';
 import type { ProvinceId } from './lore';
+import { WILD_VARIANTS, RUIN_ANY } from './glyphsWild';
 
 export type Part = { d: string; line?: number };
 const fill = (d: string): Part => ({ d });
@@ -140,17 +141,17 @@ export function wildPic(type: string, name: string): string {
     if (/\b(tower|torre|turm|lighthouse)\b/.test(n)) return 'ruintower';
     if (/\b(circle|henge|stones|dolmen|menhir|cairn)\b/.test(n)) return 'ruincircle';
     if (/\b(villa|palace|palais|manor|hall|house|baths?|thermae|forum|amphitheat\w*|theatre|theater)\b/.test(n)) return 'ruinhall';
-    return pickBy(['ruin', 'ruinarch', 'ruincolumns', 'ruintower', 'ruinwall', 'ruinhall', 'ruincolumns', 'ruinwall'], name);
+    return pickBy(RUIN_ANY, name);
   }
   if (type === 'cave') return pickBy(['cave', 'cavemouth'], name);
   if (type === 'fort') return /\b(gate|tor|porte)\b/.test(n) ? 'fortgate' : pickBy(['fort', 'fortgate', 'fortkeep'], name);
   if (type === 'tower') return pickBy(['tower', 'tower2', 'watchtower'], name);
   if (type === 'lighthouse') return /\b(beacon|fire|signal|light)\b/i.test(n) && /\b(beacon|fire|signal)\b/i.test(n) ? 'beacon' : pickBy(['lighthouse', 'lighthouse2', 'lighthouse3', 'lighthouse4', 'lighthouse5'], name);
-  if (type === 'shrine') return pickBy(['shrine', 'chapel', 'obelisk', 'statue'], name);
-  if (type === 'grove') return pickBy(['grove', 'pines'], name);
+  if (type === 'shrine') return pickBy(WILD_VARIANTS.shrine, name);
+  if (type === 'grove') return pickBy(WILD_VARIANTS.grove, name);
   if (type === 'mill') return /\bwater|\bmühle|\bmoulin/.test(n) ? 'watermill' : pickBy(['mill', 'windmill', 'watermill'], name);
   if (type === 'keep') return pickBy(['keep', 'manor', 'fortkeep'], name);
-  if (type === 'peak') return pickBy(['peak', 'peaks2'], name);
-  if (type === 'stones') return pickBy(['stones', 'ruincircle'], name);
-  return type;
+  if (type === 'peak') return pickBy(WILD_VARIANTS.peak, name);
+  if (type === 'stones') return pickBy(WILD_VARIANTS.stones, name);
+  return WILD_VARIANTS[type] ? pickBy(WILD_VARIANTS[type], name) : type;
 }

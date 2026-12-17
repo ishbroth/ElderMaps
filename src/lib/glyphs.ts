@@ -6,6 +6,8 @@ const fill = (d: string): Part => ({ d });
 const line = (d: string, w = 1.8): Part => ({ d, line: w });
 
 import { MORE } from './glyphsMore';
+import { VARIETY } from './glyphsVariety';
+import { WILD } from './glyphsWild';
 
 const BASE: Record<string, Part[]> = {
   // the capital: a keep inside a ring
@@ -40,7 +42,7 @@ const BASE: Record<string, Part[]> = {
   carriage: [fill('M3 8.2h12.6l3 4.6H21v4.2H3Z'), fill('M7.6 16.6a2.2 2.2 0 1 0 0 4.4 2.2 2.2 0 0 0 0-4.4Zm9 0a2.2 2.2 0 1 0 0 4.4 2.2 2.2 0 0 0 0-4.4Z')],
 };
 
-const GLYPHS: Record<string, Part[]> = { ...BASE, ...MORE };
+const GLYPHS: Record<string, Part[]> = { ...BASE, ...MORE, ...VARIETY, ...WILD };
 
 /** A mark as an SVG: filled once the place is discovered, a hollow outline before. */
 export function glyph(kind: string, filled = true): string {

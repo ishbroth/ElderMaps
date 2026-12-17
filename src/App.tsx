@@ -14,6 +14,7 @@ import { findPlace, loadGoogle } from './lib/google';
 import { createHtmlMarker, type HtmlMarkerHandle } from './lib/htmlMarker';
 import { glyph, glyphForCategory } from './lib/glyphs';
 import { settlementPic, wildPic } from './lib/glyphsMore';
+import { variantPic } from './lib/glyphsVariety';
 import { crestSvg, loadCrests } from './lib/crests';
 import { KIND_TITLE, PROVINCES, cardLine, SEAS, loreName, wildName, saintWords, placeLine, countryOf, readableInk, type ProvinceId } from './lib/lore';
 import XpPopups from './XpPop';
@@ -1237,7 +1238,7 @@ export default function App() {
     void Promise.all([get(`cityquests/${m.id}`), get(`hoodplaces/${m.id}`)]).then(([quests, shops]) => {
       if (off) return;
       { const seen2 = new Map<string, number>(); hoodRank.current = new Map(); for (const sp of shops as (Q & { hood?: string })[]) { const k = sp.hood ?? ''; const r = seen2.get(k) ?? 0; seen2.set(k, r + 1); hoodRank.current.set(sp.id, r); } }
-      setCityQuests([...quests, ...shops].map((q) => { const prov = world.provinceAt(q.lat, q.lng); return { id: q.id, kind: q.kind, real: q.real, name: saintWords(q.name, prov), province: prov, lat: q.lat, lng: q.lng, fame: 500, pic: q.pic, note: saintWords(q.lore, prov) }; }));
+      setCityQuests([...quests, ...shops].map((q) => { const prov = world.provinceAt(q.lat, q.lng); return { id: q.id, kind: q.kind, real: q.real, name: saintWords(q.name, prov), province: prov, lat: q.lat, lng: q.lng, fame: 500, pic: variantPic((q as { cat?: string }).cat, q.pic, q.id), note: saintWords(q.lore, prov) }; }));
     });
     return () => { off = true; };
   }, [local, world, fogOpen]); // eslint-disable-line react-hooks/exhaustive-deps
