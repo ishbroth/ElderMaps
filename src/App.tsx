@@ -146,7 +146,7 @@ function hearthSvg(sigilCity: string | undefined, sigilIso: string | undefined, 
 function pinElement(spot: Spot, ink: string, seen: boolean, labelled: boolean, cleared: boolean, onPick: () => void): HTMLElement {
   const el = document.createElement('button');
   el.type = 'button';
-  el.className = `em-pin em-k-${spot.kind}${seen ? ' em-seen' : ''}${spot.pic === 'hearth' ? ' em-hearth' : ''}`;
+  el.className = `em-pin em-k-${spot.kind}${spot.pic?.startsWith('addr') ? ' em-addr' : ''}${seen ? ' em-seen' : ''}${spot.pic === 'hearth' ? ' em-hearth' : ''}`;
   el.style.setProperty('--pin', ink);
   el.setAttribute('aria-label', spot.name);
   const icon = document.createElement('span');

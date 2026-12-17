@@ -1,0 +1,148 @@
+// Divides every city into Gazetteer neighbourhoods of 1.25 km (a square the size of the downtown San Diego picture), fitted to the water:
+//   node _tools/build-gazetteer-hoods2.mjs [metro id ...]       (none = every metro, biggest first; it reads what OpenStreetMap says of the shore, rivers and neighbourhood names, kept in _data/geo/<metro>.json)
+//   output: _data/hoods2/<metro>.json  { metro, hoods: [{ id, name, south, west, north, east, style, dir? }] }
+// 1. The downtown cell is put on the city's core, then slid so that
+//      - a SEA SHORE near it is inside it right out to its piers (the cell's edge lies just past the furthest shore point),
+//      - a RIVER that runs right beside the core (a downtown that spans both banks) lies in the MIDDLE of the cell,
+//      - a river a little further off (a downtown on one bank) lies on the cell's EDGE, so the far bank is a neighbourhood of its own.
+//    The slide is never so far that the core leaves the cell.
+// 2. The other cells tile outward from the downtown cell, edge to edge, and are kept only where something is built: near a named neighbourhood (OpenStreetMap place=suburb/neighbourhood/quarter, public/data/hoods.json) or a town of 40,000 or more.
+// 3. Each is named for the nearest neighbourhood name, and takes the district style there (the downtown always takes the territory's own style).
+// Cells already painted (the hand-made ones in _tools/gazetteer-hand.json that have a "dir") stay as they are, and nothing is generated on top of them.
+import fs from 'node:fs';
+import path from 'node:path';
+const ROOT = path.resolve(import.meta.dirname, '..'), D = path.join(ROOT, 'public', 'data');
+const GEO = path.join(ROOT, '_data', 'geo'); fs.mkdirSync(GEO, { recursive: true });
+const OUT = path.join(ROOT, '_data', 'hoods2'); fs.mkdirSync(OUT, { recursive: true });
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const KM = 111.32, CELL = 1.25, H = CELL / 2, MARGIN_CORE = 0.2, CAP = H - MARGIN_CORE;
+const MIRRORS = ['https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
+const UA = 'eldermaps-gazetteer/1.0 (map game; neighbourhood grid)';
+const J = (f) => JSON.parse(fs.readFileSync(path.join(D, f), 'utf8'));
+const metros = J('metros-index.json').sort((a, b) => b.pop - a.pop), hoodsAll = J('hoods.json').m, cities = J('cities.json'), dist = J('districts.json');
+const hand = fs.existsSync(path.join(ROOT, '_tools', 'gazetteer-hand.json')) ? JSON.parse(fs.readFileSync(path.join(ROOT, '_tools', 'gazetteer-hand.json'), 'utf8')) : {};
+const only = process.argv.slice(2);
+const slug = (s) => s.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'hood';
+const km = (la, ln, la2, ln2) => Math.hypot((la - la2) * KM, (ln - ln2) * KM * Math.cos((la * Math.PI) / 180));
+
+async function overpass(q) {
+  for (let t = 0; t < 4; t++) {
+    for (const url of MIRRORS) {
+      try { const r = await fetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': UA } }); if (r.ok) return await r.json(); } catch { /* next */ }
+      await sleep(2500);
+    }
+    await sleep(10000 * (t + 1));
+  }
+  return null;
+}
+/** What OpenStreetMap says round a city: its sea shore and main rivers near the core (as points, in km east/north of the core), and the names of its neighbourhoods. */
+async function geoOf(m) {
+  const file = path.join(GEO, m.id + '.json');
+  if (fs.existsSync(file)) return JSON.parse(fs.readFileSync(file, 'utf8'));
+  const R = Math.min(m.radiusKm, 30) * 1000;
+  const q = `[out:json][timeout:90];(way["natural"="coastline"](around:2600,${m.lat},${m.lng});way["waterway"="river"]["name"](around:2600,${m.lat},${m.lng});node["place"~"^(suburb|neighbourhood|quarter|borough|city_block)$"]["name"](around:${R},${m.lat},${m.lng}););out geom 6000;`;
+  // (the Great Lakes are not tagged as coastline in OpenStreetMap: their shore is the edge of the lake's own water relation, taken only near the city)
+  const lakeQ = `[out:json][timeout:90];rel(around:3400,${m.lat},${m.lng})["natural"="water"]["name"~"^Lake (Michigan|Huron|Erie|Ontario|Superior)$"];way(r)(around:3400,${m.lat},${m.lng});out geom 3000;`;
+  const j = await overpass(q);
+  if (!j) return null;
+  if (m.lat > 40.5 && m.lat < 49.5 && m.lng > -93 && m.lng < -75) { const lk = await overpass(lakeQ); if (lk) for (const e of lk.elements) if (e.type === 'way' && e.geometry) j.elements.push({ ...e, tags: { natural: 'coastline', lake: 'yes' } }); }
+  const cx = Math.cos((m.lat * Math.PI) / 180), toKm = (la, ln) => [(ln - m.lng) * KM * cx, (la - m.lat) * KM];
+  const coast = [], river = [], names = [];
+  const dens = (g, out) => { for (let i = 0; i < g.length; i++) { const p = toKm(g[i].lat, g[i].lon); if (Math.hypot(p[0], p[1]) <= 3.4) out.push(p); if (i + 1 < g.length) { const q2 = toKm(g[i + 1].lat, g[i + 1].lon), n = Math.ceil(Math.hypot(q2[0] - p[0], q2[1] - p[1]) / 0.05); for (let k = 1; k < n; k++) { const t = k / n, pp = [p[0] + (q2[0] - p[0]) * t, p[1] + (q2[1] - p[1]) * t]; if (Math.hypot(pp[0], pp[1]) <= 3.4) out.push(pp); } } } };
+  for (const e of j.elements) {
+    if (e.type === 'way' && e.geometry) dens(e.geometry, e.tags?.natural === 'coastline' ? coast : river);
+    else if (e.type === 'node' && e.tags?.name) names.push([e.tags.name, +e.lat.toFixed(5), +e.lon.toFixed(5), e.tags.place]);
+  }
+  const out = { coast: coast.map((p) => [+p[0].toFixed(3), +p[1].toFixed(3)]), river: river.map((p) => [+p[0].toFixed(3), +p[1].toFixed(3)]), names };
+  fs.writeFileSync(file, JSON.stringify(out));
+  await sleep(1800);
+  return out;
+}
+
+/** Where the downtown cell goes, as a shift (km east, km north) from the core. */
+export function fitDowntown(coast, river) {
+  const shift = [0, 0], notes = [], set = [false, false];
+  const med = (a) => { const s2 = [...a].sort((x, y) => x - y); return s2[Math.floor(s2.length / 2)]; };
+  const sd = (a) => { const mu = a.reduce((x, y) => x + y, 0) / a.length; return Math.sqrt(a.reduce((x, y) => x + (y - mu) ** 2, 0) / a.length); };
+  const band = (pts, axis) => pts.filter((p) => Math.abs(p[1 - axis]) <= H + 0.1).map((p) => p[axis]);
+  const lineNear = (vals, lo, hi) => { const v = vals.filter((x) => x >= lo && x <= hi); return v.length >= 6 && sd(v) <= 0.35 ? med(v) : null; };
+  // 1. a river right beside the core (a downtown on both banks) goes in the MIDDLE of the cell, a river a little further off on its EDGE
+  for (const axis of [0, 1]) {
+    const rv = band(river, axis), mid = lineNear(rv, -0.45, 0.45), edge = lineNear(rv, -(H + 0.9), -0.45) ?? lineNear(rv, 0.45, H + 0.9);
+    if (mid !== null) { shift[axis] = Math.max(-CAP, Math.min(CAP, mid)); set[axis] = true; notes.push(['river in the middle', axis, mid]); }
+    else if (edge !== null) { shift[axis] = Math.max(-CAP, Math.min(CAP, Math.sign(edge) * (Math.abs(edge) - H))); set[axis] = true; notes.push(['river on the edge', axis, edge]); }
+  }
+  // 2. the sea: only toward the NEAREST shore, so the cell keeps its place on the other axis; the cell is slid until its edge is just past the furthest shore point (the piers)
+  const cands = [];
+  for (const axis of [0, 1]) for (const side of [-1, 1]) {
+    const pts = coast.filter((p) => Math.abs(p[1 - axis]) <= H + 0.1 && p[axis] * side > 0.1 && p[axis] * side <= H + 1.3);
+    if (pts.length < 8) continue;
+    // how much of the cell's side the shore runs along (in 0.1 km steps across it): a waterfront runs along all of it, an inlet only along a part
+    const bins = new Set(pts.map((p) => Math.round(p[1 - axis] / 0.1))); let cover = 0; for (let k = -Math.round(H / 0.1); k <= Math.round(H / 0.1); k++) if (bins.has(k)) cover++;
+    const v = pts.map((p) => p[axis] * side);
+    cands.push({ axis, side, near: Math.min(...v), far: Math.max(...v), cover: cover / (2 * Math.round(H / 0.1) + 1) });
+  }
+  const c = cands.filter((x) => !set[x.axis] && x.cover >= 0.55 && x.near <= H + 0.9).sort((p, q) => (p.far - p.near) - (q.far - q.near) || p.near - q.near)[0];   // (the straightest line across the axis: a diagonal shore spreads along it)
+  if (c) { const need = c.far + 0.08 - H; if (need > 0) { shift[c.axis] = c.side * Math.min(CAP, need); notes.push(['shore', c.axis, c.side, c.far]); } }
+  return { shift, notes };
+}
+
+const handFor = (id) => (hand[id] ?? []).filter((h) => h.dir);
+let total = 0, files = 0;
+const coreFile = path.join(ROOT, '_tools', 'gazetteer-core.json'), CORES = fs.existsSync(coreFile) ? JSON.parse(fs.readFileSync(coreFile, 'utf8')) : {};   // (a city whose census centre is not its downtown: the real core)
+for (const m0 of metros) {
+  if (only.length && !only.includes(m0.id)) continue;
+  const m = CORES[m0.id] ? { ...m0, lat: CORES[m0.id].lat, lng: CORES[m0.id].lng } : m0;
+  const g = await geoOf(m);
+  const row = dist.m[m.id], styleName = (n) => dist.styles[n - 1] ?? 'imperial', home = row ? styleName(row[0]) : 'imperial';
+  const circles = []; if (row) for (let i = 1; i < row.length; i++) { const [st, x, y, r] = row[i]; circles.push({ style: styleName(st), lat: m.lat + (y * 100) / 111320, lng: m.lng + (x * 100) / (111320 * Math.cos((m.lat * Math.PI) / 180)), r: (r * 100) / 1000 }); }
+  const styleAt = (la, ln) => { for (const c of circles) if (km(la, ln, c.lat, c.lng) <= c.r) return c.style; return home; };
+  const cx = Math.cos((m.lat * Math.PI) / 180), dLat = CELL / KM, dLng = CELL / (KM * cx);
+  const painted = handFor(m.id);
+  const cells = painted.map((h) => ({ ...h }));
+  const insidePainted = (la, ln) => painted.some((h) => la >= h.south && la <= h.north && ln >= h.west && ln <= h.east);
+  // the downtown cell
+  const fit = g ? fitDowntown(g.coast, g.river) : { shift: [0, 0], notes: [] };
+  const dcLat = m.lat + fit.shift[1] / KM, dcLng = m.lng + fit.shift[0] / (KM * cx);
+  const keepDown = painted.find((h) => h.id === 'downtown');
+  if (!keepDown) cells.push({ id: 'downtown', name: `Downtown ${m.name}`, south: +(dcLat - dLat / 2).toFixed(5), west: +(dcLng - dLng / 2).toFixed(5), north: +(dcLat + dLat / 2).toFixed(5), east: +(dcLng + dLng / 2).toFixed(5), style: home, shift: fit.shift.map((v) => +v.toFixed(2)), fit: fit.notes.map((n) => n[0]) });
+  // the names a cell can take
+  const anchors = [];
+  for (const n of g?.names ?? []) anchors.push({ name: n[0], lat: n[1], lng: n[2], w: 1 });
+  for (const h of hoodsAll[m.id] ?? []) anchors.push({ name: h[0], lat: h[1] / 1e4, lng: h[2] / 1e4, w: 0.85 });
+  for (const c of cities) { if (c[3] < 40000 || Math.abs(c[1] - m.lat) > 0.5 || Math.abs(c[2] - m.lng) > 0.6) continue; if (c[0] !== m.name && km(m.lat, m.lng, c[1], c[2]) <= Math.min(m.radiusKm, 40)) anchors.push({ name: c[0], lat: c[1], lng: c[2], w: 1.15 }); }
+  // the grid, from the downtown cell's own corner
+  const base = keepDown ?? cells.find((h) => h.id === 'downtown');
+  const bLat = (base.south + base.north) / 2, bLng = (base.west + base.east) / 2;
+  const maxR = Math.min(m.radiusKm, 30), n = Math.ceil(maxR / CELL) + 1, REACH = 1.9, CORE_R = 3.2;
+  const cand = [];
+  for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) {
+    if (!i && !j) continue;
+    const la = bLat + j * dLat, ln = bLng + i * dLng;
+    if (km(la, ln, m.lat, m.lng) > maxR || insidePainted(la, ln)) continue;
+    let best = null, bd = 1e9;
+    for (const a of anchors) { const dd = km(la, ln, a.lat, a.lng) / a.w; if (dd < bd) { bd = dd; best = a; } }
+    const nearCore = km(la, ln, m.lat, m.lng) <= CORE_R;
+    if (!best || (bd * best.w > REACH && !nearCore)) { if (!nearCore) continue; }
+    cand.push({ la, ln, best, d: km(la, ln, m.lat, m.lng) });
+  }
+  const used = new Map(); const ids = new Set(cells.map((c) => c.id));
+  cand.sort((a, b) => a.d - b.d);
+  for (const c of cand) {
+    const a = c.best ?? { name: m.name, lat: m.lat, lng: m.lng };
+    let name = a.name;
+    if (used.has(name)) {
+      const dir = Math.abs(c.la - a.lat) * KM > Math.abs(c.ln - a.lng) * KM * cx ? (c.la > a.lat ? 'North' : 'South') : (c.ln > a.lng ? 'East' : 'West');
+      const base0 = /^(North|South|East|West|Upper|Lower)\b/.test(a.name) ? a.name.replace(/^(North|South|East|West|Upper|Lower)\s+/, '') : a.name;
+      name = `${dir} ${base0}`; for (const w of ['', ' Heights', ' Vale', ' Reach', ' Crossing', ' Rise', ' Row', ' Green']) { name = `${dir} ${base0}${w}`; if (!used.has(name)) break; }
+    }
+    used.set(name, 1); used.set(a.name, used.get(a.name) ?? 1);
+    let id = slug(name); while (ids.has(id)) id += '-2'; ids.add(id);
+    cells.push({ id, name, south: +(c.la - dLat / 2).toFixed(5), west: +(c.ln - dLng / 2).toFixed(5), north: +(c.la + dLat / 2).toFixed(5), east: +(c.ln + dLng / 2).toFixed(5), style: styleAt(c.la, c.ln) });
+  }
+  for (const h of cells) if (!h.style) h.style = h.id === 'downtown' ? home : styleAt((h.south + h.north) / 2, (h.west + h.east) / 2);
+  fs.writeFileSync(path.join(OUT, m.id + '.json'), JSON.stringify({ metro: m.id, hoods: cells }));
+  total += cells.length; files++;
+  if (files % 100 === 0) console.log(files, m.name, 'cells so far', total);
+}
+console.log('metros', files, 'neighbourhoods', total);

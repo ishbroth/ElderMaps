@@ -1443,3 +1443,6 @@ button { font: inherit; }
   .em-pad { width: 190px; height: 190px; }
   .em-pad i { width: 30%; height: 30%; }
 }
+
+/* the small marks of the addresses other travellers have pictured (shown inside a neighbourhood whose Gazetteer is owned): smaller than the pre-plotted places */
+.em-pin.em-addr .em-ico { width: 13px; height: 13px; opacity: 0.85; }

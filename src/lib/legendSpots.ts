@@ -3,6 +3,7 @@
 
 import type { Spot } from '../App';
 import { landmarkName } from './placeNames';
+import { addressPic } from './addressIcons';
 import { settlementPic, wildPic } from './glyphsMore';
 import { loreName, wildName, type ProvinceId } from './lore';
 import { legendPlaces } from './townLegend';
@@ -35,5 +36,5 @@ export function legendBaseSpots(world: World, metro: Metro, province: ProvinceId
 export async function legendGlimpsed(metro: Metro, province: ProvinceId, key?: string): Promise<Spot[]> {
   const r = await legendPlaces(key ?? metro.id);
   if (!r.ok) return [];
-  return r.data.places.map((p) => ({ id: p.id, kind: p.kind, real: p.name, name: p.name, province, lat: p.lat, lng: p.lng, fame: 0, pic: wildPic(p.kind, p.name), note: 'Glimpsed by travellers' }));
+  return r.data.places.map((p) => ({ id: p.id, kind: p.kind, real: p.name, name: p.name, province, lat: p.lat, lng: p.lng, fame: 0, pic: p.kind === 'house' ? addressPic(p.name, p.id) : wildPic(p.kind, p.name), note: 'Glimpsed by travellers' }));
 }
