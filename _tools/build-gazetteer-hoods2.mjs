@@ -17,7 +17,7 @@ const GEO = path.join(ROOT, '_data', 'geo'); fs.mkdirSync(GEO, { recursive: true
 const OUT = path.join(ROOT, '_data', 'hoods2'); fs.mkdirSync(OUT, { recursive: true });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const KM = 111.32, CELL = 1.25, H = CELL / 2, MARGIN_CORE = 0.2, CAP = H - MARGIN_CORE;
-const MIRRORS = ['https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
+const MIRRORS = ['https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'];   // (the Russian mirror answers in ~12 s, the others in under a second: it goes last)
 const UA = 'eldermaps-gazetteer/1.0 (map game; neighbourhood grid)';
 const J = (f) => JSON.parse(fs.readFileSync(path.join(D, f), 'utf8'));
 const metros = J('metros-index.json').sort((a, b) => b.pop - a.pop), hoodsAll = J('hoods.json').m, cities = J('cities.json'), dist = J('districts.json');

@@ -19,13 +19,30 @@ async function metroExists(id: string): Promise<boolean> {
   return known.size === 0 ? /^[a-z0-9-]{3,80}$/.test(id) : known.has(id);
 }
 type Hood = { id: string; south: number; west: number; north: number; east: number };
+/** The small form of a city's neighbourhoods (the same reader as src/lib/hoodsPack.ts): { v: 2, st, o: [south, west] (1e-5 deg), h: [[name, south, west, height, width, styleIndex, dir?, id?], ...] }. */
+const slugOf = (s: string): string => s.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'hood';
+// deno-lint-ignore no-explicit-any
+function unpackHoods(p: any): Hood[] {
+  if (p?.v !== 2) return p?.hoods ?? [];
+  const U = 1e5;
+  // deno-lint-ignore no-explicit-any
+  return p.h.map((r: any[]) => { const s = (p.o[0] + r[1]) / U, w = (p.o[1] + r[2]) / U; return { id: r[7] || slugOf(r[0]), south: +s.toFixed(5), west: +w.toFixed(5), north: +(s + r[3] / U).toFixed(5), east: +(w + r[4] / U).toFixed(5) }; });
+}
+
 let hoods: Record<string, Hood[]> | null = null;
 async function hoodOf(key: string): Promise<{ metro: string; hood: Hood | null } | null> {
   const [metro, hid] = key.split(':');
   if (!(await metroExists(metro))) return null;
   if (!hid) return { metro, hood: null };
   if (!hoods) hoods = {};
-  if (!hoods[metro]) { try { hoods[metro] = ((await (await fetch(`${SITE}/atlas/hoods/${metro}.json`)).json()) as { hoods: Hood[] }).hoods; } catch { hoods[metro] = []; } }
+  if (!hoods[metro]) {
+    // the new 1.25 km neighbourhoods are kept in the bucket in a small form (see src/lib/hoodsPack.ts); a city not in it yet has its old list on the site
+    try {
+      const r = await fetch(`${Deno.env.get('SUPABASE_URL')}/storage/v1/object/public/gazetteer/hoods/${metro}.json`);
+      if (!r.ok) throw new Error('none');
+      hoods[metro] = unpackHoods(await r.json());
+    } catch { try { hoods[metro] = ((await (await fetch(`${SITE}/atlas/hoods/${metro}.json`)).json()) as { hoods: Hood[] }).hoods; } catch { hoods[metro] = []; } }
+  }
   const hood = hoods[metro].find((h) => h.id === hid);
   return hood ? { metro, hood } : null;
 }

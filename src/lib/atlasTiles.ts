@@ -3,6 +3,8 @@
 // public/atlas/hoods/<metro id>.json  { hoods: [{ id, name, south, west, north, east, style, dir? }] }   (made by _tools/build-gazetteer-hoods.mjs; dir: the folder of its tiles in public/atlas/tiles/, once it has been rendered)
 // public/atlas/tiles/<dir>/meta.json  { zoom, minZoom, bounds, tiles: { z: [x0, y0, x1, y1] }, name, look }
 
+import { unpackHoods } from './hoodsPack';
+
 const BASE = `${import.meta.env.BASE_URL}atlas/`;
 /** The rendered neighbourhoods (their tiles and meta.json) are kept in the public Supabase bucket "gazetteer", not in the app: one folder for each, named by its dir. */
 const STORE = import.meta.env.VITE_SUPABASE_URL ? `${import.meta.env.VITE_SUPABASE_URL}/storage/v1/object/public/gazetteer/` : `${BASE}tiles/`;
@@ -16,7 +18,8 @@ const loaded = new Map<string, Promise<Hood[]>>();
 /** The neighbourhoods a city is divided into (the ones sold as Gazetteers). */
 export const hoodsOf = (metroId: string): Promise<Hood[]> => {
   let p = loaded.get(metroId);
-  if (!p) { p = fetch(`${BASE}hoods/${metroId}.json`).then((r) => (r.ok ? r.json() : { hoods: [] })).then((j: { hoods: Hood[] }) => j.hoods ?? []).catch(() => []); loaded.set(metroId, p); }
+  if (!p) { p = fetch(`${STORE}hoods/${metroId}.json`).then((r) => (r.ok ? r.json() : Promise.reject(new Error('not in the bucket')))).then((j) => unpackHoods(j) as Hood[])   // the new 1.25 km neighbourhoods, kept in the bucket in a small form
+      .catch(() => fetch(`${BASE}hoods/${metroId}.json`).then((r) => (r.ok ? r.json() : { hoods: [] })).then((j: { hoods: Hood[] }) => j.hoods ?? []).catch(() => [])); loaded.set(metroId, p); }
   return p;
 };
 /** The neighbourhood a point lies in, if any. */
