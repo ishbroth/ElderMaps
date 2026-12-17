@@ -429,7 +429,8 @@ function draw(c: HTMLCanvasElement, img: HTMLImageElement, g: Game, art: CombatA
       ctx.beginPath(); ctx.moveTo(ax - 20, ay); ctx.lineTo(ax - 8, ay); ctx.moveTo(ax + 8, ay); ctx.lineTo(ax + 20, ay); ctx.moveTo(ax, ay - 20); ctx.lineTo(ax, ay - 8); ctx.moveTo(ax, ay + 8); ctx.lineTo(ax, ay + 20); ctx.stroke();
     }
   }
-  drawHands(ctx, g, art, CW, CH);
+  // (the hands stand in the PICTURE: on a wide screen the picture is a strip with blurred bars beside it, and they must not be put out over the bars)
+  { const left = Math.max(0, vw.x0), right = Math.min(CW, vw.x0 + vw.pw); drawHands(ctx, g, art, CW, CH, left, Math.max(120, right - left)); }
 }
 
 /** The points of a foe's body, from the opaque pixels of its picture, as shares of its width (-0.5..0.5) and height (-1..0, up from the feet): where the fire, frost and lightning of an enchanted weapon grow. */
@@ -458,112 +459,89 @@ function tintOf(img: HTMLImageElement, rgb: string): HTMLCanvasElement {
 const ENCH_RGB: Record<string, string> = { fire: '255,120,30', frost: '140,205,255', shock: '255,245,170' };
 
 /**
- * The fire, frost or shock of an Enchanted weapon over the WHOLE foe for about a second (origin: the middle of its feet, width iw, height ih): its colour flickers over its body, and
- * fire rises from the head and shoulders with a few licks of flame here and there; frost grows crystals over it; shock runs lightning across it and flashes it.
+ * The fire, frost or shock of an Enchanted weapon on the WHOLE foe (origin: the middle of its feet, width iw, height ih). The foe is TINTED the colour of the attack for as long as the effect lasts (a lingering flash that follows its shape);
+ * on top of that, the flames, crystals or bolts pass through the body ONCE, as a wave: from the head to the feet (for a dragon, from the head along the body to the tail), a few, small and sparse, and then they are gone.
+ * `axis` is the way the wave runs, from the head toward the tail, in the shape's own units (default: down).
  */
-function drawBodyEnchant(ctx: CanvasRenderingContext2D, en: { style: string; t: number; life: number }, img: HTMLImageElement | undefined, iw: number, ih: number, id: number, now: number, shape?: [number, number][]) {
-  // (in and out by seconds, so a long burn or chill stays at full strength and only eases off in its last half second)
-  const k = Math.min(1, en.t / Math.min(en.life, 1)), env = Math.min(1, en.t / 0.18) * Math.min(1, Math.max(0, (en.life - en.t) / 0.5));
+function drawBodyEnchant(ctx: CanvasRenderingContext2D, en: { style: string; t: number; life: number }, img: HTMLImageElement | undefined, iw: number, ih: number, id: number, now: number, shape?: [number, number][], axis?: [number, number]) {
+  const env = Math.min(1, en.t / 0.18) * Math.min(1, Math.max(0, (en.life - en.t) / 0.5));
   if (env <= 0.01) return;
   const rnd = (i: number) => { const v = Math.sin(i * 127.1 + id * 311.7) * 43758.5453; return v - Math.floor(v); };
   const style = en.style, fl = 0.5 + 0.5 * Math.sin(now * 33 + id);
   ctx.save();
+  // 1. the colour of the body (it lingers as long as the effect does)
   if (img) {
     ctx.globalCompositeOperation = 'lighter';
     ctx.globalAlpha = env * (style === 'shock' ? (Math.floor(now * 24) % 2 ? 0.6 : 0.12) : style === 'fire' ? 0.2 + 0.25 * fl : 0.3);
     ctx.drawImage(tintOf(img, ENCH_RGB[style] ?? ENCH_RGB.fire), -iw / 2, -ih, iw, ih);
     ctx.globalAlpha = 1;
+    if (style === 'frost') { ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = env * 0.22; ctx.drawImage(tintOf(img, '200,232,255'), -iw / 2, -ih, iw, ih); ctx.globalAlpha = 1; }
   }
-  // the points of the body (from its picture's opaque pixels, as shares of its width and height) that the effects grow from: they follow the foe's real shape, and each fire, crystal or bolt is its own size, age and place
+  // 2. the wave: it starts at the head when the blow lands, takes about a second to reach the end, and is over
+  const WAVE = 1.0;
+  if (en.t > WAVE + 0.45) { ctx.restore(); return; }
   const pts = shape ?? maskPoints(img);
-  const at = (i: number): [number, number] => { const q = pts[Math.floor(rnd(i * 3.7) * pts.length) % pts.length]; return [q[0] * iw, q[1] * ih]; };
+  const ax = axis?.[0] ?? 0, ay = axis?.[1] ?? 1;
+  const proj = pts.map((q) => q[0] * ax + q[1] * ay);
+  let lo = Infinity, hi = -Infinity; for (const v of proj) { if (v < lo) lo = v; if (v > hi) hi = v; }
+  const span = Math.max(1e-6, hi - lo), front = (en.t / WAVE) * 1.35 - 0.2;
+  /** How strongly the wave is on this point of the body now: a short leading edge and a trail behind it. */
+  const wave = (i: number): number => { const p = (proj[i] - lo) / span, d = front - p; return d < -0.05 ? 0 : d < 0 ? 1 + d / 0.05 : Math.max(0, 1 - d / 0.3); };
+  const pick = (n: number): number => Math.floor(rnd(n) * pts.length) % pts.length;
+  ctx.globalCompositeOperation = 'lighter';
   if (style === 'fire') {
-    ctx.globalCompositeOperation = 'lighter';
-    // flames: each is born at a point of the body, climbs and wavers with a lean of its own, and dies; no two are the same size, shape or moment
-    const N = 30;
-    for (let i = 0; i < N; i++) {
-      const freq = 0.9 + 1.6 * rnd(i + 5), phase = rnd(i + 11), cyc = now * freq + phase, u = cyc - Math.floor(cyc), born = Math.floor(cyc);
-      const q = pts[Math.floor(rnd(i * 13.3 + born * 7.1) * pts.length) % pts.length];
-      const size = ih * (0.035 + 0.09 * Math.pow(rnd(i * 2.9 + born), 1.6));
-      const grow = Math.pow(Math.sin(Math.PI * u), 0.8) * env;
-      const hgt = size * (1.6 + 1.8 * rnd(i + 31 + born)) * grow;
-      if (hgt < 2) continue;
-      const lean = (rnd(i + 41 + born) - 0.5) * 0.9, wob = Math.sin(now * (7 + 6 * rnd(i + 3)) + i * 1.9);
-      const x = q[0] * iw, y = q[1] * ih - u * size * 0.8;
-      const wd = size * (0.34 + 0.2 * rnd(i + 51));
+    for (let i = 0; i < 36; i++) {
+      const pi = pick(i * 13.3), w = wave(pi); if (w <= 0.03) continue;
+      const q = pts[pi], size = ih * (0.018 + 0.04 * Math.pow(rnd(i * 2.9), 1.6)), grow = Math.pow(Math.sin(Math.PI * Math.min(1, w)), 0.8) * Math.min(1, w * 1.6);
+      const hgt = size * (1.4 + 1.4 * rnd(i + 31)) * grow; if (hgt < 2) continue;
+      const lean = (rnd(i + 41) - 0.5) * 0.9, wob = Math.sin(now * (7 + 6 * rnd(i + 3)) + i * 1.9), x = q[0] * iw, y = q[1] * ih, wd = size * (0.34 + 0.2 * rnd(i + 51));
       const layer = (scale: number, c0: string, c1: string, c2: string) => {
         const hh = hgt * scale, ww = wd * scale, tipx = x + lean * hh + wob * ww * 0.45;
         const gr = ctx.createLinearGradient(x, y, tipx, y - hh); gr.addColorStop(0, c0); gr.addColorStop(0.45, c1); gr.addColorStop(1, c2);
         ctx.fillStyle = gr; ctx.beginPath(); ctx.moveTo(x - ww, y);
-        ctx.bezierCurveTo(x - ww * 1.25, y - hh * 0.35, x + lean * hh * 0.4 - ww * 0.5 + wob * ww * 0.2, y - hh * 0.7, tipx, y - hh);
-        ctx.bezierCurveTo(x + lean * hh * 0.5 + ww * 0.5 + wob * ww * 0.2, y - hh * 0.62, x + ww * 1.2, y - hh * 0.3, x + ww, y); ctx.closePath(); ctx.fill();
+        ctx.bezierCurveTo(x - ww * 1.25, y - hh * 0.35, x + lean * hh * 0.4 - ww * 0.5, y - hh * 0.7, tipx, y - hh);
+        ctx.bezierCurveTo(x + lean * hh * 0.5 + ww * 0.5, y - hh * 0.62, x + ww * 1.2, y - hh * 0.3, x + ww, y); ctx.closePath(); ctx.fill();
       };
-      ctx.shadowColor = 'rgba(255,120,30,0.8)'; ctx.shadowBlur = size * 0.7;
-      layer(1, 'rgba(255,70,10,0.55)', 'rgba(255,120,25,0.45)', 'rgba(120,20,0,0)');
-      ctx.shadowBlur = 0;
-      layer(0.72, 'rgba(255,170,50,0.7)', 'rgba(255,200,80,0.5)', 'rgba(255,120,20,0)');
-      layer(0.4, 'rgba(255,245,200,0.8)', 'rgba(255,220,120,0.45)', 'rgba(255,170,40,0)');
+      layer(1, 'rgba(255,70,10,0.5)', 'rgba(255,120,25,0.4)', 'rgba(120,20,0,0)');
+      layer(0.7, 'rgba(255,170,50,0.65)', 'rgba(255,200,80,0.45)', 'rgba(255,120,20,0)');
+      layer(0.38, 'rgba(255,245,200,0.75)', 'rgba(255,220,120,0.4)', 'rgba(255,170,40,0)');
     }
-    // embers lifting off the body and fading, and heat-haze smoke at the end
-    for (let i = 0; i < 26; i++) {
-      const freq = 0.35 + 0.8 * rnd(i + 70), cyc = now * freq + rnd(i + 71), u = cyc - Math.floor(cyc), born = Math.floor(cyc);
-      const q = pts[Math.floor(rnd(i * 5.1 + born * 3.3) * pts.length) % pts.length];
-      const x = q[0] * iw + Math.sin(now * 3 + i * 2.2) * ih * 0.03 + (rnd(i + 73) - 0.5) * u * ih * 0.12, y = q[1] * ih - u * ih * (0.25 + 0.4 * rnd(i + 72));
-      const a = (1 - u) * env * (0.5 + 0.5 * rnd(i + 74)), r = 0.8 + 1.7 * rnd(i + 75);
-      ctx.fillStyle = 'rgba(255,' + Math.round(130 + 100 * (1 - u)) + ',40,' + a.toFixed(3) + ')'; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
-    }
-    if (k > 0.45) {
-      ctx.globalCompositeOperation = 'source-over';
-      for (let i = 0; i < 6; i++) { const q = at(i + 200), u2 = (k - 0.45) / 0.55, a = 0.18 * (1 - u2) * Math.min(1, u2 * 4); const rr = ih * (0.08 + 0.1 * u2); const gr = ctx.createRadialGradient(q[0], q[1] - u2 * ih * 0.3, 1, q[0], q[1] - u2 * ih * 0.3, rr); gr.addColorStop(0, 'rgba(40,34,30,' + a.toFixed(3) + ')'); gr.addColorStop(1, 'rgba(40,34,30,0)'); ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(q[0], q[1] - u2 * ih * 0.3, rr, 0, Math.PI * 2); ctx.fill(); }
+    for (let i = 0; i < 10; i++) {
+      const pi = pick(i * 5.1 + 70), w = wave(pi); if (w <= 0.03) continue;
+      const q = pts[pi], u = 1 - w, x = q[0] * iw + Math.sin(now * 3 + i * 2.2) * ih * 0.02, y = q[1] * ih - u * ih * 0.14;
+      ctx.fillStyle = 'rgba(255,' + Math.round(130 + 100 * w) + ',40,' + (0.7 * w).toFixed(3) + ')'; ctx.beginPath(); ctx.arc(x, y, 0.8 + 1.2 * rnd(i + 75), 0, Math.PI * 2); ctx.fill();
     }
   } else if (style === 'frost') {
-    const grow = Math.min(1, k * 4);
-    // rime over the body: a white-blue crust that thickens, then crystals of every size growing out of it, jagged and a little different each
-    if (img) { ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = env * 0.22 * grow; ctx.drawImage(tintOf(img, '200,232,255'), -iw / 2, -ih, iw, ih); ctx.globalAlpha = 1; }
-    const NC = 34;
-    for (let i = 0; i < NC; i++) {
-      const q = pts[Math.floor(rnd(i * 4.3) * pts.length) % pts.length], born = rnd(i + 9) * 0.5, gI = Math.max(0, Math.min(1, (k * 3.2 - born) * 1.6));
-      if (gI <= 0) continue;
-      const cx = q[0] * iw, cy = q[1] * ih, big = Math.pow(rnd(i + 21), 2.2), shards = 2 + Math.floor(rnd(i + 31) * 4);
+    for (let i = 0; i < 22; i++) {
+      const pi = pick(i * 4.3), w = wave(pi); if (w <= 0.03) continue;
+      const q = pts[pi], cx = q[0] * iw, cy = q[1] * ih, big = Math.pow(rnd(i + 21), 2.2), shards = 2 + Math.floor(rnd(i + 31) * 3);
       for (let j = 0; j < shards; j++) {
-        const a = -Math.PI / 2 + (rnd(i * 7 + j + 41) - 0.5) * 2.8 + (q[0] > 0 ? 0.25 : -0.25), L = ih * (0.02 + 0.075 * big) * (0.5 + rnd(i * 5 + j + 51)) * gI, Wd = L * (0.14 + 0.18 * rnd(i + j + 61));
-        if (L < 1.5) continue;
-        ctx.save(); ctx.translate(cx, cy); ctx.rotate(a); ctx.globalAlpha = env * (0.75 + 0.25 * rnd(i + j));
-        const bend = (rnd(i + j + 71) - 0.5) * Wd * 1.2;
+        const an = -Math.PI / 2 + (rnd(i * 7 + j + 41) - 0.5) * 2.8, L = ih * (0.012 + 0.036 * big) * (0.5 + rnd(i * 5 + j + 51)) * Math.min(1, w * 1.8), Wd = L * (0.14 + 0.18 * rnd(i + j + 61));
+        if (L < 1.2) continue;
+        ctx.save(); ctx.translate(cx, cy); ctx.rotate(an); ctx.globalAlpha = Math.min(1, w * 1.4) * (0.75 + 0.25 * rnd(i + j));
         const gr = ctx.createLinearGradient(0, 0, L, 0); gr.addColorStop(0, 'rgba(150,205,245,0.95)'); gr.addColorStop(0.55, 'rgba(215,240,255,0.95)'); gr.addColorStop(1, 'rgba(255,255,255,1)');
-        ctx.fillStyle = gr; ctx.beginPath(); ctx.moveTo(L, bend * 0.4); ctx.lineTo(L * 0.6, -Wd * 0.9); ctx.lineTo(L * 0.18, -Wd * 0.6 + bend * 0.3); ctx.lineTo(0, 0); ctx.lineTo(L * 0.22, Wd * 0.7); ctx.lineTo(L * 0.62, Wd * 1.05); ctx.closePath(); ctx.fill();
-        ctx.strokeStyle = 'rgba(255,255,255,0.7)'; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.moveTo(L * 0.1, 0); ctx.lineTo(L * 0.92, bend * 0.4); ctx.stroke();
-        ctx.fillStyle = 'rgba(110,170,230,0.35)'; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(L * 0.6, Wd * 1.05); ctx.lineTo(L * 0.22, Wd * 0.7); ctx.closePath(); ctx.fill();
+        ctx.fillStyle = gr; ctx.beginPath(); ctx.moveTo(L, 0); ctx.lineTo(L * 0.6, -Wd * 0.9); ctx.lineTo(0, 0); ctx.lineTo(L * 0.62, Wd * 1.05); ctx.closePath(); ctx.fill();
         ctx.restore();
       }
     }
-    // a cold mist that sinks off it, and a few glints that catch the light
-    ctx.globalCompositeOperation = 'lighter';
-    for (let i = 0; i < 7; i++) { const cyc = now * 0.5 + rnd(i + 90), u = cyc - Math.floor(cyc), q = pts[Math.floor(rnd(i * 3.1 + Math.floor(cyc)) * pts.length) % pts.length], rr = ih * (0.06 + 0.07 * u); const gr = ctx.createRadialGradient(q[0], q[1] + u * ih * 0.18, 1, q[0], q[1] + u * ih * 0.18, rr); gr.addColorStop(0, 'rgba(190,225,255,' + (0.16 * env * (1 - u)).toFixed(3) + ')'); gr.addColorStop(1, 'rgba(190,225,255,0)'); ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(q[0], q[1] + u * ih * 0.18, rr, 0, Math.PI * 2); ctx.fill(); }
-    for (let i = 0; i < 12; i++) { const tw = Math.max(0, Math.sin(now * (8 + 9 * rnd(i + 101)) + i * 3.1)); const q = at(i + 300); ctx.fillStyle = 'rgba(235,250,255,' + (0.95 * tw * tw * env).toFixed(3) + ')'; const r = 1 + 1.6 * rnd(i + 102); ctx.fillRect(q[0] - r, q[1] - 0.5, r * 2, 1); ctx.fillRect(q[0] - 0.5, q[1] - r, 1, r * 2); }
   } else {
-    // shock: forked bolts that crawl over the body and jump from point to point, each a different length and fork, redrawn a few times a second; the body flashes with them
+    // shock: a couple of short bolts at the front of the wave, redrawn a few times a second, and a few sparks
     const step = Math.floor(now * 14), sub = (n: number) => { const v = Math.sin(n * 91.7 + id * 17.3) * 43758.5453; return v - Math.floor(v); };
-    const bolt = (x0: number, y0: number, x1: number, y1: number, seed: number, depth: number, wScale: number) => {
-      const dx = x1 - x0, dy = y1 - y0, len = Math.hypot(dx, dy) || 1, nx = -dy / len, ny = dx / len, n = Math.max(4, Math.round(len / 6));
+    const live: number[] = []; for (let i = 0; i < 60; i++) { const pi = Math.floor(sub(step * 3.1 + i * 1.7) * pts.length) % pts.length; if (wave(pi) > 0.4) live.push(pi); }
+    const bolt = (x0: number, y0: number, x1: number, y1: number, seed: number, wScale: number) => {
+      const dx = x1 - x0, dy = y1 - y0, len = Math.hypot(dx, dy) || 1, nx = -dy / len, ny = dx / len, n = Math.max(4, Math.round(len / 5));
       const path: [number, number][] = [[x0, y0]];
-      for (let m = 1; m < n; m++) { const t = m / n, off = (sub(seed + m * 1.7) - 0.5) * len * 0.22 * Math.sin(Math.PI * t) + (sub(seed + m * 3.1) - 0.5) * 3; path.push([x0 + dx * t + nx * off, y0 + dy * t + ny * off]); }
+      for (let m = 1; m < n; m++) { const t = m / n, off = (sub(seed + m * 1.7) - 0.5) * len * 0.22 * Math.sin(Math.PI * t) + (sub(seed + m * 3.1) - 0.5) * 2; path.push([x0 + dx * t + nx * off, y0 + dy * t + ny * off]); }
       path.push([x1, y1]);
       const trace = () => { ctx.beginPath(); path.forEach(([px, py], m) => { if (m === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py); }); ctx.stroke(); };
       ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-      ctx.strokeStyle = 'rgba(90,150,255,' + (0.22 * env).toFixed(3) + ')'; ctx.lineWidth = 7 * wScale; trace();
-      ctx.strokeStyle = 'rgba(170,205,255,' + (0.55 * env).toFixed(3) + ')'; ctx.lineWidth = 3 * wScale; trace();
-      ctx.strokeStyle = 'rgba(255,255,255,' + (0.95 * env).toFixed(3) + ')'; ctx.lineWidth = 1.1 * wScale; trace();
-      if (depth < 2) for (let m = 2; m < n - 1; m += 2) if (sub(seed + m * 5.3) < 0.38) { const [fx, fy] = path[m], a = Math.atan2(dy, dx) + (sub(seed + m * 7.9) - 0.5) * 2.2, fl = len * (0.18 + 0.3 * sub(seed + m * 2.3)); bolt(fx, fy, fx + Math.cos(a) * fl, fy + Math.sin(a) * fl, seed + m * 11.3, depth + 1, wScale * 0.6); }
+      ctx.strokeStyle = 'rgba(90,150,255,0.2)'; ctx.lineWidth = 4 * wScale; trace();
+      ctx.strokeStyle = 'rgba(170,205,255,0.55)'; ctx.lineWidth = 2 * wScale; trace();
+      ctx.strokeStyle = 'rgba(255,255,255,0.95)'; ctx.lineWidth = 0.9 * wScale; trace();
     };
-    ctx.globalCompositeOperation = 'lighter';
-    const nb = 3 + Math.floor(sub(step * 1.3) * 3);
-    for (let i = 0; i < nb; i++) {
-      const a = pts[Math.floor(sub(step * 7 + i * 3.1) * pts.length) % pts.length], b = pts[Math.floor(sub(step * 5 + i * 9.7 + 2) * pts.length) % pts.length];
-      bolt(a[0] * iw, a[1] * ih, b[0] * iw, b[1] * ih, step * 13 + i * 31, 0, 0.7 + 0.8 * sub(step + i));
-    }
-    // sparks thrown off
-    for (let i = 0; i < 14; i++) { const q = pts[Math.floor(sub(step * 17 + i * 2.3) * pts.length) % pts.length], ang = sub(step + i * 4.1) * Math.PI * 2, d = ih * (0.02 + 0.07 * sub(step * 3 + i)); ctx.strokeStyle = 'rgba(235,245,255,' + (0.9 * env * sub(i + step)).toFixed(3) + ')'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(q[0] * iw, q[1] * ih); ctx.lineTo(q[0] * iw + Math.cos(ang) * d, q[1] * ih + Math.sin(ang) * d); ctx.stroke(); }
+    let drawn = 0;
+    for (let i = 0; i + 1 < live.length && drawn < 2; i += 2) { const p = pts[live[i]], q = pts[live[i + 1]]; if (Math.hypot((p[0] - q[0]) * iw, (p[1] - q[1]) * ih) > ih * 0.3) continue; bolt(p[0] * iw, p[1] * ih, q[0] * iw, q[1] * ih, step * 13 + i * 31, 0.7 + 0.5 * sub(step + i)); drawn++; }
+    for (let i = 0; i < 6 && i < live.length; i++) { const q = pts[live[i]], an = sub(step + i * 4.1) * Math.PI * 2, d = ih * (0.015 + 0.04 * sub(step * 3 + i)); ctx.strokeStyle = 'rgba(235,245,255,0.8)'; ctx.lineWidth = 0.9; ctx.beginPath(); ctx.moveTo(q[0] * iw, q[1] * ih); ctx.lineTo(q[0] * iw + Math.cos(an) * d, q[1] * ih + Math.sin(an) * d); ctx.stroke(); }
   }
   ctx.restore();
 }
@@ -666,7 +644,9 @@ function drawDragonEnchanted(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, a
   sc.globalCompositeOperation = 'source-in'; sc.fillStyle = 'rgb(' + (ENCH_RGB[en.style] ?? ENCH_RGB.fire) + ')'; sc.fillRect(0, 0, sw, sh);
   const env = Math.min(1, en.t / 0.18) * Math.min(1, Math.max(0, (en.life - en.t) / 0.5));
   ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = env * (en.style === 'shock' ? (Math.floor(now * 24) % 2 ? 0.55 : 0.12) : en.style === 'fire' ? 0.2 + 0.2 * (0.5 + 0.5 * Math.sin(now * 33 + e.id)) : 0.28); ctx.imageSmoothingEnabled = true; ctx.drawImage(DSMALL, ux0, uy0, UW, UH); ctx.restore();   // (the tint of the body itself, in its own shape)
-  ctx.save(); ctx.translate(cx, y1); drawBodyEnchant(ctx, en, undefined, bw, bh, e.id, now, shape); ctx.restore();
+  { // the wave runs from the head along the body to the tail: sideways, toward the way it is NOT heading, while it circles; down the screen while it faces you
+    const sk = e.sky, side = sk && (sk.mode === 'circle' || sk.mode === 'retreat') ? Math.sign(Math.cos(sk.ph ?? 0) * (Math.sign(sk.vel ?? sk.dir ?? 1) || 1)) || 1 : 0;
+    ctx.save(); ctx.translate(cx, y1); drawBodyEnchant(ctx, en, undefined, bw, bh, e.id, now, shape, side ? [-side, 0] : [0, 1]); ctx.restore(); }
   return true;
 }
 
@@ -949,7 +929,8 @@ const pointing = new WeakMap<object, { v: number; t: number }>();
 /** Which picture of the magic hand is showing (0 at rest on its side, cupping the flame; 1 turned over and pointing) and when it was last moved. */
 const castMix = new WeakMap<object, { v: number; t: number }>();
 const easeIO = (x: number) => x * x * (3 - 2 * x);
-function drawHands(ctx: CanvasRenderingContext2D, g: Game, art: CombatAssets, W: number, H: number) {
+function drawHands(ctx: CanvasRenderingContext2D, g: Game, art: CombatAssets, W0: number, H: number, X0 = 0, PW = W0) {
+  const W = PW;
   const pair = g.slots.length > 1;
   g.slots.forEach((s) => {
     const spell = isSpell(s.weapon.cls);
@@ -958,7 +939,7 @@ function drawHands(ctx: CanvasRenderingContext2D, g: Game, art: CombatAssets, W:
     // Two-handed weapons and the bow hold in the middle with both hands in the picture.
     const bothInPicture = s.hand === 'both';
     const left = s.hand === 'left';
-    const baseX = bothInPicture ? W * 0.5 : pair ? (left ? (spell ? W * 0.3 : W * 0.2) : (spell ? W * 0.7 : W * 0.8)) : left ? W * 0.4 : W * 0.6; // (clear of the buttons in the lower corners)
+    const baseX = X0 + (bothInPicture ? W * 0.5 : pair ? (left ? (spell ? W * 0.22 : W * 0.13) : (spell ? W * 0.78 : W * 0.87)) : left ? W * 0.4 : W * 0.6); // (clear of the buttons in the lower corners)
     const w = (bothInPicture ? 0.52 : pair ? 0.36 : 0.44) * Math.min(W, H * 0.8);
     const h = img ? w * (img.naturalHeight / img.naturalWidth) : w * 0.9;
     // pulled back while charging, then a quick swing through
@@ -1033,6 +1014,7 @@ function drawHands(ctx: CanvasRenderingContext2D, g: Game, art: CombatAssets, W:
     if (pair && !spell && !bothInPicture) rot += -0.8;
     ctx.save();
     // lower on the screen: the forearms rise from the bottom edge, with the hand and weapon in the lower part of the picture
+    if (pair && !bothInPicture) dx *= 0.5;   // (with two hands up they swing less far toward the middle, so they stay well apart in a fight)
     ctx.translate(baseX + (left ? -dx : dx), H + rest + dy); ctx.rotate(left ? -rot : rot); if (sx !== 1 || sy !== 1) ctx.scale(sx, sy);
     if (left && !bothInPicture) ctx.scale(-1, 1);
     if (img && spell) {
