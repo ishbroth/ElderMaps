@@ -1446,3 +1446,7 @@ button { font: inherit; }
 
 /* the small marks of the addresses other travellers have pictured (shown inside a neighbourhood whose Gazetteer is owned): smaller than the pre-plotted places */
 .em-pin.em-addr .em-ico { width: 13px; height: 13px; opacity: 0.85; }
+
+/* the embark button is as tall as the buttons beside it on every screen (a fixed height left it shorter than LEGEND and ENTER on a computer) */
+.em-card-buttons-one .em-embark { height: auto !important; min-height: 46px; align-self: stretch; }
+.em-card-buttons-one .em-embark .em-embark-icon { min-height: 34px; }
