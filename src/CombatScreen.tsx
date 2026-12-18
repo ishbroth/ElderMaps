@@ -131,6 +131,17 @@ export default function CombatScreen({ enchants, held = '', title, imageUrl, pla
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [imageUrl]);
 
+  // the view is locked for the fight: the page behind cannot be scrolled by a wheel, a drag or a key, so the picture never slides off the screen
+  useEffect(() => {
+    if (phase !== 'fighting') return;
+    const html = document.documentElement, body = document.body, was = [html.style.overflow, body.style.overflow];
+    html.style.overflow = 'hidden'; body.style.overflow = 'hidden'; window.scrollTo(0, 0);
+    const hold = (e: Event): void => { e.preventDefault(); };
+    const keep = (): void => { if (window.scrollX || window.scrollY) window.scrollTo(0, 0); };
+    window.addEventListener('wheel', hold, { passive: false }); window.addEventListener('scroll', keep);
+    return () => { html.style.overflow = was[0]; body.style.overflow = was[1]; window.removeEventListener('wheel', hold); window.removeEventListener('scroll', keep); };
+  }, [phase]);
+
   // the loop
   useEffect(() => {
     if (phase !== 'fighting') return;
@@ -180,7 +191,7 @@ export default function CombatScreen({ enchants, held = '', title, imageUrl, pla
     const a = padAim.current, L = aimLimits.current;
     // a phone: the swipe is a share of the screen as before; a computer: a share of the PAD's own size, so a sweep across the pad (which the cursor cannot leave) sweeps the target across the picture
     const pr = (e.currentTarget as Element).getBoundingClientRect(), desk = deskPad();
-    const du = desk ? ((e.clientX - f.x) / pr.width) * 1.25 : ((e.clientX - f.x) / r.width) * 1.7, dv = desk ? ((e.clientY - f.y) / pr.height) * 1.25 : ((e.clientY - f.y) / r.height) * 1.7;
+    const du = desk ? ((e.clientX - f.x) / pr.width) * 0.5 : ((e.clientX - f.x) / r.width) * 1.7, dv = desk ? ((e.clientY - f.y) / pr.height) * 0.5 : ((e.clientY - f.y) / r.height) * 1.7;
     a.u = Math.max(L.u0, Math.min(L.u1, a.u + du)); a.v = Math.max(L.v0, Math.min(L.v1, a.v + dv));
     f.x = e.clientX; f.y = e.clientY;
     zoomAt.current = { u: a.u, v: a.v };
@@ -338,8 +349,11 @@ export default function CombatScreen({ enchants, held = '', title, imageUrl, pla
 // ---- drawing ----
 
 /** Where the picture sits on the screen: in the middle, and zoomed in a little when it would leave a lot of black (never so far that more than about half of it is cropped away). Sizes are in canvas pixels. */
+/** A computer (a fine pointer and a wide window): the picture is sized to the screen and stays so for the whole fight (the whole of it shows, the sky at the top included, and the sides are the blurred backdrop); a phone fills the screen as before. */
+const deskQuery = typeof window !== 'undefined' && window.matchMedia ? window.matchMedia('(pointer: fine) and (min-width: 700px)') : null;
 export function viewFor(ratio: number, cw: number, ch: number): { pw: number; ph: number; x0: number; y0: number } {
   const contain = Math.min(cw / ratio, ch), cover = Math.max(cw / ratio, ch);
+  if (deskQuery?.matches) { const pw = ratio * contain; return { pw, ph: contain, x0: (cw - pw) / 2, y0: (ch - contain) / 2 }; }
   const st = Math.max(contain, Math.min(cover, cw / (0.5 * ratio), ch / 0.5));
   const pw = ratio * st, ph = st;
   return { pw, ph, x0: (cw - pw) / 2, y0: (ch - ph) / 2 };
