@@ -33,6 +33,8 @@ if (seeds) {
 run('tiles', ['_tools/atlas-tiles.mjs', fin, S, W, N, E, Z, tiles, '15']);
 const mf = path.join(tiles, 'meta.json'), meta = JSON.parse(fs.readFileSync(mf, 'utf8'));
 meta.name = name; meta.look = style; meta.plottedBy = 'the ElderMaps Cartographers'; fs.writeFileSync(mf, JSON.stringify(meta));
+// (the bucket refuses to overwrite a file that is there: "Duplicate". A neighbourhood re-rendered in the same folder is removed first.)
+spawnSync(`npx --yes supabase storage rm --remote=${ref} --yes --experimental -r ss:///gazetteer/${dir}`, { cwd: ROOT, encoding: 'utf8', shell: true });
 const up = spawnSync(`npx --yes supabase storage cp --remote=${ref} --yes --experimental -r -j 8 "${tiles}" ss:///gazetteer/${dir}`, { cwd: ROOT, encoding: 'utf8', shell: true });
 if (!(up.stdout + up.stderr).includes('"uploaded"')) { console.log('UPLOAD FAILED:', (up.stdout + up.stderr).trim().slice(-300)); process.exit(1); }
 console.log((up.stdout + up.stderr).trim().split('\n').slice(-1)[0]?.slice(0, 100));
