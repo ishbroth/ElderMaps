@@ -4,8 +4,8 @@ import WebKit
 /// The map on the car's screen: the very same map as the phone's (the web app in its "car" mode: the same icons, the same route trail), drawn
 /// in a web view that fills the car's window. The web app pushes what to show (position, route, places) and this page just displays it; it takes no touches.
 final class CarMapViewController: UIViewController, WKNavigationDelegate {
-    /// The web app, in car mode (see src/car/CarApp.tsx), served from the copy inside the app under the very same address the phone's own screen uses (so the Maps key accepts it).
-    static let pageURL = URL(string: "capacitor://localhost/?car=1")!
+    /// The web app, in car mode (see src/car/CarApp.tsx), loaded from the live site, so it looks exactly as the phone's does and needs no second copy in the app.
+    static let pageURL = URL(string: "https://www.eldermaps.com/?car=1")!
 
     private let web: WKWebView
     private var loaded = false
@@ -14,7 +14,6 @@ final class CarMapViewController: UIViewController, WKNavigationDelegate {
     init() {
         let configuration = WKWebViewConfiguration()
         configuration.allowsInlineMediaPlayback = true
-        configuration.setURLSchemeHandler(BundleSchemeHandler(), forURLScheme: "capacitor")
         web = WKWebView(frame: .zero, configuration: configuration)
         super.init(nibName: nil, bundle: nil)
     }
@@ -70,37 +69,4 @@ final class CarMapViewController: UIViewController, WKNavigationDelegate {
             self.web.load(URLRequest(url: Self.pageURL))
         }
     }
-}
-
-/// Serves capacitor://localhost/... from the web app's copy inside the app (the folder "public").
-final class BundleSchemeHandler: NSObject, WKURLSchemeHandler {
-    func webView(_ webView: WKWebView, start urlSchemeTask: WKURLSchemeTask) {
-        guard let url = urlSchemeTask.request.url else { return }
-        var path = url.path
-        if path.isEmpty || path == "/" { path = "/index.html" }
-        let file = Bundle.main.bundleURL.appendingPathComponent("public").appendingPathComponent(path)
-        guard let data = try? Data(contentsOf: file) else {
-            urlSchemeTask.didFailWithError(URLError(.fileDoesNotExist))
-            return
-        }
-        let mime: String
-        switch file.pathExtension.lowercased() {
-        case "html": mime = "text/html"
-        case "js", "mjs": mime = "text/javascript"
-        case "css": mime = "text/css"
-        case "json": mime = "application/json"
-        case "svg": mime = "image/svg+xml"
-        case "png": mime = "image/png"
-        case "jpg", "jpeg": mime = "image/jpeg"
-        case "webp": mime = "image/webp"
-        case "woff2": mime = "font/woff2"
-        default: mime = "application/octet-stream"
-        }
-        let response = HTTPURLResponse(url: url, statusCode: 200, httpVersion: nil, headerFields: ["Content-Type": mime, "Content-Length": String(data.count), "Access-Control-Allow-Origin": "*"])!
-        urlSchemeTask.didReceive(response)
-        urlSchemeTask.didReceive(data)
-        urlSchemeTask.didFinish()
-    }
-
-    func webView(_ webView: WKWebView, stop urlSchemeTask: WKURLSchemeTask) {}
 }

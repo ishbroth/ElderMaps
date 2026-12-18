@@ -6,10 +6,7 @@ import android.graphics.Color;
 import android.hardware.display.DisplayManager;
 import android.hardware.display.VirtualDisplay;
 import android.view.ViewGroup;
-import android.webkit.WebResourceRequest;
-import android.webkit.WebResourceResponse;
 import android.webkit.WebView;
-import androidx.webkit.WebViewAssetLoader;
 import android.webkit.WebViewClient;
 
 import androidx.annotation.NonNull;
@@ -42,10 +39,10 @@ import java.util.TimeZone;
 
 /**
  * The car's screen: the same map as the phone's (the web app in its "car" mode, drawn into the surface the car gives us), with Android Auto's own turn banner and trip
- * estimates over it. The map page is served from the copy of the web app inside the app, under the same address the phone's own screen uses (so the Maps key accepts it).
+ * estimates over it. The map page is loaded from the live site, so it looks exactly like the phone's.
  */
 public class CarMapScreen extends Screen implements SurfaceCallback, CarHub.Screen {
-    private static final String PAGE = "https://localhost/?car=1";
+    private static final String PAGE = "https://www.eldermaps.com/?car=1";
 
     private final NavigationManager navigation;
     private VirtualDisplay display;
@@ -82,19 +79,7 @@ public class CarMapScreen extends Screen implements SurfaceCallback, CarHub.Scre
         web.getSettings().setJavaScriptEnabled(true);
         web.getSettings().setDomStorageEnabled(true);
         web.setBackgroundColor(Color.parseColor("#0b0d10"));
-        final WebViewAssetLoader assets = new WebViewAssetLoader.Builder().setDomain("localhost")
-                .addPathHandler("/", new WebViewAssetLoader.AssetsPathHandler(presentation.getContext()) {
-                    @Override
-                    public WebResourceResponse handle(String path) {
-                        return super.handle("public/" + (path.isEmpty() ? "index.html" : path));
-                    }
-                }).build();
         web.setWebViewClient(new WebViewClient() {
-            @Override
-            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
-                return assets.shouldInterceptRequest(request.getUrl());
-            }
-
             @Override
             public void onPageFinished(WebView view, String url) {
                 loaded = true;
