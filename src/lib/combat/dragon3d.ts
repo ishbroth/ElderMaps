@@ -41,22 +41,27 @@ function legsAndClaws(T: THREE, g0: import('three').BufferGeometry, mergeGeometr
   const legs: import('three').BufferGeometry[] = [], claws: import('three').BufferGeometry[] = [];
   for (const sd of [-1, 1]) {
     const X = (x: number): number => sd * x;
-    const knee: V3 = [X(0.094), -0.245, 0.062], ankle: V3 = [X(0.082), -0.335, -0.002], heel: V3 = [X(0.082), -0.352, -0.012], toe: V3 = [X(0.082), -0.356, 0.058];
+    // the legs are drawn 20% smaller (about the hip) and the feet 40% smaller (about the ankle) than they were first built
+    const KL = 0.8, KF = 0.6, hip: V3 = [X(0.074), -0.2, 0.02];
+    const L = (p: V3): V3 => [hip[0] + (p[0] - hip[0]) * KL, hip[1] + (p[1] - hip[1]) * KL, hip[2] + (p[2] - hip[2]) * KL];
+    const ankle0: V3 = [X(0.082), -0.335, -0.002], ankle = L(ankle0);
+    const F = (p: V3): V3 => [ankle[0] + (p[0] - ankle0[0]) * KF, ankle[1] + (p[1] - ankle0[1]) * KF, ankle[2] + (p[2] - ankle0[2]) * KF];
+    const knee: V3 = L([X(0.094), -0.245, 0.062]), heel: V3 = F([X(0.082), -0.352, -0.012]), toe: V3 = F([X(0.082), -0.356, 0.058]);
     // ONE tapering limb, hip (inside the body) to knee to ankle to heel, so it has no joints to show
-    legs.push(tube([[X(0.074), -0.2, 0.02], [X(0.082), -0.235, 0.045], knee, [X(0.09), -0.29, 0.032], [X(0.084), -0.32, 0.01], ankle, heel], [0.042, 0.036, 0.03, 0.021, 0.018, 0.016, 0.015], 16, 7));
-    legs.push(tube([heel, [X(0.082), -0.357, 0.02], toe], [0.016, 0.017, 0.014], 12, 5));
+    legs.push(tube([L([X(0.074), -0.2, 0.02]), L([X(0.082), -0.235, 0.045]), knee, L([X(0.09), -0.29, 0.032]), L([X(0.084), -0.32, 0.01]), ankle, heel], [0.042 * KL, 0.036 * KL, 0.03 * KL, 0.021 * KL, 0.018 * KL, 0.016 * KL, 0.015 * KF], 16, 7));
+    legs.push(tube([heel, F([X(0.082), -0.357, 0.02]), toe], [0.016 * KF, 0.017 * KF, 0.014 * KF], 12, 5));
     // the toes: three, fanned a little, each ending in a talon that hooks forward and then down
     const talon = (base: V3, fx: number, len: number, r0: number): void => {
-      const p = (t: number): V3 => [base[0] + fx * 0.02 * t, base[1] - len * (0.1 * t + 0.85 * t * t) , base[2] + len * 0.78 * (1 - (1 - t) * (1 - t)) * (1 - 0.25 * t)];
+      const p = (t: number): V3 => [base[0] + fx * 0.02 * KF * t, base[1] - len * (0.1 * t + 0.85 * t * t) , base[2] + len * 0.78 * (1 - (1 - t) * (1 - t)) * (1 - 0.25 * t)];
       const pts: V3[] = [p(0), p(0.3), p(0.62), p(1)]; claws.push(tube(pts, [r0, r0 * 0.78, r0 * 0.5, r0 * 0.12], 10, 5));
     };
     for (const fx of [-1, 0, 1]) {
-      const tb: V3 = [toe[0] + sd * fx * 0.026, toe[1] + 0.004, toe[2] + 0.004];
-      legs.push(tube([[toe[0], toe[1] + 0.002, toe[2] - 0.012], [toe[0] + sd * fx * 0.014, toe[1] + 0.004, toe[2] + 0.006], tb], [0.012, 0.011, 0.01], 10, 3));
-      talon(tb, sd * fx * 0.6, 0.05, 0.0095);
+      const tb: V3 = [toe[0] + sd * fx * 0.026 * KF, toe[1] + 0.004 * KF, toe[2] + 0.004 * KF];
+      legs.push(tube([[toe[0], toe[1] + 0.002 * KF, toe[2] - 0.012 * KF], [toe[0] + sd * fx * 0.014 * KF, toe[1] + 0.004 * KF, toe[2] + 0.006 * KF], tb], [0.012 * KF, 0.011 * KF, 0.01 * KF], 10, 3));
+      talon(tb, sd * fx * 0.6, 0.05 * KF, 0.0095 * KF);
     }
     // the dewclaw: the spur behind the ankle that makes the dog-leg, before the foot
-    claws.push(tube([[ankle[0], ankle[1] + 0.018, ankle[2] - 0.008], [ankle[0], ankle[1] + 0.006, ankle[2] - 0.034], [ankle[0], ankle[1] - 0.016, ankle[2] - 0.052]], [0.011, 0.008, 0.002], 6, 4));
+    claws.push(tube([[ankle[0], ankle[1] + 0.018 * KF, ankle[2] - 0.008 * KF], [ankle[0], ankle[1] + 0.006 * KF, ankle[2] - 0.034 * KF], [ankle[0], ankle[1] - 0.016 * KF, ankle[2] - 0.052 * KF]], [0.011 * KF, 0.008 * KF, 0.002 * KF], 6, 4));
   }
   g.computeVertexNormals();
   for (const name of Object.keys(g.attributes)) if (!['position', 'normal', 'uv'].includes(name)) g.deleteAttribute(name);
@@ -187,18 +192,19 @@ function render(p: Parts, q: Pose, element: 'fire' | 'ice', time: number): void 
     { const dtb = Math.min(0.1, Math.max(0, time - flapBaseT)); flapBase = flapBaseT === 0 ? q.flap : flapBase + (q.flap - flapBase) * Math.min(1, dtb * 1.6); flapBaseT = time || 1e-6; }
     const sm = (a: number, b: number, v: number) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
     for (const { m, orig } of p.flap) {
-      const pa = m.geometry.attributes.position;
+      const pa = m.geometry.attributes.position, legFromI = (m.geometry.userData.legFrom as number | undefined) ?? Infinity;
       for (let i = 0; i < pa.count; i++) {
         let x = orig[i * 3], y = orig[i * 3 + 1], zz = orig[i * 3 + 2];
-        const z = zz, side = x >= 0 ? 1 : -1, w0 = Math.min(1, Math.max(0, (Math.abs(x) - SHOULDER.x0) / (SHOULDER.xm - SHOULDER.x0))), w = w0 * w0 * (3 - 2 * w0);
+        const isLeg = i >= legFromI;   // (a leg or a foot: it moves with the body as one rigid piece, read at the hip, so the wing's turning, the neck and the tail cannot stretch or squeeze it)
+        const z = zz, zw = isLeg ? 0 : zz, side = x >= 0 ? 1 : -1, w0 = Math.min(1, Math.max(0, (Math.abs(x) - SHOULDER.x0) / (SHOULDER.xm - SHOULDER.x0))), w = w0 * w0 * (3 - 2 * w0);
         const ws0 = Math.min(1, Math.max(0, (Math.abs(x) - 0.1) / 0.16)), ws = ws0 * ws0 * (3 - 2 * ws0);   // (the wing's root swings with the shoulder, ahead of the rest)
-        if ((w > 0 || ws > 0) && (q.flap !== 0 || q.flap2 !== 0)) { const fr = frontness(q.yaw), wsF = sm(0.04, 0.16, Math.abs(x)), weF = sm(0.22, 0.32, Math.abs(x)), thOld = q.flap * 0.72 * ws + q.flap2 * 0.4 * w, thFront = q.flap * 0.95 * wsF + 0.35 * (q.flap - q.flap2) * weF, th = (thOld * (1 - fr) + thFront * fr) * side, dx = x - side * SHOULDER.x0, dy = y - SHOULDER.y0; x = side * SHOULDER.x0 + dx * Math.cos(th) - dy * Math.sin(th); y = SHOULDER.y0 + dx * Math.sin(th) + dy * Math.cos(th); }
+        if (!isLeg && (w > 0 || ws > 0) && (q.flap !== 0 || q.flap2 !== 0)) { const fr = frontness(q.yaw), wsF = sm(0.04, 0.16, Math.abs(x)), weF = sm(0.22, 0.32, Math.abs(x)), thOld = q.flap * 0.72 * ws + q.flap2 * 0.4 * w, thFront = q.flap * 0.95 * wsF + 0.35 * (q.flap - q.flap2) * weF, th = (thOld * (1 - fr) + thFront * fr) * side, dx = x - side * SHOULDER.x0, dy = y - SHOULDER.y0; x = side * SHOULDER.x0 + dx * Math.cos(th) - dy * Math.sin(th); y = SHOULDER.y0 + dx * Math.sin(th) + dy * Math.cos(th); }
         // the shoulder itself heaves with the beat (the muscle of the chest lifts and drops the root of the wing, so the shoulder, the elbow and the tip go up and come down together as ONE flap, not only a hinge at the elbow): the whole wing is carried up or down by it, the more so the nearer the root
-        if (q.flap !== 0) { const sh0 = Math.min(1, Math.max(0, (Math.abs(x) - 0.05) / 0.12)), sh = sh0 * sh0 * (3 - 2 * sh0); y += 0.2 * (q.flap - flapBase) * sh; }
-        if (q.tail) { const wt = sm(-0.08, -0.5, z); if (wt > 0) { const th2 = q.tail * wt, dz = z + 0.08; const nx = x * Math.cos(th2) + dz * Math.sin(th2), nz = -x * Math.sin(th2) + dz * Math.cos(th2); x = nx; zz = nz - 0.08; } }
-        if (q.neck || q.thrust || q.headYaw) { const wn = sm(0.12, 0.42, z); if (wn > 0) { const th3 = (q.neck || 0) * wn, dy = y - 0.1, dz2 = z - 0.12; y = 0.1 + dy * Math.cos(th3) - dz2 * Math.sin(th3); zz = 0.12 + dy * Math.sin(th3) + dz2 * Math.cos(th3) + (q.thrust || 0) * wn; const th4 = (q.headYaw || 0) * wn, nx2 = x * Math.cos(th4) + (zz - 0.12) * Math.sin(th4); zz = -x * Math.sin(th4) + (zz - 0.12) * Math.cos(th4) + 0.12; x = nx2; } }
+        if (!isLeg && q.flap !== 0) { const sh0 = Math.min(1, Math.max(0, (Math.abs(x) - 0.05) / 0.12)), sh = sh0 * sh0 * (3 - 2 * sh0); y += 0.2 * (q.flap - flapBase) * sh; }
+        if (q.tail) { const wt = sm(-0.08, -0.5, zw); if (wt > 0) { const th2 = q.tail * wt, dz = z + 0.08; const nx = x * Math.cos(th2) + dz * Math.sin(th2), nz = -x * Math.sin(th2) + dz * Math.cos(th2); x = nx; zz = nz - 0.08; } }
+        if (q.neck || q.thrust || q.headYaw) { const wn = sm(0.12, 0.42, zw); if (wn > 0) { const th3 = (q.neck || 0) * wn, dy = y - 0.1, dz2 = z - 0.12; y = 0.1 + dy * Math.cos(th3) - dz2 * Math.sin(th3); zz = 0.12 + dy * Math.sin(th3) + dz2 * Math.cos(th3) + (q.thrust || 0) * wn; const th4 = (q.headYaw || 0) * wn, nx2 = x * Math.cos(th4) + (zz - 0.12) * Math.sin(th4); zz = -x * Math.sin(th4) + (zz - 0.12) * Math.cos(th4) + 0.12; x = nx2; } }
         // the body snakes: a wave runs from the shoulders down the spine and the tail (the further back, the wider), the body heaving a little with it, as a flying dragon's does
-        { const back = sm(0.2, -0.55, z), mid = 0.18 + 0.82 * back, head = 1 - sm(0.3, 0.45, z), ph = time * 5.2 - z * 7.5; x += 0.085 * mid * head * Math.sin(ph) * (z < 0.3 ? 1 : 0.3); y += 0.035 * mid * head * Math.sin(ph - 1.1) + 0.02 * back * Math.sin(time * 5.2 * 2 - 0.6); }
+        { const back = sm(0.2, -0.55, zw), mid = 0.18 + 0.82 * back, head = 1 - sm(0.3, 0.45, zw), ph = time * 5.2 - zw * 7.5; x += 0.085 * mid * head * Math.sin(ph) * (zw < 0.3 ? 1 : 0.3); y += 0.035 * mid * head * Math.sin(ph - 1.1) + 0.02 * back * Math.sin(time * 5.2 * 2 - 0.6); }
         // the middle of the body is slimmed a little (the front legs are not in the model any more: see where it is loaded)
         
         if (Math.abs(x) < 0.26 && y < 0.07) x *= 1 - 0.07 * sm(-0.32, -0.05, zz) * sm(0.34, 0.1, zz) * (1 - sm(0.12, 0.26, Math.abs(x)));
