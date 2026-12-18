@@ -1117,6 +1117,21 @@ export default function App() {
   // (the newest of these, not the ones from when the map was set up: they know who is signed in and which atlases they own)
   const latestGate = useRef<{ open: typeof openFogged; isOpen: typeof metroOpen } | null>(null);
   latestGate.current = { open: openFogged, isOpen: metroOpen };
+  /** The city the zoom is aimed at when its gates are not yet cleared: the DOMINANT city of the area (the biggest of those the middle of the map lies in or close to), so two cities near each other give one popup, over the bigger. */
+  const gateFlashMarker = useRef<{ setMap(m: google.maps.Map | null): void } | null>(null);
+  const flashGateCity = (): boolean => {
+    const map = mapRef.current, c = map?.getCenter();
+    if (!map || !world || !c) return false;
+    const at = { lat: c.lat(), lng: c.lng() };
+    let best: Metro | null = null;
+    for (const m of world.metros) { const d = distanceMeters(at, { lat: m.lat, lng: m.lng }) / 1000; if (d <= Math.max(m.radiusKm, 12) && (!best || m.pop > best.pop)) best = m; }
+    if (!best || latestGate.current?.isOpen(best)) return false;   // (a city whose gates are cleared is not flashed at)
+    gateFlashMarker.current?.setMap(null);
+    const el = document.createElement('div'); el.className = 'em-gate-flash'; el.textContent = 'CLEAR THE GATES TO ENTER THIS CITY';
+    const mk = createHtmlMarker({ position: { lat: best.lat, lng: best.lng }, element: el, zIndex: 20 }); mk.setMap(map); gateFlashMarker.current = mk;
+    window.setTimeout(() => { if (gateFlashMarker.current === mk) { mk.setMap(null); gateFlashMarker.current = null; } }, 2400);
+    return true;
+  };
   const enterAtlas = useCallback((): boolean => {
     const map = mapRef.current;
     if (!map || !world || localRef.current || tripRef.current) return false;
@@ -1890,7 +1905,7 @@ export default function App() {
           {(local || navFog) && <canvas ref={fogCv} className="em-fog" aria-hidden="true" />}
         </div>
         <div className="em-zoom">
-          <button type="button" aria-label="Zoom in" onClick={() => { const m = mapRef.current; if (!m) return; if (!local && !trip && (m.getZoom() ?? 5) >= MAX_ZOOM && enterAtlas()) return; m.setZoom(Math.min(19, (m.getZoom() ?? 5) + 1)); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16" /></svg></button>
+          <button type="button" aria-label="Zoom in" onClick={() => { const m = mapRef.current; if (!m) return; if (!local && !trip && (m.getZoom() ?? 5) >= MAX_ZOOM && (enterAtlas() || flashGateCity())) return; m.setZoom(Math.min(19, (m.getZoom() ?? 5) + 1)); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16" /></svg></button>
           <button type="button" aria-label="Zoom out" onClick={() => { const m = mapRef.current; if (m) m.setZoom(Math.max(3, (m.getZoom() ?? 5) - 1)); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16" /></svg></button>
         </div>
         {atlasOffer && fogMetro.current && (
