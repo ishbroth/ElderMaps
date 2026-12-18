@@ -104,5 +104,89 @@
    "style": "imperial",
    "dir": "us-dc-washington-downtown"
   }
+ ],
+ "us-pa-pittsburgh": [
+  {
+   "id": "downtown",
+   "name": "Downtown Pittsburgh",
+   "south": 40.436,
+   "west": -80.014,
+   "north": 40.4472,
+   "east": -79.9992,
+   "dir": "us-pa-pittsburgh-downtown",
+   "style": "imperial"
+  }
+ ],
+ "us-pa-philadelphia": [
+  {
+   "id": "downtown",
+   "name": "Downtown Philadelphia",
+   "south": 39.9459,
+   "west": -75.1653,
+   "north": 39.9571,
+   "east": -75.1507,
+   "dir": "us-pa-philadelphia-downtown",
+   "style": "imperial"
+  }
+ ],
+ "us-oh-columbus": [
+  {
+   "id": "downtown",
+   "name": "Downtown Columbus",
+   "south": 39.9576,
+   "west": -83.0108,
+   "north": 39.9688,
+   "east": -82.9962,
+   "dir": "us-oh-columbus-downtown",
+   "style": "imperial"
+  }
+ ],
+ "us-tn-nashville": [
+  {
+   "id": "downtown",
+   "name": "Downtown Nashville",
+   "south": 36.1569,
+   "west": -86.785,
+   "north": 36.1681,
+   "east": -86.771,
+   "dir": "us-tn-nashville-downtown",
+   "style": "breton"
+  }
+ ],
+ "us-oh-cleveland": [
+  {
+   "id": "downtown",
+   "name": "Downtown Cleveland",
+   "south": 41.4989,
+   "west": -81.7,
+   "north": 41.5101,
+   "east": -81.6851,
+   "dir": "us-oh-cleveland-downtown",
+   "style": "imperial"
+  }
+ ],
+ "us-oh-cincinnati": [
+  {
+   "id": "downtown",
+   "name": "Downtown Cincinnati",
+   "south": 39.0925,
+   "west": -84.5197,
+   "north": 39.1037,
+   "east": -84.5053,
+   "dir": "us-oh-cincinnati-downtown",
+   "style": "imperial"
+  }
+ ],
+ "us-tx-houston": [
+  {
+   "id": "downtown",
+   "name": "Downtown Houston",
+   "south": 29.7524,
+   "west": -95.3705,
+   "north": 29.7636,
+   "east": -95.3575,
+   "dir": "us-tx-houston-downtown",
+   "style": "argonian"
+  }
  ]
 }

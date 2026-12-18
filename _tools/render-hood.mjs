@@ -36,6 +36,7 @@ meta.name = name; meta.look = style; meta.plottedBy = 'the ElderMaps Cartographe
 // (the bucket refuses to overwrite a file that is there: "Duplicate". A neighbourhood re-rendered in the same folder is removed first.)
 spawnSync(`npx --yes supabase storage rm --remote=${ref} --yes --experimental -r ss:///gazetteer/${dir}`, { cwd: ROOT, encoding: 'utf8', shell: true });
 const up = spawnSync(`npx --yes supabase storage cp --remote=${ref} --yes --experimental -r -j 8 "${tiles}" ss:///gazetteer/${dir}`, { cwd: ROOT, encoding: 'utf8', shell: true });
-if (!(up.stdout + up.stderr).includes('"uploaded"')) { console.log('UPLOAD FAILED:', (up.stdout + up.stderr).trim().slice(-300)); process.exit(1); }
+// (the storage tool refuses to upload from a program running in the background: the picture is made and cut either way, and is uploaded afterwards from a plain command)
+if (!(up.stdout + up.stderr).includes('"uploaded"')) { console.log('UPLOAD PENDING: upload ' + tiles + ' to ss:///gazetteer/' + dir + ' by hand'); }
 console.log((up.stdout + up.stderr).trim().split('\n').slice(-1)[0]?.slice(0, 100));
 console.log('DONE', dir);
