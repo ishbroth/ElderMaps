@@ -187,7 +187,7 @@ function gulp(c: AudioContext) {
   roar(c, 0.35, [2200, 1400, 900], 0.8, 0.07, 'bandpass');
 }
 
-export type Sfx = 'swing' | 'hit' | 'hurt' | 'arrow' | 'fire' | 'frost' | 'shock' | 'drain' | 'death' | 'dragon-death' | 'shout' | 'potion' | 'win' | 'lose' | 'tap' | 'cry' | 'dragon-bite' | 'dragon-tail' | 'dragon-bite-hit' | 'dragon-tail-hit' | 'breath-fire' | 'breath-ice' | 'breathhit-fire' | 'breathhit-ice' | 'burn' | 'chill' | 'melee-beast' | 'melee-humanoid' | 'melee-undead' | 'melee-metal' | 'hit-fire' | 'hit-ice' | 'hit-dark' | 'hit-spell' | 'hit-arrow' | 'strike-blade' | 'strike-blunt' | 'strike-arrow' | 'strike-magic';
+export type Sfx = 'swing' | 'hit' | 'hurt' | 'arrow' | 'fire' | 'frost' | 'shock' | 'drain' | 'death' | 'dragon-death' | 'shout' | 'potion' | 'win' | 'lose' | 'tap' | 'cry' | 'dragon-bite' | 'dragon-tail' | 'dragon-bite-hit' | 'dragon-tail-hit' | 'breath-fire' | 'breath-ice' | 'breathhit-fire' | 'breathhit-ice' | 'burn' | 'chill' | 'melee-beast' | 'melee-humanoid' | 'melee-undead' | 'melee-metal' | 'hit-fire' | 'hit-ice' | 'hit-dark' | 'hit-shock' | 'hit-spell' | 'hit-arrow' | 'strike-blade' | 'strike-blunt' | 'strike-arrow' | 'strike-magic';
 export function sfx(kind: Sfx): void {
   const c = audio(); if (!c) return;
   switch (kind) {
