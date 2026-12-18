@@ -24,7 +24,7 @@ const HOLD = 0.62;
 const meleeSound = (id: string): string => (['skeleton', 'wight', 'gjenganger'].includes(id) ? 'melee-undead' : ['brassspider', 'brasssphere', 'colossus'].includes(id) ? 'melee-metal' : ['bandit', 'banditmaned', 'banditscale', 'vampire', 'vampirelord', 'sorcerer'].includes(id) ? 'melee-humanoid' : 'melee-beast');
 
 /** How hard a dragon hits (a share of what other foes of its kind would): it is to be barely beaten, at any level, by anyone playing at a middling pace with the best weapon of their level. */
-const DRAGON_MERCY = 0.43;
+const DRAGON_MERCY = 0.6, DRAGON_HEALTH = 1.39;   // (about half the way back from how hard the dragon was to how easy it had been made: at level 13 with the best weapon its blows are a little over half as heavy and its health a little under 0.8 of the old one, once the traveller's growth is counted)
 /** The attack timings of the dragon close up (seconds): when the blow lands, when a breath starts to blast, and how long the whole attack is. */
 export const ATTACK = { bite: { hit: 1.12, total: 2.0 }, tail: { hit: 1.2, total: 2.1 }, breath: { hit: 0, blast: 0.95, total: 3.0 } }; // the feet are below the bottom of the screen when it is on you: you see the chest, not the whole body
 const lerpN = (a: number, b: number, t: number): number => a + (b - a) * t;
@@ -553,7 +553,7 @@ export class Game {
   private spawn(type: EnemyType, boss: boolean) {
     if (this.dragonSky && type.id === 'dragon') {
       const v = Math.max(0.12, Math.min(0.5, this.dragonSky.v * 0.5));
-      this.enemies.push({ id: this.nextId++, type, boss: true, u0: 0.5, v0: v, toU: 0.5, u: 0.5, v, p: 0.12, travel: 1, hp: Math.max(40, Math.round(type.hp * 1.4 * this.strength * this.dragonEase)), maxHp: Math.max(40, Math.round(type.hp * 1.4 * this.strength * this.dragonEase)), state: 'walking', t: 0, hurt: 0, phase: 0, exit: 1, chill: 0, gait: 0, lift: 0, hold: HOLD, run: 0, sky: { mode: 'circle', t: 0, next: 7 + this.random() * 4.5, baseV: v, hit: 0, attacking: false, bite: 0, element: this.random() < 0.5 ? 'fire' : 'ice', owed: true } });
+      this.enemies.push({ id: this.nextId++, type, boss: true, u0: 0.5, v0: v, toU: 0.5, u: 0.5, v, p: 0.12, travel: 1, hp: Math.max(40, Math.round(type.hp * 1.4 * DRAGON_HEALTH * this.strength * this.dragonEase)), maxHp: Math.max(40, Math.round(type.hp * 1.4 * DRAGON_HEALTH * this.strength * this.dragonEase)), state: 'walking', t: 0, hurt: 0, phase: 0, exit: 1, chill: 0, gait: 0, lift: 0, hold: HOLD, run: 0, sky: { mode: 'circle', t: 0, next: 7 + this.random() * 4.5, baseV: v, hit: 0, attacking: false, bite: 0, element: this.random() < 0.5 ? 'fire' : 'ice', owed: true } });
       return;
     }
     const pts = this.spawns.points;
@@ -568,7 +568,7 @@ export class Game {
     const hold = archer ? 0.3 : type.ranged ? 0.46 : HOLD;
     this.enemies.push({
       id: this.nextId++, type, boss, u0: point.u, v0, toU: this.slotFor(vu0 + pad, vu1 - pad), slotU: undefined, u: point.u, v: v0, p: 0, travel, aim: 0, archer, hold, run: 0,
-      hp: Math.max(8, Math.round(type.hp * (type.id === 'dragon' ? 1.4 * this.strength * this.dragonEase : this.strength * (boss ? this.easyBoss : this.easy)))), maxHp: Math.max(8, Math.round(type.hp * (type.id === 'dragon' ? 1.4 * this.strength * this.dragonEase : this.strength * (boss ? this.easyBoss : this.easy)))), state: 'walking', t: 0, hurt: 0, phase: this.random() * 6.28, exit: this.random() < 0.5 ? -1 : 1, chill: 0, gait: 0, lift: 0,
+      hp: Math.max(8, Math.round(type.hp * (type.id === 'dragon' ? 1.4 * DRAGON_HEALTH * this.strength * this.dragonEase : this.strength * (boss ? this.easyBoss : this.easy)))), maxHp: Math.max(8, Math.round(type.hp * (type.id === 'dragon' ? 1.4 * DRAGON_HEALTH * this.strength * this.dragonEase : this.strength * (boss ? this.easyBoss : this.easy)))), state: 'walking', t: 0, hurt: 0, phase: this.random() * 6.28, exit: this.random() < 0.5 ? -1 : 1, chill: 0, gait: 0, lift: 0,
     });
   }
 

@@ -172,13 +172,15 @@ function detail(T: THREE, mat: import('three').MeshStandardMaterial, img: Canvas
   return { fire: mat, ice: iceMat };
 }
 
+/** How squarely it faces the player (1 facing, 0 side-on or away): the wing flaps differently then. */
+const frontness = (yaw: number): number => Math.min(1, Math.max(0, (Math.cos(yaw) - 0.7) / 0.3));
 interface Pose { yaw: number; pitch: number; roll: number; flap: number; /** The same beat a moment later: what the elbow and the tip follow, so the wing bends in one wave from the shoulder out. */ flap2: number; tail: number; neck: number; thrust: number; headYaw: number; scale: number }
 const REST: Pose = { yaw: 0, pitch: 0.15, roll: 0, flap: 0.2, flap2: 0.2, tail: 0, neck: 0, thrust: 0, headYaw: 0, scale: 0.8 };
 let lastDeformKey = 'none';
 /** Bends the wings, tail, neck and head into the pose, and draws it (to the spare canvas). */
 function render(p: Parts, q: Pose, element: 'fire' | 'ice', time: number): void {
   for (const { m } of p.flap) { const v = SKINS.get(m); if (v) { const mm = element === 'ice' ? v.ice : v.fire; m.material = mm; mm.emissiveIntensity = 0.85 + 0.25 * Math.sin(time * 1.7); } }
-  const key = [q.flap, q.flap2, q.tail, q.neck, q.thrust, q.headYaw, time * 30].map((v) => v.toFixed(3)).join() + (lastDeformKey === 'none' ? 'first' : '');
+  const key = [q.flap, q.flap2, q.yaw, q.tail, q.neck, q.thrust, q.headYaw, time * 30].map((v) => v.toFixed(3)).join() + (lastDeformKey === 'none' ? 'first' : '');
   if (key !== lastDeformKey) {
     lastDeformKey = key;
     // the slow average of the flap: only the BEAT heaves the shoulder (the held pose of a mode does not)
@@ -190,7 +192,7 @@ function render(p: Parts, q: Pose, element: 'fire' | 'ice', time: number): void 
         let x = orig[i * 3], y = orig[i * 3 + 1], zz = orig[i * 3 + 2];
         const z = zz, side = x >= 0 ? 1 : -1, w0 = Math.min(1, Math.max(0, (Math.abs(x) - SHOULDER.x0) / (SHOULDER.xm - SHOULDER.x0))), w = w0 * w0 * (3 - 2 * w0);
         const ws0 = Math.min(1, Math.max(0, (Math.abs(x) - 0.1) / 0.16)), ws = ws0 * ws0 * (3 - 2 * ws0);   // (the wing's root swings with the shoulder, ahead of the rest)
-        if ((w > 0 || ws > 0) && (q.flap !== 0 || q.flap2 !== 0)) { const th = (q.flap * 0.72 * ws + q.flap2 * 0.4 * w) * side, dx = x - side * SHOULDER.x0, dy = y - SHOULDER.y0; x = side * SHOULDER.x0 + dx * Math.cos(th) - dy * Math.sin(th); y = SHOULDER.y0 + dx * Math.sin(th) + dy * Math.cos(th); }
+        if ((w > 0 || ws > 0) && (q.flap !== 0 || q.flap2 !== 0)) { const fr = frontness(q.yaw), wsF = sm(0.04, 0.16, Math.abs(x)), weF = sm(0.22, 0.32, Math.abs(x)), thOld = q.flap * 0.72 * ws + q.flap2 * 0.4 * w, thFront = q.flap * 0.95 * wsF + 0.35 * (q.flap - q.flap2) * weF, th = (thOld * (1 - fr) + thFront * fr) * side, dx = x - side * SHOULDER.x0, dy = y - SHOULDER.y0; x = side * SHOULDER.x0 + dx * Math.cos(th) - dy * Math.sin(th); y = SHOULDER.y0 + dx * Math.sin(th) + dy * Math.cos(th); }
         // the shoulder itself heaves with the beat (the muscle of the chest lifts and drops the root of the wing, so the shoulder, the elbow and the tip go up and come down together as ONE flap, not only a hinge at the elbow): the whole wing is carried up or down by it, the more so the nearer the root
         if (q.flap !== 0) { const sh0 = Math.min(1, Math.max(0, (Math.abs(x) - 0.05) / 0.12)), sh = sh0 * sh0 * (3 - 2 * sh0); y += 0.2 * (q.flap - flapBase) * sh; }
         if (q.tail) { const wt = sm(-0.08, -0.5, z); if (wt > 0) { const th2 = q.tail * wt, dz = z + 0.08; const nx = x * Math.cos(th2) + dz * Math.sin(th2), nz = -x * Math.sin(th2) + dz * Math.cos(th2); x = nx; zz = nz - 0.08; } }
