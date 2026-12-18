@@ -16,6 +16,16 @@ function audio(): AudioContext | null {
     return ctx;
   } catch { return null; }
 }
+/** Phones keep the sound off until a touch has started it: the first touch or click wakes the audio (and plays one silent sample), so the first icon tapped is already heard. */
+function unlockOnTouch(): void {
+  const wake = (): void => {
+    const c = audio(); if (!c) return;
+    try { const b = c.createBuffer(1, 1, 22050), src = c.createBufferSource(); src.buffer = b; src.connect(c.destination); src.start(0); } catch { /* none */ }
+    for (const ev of ['touchend', 'pointerup', 'click', 'keydown']) window.removeEventListener(ev, wake, true);
+  };
+  for (const ev of ['touchend', 'pointerup', 'click', 'keydown']) window.addEventListener(ev, wake, true);
+}
+if (typeof window !== 'undefined') unlockOnTouch();
 export function landWhoosh(): void {
   const now = performance.now();
   if (now - last < 600) return;
@@ -66,5 +76,5 @@ export function pinTap(kind: string, pic?: string, name?: string): void {
   const have = loaded.get(group);
   if (have) { play(have); return; }
   if (have === null) return;
-  void fetch(`${import.meta.env.BASE_URL}sfx/place/${group}.mp3`).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error('none')))).then((a) => c.decodeAudioData(a)).then((b) => { loaded.set(group, b); play(b); }).catch(() => loaded.set(group, null));
+  void fetch(`${import.meta.env.BASE_URL}sfx/place/${group}.mp3`).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error('none')))).then((a) => c.decodeAudioData(a)).then((b) => { loaded.set(group, b); play(b); }).catch(() => { /* not remembered as missing: a failed read (a phone's networking, a dropped moment) is tried again the next tap */ });
 }
