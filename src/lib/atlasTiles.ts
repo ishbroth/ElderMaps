@@ -8,8 +8,8 @@ import { unpackHoods } from './hoodsPack';
 const BASE = `${import.meta.env.BASE_URL}atlas/`;
 /** The rendered neighbourhoods (their tiles and meta.json) are kept in the public Supabase bucket "gazetteer", not in the app: one folder for each, named by its dir. */
 const STORE = import.meta.env.VITE_SUPABASE_URL ? `${import.meta.env.VITE_SUPABASE_URL}/storage/v1/object/public/gazetteer/` : `${BASE}tiles/`;
-/** The city-map level (counting the first one the city map opens at as 1) at which a neighbourhood's picture shows and the map is held north-up: the third. */
-export const GAZETTEER_ZOOM = 15;
+/** The city-map level (counting the first one the city map opens at as 1) at which a neighbourhood's picture shows and the map is held north-up: the second. */
+export const GAZETTEER_ZOOM = 14;
 
 export interface Hood { id: string; name: string; south: number; west: number; north: number; east: number; dir?: string; style?: string }
 interface Meta { zoom: number; minZoom: number; bounds: { south: number; west: number; north: number; east: number }; tiles: Record<string, [number, number, number, number]>; dir: string; name?: string; /** Who plotted (rendered) this neighbourhood: a small credit at its lower-left corner. */ plottedBy?: string }
@@ -40,7 +40,21 @@ export function createTileLayer(map: google.maps.Map, metas: Meta[]): TileLayer 
       tileSize: new google.maps.Size(256, 256), maxZoom: 22, minZoom: 0, name: `gazetteer-${meta.dir}`, alt: '', projection: null, radius: 6378137,
       getTile(coord: google.maps.Point, zoom: number, doc: Document): Element {
         const el = doc.createElement('div'); el.style.cssText = 'width:256px;height:256px;overflow:hidden;position:relative;pointer-events:none';
-        if (zoom < GAZETTEER_ZOOM) return el;   // (at the farther levels of the city map the plat shows: the picture comes in at the third)
+        if (zoom < GAZETTEER_ZOOM) return el;   // (at the farther levels of the city map the plat shows: the picture comes in at the second)
+        // one level farther out than the picture was cut for (the picture shows one level sooner): each tile is made of the four tiles of the level below it, at half size
+        const lowest = Math.min(...Object.keys(meta.tiles).map(Number));
+        if (zoom < lowest) {
+          const bx = meta.tiles[zoom + 1];
+          if (zoom !== lowest - 1 || !bx) return el;
+          for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) {
+            const cx = coord.x * 2 + dx, cy = coord.y * 2 + dy;
+            if (cx < bx[0] || cx > bx[2] || cy < bx[1] || cy > bx[3]) continue;
+            const q = doc.createElement('img'); q.src = `${STORE}${meta.dir}/${zoom + 1}/${cx}/${cy}.webp`; q.decoding = 'async'; q.draggable = false;
+            q.style.cssText = `position:absolute;left:${dx * 128}px;top:${dy * 128}px;width:128px;height:128px;max-width:none`; q.onerror = () => { q.style.display = 'none'; };
+            el.appendChild(q);
+          }
+          return el;
+        }
         const zs = Math.min(zoom, meta.zoom), d = Math.min(3, zoom - zs);
         const x = coord.x >> d, y = coord.y >> d, box = meta.tiles[zs];
         if (!box || x < box[0] || x > box[2] || y < box[1] || y > box[3]) return el;
