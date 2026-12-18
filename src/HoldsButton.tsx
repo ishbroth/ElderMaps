@@ -3,7 +3,8 @@ import { STYLES, type StyleId } from './lib/styleRules';
 
 export type Hold = 'all' | StyleId;
 
-const ORDER: Hold[] = ['all', ...STYLES.map((s) => s.id)];
+/** The realms in the order the selector steps through them. */
+const ORDER: Hold[] = ['all', 'imperial', 'nordic', 'breton', 'redguard', 'orcish', 'argonian', 'khajiit', 'bosmer', 'altmer', 'telvanni', 'velothi', 'hlaalu', 'redoran', 'oblivion'];
 
 /** "Holds: All": a single-line selector, up and down through the realms one at a time (like the style picker of the building game), by the two small arrows or by a thumb: slide a finger up or down on the words and it steps to the next realm, one step for each short slide, and it cycles round. At "All" it is plain black; on any realm it is lit like a switched-on button, and that realm's lands show on the map in their own colours under a heavy shadow over the rest. */
 export default function HoldsButton({ hold, onHold, word = 'Holds' }: { hold: Hold; onHold: (h: Hold) => void; /** 'Holds' on the large map, 'Districts' inside a city. */ word?: string }) {

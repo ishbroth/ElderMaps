@@ -242,10 +242,10 @@ export class Game {
     const first = o.plan.enemies[0] ? enemyById(o.plan.enemies[0]) : null;
     this.quota = o.plan.exact ? total : Math.max(o.plan.enemies.length ? 2 : 0, Math.min(first && threatOf(first) === 'strong' ? 3 : 7, Math.ceil(total * 0.45)));
     this.order = [Array.from({ length: this.quota }, () => ({ type: enemyById(o.plan.enemies[Math.floor(this.random() * o.plan.enemies.length)]), boss: false }))];
-    // a dragon turns up at random, never as an ordinary enemy: as the last boss, one fight in eight (and a worth 30 place or more can have one even with no boss of its own)
+    // a dragon is never an ordinary enemy, and only some places have one as the last boss: a shield city always (its plan ends in one), a smaller town or city (not a shield) now and then (1 in 20), and no other place ever
     this.finalBoss = o.plan.boss;
     this.dragonSky = o.dragonSky ?? null;
-    if (o.plan.worth >= 30 && this.random() < 0.125) this.finalBoss = 'dragon';
+    if (o.plan.dragonSky && o.plan.boss !== 'dragon' && this.random() < 0.05) this.finalBoss = 'dragon';
   }
 
   /** A weapon as it is carried: an Enchanted one has the enchantment its owner chose. */
