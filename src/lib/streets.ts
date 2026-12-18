@@ -309,6 +309,8 @@ return class StreetLayerImpl extends google.maps.OverlayView implements StreetLa
     g.clearRect(0, 0, w, h);
     if (zoom < MIN_ZOOM || this.roads.length === 0) return;
     const fillPattern = g.createPattern(this.tile, 'repeat');
+    // the cobbles are laid smaller (about 45% of the tile's drawn size), so even a narrow street shows many stones, repeated like wallpaper
+    if (fillPattern && this.pattern === 'cobble') fillPattern.setTransform(new DOMMatrix([0.45, 0, 0, 0.45, 0, 0]));
     // world pixel of the canvas's top-left corner
     const ox = cwx - w / 2, oy = cwy - h / 2;
     const pad = (margin + 40) * (360 / (256 * 2 ** zoom));
