@@ -186,7 +186,15 @@ return class StreetLayerImpl extends google.maps.OverlayView implements StreetLa
 
   detach() { this.setMap(null); }
 
-  draw() { /* drawn when the map is at rest (see paint) */ }
+  /** Google calls this whenever it moves the origin of its overlay layer (the end of a pan, a zoom): the canvas is put back on the spot it was painted for, at once, so it never stands off the streets waiting for the next painting. */
+  draw() { this.place(); }
+
+  private place() {
+    const proj = this.getProjection(), a = this.anchor;
+    if (this.dead || this.gone || !proj || !a || !this.canvas) return;
+    const p0 = proj.fromLatLngToDivPixel(a.at);
+    if (p0) { this.canvas.style.left = `${p0.x - a.w / 2}px`; this.canvas.style.top = `${p0.y - a.h / 2}px`; }
+  }
 
   private soon() { window.clearTimeout(this.timer); this.timer = window.setTimeout(() => void this.refresh(), 200); }
 
@@ -194,7 +202,7 @@ return class StreetLayerImpl extends google.maps.OverlayView implements StreetLa
   private follow() {
     if (this.dead) return;
     // the canvas is put back on the spot it was painted for, by the map's own projection as it is NOW (if the page moves its own origin while the map is dragged, the canvas would otherwise lag or jump until the next painting)
-    { const proj = this.getProjection(), a = this.anchor; if (proj && a && this.canvas) { const p0 = proj.fromLatLngToDivPixel(a.at); if (p0) { this.canvas.style.left = `${p0.x - a.w / 2}px`; this.canvas.style.top = `${p0.y - a.h / 2}px`; } } }
+    this.place();
     if (this.panFrame) return;
     this.panFrame = window.requestAnimationFrame(() => {
       this.panFrame = 0;
@@ -289,6 +297,7 @@ return class StreetLayerImpl extends google.maps.OverlayView implements StreetLa
     const proj = this.getProjection();
     const canvas = this.canvas;
     if (!map || !proj || !canvas) return;
+    this.getPanes()?.overlayLayer.querySelectorAll('canvas.em-streets-canvas').forEach((c) => { if (c !== canvas) c.remove(); });
     const zoom = map.getZoom() ?? 0;
     const div = map.getDiv();
     // a wide margin of road is painted beyond the view, so a drag has road under it all the way

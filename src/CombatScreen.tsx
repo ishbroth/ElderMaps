@@ -480,16 +480,18 @@ const ENCH_RGB: Record<string, string> = { fire: '255,120,30', frost: '140,205,2
 function drawBodyEnchant(ctx: CanvasRenderingContext2D, en: { style: string; t: number; life: number }, img: HTMLImageElement | undefined, iw: number, ih: number, id: number, now: number, shape?: [number, number][], axis?: [number, number]) {
   const env = Math.min(1, en.t / 0.18) * Math.min(1, Math.max(0, (en.life - en.t) / 0.5));
   if (env <= 0.01) return;
+  /** The lingering colour of the body: 60% as long as the effect itself (the flames, crystals and bolts that pass over the body keep their own time). */
+  const tint = Math.min(1, en.t / 0.18) * Math.min(1, Math.max(0, (en.life * 0.6 - en.t) / 0.5));
   const rnd = (i: number) => { const v = Math.sin(i * 127.1 + id * 311.7) * 43758.5453; return v - Math.floor(v); };
   const style = en.style, fl = 0.5 + 0.5 * Math.sin(now * 33 + id);
   ctx.save();
   // 1. the colour of the body (it lingers as long as the effect does)
   if (img) {
     ctx.globalCompositeOperation = 'lighter';
-    ctx.globalAlpha = env * (style === 'shock' ? (Math.floor(now * 24) % 2 ? 0.6 : 0.12) : style === 'fire' ? 0.2 + 0.25 * fl : 0.3);
+    ctx.globalAlpha = tint * (style === 'shock' ? (Math.floor(now * 24) % 2 ? 0.6 : 0.12) : style === 'fire' ? 0.2 + 0.25 * fl : 0.3);
     ctx.drawImage(tintOf(img, ENCH_RGB[style] ?? ENCH_RGB.fire), -iw / 2, -ih, iw, ih);
     ctx.globalAlpha = 1;
-    if (style === 'frost') { ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = env * 0.22; ctx.drawImage(tintOf(img, '200,232,255'), -iw / 2, -ih, iw, ih); ctx.globalAlpha = 1; }
+    if (style === 'frost') { ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = tint * 0.22; ctx.drawImage(tintOf(img, '200,232,255'), -iw / 2, -ih, iw, ih); ctx.globalAlpha = 1; }
   }
   // 2. the wave: it starts at the head when the blow lands, takes about a second to reach the end, and is over
   const WAVE = 1.0;
@@ -656,7 +658,7 @@ function drawDragonEnchanted(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, a
   const bw = Math.max(20, x1 - x0), bh = Math.max(20, y1 - y0), cx = (x0 + x1) / 2;
   const shape = raw.map(([X, Y]) => [(X - cx) / bw, (Y - y1) / bh] as [number, number]);
   sc.globalCompositeOperation = 'source-in'; sc.fillStyle = 'rgb(' + (ENCH_RGB[en.style] ?? ENCH_RGB.fire) + ')'; sc.fillRect(0, 0, sw, sh);
-  const env = Math.min(1, en.t / 0.18) * Math.min(1, Math.max(0, (en.life - en.t) / 0.5));
+  const env = Math.min(1, en.t / 0.18) * Math.min(1, Math.max(0, (en.life * 0.6 - en.t) / 0.5));   // (the colour of the body lasts 60% as long)
   ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.globalAlpha = env * (en.style === 'shock' ? (Math.floor(now * 24) % 2 ? 0.55 : 0.12) : en.style === 'fire' ? 0.2 + 0.2 * (0.5 + 0.5 * Math.sin(now * 33 + e.id)) : 0.28); ctx.imageSmoothingEnabled = true; ctx.drawImage(DSMALL, ux0, uy0, UW, UH); ctx.restore();   // (the tint of the body itself, in its own shape)
   { // the wave runs from the head along the body to the tail: sideways, toward the way it is NOT heading, while it circles; down the screen while it faces you
     const sk = e.sky, side = sk && (sk.mode === 'circle' || sk.mode === 'retreat') ? Math.sign(Math.cos(sk.ph ?? 0) * (Math.sign(sk.vel ?? sk.dir ?? 1) || 1)) || 1 : 0;

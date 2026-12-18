@@ -84,7 +84,7 @@ interface Parts { T: THREE; renderer: import('three').WebGLRenderer; scene: impo
 let parts: Parts | null = null, loading = false, failed = false;
 const SIZE = 512;
 /** The wing is bent about the shoulder, the tail swings, the neck and head pitch (in the model's own units, before it is centred and scaled). */
-const SHOULDER = { x0: 0.07, xm: 0.42, y0: 0.05 };
+const SHOULDER = { x0: 0.065, xm: 0.42, y0: -0.07 };   // (the wing turns on the real shoulder joint, where the upper arm meets the chest)
 let flapBase = 0, flapBaseT = 0;
 const HIDE = new Set([1]);   // the floating fragments of the model
 
@@ -198,9 +198,9 @@ function render(p: Parts, q: Pose, element: 'fire' | 'ice', time: number): void 
         const isLeg = i >= legFromI;   // (a leg or a foot: it moves with the body as one rigid piece, read at the hip, so the wing's turning, the neck and the tail cannot stretch or squeeze it)
         const z = zz, zw = isLeg ? 0 : zz, side = x >= 0 ? 1 : -1, w0 = Math.min(1, Math.max(0, (Math.abs(x) - SHOULDER.x0) / (SHOULDER.xm - SHOULDER.x0))), w = w0 * w0 * (3 - 2 * w0);
         const ws0 = Math.min(1, Math.max(0, (Math.abs(x) - 0.1) / 0.16)), ws = ws0 * ws0 * (3 - 2 * ws0);   // (the wing's root swings with the shoulder, ahead of the rest)
-        if (!isLeg && (w > 0 || ws > 0) && (q.flap !== 0 || q.flap2 !== 0)) { const fr = frontness(q.yaw), wsF = sm(0.04, 0.16, Math.abs(x)), weF = sm(0.22, 0.32, Math.abs(x)), thOld = q.flap * 0.72 * ws + q.flap2 * 0.4 * w, thFront = q.flap * 0.95 * wsF + 0.35 * (q.flap - q.flap2) * weF, th = (thOld * (1 - fr) + thFront * fr) * side, dx = x - side * SHOULDER.x0, dy = y - SHOULDER.y0; x = side * SHOULDER.x0 + dx * Math.cos(th) - dy * Math.sin(th); y = SHOULDER.y0 + dx * Math.sin(th) + dy * Math.cos(th); }
+        if (!isLeg && (w > 0 || ws > 0) && (q.flap !== 0 || q.flap2 !== 0)) { const fr = frontness(q.yaw), wsF = sm(0.05, 0.085, Math.abs(x)), weF = sm(0.22, 0.32, Math.abs(x)), thOld = q.flap * 0.72 * ws + q.flap2 * 0.4 * w, thFront = q.flap * 0.95 * wsF + 0.35 * (q.flap - q.flap2) * weF, th = (thOld * (1 - fr) + thFront * fr) * side, dx = x - side * SHOULDER.x0, dy = y - SHOULDER.y0; x = side * SHOULDER.x0 + dx * Math.cos(th) - dy * Math.sin(th); y = SHOULDER.y0 + dx * Math.sin(th) + dy * Math.cos(th); }
         // the shoulder itself heaves with the beat (the muscle of the chest lifts and drops the root of the wing, so the shoulder, the elbow and the tip go up and come down together as ONE flap, not only a hinge at the elbow): the whole wing is carried up or down by it, the more so the nearer the root
-        if (!isLeg && q.flap !== 0) { const sh0 = Math.min(1, Math.max(0, (Math.abs(x) - 0.05) / 0.12)), sh = sh0 * sh0 * (3 - 2 * sh0); y += 0.2 * (q.flap - flapBase) * sh; }
+        if (false && !isLeg && q.flap !== 0) { const sh0 = Math.min(1, Math.max(0, (Math.abs(x) - 0.05) / 0.12)), sh = sh0 * sh0 * (3 - 2 * sh0); y += 0.2 * (q.flap - flapBase) * sh; }
         if (q.tail) { const wt = sm(-0.08, -0.5, zw); if (wt > 0) { const th2 = q.tail * wt, dz = z + 0.08; const nx = x * Math.cos(th2) + dz * Math.sin(th2), nz = -x * Math.sin(th2) + dz * Math.cos(th2); x = nx; zz = nz - 0.08; } }
         if (q.neck || q.thrust || q.headYaw) { const wn = sm(0.12, 0.42, zw); if (wn > 0) { const th3 = (q.neck || 0) * wn, dy = y - 0.1, dz2 = z - 0.12; y = 0.1 + dy * Math.cos(th3) - dz2 * Math.sin(th3); zz = 0.12 + dy * Math.sin(th3) + dz2 * Math.cos(th3) + (q.thrust || 0) * wn; const th4 = (q.headYaw || 0) * wn, nx2 = x * Math.cos(th4) + (zz - 0.12) * Math.sin(th4); zz = -x * Math.sin(th4) + (zz - 0.12) * Math.cos(th4) + 0.12; x = nx2; } }
         // the body snakes: a wave runs from the shoulders down the spine and the tail (the further back, the wider), the body heaving a little with it, as a flying dragon's does
@@ -214,6 +214,11 @@ function render(p: Parts, q: Pose, element: 'fire' | 'ice', time: number): void 
     }
   }
   p.root.rotation.set(q.pitch, q.yaw, q.roll, 'YXZ'); p.root.scale.setScalar(p.base * q.scale);
+  if (import.meta.env.DEV) { // (development: small coloured balls at points of the model, to find the joints: window.__d3dMark = [[x, y, z, 0xff0000], ...])
+    const mk = (window as unknown as { __d3dMark?: number[][] }).__d3dMark, dbg = p.model.userData.dbg as import('three').Mesh[] | undefined;
+    if (dbg) { for (const m of dbg) m.parent?.remove(m); p.model.userData.dbg = undefined; }
+    if (mk) { const list: import('three').Mesh[] = []; for (const [x, y, z, col] of mk) { const m = new p.T.Mesh(new p.T.SphereGeometry(0.012, 8, 8), new p.T.MeshBasicMaterial({ color: col, depthTest: false })); m.position.set(x, y, z); m.renderOrder = 99; p.flap[0].m.add(m); list.push(m); } p.model.userData.dbg = list; }
+  }
   p.renderer.render(p.scene, p.camera);
 }
 /** Where the tip of the head is on the spare canvas (a share of its width and height), for the breath. */
@@ -297,11 +302,15 @@ function draw3d(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, W: number, H: 
   const hgt = g.heightOf(e) * H, D = hgt * (s.mode === 'hover' || s.mode === 'swoop' ? 2.0 : 2.1) * (6.4 / 4.6), x = e.u * W, base = (e.v - e.lift) * H;
   ctx.save();
   if (e.hurt > 0 && Math.floor(e.hurt * 40) % 2 === 0) ctx.globalAlpha = 0.65;
-  const cx = x, cy = base - hgt * 0.5;
+  const cx = x;
+  // close up (hovering or swooping) the head, when it ducks to bite or to breathe, must stay inside the picture and clear of its bottom edge, so the mouth and the fire or frost it breathes are always seen: the whole dragon is lifted by as much as the mouth would sink below that line
+  const [mu, mv] = mouthOf(p);
+  let cy = base - hgt * 0.5;
+  if (s.mode === 'hover' || s.mode === 'swoop') { const rawMouth = cy + (mv - 0.5) * D + 0.05 * D, lowest = H * 0.7; if (rawMouth > lowest) cy -= rawMouth - lowest; }
   ctx.drawImage(p.renderer.domElement, cx - D / 2, cy - D / 2, D, D);
   ctx.restore();
   // the breath, from the mouth of the head as it is drawn now
-  const [mu, mv] = mouthOf(p), mx = cx + (mu - 0.5) * D, my = cy + (mv - 0.5) * D;
+  const mx = cx + (mu - 0.5) * D, my = cy + (mv - 0.5) * D;
   if (s.far && !(e as { noJet?: boolean }).noJet && s.far.t > 0.5) {
     const farK = seg(s.far.t, 0.45, 0.9) * (1 - seg(s.far.t, 2.35, 2.8)), facing = Math.cos(s.ph ?? 0) * (s.dir ?? 1) >= 0 ? 1 : -1;
     drawJet(ctx, mx, my, mx + facing * D * 0.35, Math.min(H * 0.97, my + D * 0.55), s.far.kind, time, farK, Math.max(4, Math.min(H * 0.03, D * 0.03)));
