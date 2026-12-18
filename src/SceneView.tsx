@@ -12,7 +12,7 @@ import { glimpseCost, hasTownLegend, sceneFor } from './lib/scenes';
 import { loreFor } from './lib/loreText';
 import { kindTitle, readableInk, type Province } from './lib/lore';
 import { db } from './lib/account';
-import { GLIMPSE_MESSAGES, requestGlimpse, type Glimpse } from './lib/glimpse';
+import { GLIMPSE_MESSAGES, peekGlimpseCost, requestGlimpse, type Glimpse } from './lib/glimpse';
 import { buzz } from './lib/haptics';
 import CombatScreen from './CombatScreen';
 import { finishRun, startRun, type RunStart } from './lib/clear';
@@ -77,7 +77,10 @@ export default function SceneView({ placeLineText = '', vacationOffer = false, o
   const [written, setWritten] = useState<string[] | null>(null);
   useEffect(() => { let live = true; void loreFor(spot.id, spot.name).then((l) => { if (live) setWritten(l); }); return () => { live = false; }; }, [spot.id, spot.name]);
   const lines = written ?? sceneFor(spot.name, spot.kind, province.id);
-  const cost = glimpseCost(spot.kind, spot.id);
+  // an address somebody has already pictured costs 100, not 400: asked of the server (which knows) when the card of an address opens
+  const [peeked, setPeeked] = useState<number | null>(null);
+  useEffect(() => { setPeeked(null); if (!signedIn || !spot.id.startsWith('a:')) return; let live = true; void peekGlimpseCost({ id: spot.id, name: spot.name, kind: spot.kind, lat: spot.lat, lng: spot.lng, province: province.id }).then((v) => { if (live && v !== null) setPeeked(v * 100); }); return () => { live = false; }; }, [signedIn, spot.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const cost = peeked ?? glimpseCost(spot.kind, spot.id);
   const [state, setState] = useState<'idle' | 'working' | 'ready'>('idle');
   const [glimpse, setGlimpse] = useState<Glimpse | null>(null);
   const [problem, setProblem] = useState('');

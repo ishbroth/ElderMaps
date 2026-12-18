@@ -35,6 +35,15 @@ export async function requestGlimpse(spot: { id: string; name: string; kind: str
   return { kind: 'error', reason: 'failed' };
 }
 
+/** What a glimpse of this place would cost now, in credits (nothing is charged): an address somebody has already pictured is 1, one nobody has is 4. Null if it cannot be told. */
+export async function peekGlimpseCost(spot: { id: string; name: string; kind: string; lat: number; lng: number; province: string }): Promise<number | null> {
+  try {
+    const { data, error } = await db().functions.invoke('glimpse', { body: { peek: true, placeId: spot.id, name: spot.name, kind: spot.kind, lat: spot.lat, lng: spot.lng, province: spot.province } });
+    const c = (data as { cost?: number } | null)?.cost;
+    return error || typeof c !== 'number' ? null : c;
+  } catch { return null; }
+}
+
 export const GLIMPSE_MESSAGES: Record<string, string> = {
   sign_in: 'SIGN IN TO GLIMPSE A PLACE',
   no_credits: 'NOT ENOUGH SEPTIMS (BUYING MORE OPENS SOON)',

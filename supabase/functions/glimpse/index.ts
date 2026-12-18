@@ -108,6 +108,8 @@ Deno.serve(async (req) => {
   if (!/^[a-z]:[^\r\n]{1,180}$/.test(placeId) || !name || !Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) return reply(req, { error: 'bad_place' }, 400);
 
   const db = serviceClient();
+  // a peek: only what it would cost this person now (nothing is charged, nothing is made): an address nobody has pictured yet is 4 credits, one somebody has is 1
+  if (b.peek === true) return reply(req, { cost: await costOf(db, placeId) });
   const signed = async (path: string) => { const s = await db.storage.from('renders').createSignedUrl(path, 3600); return s.error || !s.data ? null : s.data.signedUrl; };
   const whoFound = async (row: { discovered_by: string | null; created_at: string }) => {
     if (!row.discovered_by) return null;
