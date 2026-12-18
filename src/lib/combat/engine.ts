@@ -240,7 +240,8 @@ export class Game {
     // the foes come one after another and are fought in turn, so there are fewer of them than there were when each struck once and left: a set number for the place, fewer for the strong kinds
     const total = scaledWaves(o.plan, o.level ?? 0).reduce((a, b) => a + b, 0);
     const first = o.plan.enemies[0] ? enemyById(o.plan.enemies[0]) : null;
-    this.quota = o.plan.exact ? total : Math.max(o.plan.enemies.length ? 2 : 0, Math.min(first && threatOf(first) === 'strong' ? 3 : 7, Math.ceil(total * 0.45)));
+    // a shield city has no lesser foes: the dragon alone, from the first moment (it is who must be killed to clear the gates)
+    this.quota = o.plan.boss === 'dragon' && o.plan.dragonSky ? 0 : o.plan.exact ? total : Math.max(o.plan.enemies.length ? 2 : 0, Math.min(first && threatOf(first) === 'strong' ? 3 : 7, Math.ceil(total * 0.45)));
     this.order = [Array.from({ length: this.quota }, () => ({ type: enemyById(o.plan.enemies[Math.floor(this.random() * o.plan.enemies.length)]), boss: false }))];
     // a dragon is never an ordinary enemy, and only some places have one as the last boss: a shield city always (its plan ends in one), a smaller town or city (not a shield) now and then (1 in 20), and no other place ever
     this.finalBoss = o.plan.boss;
