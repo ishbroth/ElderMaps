@@ -838,7 +838,7 @@ function drawEffect(ctx: CanvasRenderingContext2D, f: Effect, W: number, H: numb
       ctx.strokeStyle = '#e9dcb8'; ctx.lineWidth = 2 + 5 * e; ctx.lineCap = 'round'; ctx.beginPath(); ctx.moveTo(x2, y2); ctx.lineTo(x, y); ctx.stroke();
     } else {
       const r = 5 + 80 * e;
-      const c = f.style === 'fire' ? ['#fff6c8', '#ff9a3c', 'rgba(200,40,0,0)'] : f.style === 'ice' ? ['#ffffff', '#8fd0ff', 'rgba(40,100,200,0)'] : f.style === 'dark' ? ['#ffd0e8', '#c0386e', 'rgba(60,0,40,0)'] : ['#ffffff', '#bfa8ff', 'rgba(80,40,200,0)'];
+      const c = f.style === 'fire' ? ['#fff6c8', '#ff9a3c', 'rgba(200,40,0,0)'] : f.style === 'ice' ? ['#ffffff', '#8fd0ff', 'rgba(40,100,200,0)'] : f.style === 'dark' ? ['#ffd0e8', '#c0386e', 'rgba(60,0,40,0)'] : f.style === 'shock' ? ['#ffffff', '#9ad8ff', 'rgba(40,110,255,0)'] : ['#ffffff', '#bfa8ff', 'rgba(80,40,200,0)'];
       const gr = ctx.createRadialGradient(x, y, 1, x, y, r); gr.addColorStop(0, c[0]); gr.addColorStop(0.4, c[1]); gr.addColorStop(1, c[2]);
       ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
     }

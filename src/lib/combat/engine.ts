@@ -755,7 +755,7 @@ export class Game {
         if ((e.type.ranged || e.archer) && (e.shots ?? 0) > 0 && (e.cd ?? 0) <= 0) {
           // from where it stands back: one shot or cast, then the next
           e.shots = (e.shots ?? 1) - 1; e.cd = e.type.every * (0.9 + this.random() * 0.5);
-          const style = e.archer ? 'arrow' : e.type.id === 'sorcerer' ? (this.random() < 0.5 ? 'fire' : 'ice') : e.type.id === 'vampirelord' || e.type.id === 'vampire' ? 'dark' : 'spell';
+          const style = e.archer ? 'arrow' : e.type.id === 'sorcerer' ? (this.random() < 0.5 ? 'fire' : 'ice') : e.type.id === 'vampirelord' || e.type.id === 'vampire' ? 'dark' : e.type.id === 'stormgolem' ? 'shock' : 'spell';
           const fromV = e.v - this.heightOf(e) * 0.55;
           const toU = 0.5 + (this.random() - 0.5) * 0.2;
           this.effects.push({ kind: 'incoming', style, u0: e.u, v0: fromV, u: toU, v: 1.05, t: 0, life: 0.85, size: 1 });

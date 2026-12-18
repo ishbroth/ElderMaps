@@ -1,7 +1,7 @@
 // What lives in the places of the realm, and what the traveller fights with. The ids are working names; `name` is what people read, and it is our own (nothing from the games on screen).
 
 export type EnemyId = 'skeleton' | 'wight' | 'bandit' | 'banditmaned' | 'banditscale' | 'brassspider' | 'brasssphere' | 'marshcrab' | 'rathide' | 'troll' | 'sabretiger' | 'mammoth' | 'giant' | 'vampire' | 'sorcerer';
-export type BossId = 'gjenganger' | 'colossus' | 'dragon' | 'vampirelord' | 'giantchief';
+export type BossId = 'gjenganger' | 'colossus' | 'dragon' | 'vampirelord' | 'giantchief' | 'stormgolem';
 
 export interface EnemyType {
   id: EnemyId | BossId;
@@ -50,6 +50,7 @@ export const BOSSES: Record<BossId, EnemyType> = {
   colossus: { id: 'colossus', name: 'Brass Colossus', plural: 'brass colossi', hp: Math.round(1000 * S), speed: 0.04, every: 2, size: 3.2, now: 'A brass colossus still keeps its watch over the machinery.' },
   vampirelord: { id: 'vampirelord', name: 'Vampire Lord', plural: 'vampire lords', hp: Math.round(850 * S), speed: 0.05, every: 1.5, size: 2.5, ranged: true, now: 'A Vampire Lord holds court in the deepest hall, and the lesser vampires are only his guests.' },
   giantchief: { id: 'giantchief', name: 'Giant Chieftain', plural: 'giant chieftains', hp: Math.round(1200 * S), speed: 0.04, every: 2, size: 3.5, art: 'giant', now: 'The chieftain of the giants stands here, taller than the trees, with a club cut from a whole oak.' },
+  stormgolem: { id: 'stormgolem', name: 'Storm Golem', plural: 'storm golems', hp: Math.round(1100 * S), speed: 0.045, every: 1.6, size: 3.1, ranged: true, now: 'A storm golem, a knot of lightning in a shell of ancient stone, stands over it and the air smells of thunder.' },
   dragon: { id: 'dragon', name: 'Dragon', plural: 'dragons', hp: Math.round(1400 * S), speed: 0.045, every: 1.8, size: 3.6, flying: true, now: 'A dragon has come to roost on it, and the sky itself is afraid.' },
 };
 export const enemyById = (id: EnemyId | BossId): EnemyType => (ENEMIES as Record<string, EnemyType>)[id] ?? (BOSSES as Record<string, EnemyType>)[id];
@@ -184,6 +185,7 @@ export function planFor(id: string, kind: string, worth: number, province: strin
   else if (worth >= 50) {
     boss = kind === 'ruin' || kind === 'cave' || kind === 'stones' ? (province === 'morrowind' || province === 'orsinium' ? 'colossus' : 'gjenganger')
       : kind === 'keep' || kind === 'tower' || kind === 'shrine' ? 'vampirelord'
+      : kind === 'lighthouse' || kind === 'waterfall' || kind === 'spring' ? 'stormgolem'
       : kind === 'peak' || kind === 'glacier' || kind === 'volcano' || kind === 'grove' || kind === 'pass' ? 'giantchief'
       : kind === 'mill' || kind === 'fort' ? 'colossus' : 'gjenganger';
   }

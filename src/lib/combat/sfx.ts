@@ -252,6 +252,7 @@ export function sfx(kind: Sfx): void {
     case 'hit-fire': roar(c, 0.5, [900, 300, 160], 0.7, 0.34, 'lowpass', 0.4, 12); crunch(c, 0.2); break;
     case 'hit-ice': click(c, 0, 0.05, 2600, 0.4); tone(c, 0.35, 2400, 1500, 0.07, 'sine'); crunch(c, 0.18); break;
     case 'hit-dark': tone(c, 0.4, 110, 40, 0.34, 'sine'); roar(c, 0.45, [500, 250, 150], 0.9, 0.22, 'lowpass'); break;
+    case 'hit-shock': click(c, 0, 0.02, 3800, 0.4); click(c, 0.05, 0.02, 3000, 0.3); click(c, 0.11, 0.02, 4200, 0.3); tone(c, 0.3, 140, 50, 0.36, 'sawtooth'); roar(c, 0.35, [3000, 1200, 500], 1.2, 0.22, 'bandpass', 0.6, 30); break;
     case 'hit-spell': tone(c, 0.25, 160, 60, 0.3, 'sine'); roar(c, 0.25, [2200, 900, 400], 1.3, 0.16, 'bandpass'); break;
     case 'hit-arrow': tone(c, 0.14, 190, 80, 0.3, 'sine'); click(c, 0, 0.03, 900, 0.3, 'bandpass'); break;
     case 'strike-blade': roar(c, 0.1, [4500, 2500, 1200], 0.9, 0.2, 'highpass'); tone(c, 0.12, 140, 55, 0.22, 'sine'); break;
