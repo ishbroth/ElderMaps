@@ -115,13 +115,28 @@ function drawWater(g: CanvasRenderingContext2D, x: number, y: number, z: number,
 }
 
 /** Paints one relief tile. */
-async function paintRelief(canvas: HTMLCanvasElement, x: number, y: number, z: number, provinceAt: (lat: number, lng: number) => ProvinceId) {
+async function paintRelief(canvas: HTMLCanvasElement, x: number, y: number, z: number, provinceAt: (lat: number, lng: number) => ProvinceId, onLand?: (lat: number, lng: number) => boolean) {
   const [img] = await Promise.all([loadImage(`${TERRARIUM}/${z}/${x}/${y}.png`), loadWater()]);
   const g = canvas.getContext('2d') as CanvasRenderingContext2D;
   if (!img) { g.fillStyle = '#2a6ab0'; g.fillRect(0, 0, 256, 256); return; }
   const src = readPixels(img).data;
   const elev = new Float32Array(256 * 256);
   for (let i = 0; i < 65536; i++) elev[i] = src[i * 4] * 256 + src[i * 4 + 1] + src[i * 4 + 2] / 256 - 32768;
+
+  // Country far from any coast that lies BELOW the sea's level (the Salton basin, the Imperial Valley, Death Valley, the polders) is land, not sea: the height data has it under zero, and the rule that anything under zero is sea drowned it.
+  // A block of the tile is 'deep inland' when the point and the four points about half a degree (55 km) round it, in eight directions, are all inside a country's outline (the outlines are coarse, so a coast must be well away); there, ground under 1.5 m is raised to 2 m so it reads as low land.
+  if (onLand) {
+    let anyLow = false; for (let i = 0; i < 65536; i += 7) if (elev[i] < 1.5) { anyLow = true; break; }
+    if (anyLow) {
+      const B = 16, S = 256 / B, deep = new Uint8Array(B * B);
+      for (let by = 0; by < B; by++) for (let bx = 0; bx < B; bx++) {
+        const la = tileLat(y + (by + 0.5) / B, z), ln = tileLng(x + (bx + 0.5) / B, z), d = 0.5;
+        let all = true; for (const [dy, dx] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [1, -1], [-1, 1], [-1, -1]]) if (!onLand(la + dy * d, ln + dx * d)) { all = false; break; }
+        deep[by * B + bx] = all ? 1 : 0;
+      }
+      for (let py2 = 0; py2 < 256; py2++) for (let px2 = 0; px2 < 256; px2++) { const i2 = py2 * 256 + px2; if (elev[i2] < 1.5 && deep[Math.floor(py2 / S) * B + Math.floor(px2 / S)]) elev[i2] = 2; }
+    }
+  }
 
   const land = new Float32Array(65536);
   // Low flat LAND (deltas, marsh, floodplain, coastal plain: a metre or less above the sea) is told from water by what is around it: open water in the height data is a mix of
@@ -151,7 +166,8 @@ async function paintRelief(canvas: HTMLCanvasElement, x: number, y: number, z: n
           seen[n] = 1; stack.push(n);
         }
       }
-      if (!touches && cells.length < 700) for (const c of cells) land[c] = 0;
+      let sumE = 0; for (const c of cells) sumE += elev[c];
+      if (!touches && cells.length < 700 && sumE / cells.length < 1.0) for (const c of cells) land[c] = 0;   // (a patch of real land, a metre or more above the sea on average, stays however small: a spit, a strand, an island)
     }
   }
   // close up, the height data over sounds and lakes has stray specks: a speck smaller than a few pixels is not land (an erosion, then a dilation of the same size)
@@ -172,6 +188,8 @@ async function paintRelief(canvas: HTMLCanvasElement, x: number, y: number, z: n
       return dst;
     };
     mask = sweep(sweep(sweep(sweep(land, false, true), false, false), true, true), true, false);
+    // thin real land (a strand, a spit: Silver Strand is a kilometre wide and a few metres high) is narrower than the opening and would be erased with the specks: ground more than a metre and a half above the sea stays
+    for (let i = 0; i < 65536; i++) if (land[i] === 1 && elev[i] > 1.5) mask[i] = 1;
   }
   let soft: Float32Array = mask;
   for (let pass = 0; pass < 2; pass++) {
@@ -314,7 +332,7 @@ async function findCloudDay(): Promise<string> {
 }
 
 /** The two layers of the vivid map. (Call it only after Google Maps has loaded.) */
-export function createVivid(provinceAt: (lat: number, lng: number) => ProvinceId): Vivid {
+export function createVivid(provinceAt: (lat: number, lng: number) => ProvinceId, onLand?: (lat: number, lng: number) => boolean): Vivid {
   const size = new google.maps.Size(256, 256);
   const tile = (paint: (c: HTMLCanvasElement, x: number, y: number, z: number) => Promise<void>) => (coord: google.maps.Point, zoom: number, doc: Document) => {
     const c = doc.createElement('canvas'); c.width = 256; c.height = 256;
@@ -325,7 +343,7 @@ export function createVivid(provinceAt: (lat: number, lng: number) => ProvinceId
     return c;
   };
   const date = findCloudDay();
-  const base: google.maps.MapType = { tileSize: size, maxZoom: 11, minZoom: 2, radius: 6378137, name: 'Vivid', alt: 'Vivid relief', getTile: tile((c, x, y, z) => paintRelief(c, x, y, z, provinceAt)), releaseTile: () => undefined, projection: null };
+  const base: google.maps.MapType = { tileSize: size, maxZoom: 11, minZoom: 2, radius: 6378137, name: 'Vivid', alt: 'Vivid relief', getTile: tile((c, x, y, z) => paintRelief(c, x, y, z, provinceAt, onLand)), releaseTile: () => undefined, projection: null };
   const clouds: google.maps.MapType = { tileSize: size, maxZoom: 11, minZoom: 2, radius: 6378137, name: 'Clouds', alt: 'Clouds', getTile: tile((c, x, y, z) => paintClouds(c, x, y, z, date)), releaseTile: () => undefined, projection: null };
   return { base, clouds };
 }

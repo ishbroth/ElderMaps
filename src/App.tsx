@@ -25,7 +25,7 @@ import NavArrow from './NavArrow';
 import { setBuildingHeading } from './lib/buildings';
 import { districtLabels, hoodLabels } from './lib/districtNames';
 import { LOCAL_STYLE, PALETTE, WORLD_STYLES, localStyleFor, roadKitFor, roadKitName, type LookId } from './lib/styles';
-import { createStreetLayer, type StreetLayer } from './lib/streets';
+import { createStreetLayer, setStreetHoles, type StreetLayer } from './lib/streets';
 import { lazy, Suspense } from 'react';
 import SceneView, { GlimpseProgress, Reveal } from './SceneView';
 const BannerArt = import.meta.env.DEV ? lazy(() => import('./dev/bannerArt')) : null;
@@ -546,7 +546,7 @@ export default function App() {
     if (!tripRef.current && !localRef.current) {
       map.overlayMapTypes.clear();
       if (look === 'vivid' && world) {
-        vividRef.current ??= createVivid(world.provinceAt);
+        vividRef.current ??= createVivid(world.provinceAt, world.onLand);
         map.mapTypes.set('vivid', vividRef.current.base);
         map.setMapTypeId('vivid');
         if (cloudsOn) map.overlayMapTypes.push(vividRef.current.clouds);
@@ -1282,6 +1282,8 @@ export default function App() {
     let off = false; const lockL: google.maps.MapsEventListener[] = [];
     // the Gazetteer: the pictures of the neighbourhoods this person owns, laid on the plat. Panning over one switches it on (the map is then held north-up, from the third level of the city map in); elsewhere the plat shows.
     const ownedHoods = hoodList.filter((h) => legendsOwned.has(hoodKey(m.id, h)));
+    // the street grid of the plat stays OUTSIDE every rendered square of the Gazetteer (whatever part of one is in view, even when the middle of the map has moved on to the next neighbourhood); with the toggle on the plat it is back everywhere
+    setStreetHoles(legendSkin ? ownedHoods.filter((h) => h.dir).map((h) => ({ south: h.south, west: h.west, north: h.north, east: h.east })) : []);
     if (legendSkin && ownedHoods.length) {
       void tilesOfHoods(ownedHoods).then((tiles) => {
         if (off || !tiles.length) return;
@@ -1312,7 +1314,7 @@ export default function App() {
     base.forEach((sp) => put(sp, false));
     setLegendSpots(base);
     if (legendSkin) for (const h of ownedHoods) void legendGlimpsed(m, province, hoodKey(m.id, h)).then((list) => { if (off) return; list.forEach((sp) => put(sp, true)); setLegendSpots((prev) => [...prev, ...list]); });
-    return () => { off = true; lockL.forEach((l) => l.remove()); tilesOn.current = false; setAtlasLoad(null); mapRef.current?.getDiv().classList.remove('em-world-on'); skinLayer.current?.detach(); skinLayer.current = null; skinPins.current.forEach((h) => h.setMap(null)); skinPins.current = []; };
+    return () => { off = true; setStreetHoles([]); lockL.forEach((l) => l.remove()); tilesOn.current = false; setAtlasLoad(null); mapRef.current?.getDiv().classList.remove('em-world-on'); skinLayer.current?.detach(); skinLayer.current = null; skinPins.current.forEach((h) => h.setMap(null)); skinPins.current = []; };
   }, [local, legendSkin, world, hoodList, legendsOwned]); // eslint-disable-line react-hooks/exhaustive-deps
   // the neighbourhoods of the open city, and which one is under the middle of the map
   useEffect(() => {

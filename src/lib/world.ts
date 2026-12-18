@@ -25,6 +25,8 @@ export interface World {
   keys: Record<string, KeyPlace[]>;
   wild: WildPlace[];
   provinceAt: (lat: number, lng: number) => ProvinceId;
+  /** Is this point inside a country's outline (on land, not the sea)? */
+  onLand: (lat: number, lng: number) => boolean;
   /** The realm of the large map a point stands in (by its country, as the regions were first drawn): what a place is an outpost of when its style is another. */
   homeProvinceAt: (lat: number, lng: number) => ProvinceId;
   /** The realm of a place (a shield or town by its exact style, else by where it lies), falling back to its country's realm. */
@@ -82,6 +84,7 @@ export function loadWorld(): Promise<World> {
       for (const c of countries) { const d = (c.centre[0] - lat) ** 2 + ((c.centre[1] - lng) * Math.cos((lat * Math.PI) / 180)) ** 2; if (d < bestD) { bestD = d; best = c; } }
       return best.province;
     };
+    const onLand = (lat: number, lng: number): boolean => { for (const c of countries) for (const r of c.rings) if (lng >= r.box[0] && lng <= r.box[2] && lat >= r.box[1] && lat <= r.box[3] && inRing(r.pts, lng, lat)) return true; return false; };
     // a point's realm: from the style of the ground (the building styles drawn on the map), or, where there is none, from its country
     const provinceAt = (lat: number, lng: number): ProvinceId => { const legacy = countryProvinceAt(lat, lng); return realmAt(styleMap, lat, lng, legacy) ?? legacy; };
     const provinceOfSpot = (id: string, lat: number, lng: number, iso2?: string): ProvinceId => { const legacy = iso2 ? byIso2.get(iso2)?.province ?? countryProvinceAt(lat, lng) : countryProvinceAt(lat, lng); return realmOfSpot(styleMap, id, lat, lng, legacy) ?? legacy; };
@@ -100,7 +103,7 @@ export function loadWorld(): Promise<World> {
     return {
       cities, provinceRings: countries.flatMap((c) => c.rings.map((r) => ({ province: c.province, pts: r.pts }))),
       countries, geojson: { type: 'FeatureCollection', features: countries.map((c) => c.feature) }, metros: metros.sort((a, b) => b.pop - a.pop), keys, wild: wildKept,
-      provinceAt, provinceOfSpot, homeProvinceAt: countryProvinceAt, provinceOfCountry: (iso2) => byIso2.get(iso2)?.province ?? 'cyrodiil',
+      provinceAt, onLand, provinceOfSpot, homeProvinceAt: countryProvinceAt, provinceOfCountry: (iso2) => byIso2.get(iso2)?.province ?? 'cyrodiil',
     };
   })();
   return world;
