@@ -3,6 +3,7 @@ import { landmarkName } from './lib/placeNames';
 import CrossPromo, { PROMO_KEY } from './CrossPromo';
 import House, { HouseTest, type VacationApi } from './House';
 import { signedOutByChoice } from './lib/faceid';
+import { carEnd, carUpdate, onCarEndRequested, type CarPayload } from './lib/carplay';
 import { isNative, onAppUrl, onResume, openExternal, storeUrl } from './lib/native';
 /** How long the realm lit under Holds is kept after the app is left (the rest of the map's state is kept for good). */
 const HOLD_KEEP_MS = 10 * 60 * 1000;
@@ -1513,6 +1514,26 @@ export default function App() {
     endTrip();
     if (early && voiceEnabled()) speak('Route truncated');
   }, [endTrip]);
+  // The car's screen (CarPlay / Android Auto), when a car is connected: the route and the next turn, sent about once a second. With no car these calls do nothing.
+  useEffect(() => {
+    if (!trip) { carEnd(); return; }
+    const flat = (pts: { lat: number; lng: number }[]) => pts.flatMap((p) => [Math.round(p.lat * 1e5) / 1e5, Math.round(p.lng * 1e5) / 1e5]);
+    const send = () => {
+      const t = tripRef.current; if (!t) return;
+      const at = lastFixAt.current?.pos ?? t.route.steps[t.step]?.start ?? t.route.path[0];
+      const payload: CarPayload = {
+        active: true, destination: t.to.name, destLat: t.to.lat, destLng: t.to.lng, hereLat: at.lat, hereLng: at.lng,
+        path: flat(t.route.path), steps: t.route.steps.map((st) => ({ text: st.text, meters: st.meters, path: flat(st.path.length ? st.path : [st.start, st.end]) })), step: t.step,
+        instruction: t.route.steps[t.step]?.text ?? '', distanceToTurn: t.toTurn, remainingMeters: t.remaining, remainingSeconds: t.route.seconds, markers: [],
+      };
+      carUpdate(payload);
+    };
+    send();
+    const id = window.setInterval(send, 1200);
+    return () => window.clearInterval(id);
+  }, [trip]);
+  // the trip was ended on the car's own screen
+  useEffect(() => onCarEndRequested(endEarly), [endEarly]);
 
   function arrive(to: Spot) {
     if (arrived.current) return; // (every position fix near the end came here, and the line was started over each time)
