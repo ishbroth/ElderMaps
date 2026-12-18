@@ -33,11 +33,13 @@ for (let attempt = 0; attempt < 3; attempt++) {
   fs.rmSync(pack, { force: true });
   if (attempt === 2) { console.log('FAILED at shapes: nothing was painted and nothing was charged'); process.exit(1); }
 }
+// (a note for one cell's painting, e.g. which water it has: _tools/gazetteer-notes.json)
+const NOTES = fs.existsSync(path.join(ROOT, '_tools', 'gazetteer-notes.json')) ? JSON.parse(fs.readFileSync(path.join(ROOT, '_tools', 'gazetteer-notes.json'), 'utf8')) : {};
 const guide = path.join(BK, dir + '-guide.png'), guideShore = path.join(BK, dir + '-guide-shore.png'), ai = path.join(BK, dir + '-ai.png'), fin = path.join(BK, dir + '-final.png'), tiles = path.join(BK, 'tiles-' + dir);
 if (!fs.existsSync(guide)) run('guide', ['_tools/atlas-paint.mjs', guide, dir, S, W, N, E, Z]);
 let useGuide = guide;
 if (seeds) { run('sea out of the guide', ['_tools/atlas-shore.mjs', guide, S, W, N, E, Z, seeds, '0', guideShore]); useGuide = guideShore; }
-if (!fs.existsSync(ai)) run('painting (paid, one call)', ['_tools/atlas-ai-whole.mjs', useGuide, ai, style, '4K'], { BG: '#86bfcb', NEIGHBOURS: neighbours });
+if (!fs.existsSync(ai)) run('painting (paid, one call)', ['_tools/atlas-ai-whole.mjs', useGuide, ai, style, '4K'], { BG: '#86bfcb', NEIGHBOURS: neighbours, NOTE: NOTES[dir] ?? '' });
 if (seeds) {
   if (fs.existsSync(guide + '.coast.json')) fs.copyFileSync(guide + '.coast.json', ai + '.coast.json');
   run('sea out of the painting', ['_tools/atlas-shore.mjs', ai, S, W, N, E, Z, seeds, '0', fin]);

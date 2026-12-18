@@ -27,7 +27,9 @@ for (const [f, side] of neigh) {
   neighText.push(`a finished painting of the neighbourhood that lies to the ${side.toUpperCase()} of this one (it touches this picture's ${side} edge)`);
 }
 const joinText = neighText.length ? ` After the style pictures come ${neighText.length} more: ${neighText.join('; ')}. Match them EXACTLY at the shared border: the same colour grade and brightness, the same light, the same cobblestone, roof and wall materials and the same size of buildings and trees, so the two pictures laid side by side look like ONE continuous town; do not copy their roads or buildings, only their look.` : '';
-const parts = [{ text: prompt + joinText }, { inlineData: { mimeType: 'image/png', data: guide.toString('base64') } }, ...refs.map((d) => ({ inlineData: { mimeType: 'image/png', data: d } })), ...neighParts];
+// WATER: any water the guide has (sea, bay, lake, river, canal, harbour) stays water, in its place and shape; a note for one cell (NOTE) says which water it is
+const waterText = ' WATER: wherever the guide shows water of any kind (sea, bay, harbour, lake, river, canal, pond), paint it as real, clear, open WATER exactly in that place and shape, with a water surface (gentle ripples, reflections, deeper blue-green colour), never as sand, ground, pavement or grass, and keep its quays, piers, bridges and embankments at its edge.' + (process.env.NOTE ? ' ' + process.env.NOTE : '');
+const parts = [{ text: prompt + joinText + waterText }, { inlineData: { mimeType: 'image/png', data: guide.toString('base64') } }, ...refs.map((d) => ({ inlineData: { mimeType: 'image/png', data: d } })), ...neighParts];
 const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${KEY}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ contents: [{ parts }], generationConfig: { responseModalities: ['IMAGE'], imageConfig: { aspectRatio: '1:1', imageSize: size } } }) });
 const j = await r.json(), img = j.candidates?.[0]?.content?.parts?.find((p) => p.inlineData);
 if (!img) { console.log('no image', JSON.stringify(j).slice(0, 300)); process.exit(1); }
