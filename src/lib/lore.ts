@@ -291,7 +291,7 @@ export const NAME_OVERRIDES: Record<string, string> = {
   'Honolulu|*': 'Honorlikely',
   'Winnipeg|*': 'Winterpeg',
   'Kitchener|*': 'Kvitchner',
-  'Canberra|*': 'New Sheoth',
+  'Canberra|*': 'Canbury',
   'Brisbane|*': 'Brinsane',
   'Sydney|*': 'Sydness',
   'Perth|*': 'Pyrth',
