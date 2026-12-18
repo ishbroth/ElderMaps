@@ -29,6 +29,16 @@ export const hoodAt = (hoods: Hood[], lat: number, lng: number): Hood | null => 
 /** The id the server keeps a purchase under. */
 export const hoodKey = (metroId: string, hood: Hood): string => `${metroId}:${hood.id}`;
 
+/** Which of these neighbourhoods have been drawn since the list was made: a neighbourhood without a "dir" whose picture is in the bucket under its usual name. Maps hood id to dir. */
+export async function renderedDirs(metroId: string, hoods: Hood[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  await Promise.all(hoods.filter((h) => !h.dir).map((h) => {
+    const dir = `${metroId}-${h.id}`;
+    return fetch(`${STORE}${dir}/meta.json?t=${Date.now()}`, { cache: 'no-store' }).then((r) => { if (r.ok) out.set(h.id, dir); }).catch(() => undefined);
+  }));
+  return out;
+}
+
 export async function tilesOfHoods(hoods: Hood[]): Promise<Meta[]> {
   const metas = await Promise.all(hoods.filter((h) => h.dir).map((h) => fetch(`${STORE}${h.dir}/meta.json?v=${ART_V}`).then((r) => (r.ok ? r.json() : null)).then((m) => (m ? ({ ...m, dir: h.dir } as Meta) : null)).catch(() => null)));
   return metas.filter((m): m is Meta => !!m);

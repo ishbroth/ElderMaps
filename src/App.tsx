@@ -51,7 +51,7 @@ import FaceIdOffer from './FaceIdOffer';
 import RatePrompt from './RatePrompt';
 import DragonCount from './DragonCount';
 import { createWorldLayer, hasWorld, worldHold, zonesOf } from './lib/worldLayer';
-import { GAZETTEER_ZOOM, createTileLayer, hoodAt, hoodKey, hoodsOf, tilesOfHoods, type Hood } from './lib/atlasTiles';
+import { GAZETTEER_ZOOM, createTileLayer, hoodAt, hoodKey, hoodsOf, renderedDirs, tilesOfHoods, type Hood } from './lib/atlasTiles';
 import { enableNotifications, pushNotice } from './lib/notify';
 import { loadRecentTrips, pushRecentTrip } from './lib/recentTrips';
 import { createBuildingLayer, type BuildingLayer } from './lib/buildings';
@@ -281,6 +281,7 @@ export default function App() {
   const [legendSkin, setLegendSkin] = useState(false);
   /** How far the Town Atlas has got in loading (0 to 1) while it is, otherwise null: the map shows a loading bar over it. */
   const [atlasLoad, setAtlasLoad] = useState<number | null>(null);
+  const [scribeDone, setScribeDone] = useState(0);   // (counts the neighbourhoods whose picture has finished since the map was opened)
   const legendSkinRef = useRef(false);
   /** A pre-rendered tile atlas is on the map: it is locked in position (no heading-up turning). */
   const tilesOn = useRef(false);
@@ -1297,8 +1298,11 @@ export default function App() {
     if (!local || !map || !world || !m) { setLegendSpots([]); return; }
     let off = false; const lockL: google.maps.MapsEventListener[] = [];
     // the Gazetteer: the pictures of the neighbourhoods this person owns, laid on the plat. Panning over one switches it on (the map is then held north-up, from the third level of the city map in); elsewhere the plat shows.
-    const ownedHoods = hoodList.filter((h) => legendsOwned.has(hoodKey(m.id, h)));
+    const ownedAll = hoodList.filter((h) => legendsOwned.has(hoodKey(m.id, h)));
     // the street grid of the plat stays OUTSIDE every rendered square of the Gazetteer (whatever part of one is in view, even when the middle of the map has moved on to the next neighbourhood); with the toggle on the plat it is back everywhere
+    void renderedDirs(m.id, ownedAll).then((dirs) => {
+    if (off) return;
+    const ownedHoods = ownedAll.map((h) => (!h.dir && dirs.has(h.id) ? { ...h, dir: dirs.get(h.id) } : h));   // (one drawn since the list was made is drawn from the bucket)
     setStreetHoles(legendSkin ? ownedHoods.filter((h) => h.dir).map((h) => ({ south: h.south, west: h.west, north: h.north, east: h.east })) : []);
     if (legendSkin && ownedHoods.length) {
       void tilesOfHoods(ownedHoods).then((tiles) => {
@@ -1317,6 +1321,7 @@ export default function App() {
         lockL.push(map.addListener('idle', lock), map.addListener('zoom_changed', lock), map.addListener('center_changed', lock)); lock();
       });
     }
+    });
     const province = world.provinceOfSpot('', m.lat, m.lng, m.country);
     const put = (spot: Spot, glimpsed: boolean) => {
       if (spot.pic === 'hearth') return;   // (the traveller's hearths are drawn once, by the city map itself)
@@ -1329,9 +1334,37 @@ export default function App() {
     const base = legendBaseSpots(world, m, province);
     base.forEach((sp) => put(sp, false));
     setLegendSpots(base);
-    if (legendSkin) for (const h of ownedHoods) void legendGlimpsed(m, province, hoodKey(m.id, h)).then((list) => { if (off) return; list.forEach((sp) => put(sp, true)); setLegendSpots((prev) => [...prev, ...list]); });
+    if (legendSkin) for (const h of ownedAll) void legendGlimpsed(m, province, hoodKey(m.id, h)).then((list) => { if (off) return; list.forEach((sp) => put(sp, true)); setLegendSpots((prev) => [...prev, ...list]); });
     return () => { off = true; setStreetHoles([]); lockL.forEach((l) => l.remove()); tilesOn.current = false; setAtlasLoad(null); mapRef.current?.getDiv().classList.remove('em-world-on'); skinLayer.current?.detach(); skinLayer.current = null; skinPins.current.forEach((h) => h.setMap(null)); skinPins.current = []; };
-  }, [local, legendSkin, world, hoodList, legendsOwned]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [local, legendSkin, world, hoodList, legendsOwned, scribeDone]); // eslint-disable-line react-hooks/exhaustive-deps
+  // "Scribing...": a neighbourhood that is owned but whose picture is still being drawn shows a small bar over its square; the map can be panned and used meanwhile, and the picture comes up by itself when it is done
+  useEffect(() => {
+    const map = mapRef.current, m = fogMetro.current;
+    if (!local || !map || !m || !legendSkin) return;
+    const pending = hoodList.filter((h) => legendsOwned.has(hoodKey(m.id, h)) && !h.dir);
+    if (!pending.length) return;
+    let off = false, timer = 0;
+    const marks = new Map<string, HtmlMarkerHandle>();
+    const check = async () => {
+      const dirs = await renderedDirs(m.id, pending);
+      if (off) return;
+      let done = false;
+      for (const [id] of dirs) { marks.get(id)?.setMap(null); marks.delete(id); done = true; }
+      for (const h of pending) {
+        if (dirs.has(h.id) || marks.has(h.id)) continue;
+        const el = document.createElement('div'); el.className = 'em-scribe';
+        const bar = document.createElement('div'); bar.className = 'em-scribe-bar'; bar.appendChild(document.createElement('i'));
+        const label = document.createElement('span'); label.textContent = 'Scribing\u2026';
+        el.append(bar, label);
+        const mk = createHtmlMarker({ position: { lat: (h.south + h.north) / 2, lng: (h.west + h.east) / 2 }, element: el, zIndex: 7 });
+        mk.setMap(map); marks.set(h.id, mk);
+      }
+      if (done) setScribeDone((n) => n + 1);
+      if (marks.size) timer = window.setTimeout(check, 30_000);
+    };
+    void check();
+    return () => { off = true; window.clearTimeout(timer); marks.forEach((x) => x.setMap(null)); };
+  }, [local, legendSkin, hoodList, legendsOwned]); // eslint-disable-line react-hooks/exhaustive-deps
   // the neighbourhoods of the open city, and which one is under the middle of the map
   useEffect(() => {
     const map = mapRef.current, m = fogMetro.current;
