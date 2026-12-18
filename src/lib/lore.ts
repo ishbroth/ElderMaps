@@ -35,7 +35,7 @@ const REALMS: Record<Exclude<ProvinceId, House>, Province> = {
   hammerfell: { id: 'hammerfell', name: 'Sunreach', real: 'North Africa and Arabia', tint: '#c79a4e', ink: '#2b1a08', label: { lat: 27, lng: 22 }, blurb: 'Sandstone domes under a hard sun. The finest sword-masters in the world.',
     patterns: ['{b}ak', '{b}kar', 'Port {b}', '{b} Oasis', '{b}bek', '{b}nal', '{b}ra'] },
   orsinium: { id: 'orsinium', name: 'The Tuskholds', real: 'Sub-Saharan Africa', tint: '#6f7f56', ink: '#e5ecd6', label: { lat: -8, lng: 23 }, blurb: 'Stronghold country: basalt, iron and the stubborn pride of the orc clans.',
-    patterns: ['{b}gash', 'Dun {b}', '{b}-bur', 'Fort {b}', '{b}gul', 'Mor {b}', '{b}ukh'] },
+    patterns: ['{b}gash', 'Dun {b}', '{b}-bur', '{b} Stronghold', '{b}gul', 'Mor {b}', '{b}ukh'] },
   elsweyr: { id: 'elsweyr', name: 'Sunmane Reach', real: 'The Indian subcontinent', tint: '#d8a24a', ink: '#3a2410', label: { lat: 22, lng: 79 }, blurb: 'Moon-sugar fields, savanna and sun-baked clay. Cat-folk caravans cross it.',
     patterns: ['{b}rai', '{b}dar', '{b} Sands', '{b}ra', 'Ri{b}', '{b}khan'] },
   valenwood: { id: 'valenwood', name: 'The Verdance', real: 'China, Southeast Asia and southwest Asia', tint: '#4d7a3a', ink: '#e5f1d3', label: { lat: 33, lng: 105 }, blurb: 'Canopy cities in living trees. The wood-elves eat no plant they have not asked.',
@@ -364,6 +364,25 @@ const SIDES = /^(North|South|East|West|Northeast|Northwest|Southeast|Southwest|U
 const LANDMARK = /^(.+?)\s+(Mansion|Castle|Towers?|Hill|Windmill|Mill|House|Hall|Lighthouse|Bridge|Church|Cathedral|Museum|Library|Palace|Theatre|Theater|Hotel|Observatory|Cemetery|Stadium|Fountain|Temple|Tomb|Manor|Chapel|Monument|Memorial|Fortress|Citadel|Estate|Barn|Plantation|Abbey|Monastery|Cabin|Gardens?|Arboretum)$/i;
 const SUBURB = /^(.+?)\s+(Beach|Gardens|Heights|Hills|Springs|Lakes|Shores|Park|Village|Township|Gables)$/;
 
+/** What each land says for a fort. A fort is natural to the lands that have them (the Imperial, Breton, Nord and Dunmer ones keep 'Fort'); the others say it their own way: an Orsimer stronghold or garrison, an Altmer spire, a Bosmer briarhold, a Khajiit watch, an Argonian stilthold, a Redguard citadel. */
+const FORT_FORM: Partial<Record<LandGroup, (n: string, h: number) => string>> = {
+  orc: (n, h) => (h % 2 ? `Garrison ${n}` : `${n} Stronghold`),
+  alt: (n) => `${n} Spire`,
+  wood: (n) => `${n} Briarhold`,
+  cat: (n) => `${n} Watch`,
+  marsh: (n) => `${n} Stilthold`,
+  desert: (n) => `${n} Citadel`,
+};
+/** 'Fort Smith' (Fort Worth, Fort Lauderdale ...) in a land's tongue: the fort word of the land, and the rest of the name touched with one of the land's own endings (Fort Smithus), never the word said twice. */
+function fortName(rest: string, province: ProvinceId, real: string): string {
+  const g = (LAND_GROUP[province] ?? 'imp') as LandGroup, h = hash(real);
+  const glued = PROVINCES[province].patterns.map((p) => /^\{b\}([a-z-]+)$/.exec(p)?.[1]).filter((x): x is string => !!x);
+  let n = rest.trim();
+  if (glued.length && !/[ -]/.test(n) && n.length >= 4) { const suf = glued[h % glued.length]; n = blend(n, suf) + suf; n = n.charAt(0).toUpperCase() + n.slice(1); }
+  const form = FORT_FORM[g];
+  return form ? form(n, h) : `Fort ${n}`;
+}
+
 export function loreName(realIn: string, province: ProvinceId, at?: { lat: number; lng: number }): string {
   const real = REAL_AS[realIn] ?? realIn;
   const heres = GREAT_CITY_AT[real];
@@ -389,6 +408,7 @@ export function loreName(realIn: string, province: ProvinceId, at?: { lat: numbe
   const p = PROVINCES[province];
   const base = stem(landmark ? landmark[1] : real);
   if (!base) return real;
+  { const fm = /^(Fort|Ft\.?|Fuerte)\s+(\S.*)$/i.exec(base); if (fm && !landmark) return fortName(fm[2], province, real); }
   const pattern = p.patterns[hash(real) % p.patterns.length];
   const tail = landmark ? ' ' + landmark[2] : '';
   if (province === 'highrock' && pattern === 'Fort {b}') return fortBlend(base, hash(real)) + tail;
@@ -396,7 +416,8 @@ export function loreName(realIn: string, province: ProvinceId, at?: { lat: numbe
   const suffix = pattern.match(/{b}([a-z-]+)/)?.[1];
   const b = suffix ? blend(base, suffix) : base;
   const out = pattern.replace('{b}', b) + tail;
-  return out.charAt(0).toUpperCase() + out.slice(1);
+  const once1 = out.replace(/\b([A-Za-z]+)(\s+)\1\b/gi, '$1');   // (no word twice running: Fort Fort, Port Port)
+  return once1.charAt(0).toUpperCase() + once1.slice(1);
 }
 
 /** The words each family of lands has for a stretch of open country, used for 'Park': a knoll, a meadow, a lea, a marsh, grasslands, plains, a moor ... */
