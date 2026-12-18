@@ -2,7 +2,7 @@
 // the traveller holds a finger on the screen to charge an attack and lets go to strike, so a quick tap is a weak blow and a held one a heavy one. A sword or axe needs its swing
 // to finish before the next blow counts; the bow draws and arcs its arrow; magic builds a bolt, a spike or a fireball; life drain is a stream that runs while the finger is down.
 
-import { BOSSES, ENEMIES, STRIKE_SHARE, enemyById, healthForLevel, isSpell, scaledWaves, strengthForLevel, threatOf, weaponAt, type Arsenal, type BossId, type EnemyId, type EnemyType, type Enchant, type ItemCls, type RaidPlan, type Weapon } from './data';
+import { BOSSES, ENEMIES, STRIKE_SHARE, enemyById, healthForLevel, isSpell, playerPowerForLevel, scaledWaves, strengthForLevel, threatOf, weaponAt, type Arsenal, type BossId, type EnemyId, type EnemyType, type Enchant, type ItemCls, type RaidPlan, type Weapon } from './data';
 
 /** Where enemies come from: the horizon line (v), spots on the ground (u, v) they step out of, and how big people look in the picture. */
 export interface Spawns {
@@ -23,8 +23,8 @@ const HOLD = 0.62;
 /** What a foe's blow sounds like, by what it is. */
 const meleeSound = (id: string): string => (['skeleton', 'wight', 'gjenganger'].includes(id) ? 'melee-undead' : ['brassspider', 'brasssphere', 'colossus'].includes(id) ? 'melee-metal' : ['bandit', 'banditmaned', 'banditscale', 'vampire', 'vampirelord', 'sorcerer'].includes(id) ? 'melee-humanoid' : 'melee-beast');
 
-/** How hard a dragon hits (a share of what other foes of its kind would), and how much health it has (a share of its old figure): it is to be barely beaten by anyone playing at a middling pace. */
-const DRAGON_MERCY = 0.45, DRAGON_HEALTH = 0.65;
+/** How hard a dragon hits (a share of what other foes of its kind would): it is to be barely beaten, at any level, by anyone playing at a middling pace with the best weapon of their level. */
+const DRAGON_MERCY = 0.43;
 /** The attack timings of the dragon close up (seconds): when the blow lands, when a breath starts to blast, and how long the whole attack is. */
 export const ATTACK = { bite: { hit: 1.12, total: 2.0 }, tail: { hit: 1.2, total: 2.1 }, breath: { hit: 0, blast: 0.95, total: 3.0 } }; // the feet are below the bottom of the screen when it is on you: you see the chest, not the whole body
 const lerpN = (a: number, b: number, t: number): number => a + (b - a) * t;
@@ -218,8 +218,9 @@ export class Game {
   /** The breath has already struck (it does so just after it starts). */
   breathLanded = false;
   private easyBoss = 1;
-  /** What a dragon's health is multiplied by (set in the constructor). */
-  private dragonHpMul = 1;
+  /** What the traveller's blows are multiplied by at this level, and the beginner's ease of a dragon's health (set in the constructor). */
+  private playerPow = 1;
+  private dragonEase = 1;
   private pending: { t: number; run: () => void }[] = [];
   private finalBoss: BossId | null;
   private dragonSky: { v: number } | null;
@@ -237,12 +238,13 @@ export class Game {
     const lv = Math.max(0, o.level ?? 0);
     const best = Math.max(...(Object.entries(o.arsenal) as [ItemCls, number][]).filter(([, t]) => t > 0).map(([c, t]) => weaponAt(c, Math.max(1, t)).damage), 16);
     const power = Math.pow(best / 16, 0.85); // a stronger weapon meets tougher foes, so a fight takes about as long whatever you carry
-    const late = lv > 12 ? 1 + 0.015 * (lv - 12) : 1; // and beyond the early levels the foes keep growing a little faster than you
+    const late = 1; // (the foes no longer grow faster than you beyond the early levels: they grow along the slowing curve of the levels, half as much as you do: see data.ts)
+    this.playerPow = playerPowerForLevel(lv);
     this.easy = (0.45 + 0.55 * Math.min(1, lv / 12)) * late * power;
     this.easyBoss = (0.1 + 0.9 * Math.min(1, lv / 30)) * late * power * (o.homeDragon ? 0.3 : 1);
-    // The dragon is meant to be BARELY beaten, every time, by anyone who aims and fires at a middling pace, at any level: so its health follows the weapon carried (the same time to kill) and the beginner's ease, and then STOPS growing with the level
-    // (the foes' extra growth with the level is not applied to it, and the weapons stop at the Enchanted ones), and it hits less hard than other foes (see DRAGON_MERCY). The blows still grow with the level against the traveller's health, so by about level 100 a health potion is needed.
-    this.dragonHpMul = DRAGON_HEALTH * (0.1 + 0.39 * Math.min(1, lv / 13)) * power * (o.homeDragon ? 0.3 : 1);
+    // The dragon is meant to be BARELY beaten, every time, by anyone who aims and fires at a middling pace, at any level, with the best weapon of that level. Its health follows the LEVEL (along the slowing curve, half what the traveller's grows:
+    // see data.ts), not the weapon: a weaker weapon makes the same fight harder, a better one easier. The beginner's ease is gentler still: it reaches the full figure at level 13. It hits less hard than other foes (DRAGON_MERCY).
+    this.dragonEase = (0.08 + 0.92 * Math.min(1, lv / 13) ** 2) * (o.homeDragon ? 0.3 : 1);
     this.setHands(o.hands);
     // the foes come one after another and are fought in turn, so there are fewer of them than there were when each struck once and left: a set number for the place, fewer for the strong kinds
     const total = scaledWaves(o.plan, o.level ?? 0).reduce((a, b) => a + b, 0);
@@ -350,8 +352,9 @@ export class Game {
     if (this.health <= 0) { if (this.potions > 0) { this.health = 0; this.downed = true; } else { this.health = 0; this.outcome = 'lost'; } }
   }
 
-  private damage(e: Enemy, amount: number, crit = false, ench?: Enchant | null) {
+  private damage(e: Enemy, amountIn: number, crit = false, ench?: Enchant | null) {
     if (e.state === 'dying') return;
+    const amount = amountIn * this.playerPow;   // (the traveller's blows grow with the level: see data.ts)
     e.hp -= amount; e.hurt = 0.18; this.onBuzz?.('hit'); this.onSfx?.('strike-' + this.strikeKind);
     // an Enchanted weapon leaves a little fire, frost or shock on the foe it strikes (only on that foe)
     if (ench) this.enchantBite(e, amount, ench);
@@ -550,7 +553,7 @@ export class Game {
   private spawn(type: EnemyType, boss: boolean) {
     if (this.dragonSky && type.id === 'dragon') {
       const v = Math.max(0.12, Math.min(0.5, this.dragonSky.v * 0.5));
-      this.enemies.push({ id: this.nextId++, type, boss: true, u0: 0.5, v0: v, toU: 0.5, u: 0.5, v, p: 0.12, travel: 1, hp: Math.max(40, Math.round(type.hp * 1.4 * this.dragonHpMul)), maxHp: Math.max(40, Math.round(type.hp * 1.4 * this.dragonHpMul)), state: 'walking', t: 0, hurt: 0, phase: 0, exit: 1, chill: 0, gait: 0, lift: 0, hold: HOLD, run: 0, sky: { mode: 'circle', t: 0, next: 7 + this.random() * 4.5, baseV: v, hit: 0, attacking: false, bite: 0, element: this.random() < 0.5 ? 'fire' : 'ice', owed: true } });
+      this.enemies.push({ id: this.nextId++, type, boss: true, u0: 0.5, v0: v, toU: 0.5, u: 0.5, v, p: 0.12, travel: 1, hp: Math.max(40, Math.round(type.hp * 1.4 * this.strength * this.dragonEase)), maxHp: Math.max(40, Math.round(type.hp * 1.4 * this.strength * this.dragonEase)), state: 'walking', t: 0, hurt: 0, phase: 0, exit: 1, chill: 0, gait: 0, lift: 0, hold: HOLD, run: 0, sky: { mode: 'circle', t: 0, next: 7 + this.random() * 4.5, baseV: v, hit: 0, attacking: false, bite: 0, element: this.random() < 0.5 ? 'fire' : 'ice', owed: true } });
       return;
     }
     const pts = this.spawns.points;
@@ -565,7 +568,7 @@ export class Game {
     const hold = archer ? 0.3 : type.ranged ? 0.46 : HOLD;
     this.enemies.push({
       id: this.nextId++, type, boss, u0: point.u, v0, toU: this.slotFor(vu0 + pad, vu1 - pad), slotU: undefined, u: point.u, v: v0, p: 0, travel, aim: 0, archer, hold, run: 0,
-      hp: Math.max(8, Math.round(type.hp * (type.id === 'dragon' ? 1.4 * this.dragonHpMul : this.strength * (boss ? this.easyBoss : this.easy)))), maxHp: Math.max(8, Math.round(type.hp * (type.id === 'dragon' ? 1.4 * this.dragonHpMul : this.strength * (boss ? this.easyBoss : this.easy)))), state: 'walking', t: 0, hurt: 0, phase: this.random() * 6.28, exit: this.random() < 0.5 ? -1 : 1, chill: 0, gait: 0, lift: 0,
+      hp: Math.max(8, Math.round(type.hp * (type.id === 'dragon' ? 1.4 * this.strength * this.dragonEase : this.strength * (boss ? this.easyBoss : this.easy)))), maxHp: Math.max(8, Math.round(type.hp * (type.id === 'dragon' ? 1.4 * this.strength * this.dragonEase : this.strength * (boss ? this.easyBoss : this.easy)))), state: 'walking', t: 0, hurt: 0, phase: this.random() * 6.28, exit: this.random() < 0.5 ? -1 : 1, chill: 0, gait: 0, lift: 0,
     });
   }
 
@@ -696,7 +699,7 @@ export class Game {
       const t = this.pick(drain.aim.u, drain.aim.v) ?? this.alive.sort((a, b) => b.v - a.v)[0] ?? null;
       if (t && t.p >= (t.sky ? MAGIC_P_SKY : MAGIC_P)) {
         // what it takes from a foe is at least a share of that foe's whole health (a big foe, a dragon, would otherwise hardly feel it: 12 a second off fourteen hundred), but what it GIVES BACK is by the spell alone
-        const base = drain.weapon.damage * dt, dealt = Math.max(base, t.maxHp * 0.001 * drain.weapon.damage * dt);
+        const base = drain.weapon.damage * dt * this.playerPow, dealt = Math.max(base, t.maxHp * 0.001 * drain.weapon.damage * dt);
         this.drainOn = t; t.hp -= dealt; t.hurt = Math.max(t.hurt, 0.05);
         this.health = Math.min(this.maxHealth, this.health + base * 0.5);
         if (t.hp <= 0 && t.state !== 'dying') { t.state = 'dying'; t.t = 0; this.killed++; this.killedBy[t.type.id] = (this.killedBy[t.type.id] ?? 0) + 1; if (t.type.id === 'dragon') this.onSfx?.('dragon-death'); }

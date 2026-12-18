@@ -202,14 +202,22 @@ const hashLeast = (enemies: EnemyId[]): number => { const hardest = Math.max(...
 export const worthFor = (kind: string, fame: number): number => (kind === 'crest' ? 50 : kind === 'town' ? 30 : fame >= 90 ? 75 : fame >= 50 ? 50 : fame >= 20 ? 30 : fame >= 8 ? 20 : fame >= 3 ? 15 : 10);
 
 export const BASE_HEALTH = 100;
-export const healthForLevel = (level: number): number => BASE_HEALTH * (1 + 0.01 * Math.max(0, level));
-/** How hard a foe's blow lands against the traveller's health: it grows faster than health does, so the higher levels have reason to carry health potions and shouts. */
-export const strengthForLevel = (level: number): number => 1 + 0.010 * Math.max(0, level);
+/**
+ * How everything grows with the level: along ONE curve that climbs quickly at the early levels and ever more slowly after (a logarithm: L = ln(1 + level / 10)).
+ * The traveller's health and the strength of the traveller's blows grow by 0.45 L; the foes' health and the strength of their blows grow by half as much (0.225 L). So at level 100 the traveller has grown twice what a foe has,
+ * and at every level the traveller is a little stronger against the same foe than before, but not so much that the fights stop being a contest: a weaker weapon is still a weaker weapon at any level.
+ */
+const growthCurve = (level: number): number => Math.log(1 + Math.max(0, level) / 10);
+export const healthForLevel = (level: number): number => BASE_HEALTH * (1 + 0.45 * growthCurve(level));
+/** What the traveller's blows are multiplied by at this level. */
+export const playerPowerForLevel = (level: number): number => 1 + 0.45 * growthCurve(level);
+/** What a foe's health and the weight of its blows are multiplied by at this level (half the traveller's growth). */
+export const strengthForLevel = (level: number): number => 1 + 0.225 * growthCurve(level);
 export function scaledWaves(plan: RaidPlan, level: number): number[] {
   if (level <= 0) return plan.waves;
-  // 7% more in every wave for each level (never more than five times as many), and one more full wave for every 20 levels: a character who does not keep their weapons up with their level starts to lose
-  const mult = Math.min(5, 1 + 0.07 * level);
+  // more foes in every wave as the levels go up, along the same slowing curve (1 + 0.7 L: about 1.6 times as many at level 13, 2.7 at level 100), and one more full wave for every 40 levels
+  const mult = 1 + 0.7 * growthCurve(level);
   const waves = plan.waves.map((size) => Math.max(size, Math.floor(size * mult + 1e-9)));
-  for (let i = 0; i < Math.floor(level / 20); i++) waves.push(waves[waves.length - 1]);
+  for (let i = 0; i < Math.floor(level / 40); i++) waves.push(waves[waves.length - 1]);
   return waves;
 }
