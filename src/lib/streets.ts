@@ -144,6 +144,8 @@ return class StreetLayerImpl extends google.maps.OverlayView implements StreetLa
   private gone = false;
   /** Where the canvas was last painted (the map's middle, in world pixels at that zoom), and the frame asked for to repaint while the map is dragged. */
   private paintedAt: { x: number; y: number; zoom: number; margin: number } | null = null;
+  /** The point of the map the canvas is centred on, and its size: the canvas is put back on it whenever the map moves (see follow). */
+  private anchor: { at: google.maps.LatLng; w: number; h: number } | null = null;
   private panFrame = 0;
 
   constructor(map: google.maps.Map, kit: RoadKit, kitName: string) {
@@ -190,7 +192,10 @@ return class StreetLayerImpl extends google.maps.OverlayView implements StreetLa
 
   /** The map is moving: paint again (from the roads already held) once it has gone a good way from where the canvas was painted. */
   private follow() {
-    if (this.dead || this.panFrame) return;
+    if (this.dead) return;
+    // the canvas is put back on the spot it was painted for, by the map's own projection as it is NOW (if the page moves its own origin while the map is dragged, the canvas would otherwise lag or jump until the next painting)
+    { const proj = this.getProjection(), a = this.anchor; if (proj && a && this.canvas) { const p0 = proj.fromLatLngToDivPixel(a.at); if (p0) { this.canvas.style.left = `${p0.x - a.w / 2}px`; this.canvas.style.top = `${p0.y - a.h / 2}px`; } } }
+    if (this.panFrame) return;
     this.panFrame = window.requestAnimationFrame(() => {
       this.panFrame = 0;
       const map = this.getMap() as google.maps.Map | null, at = this.paintedAt, c = map?.getCenter();
@@ -297,7 +302,7 @@ return class StreetLayerImpl extends google.maps.OverlayView implements StreetLa
     const pc = cc ? proj.fromLatLngToDivPixel(cc) : null;
     if (!cc || !pc) return;
     const cwx = worldX(cc.lng(), zoom), cwy = worldY(cc.lat(), zoom);
-    this.paintedAt = { x: cwx, y: cwy, zoom, margin };
+    this.paintedAt = { x: cwx, y: cwy, zoom, margin }; this.anchor = { at: cc, w, h };
     const topLeft = { x: pc.x - w / 2 + margin, y: pc.y - h / 2 + margin };
     const ratio = Math.min(1.5, window.devicePixelRatio || 1);
     canvas.width = Math.round(w * ratio); canvas.height = Math.round(h * ratio);
@@ -310,9 +315,10 @@ return class StreetLayerImpl extends google.maps.OverlayView implements StreetLa
     if (zoom < MIN_ZOOM || this.roads.length === 0) return;
     const fillPattern = g.createPattern(this.tile, 'repeat');
     // the cobbles are laid smaller (about 22% of the tile drawn size, half of what it was), so even a narrow street shows many stones, repeated like wallpaper
-    if (fillPattern && this.pattern === 'cobble') fillPattern.setTransform(new DOMMatrix([0.225, 0, 0, 0.225, 0, 0]));
     // world pixel of the canvas's top-left corner
     const ox = cwx - w / 2, oy = cwy - h / 2;
+    // the cobbles are laid smaller (about 22% of the tile's drawn size) and fixed to the WORLD: the same stone stays under the same place however often the canvas is painted again, so the stones do not shift or jump
+    if (fillPattern && this.pattern === 'cobble') { const sc = 0.225, P = this.tile.width * sc, mod = (a: number, m: number): number => ((a % m) + m) % m; fillPattern.setTransform(new DOMMatrix([sc, 0, 0, sc, mod(-ox, P), mod(-oy, P)])); }
     const pad = (margin + 40) * (360 / (256 * 2 ** zoom));
     const minLat = sw.lat() - pad, maxLat = ne.lat() + pad, minLng = sw.lng() - pad, maxLng = ne.lng() + pad;
     const limit = classesAt(zoom);
