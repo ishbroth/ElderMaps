@@ -69,6 +69,7 @@ for (let lat = south; lat < north; lat += STEP) for (let lng = west; lng < east;
   console.log(`tile ${tiles} ${bb}: ${nb} buildings, ${nr} roads, ${na} areas`);
   await sleep(2500);
 }
+if (failed > 0 && !process.env.ALLOW_PARTIAL) { console.log('PARTIAL: ' + failed + ' tile(s) could not be read; nothing written (ALLOW_PARTIAL=1 writes it anyway)'); process.exit(2); }
 fs.mkdirSync('_data/world-packs', { recursive: true });
 fs.writeFileSync(`_data/world-packs/${id}.json`, JSON.stringify(out));
 console.log('wrote', id, 'buildings', out.bldg.length, 'roads', out.roads.length, 'areas', out.areas.length, 'tiles failed', failed, 'size MB', (fs.statSync(`_data/world-packs/${id}.json`).size / 1e6).toFixed(1));

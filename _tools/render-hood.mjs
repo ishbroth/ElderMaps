@@ -20,7 +20,19 @@ const run = (label, args, env = {}) => {
 };
 const pad = 0.0025, s = Number(S), w = Number(W), n = Number(N), e = Number(E);
 const pack = path.join(ROOT, '_data', 'world-packs', dir + '.json');
-if (!fs.existsSync(pack)) run('shapes', ['_tools/build-world-pack.mjs', dir, String(s - pad), String(w - pad), String(n + pad), String(e + pad)]);
+// (the shapes of the place are asked for up to three times, and the painting is NEVER paid for without them: a place painted from an empty pack is only an invented scene, not the real streets and buildings)
+for (let attempt = 0; attempt < 3; attempt++) {
+  if (!fs.existsSync(pack)) {
+    const sp = spawnSync('node', ['_tools/build-world-pack.mjs', dir, String(s - pad), String(w - pad), String(n + pad), String(e + pad)], { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 28 });
+    console.log(((sp.stdout ?? '') + (sp.stderr ?? '')).trim().split('\n').slice(-2).join('\n'));
+    if (sp.status !== 0) { if (attempt === 2) { console.log('FAILED at shapes: nothing was painted and nothing was charged'); process.exit(1); } continue; }
+  }
+  const pk = JSON.parse(fs.readFileSync(pack, 'utf8'));
+  if (pk.bldg.length + pk.roads.length >= 200) break;
+  console.log('SHAPES EMPTY OR PARTIAL (' + pk.bldg.length + ' buildings, ' + pk.roads.length + ' roads): trying again');
+  fs.rmSync(pack, { force: true });
+  if (attempt === 2) { console.log('FAILED at shapes: nothing was painted and nothing was charged'); process.exit(1); }
+}
 const guide = path.join(BK, dir + '-guide.png'), guideShore = path.join(BK, dir + '-guide-shore.png'), ai = path.join(BK, dir + '-ai.png'), fin = path.join(BK, dir + '-final.png'), tiles = path.join(BK, 'tiles-' + dir);
 if (!fs.existsSync(guide)) run('guide', ['_tools/atlas-paint.mjs', guide, dir, S, W, N, E, Z]);
 let useGuide = guide;

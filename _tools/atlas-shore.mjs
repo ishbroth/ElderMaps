@@ -14,7 +14,9 @@ const K = 4;   // the mask is made at a quarter of the size
 const mw = Math.ceil(meta.width / K), mh = Math.ceil(meta.height / K);
 // the coastline, a little beyond the picture on every side
 const m = 0.004;
-const q = `[out:json][timeout:60];way["natural"="coastline"](${south - m},${west - m},${north + m},${east + m});out geom;`;
+// (the Great Lakes are not coastline in OpenStreetMap: their shore is the edge of the lake's own water relation, taken in the same square)
+const bbq = `${south - m},${west - m},${north + m},${east + m}`;
+const q = `[out:json][timeout:60];(way["natural"="coastline"](${bbq});rel["natural"="water"]["name"~"^Lake (Michigan|Huron|Erie|Ontario|Superior)$"](${bbq})->.lk;way(r.lk)(${bbq}););out geom;`;
 const cache = src + '.coast.json';
 let json = fs.existsSync(cache) ? JSON.parse(fs.readFileSync(cache, 'utf8')) : null;
 for (let t = 0; !json && t < 6; t++) {

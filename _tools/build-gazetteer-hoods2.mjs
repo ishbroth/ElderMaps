@@ -60,31 +60,35 @@ async function geoOf(m) {
   return out;
 }
 
-/** Where the downtown cell goes, as a shift (km east, km north) from the core. */
+/** Where the downtown cell goes, as a shift (km east, km north) from the core: SHORE FIRST.
+ *  The nearest real shoreline (sea, bay or lake: points in km east/north of the core) is found. The cell is put so that its edge lies just past the shore (and the piers and wharves close to it: up to 0.35 km out), a little water showing,
+ *  and the cell then reaches inland from there, even when that leaves the core outside it (the neighbouring cell, made by the grid, then holds the core: a downtown on a waterfront is two cells or more).
+ *  A river runs on the OTHER axis only: right beside the core it goes in the MIDDLE of the cell, a little further off on the EDGE. */
 export function fitDowntown(coast, river) {
   const shift = [0, 0], notes = [], set = [false, false];
   const med = (a) => { const s2 = [...a].sort((x, y) => x - y); return s2[Math.floor(s2.length / 2)]; };
   const sd = (a) => { const mu = a.reduce((x, y) => x + y, 0) / a.length; return Math.sqrt(a.reduce((x, y) => x + (y - mu) ** 2, 0) / a.length); };
   const band = (pts, axis) => pts.filter((p) => Math.abs(p[1 - axis]) <= H + 0.1).map((p) => p[axis]);
   const lineNear = (vals, lo, hi) => { const v = vals.filter((x) => x >= lo && x <= hi); return v.length >= 6 && sd(v) <= 0.35 ? med(v) : null; };
-  // 1. a river right beside the core (a downtown on both banks) goes in the MIDDLE of the cell, a river a little further off on its EDGE
-  for (const axis of [0, 1]) {
-    const rv = band(river, axis), mid = lineNear(rv, -0.45, 0.45), edge = lineNear(rv, -(H + 0.9), -0.45) ?? lineNear(rv, 0.45, H + 0.9);
-    if (mid !== null) { shift[axis] = Math.max(-CAP, Math.min(CAP, mid)); set[axis] = true; notes.push(['river in the middle', axis, mid]); }
-    else if (edge !== null) { shift[axis] = Math.max(-CAP, Math.min(CAP, Math.sign(edge) * (Math.abs(edge) - H))); set[axis] = true; notes.push(['river on the edge', axis, edge]); }
-  }
-  // 2. the sea: only toward the NEAREST shore, so the cell keeps its place on the other axis; the cell is slid until its edge is just past the furthest shore point (the piers)
+  // 1. the shore: of the four sides, the nearest one that has a real shore running along the cell (the points of the shore itself, out to the end of its piers, not the far side of a bay)
   const cands = [];
   for (const axis of [0, 1]) for (const side of [-1, 1]) {
-    const pts = coast.filter((p) => Math.abs(p[1 - axis]) <= H + 0.1 && p[axis] * side > 0.1 && p[axis] * side <= H + 1.3);
-    if (pts.length < 8) continue;
-    // how much of the cell's side the shore runs along (in 0.1 km steps across it): a waterfront runs along all of it, an inlet only along a part
-    const bins = new Set(pts.map((p) => Math.round(p[1 - axis] / 0.1))); let cover = 0; for (let k = -Math.round(H / 0.1); k <= Math.round(H / 0.1); k++) if (bins.has(k)) cover++;
-    const v = pts.map((p) => p[axis] * side);
-    cands.push({ axis, side, near: Math.min(...v), far: Math.max(...v), cover: cover / (2 * Math.round(H / 0.1) + 1) });
+    const all = coast.filter((p) => Math.abs(p[1 - axis]) <= H + 0.1 && p[axis] * side > 0.05 && p[axis] * side <= H + 2.0);
+    if (all.length < 6) continue;
+    const near = Math.min(...all.map((p) => p[axis] * side));
+    const cl = all.filter((p) => p[axis] * side <= near + 0.35);
+    const bins = new Set(cl.map((p) => Math.round(p[1 - axis] / 0.1))); let cover = 0; for (let k = -Math.round(H / 0.1); k <= Math.round(H / 0.1); k++) if (bins.has(k)) cover++;
+    cands.push({ axis, side, near, far: Math.max(...cl.map((p) => p[axis] * side)), cover: cover / (2 * Math.round(H / 0.1) + 1) });
   }
-  const c = cands.filter((x) => !set[x.axis] && x.cover >= 0.55 && x.near <= H + 0.9).sort((p, q) => (p.far - p.near) - (q.far - q.near) || p.near - q.near)[0];   // (the straightest line across the axis: a diagonal shore spreads along it)
-  if (c) { const need = c.far + 0.08 - H; if (need > 0) { shift[c.axis] = c.side * Math.min(CAP, need); notes.push(['shore', c.axis, c.side, c.far]); } }
+  const c = cands.filter((x) => x.cover >= 0.4).sort((p, q) => p.near - q.near)[0];
+  if (c) { shift[c.axis] = c.side * (c.far + 0.08 - H); set[c.axis] = true; notes.push(['shore', c.axis, c.side, c.far]); }
+  // 2. a river, on the axis the shore has not set
+  for (const axis of [0, 1]) {
+    if (set[axis]) continue;
+    const rv = band(river, axis), mid = lineNear(rv, -0.45, 0.45), edge = lineNear(rv, -(H + 0.9), -0.45) ?? lineNear(rv, 0.45, H + 0.9);
+    if (mid !== null) { shift[axis] = Math.max(-CAP, Math.min(CAP, mid)); notes.push(['river in the middle', axis, mid]); }
+    else if (edge !== null) { shift[axis] = Math.max(-CAP, Math.min(CAP, Math.sign(edge) * (Math.abs(edge) - H))); notes.push(['river on the edge', axis, edge]); }
+  }
   return { shift, notes };
 }
 
