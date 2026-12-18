@@ -97,8 +97,7 @@ for (const m0 of metros) {
   if (mi % shard[1] !== shard[0]) continue;
   if (only.length && !only.includes(m0.id)) continue;
   { const sinceArg = args.find((a) => a.startsWith('--since=')); const out0 = path.join(OUT, m0.id + '.json'); if (sinceArg && fs.existsSync(out0) && fs.statSync(out0).mtimeMs > Number(sinceArg.slice(8))) continue; }   // --since=<ms>: already made after that moment
-  const core = await coreOf(m0);
-  if (!core) { console.log('no core', m0.id); continue; }
+  const core = (await coreOf(m0)) ?? { lat: m0.lat, lng: m0.lng, by: 'given' };   // (a lookup that failed: the given point)
   const m = { ...m0, lat: core.lat, lng: core.lng };
   const g = (m0.pop ?? 0) < 3e5 ? null : await geoOf(m);   // (the smaller cities are not asked of OpenStreetMap: too many; their downtown stays on the given point)
   const row = dist.m[m.id], styleName = (n) => dist.styles[n - 1] ?? 'imperial', home = row ? styleName(row[0]) : 'imperial';
