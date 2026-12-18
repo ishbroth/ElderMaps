@@ -10,6 +10,8 @@ const BASE = `${import.meta.env.BASE_URL}atlas/`;
 const STORE = import.meta.env.VITE_SUPABASE_URL ? `${import.meta.env.VITE_SUPABASE_URL}/storage/v1/object/public/gazetteer/` : `${BASE}tiles/`;
 /** The city-map level (counting the first one the city map opens at as 1) at which a neighbourhood's picture shows and the map is held north-up: the second. */
 export const GAZETTEER_ZOOM = 14;
+/** Changes whenever pictures or lists in the bucket are replaced under the same names (a phone or the CDN would keep showing the old ones for an hour or more otherwise). */
+const ART_V = '20261217b';
 
 export interface Hood { id: string; name: string; south: number; west: number; north: number; east: number; dir?: string; style?: string }
 interface Meta { zoom: number; minZoom: number; bounds: { south: number; west: number; north: number; east: number }; tiles: Record<string, [number, number, number, number]>; dir: string; name?: string; /** Who plotted (rendered) this neighbourhood: a small credit at its lower-left corner. */ plottedBy?: string }
@@ -18,7 +20,7 @@ const loaded = new Map<string, Promise<Hood[]>>();
 /** The neighbourhoods a city is divided into (the ones sold as Gazetteers). */
 export const hoodsOf = (metroId: string): Promise<Hood[]> => {
   let p = loaded.get(metroId);
-  if (!p) { p = fetch(`${STORE}hoods/${metroId}.json`).then((r) => (r.ok ? r.json() : Promise.reject(new Error('not in the bucket')))).then((j) => unpackHoods(j) as Hood[])   // the new 1.25 km neighbourhoods, kept in the bucket in a small form
+  if (!p) { p = fetch(`${STORE}hoods/${metroId}.json?v=${ART_V}`).then((r) => (r.ok ? r.json() : Promise.reject(new Error('not in the bucket')))).then((j) => unpackHoods(j) as Hood[])   // the new 1.25 km neighbourhoods, kept in the bucket in a small form
       .catch(() => fetch(`${BASE}hoods/${metroId}.json`).then((r) => (r.ok ? r.json() : { hoods: [] })).then((j: { hoods: Hood[] }) => j.hoods ?? []).catch(() => [])); loaded.set(metroId, p); }
   return p;
 };
@@ -28,7 +30,7 @@ export const hoodAt = (hoods: Hood[], lat: number, lng: number): Hood | null => 
 export const hoodKey = (metroId: string, hood: Hood): string => `${metroId}:${hood.id}`;
 
 export async function tilesOfHoods(hoods: Hood[]): Promise<Meta[]> {
-  const metas = await Promise.all(hoods.filter((h) => h.dir).map((h) => fetch(`${STORE}${h.dir}/meta.json`).then((r) => (r.ok ? r.json() : null)).then((m) => (m ? ({ ...m, dir: h.dir } as Meta) : null)).catch(() => null)));
+  const metas = await Promise.all(hoods.filter((h) => h.dir).map((h) => fetch(`${STORE}${h.dir}/meta.json?v=${ART_V}`).then((r) => (r.ok ? r.json() : null)).then((m) => (m ? ({ ...m, dir: h.dir } as Meta) : null)).catch(() => null)));
   return metas.filter((m): m is Meta => !!m);
 }
 
@@ -49,7 +51,7 @@ export function createTileLayer(map: google.maps.Map, metas: Meta[]): TileLayer 
           for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) {
             const cx = coord.x * 2 + dx, cy = coord.y * 2 + dy;
             if (cx < bx[0] || cx > bx[2] || cy < bx[1] || cy > bx[3]) continue;
-            const q = doc.createElement('img'); q.src = `${STORE}${meta.dir}/${zoom + 1}/${cx}/${cy}.webp`; q.decoding = 'async'; q.draggable = false;
+            const q = doc.createElement('img'); q.src = `${STORE}${meta.dir}/${zoom + 1}/${cx}/${cy}.webp?v=${ART_V}`; q.decoding = 'async'; q.draggable = false;
             q.style.cssText = `position:absolute;left:${dx * 128}px;top:${dy * 128}px;width:128px;height:128px;max-width:none`; q.onerror = () => { q.style.display = 'none'; };
             el.appendChild(q);
           }
@@ -59,7 +61,7 @@ export function createTileLayer(map: google.maps.Map, metas: Meta[]): TileLayer 
         const x = coord.x >> d, y = coord.y >> d, box = meta.tiles[zs];
         if (!box || x < box[0] || x > box[2] || y < box[1] || y > box[3]) return el;
         const im = doc.createElement('img'), k = 2 ** d;
-        im.src = `${STORE}${meta.dir}/${zs}/${x}/${y}.webp`; im.decoding = 'async'; im.draggable = false;
+        im.src = `${STORE}${meta.dir}/${zs}/${x}/${y}.webp?v=${ART_V}`; im.decoding = 'async'; im.draggable = false;
         im.style.cssText = `position:absolute;left:${-(coord.x - x * k) * 256}px;top:${-(coord.y - y * k) * 256}px;width:${256 * k}px;height:${256 * k}px;max-width:none`;
         im.onerror = () => { im.style.display = 'none'; };
         el.appendChild(im);
