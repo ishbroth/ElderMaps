@@ -1881,7 +1881,7 @@ export default function App() {
   const hint = '';
 
   return (
-    <div className={`em-app em-${look}${local && !trip ? ' em-citymap' : ''}${trip ? (look === 'oblivion' ? ' em-trip em-road' : ' em-trip') : ''}`} style={{ background: pal.backdrop, ['--zoom-lift' as string]: trip ? navLift + 'px' : (atlasOffer ? '34px' : '0px') }}>
+    <div className={`em-app em-${look}${local && !trip ? ' em-citymap' : ''}${trip ? (look === 'oblivion' ? ' em-trip em-road' : ' em-trip') : ''}`} style={{ background: pal.backdrop, ['--zoom-lift' as string]: trip ? navLift + 'px' : '17px' }}>   {/* (the buttons stand 17px higher on the large map and the city map alike, half what the Gazetteer line used to push them: they no longer move when that line appears) */
       <div className="em-stage">
         {roadSearch && <div className="em-haze" role="status" aria-live="polite" onPointerDown={(e) => e.stopPropagation()}><span>FINDING THE ROAD…</span></div>}
         {atlasLoad !== null && <div className="em-atlas-load" role="status" aria-live="polite"><span>LOADING THE ATLAS…</span><div className="em-atlas-bar"><i style={{ width: `${Math.round(atlasLoad * 100)}%` }} /></div></div>}
