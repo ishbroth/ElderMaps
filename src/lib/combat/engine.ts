@@ -24,7 +24,7 @@ const HOLD = 0.62;
 const meleeSound = (id: string): string => (['skeleton', 'wight', 'gjenganger'].includes(id) ? 'melee-undead' : ['brassspider', 'brasssphere', 'colossus'].includes(id) ? 'melee-metal' : ['bandit', 'banditmaned', 'banditscale', 'vampire', 'vampirelord', 'sorcerer'].includes(id) ? 'melee-humanoid' : 'melee-beast');
 
 /** How hard a dragon hits (a share of what other foes of its kind would): it is to be barely beaten, at any level, by anyone playing at a middling pace with the best weapon of their level. */
-const DRAGON_MERCY = 0.6, DRAGON_HEALTH = 1.39;   // (about half the way back from how hard the dragon was to how easy it had been made: at level 13 with the best weapon its blows are a little over half as heavy and its health a little under 0.8 of the old one, once the traveller's growth is counted)
+const DRAGON_MERCY = 0.72, DRAGON_HEALTH = 1.6;   // (about a third of the way back from the original difficulty: at level 13 with the best weapon the dragon has 0.9 of its original health against the traveller blows and hits 0.72 as hard)
 /** The attack timings of the dragon close up (seconds): when the blow lands, when a breath starts to blast, and how long the whole attack is. */
 export const ATTACK = { bite: { hit: 1.12, total: 2.0 }, tail: { hit: 1.2, total: 2.1 }, breath: { hit: 0, blast: 0.95, total: 3.0 } }; // the feet are below the bottom of the screen when it is on you: you see the chest, not the whole body
 const lerpN = (a: number, b: number, t: number): number => a + (b - a) * t;
