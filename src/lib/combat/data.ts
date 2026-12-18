@@ -179,7 +179,9 @@ export function planFor(id: string, kind: string, worth: number, province: strin
   const enemies: EnemyId[] = second ? [first, second] : [first];
   // the lords of the old places: a Gjenganger in a barrow or ruin, a brass colossus in a brass ruin, from worth 50
   let boss: BossId | null = null;
-  if (worth >= 50) {
+  // a shield city (a capital) is always held by a dragon: it is the last foe of the gates, after the lesser ones
+  if (kind === 'crest') boss = 'dragon';
+  else if (worth >= 50) {
     boss = kind === 'ruin' || kind === 'cave' || kind === 'stones' ? (province === 'morrowind' || province === 'orsinium' ? 'colossus' : 'gjenganger')
       : kind === 'keep' || kind === 'tower' || kind === 'shrine' ? 'vampirelord'
       : kind === 'peak' || kind === 'glacier' || kind === 'volcano' || kind === 'grove' || kind === 'pass' ? 'giantchief'

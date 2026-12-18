@@ -80,6 +80,7 @@ let parts: Parts | null = null, loading = false, failed = false;
 const SIZE = 512;
 /** The wing is bent about the shoulder, the tail swings, the neck and head pitch (in the model's own units, before it is centred and scaled). */
 const SHOULDER = { x0: 0.07, xm: 0.42, y0: 0.05 };
+let flapBase = 0, flapBaseT = 0;
 const HIDE = new Set([1]);   // the floating fragments of the model
 
 async function load(): Promise<void> {
@@ -180,6 +181,8 @@ function render(p: Parts, q: Pose, element: 'fire' | 'ice', time: number): void 
   const key = [q.flap, q.flap2, q.tail, q.neck, q.thrust, q.headYaw, time * 30].map((v) => v.toFixed(3)).join() + (lastDeformKey === 'none' ? 'first' : '');
   if (key !== lastDeformKey) {
     lastDeformKey = key;
+    // the slow average of the flap: only the BEAT heaves the shoulder (the held pose of a mode does not)
+    { const dtb = Math.min(0.1, Math.max(0, time - flapBaseT)); flapBase = flapBaseT === 0 ? q.flap : flapBase + (q.flap - flapBase) * Math.min(1, dtb * 1.6); flapBaseT = time || 1e-6; }
     const sm = (a: number, b: number, v: number) => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
     for (const { m, orig } of p.flap) {
       const pa = m.geometry.attributes.position;
@@ -187,7 +190,9 @@ function render(p: Parts, q: Pose, element: 'fire' | 'ice', time: number): void 
         let x = orig[i * 3], y = orig[i * 3 + 1], zz = orig[i * 3 + 2];
         const z = zz, side = x >= 0 ? 1 : -1, w0 = Math.min(1, Math.max(0, (Math.abs(x) - SHOULDER.x0) / (SHOULDER.xm - SHOULDER.x0))), w = w0 * w0 * (3 - 2 * w0);
         const ws0 = Math.min(1, Math.max(0, (Math.abs(x) - 0.1) / 0.16)), ws = ws0 * ws0 * (3 - 2 * ws0);   // (the wing's root swings with the shoulder, ahead of the rest)
-        if ((w > 0 || ws > 0) && (q.flap !== 0 || q.flap2 !== 0)) { const th = (q.flap * 0.5 * ws + q.flap2 * 0.62 * w) * side, dx = x - side * SHOULDER.x0, dy = y - SHOULDER.y0; x = side * SHOULDER.x0 + dx * Math.cos(th) - dy * Math.sin(th); y = SHOULDER.y0 + dx * Math.sin(th) + dy * Math.cos(th); }
+        if ((w > 0 || ws > 0) && (q.flap !== 0 || q.flap2 !== 0)) { const th = (q.flap * 0.72 * ws + q.flap2 * 0.4 * w) * side, dx = x - side * SHOULDER.x0, dy = y - SHOULDER.y0; x = side * SHOULDER.x0 + dx * Math.cos(th) - dy * Math.sin(th); y = SHOULDER.y0 + dx * Math.sin(th) + dy * Math.cos(th); }
+        // the shoulder itself heaves with the beat (the muscle of the chest lifts and drops the root of the wing, so the shoulder, the elbow and the tip go up and come down together as ONE flap, not only a hinge at the elbow): the whole wing is carried up or down by it, the more so the nearer the root
+        if (q.flap !== 0) { const sh0 = Math.min(1, Math.max(0, (Math.abs(x) - 0.05) / 0.12)), sh = sh0 * sh0 * (3 - 2 * sh0); y += 0.2 * (q.flap - flapBase) * sh; }
         if (q.tail) { const wt = sm(-0.08, -0.5, z); if (wt > 0) { const th2 = q.tail * wt, dz = z + 0.08; const nx = x * Math.cos(th2) + dz * Math.sin(th2), nz = -x * Math.sin(th2) + dz * Math.cos(th2); x = nx; zz = nz - 0.08; } }
         if (q.neck || q.thrust || q.headYaw) { const wn = sm(0.12, 0.42, z); if (wn > 0) { const th3 = (q.neck || 0) * wn, dy = y - 0.1, dz2 = z - 0.12; y = 0.1 + dy * Math.cos(th3) - dz2 * Math.sin(th3); zz = 0.12 + dy * Math.sin(th3) + dz2 * Math.cos(th3) + (q.thrust || 0) * wn; const th4 = (q.headYaw || 0) * wn, nx2 = x * Math.cos(th4) + (zz - 0.12) * Math.sin(th4); zz = -x * Math.sin(th4) + (zz - 0.12) * Math.cos(th4) + 0.12; x = nx2; } }
         // the body snakes: a wave runs from the shoulders down the spine and the tail (the further back, the wider), the body heaving a little with it, as a flying dragon's does
