@@ -62,39 +62,65 @@ async function overpass(q: string): Promise<any | null> {
 }
 const ABBR: [RegExp, string][] = [[/\bStreet\b/g, 'St.'], [/\bAvenue\b/g, 'Ave.'], [/\bBoulevard\b/g, 'Blvd.'], [/\bDrive\b/g, 'Dr.'], [/\bRoad\b/g, 'Rd.'], [/\bPlace\b/g, 'Pl.'], [/\bCourt\b/g, 'Ct.'], [/\bLane\b/g, 'Ln.'], [/\bHighway\b/g, 'Hwy.'], [/\bParkway\b/g, 'Pkwy.']];
 const abbr = (n: string): string => ABBR.reduce((t, [re, to]) => t.replace(re, to), n);
-/** The border of a neighbourhood in words. West to east and then south to north, but where water touches it the line leads with the furthest street from the water, to the water, and then the other two sides. */
+/** The border of a neighbourhood in words. West to east and then south to north, but where water touches it the line leads with the furthest street from the water, to the water, and then the other two sides.
+ *  The water is called what it is (the bay, the harbor, the river, the lake, the ocean ...); a second edge on the water is named by a street that runs along the waterfront or by a landmark on it (a park, a pier, an attraction), never the same word twice. */
 // deno-lint-ignore no-explicit-any
 function borderText(b: Bounds, els: any[]): string | null {
   const cosL = Math.cos(((b.south + b.north) / 2) * Math.PI / 180), mLat = 111320, mLng = 111320 * cosL;
   const W = (b.east - b.west) * mLng, Hh = (b.north - b.south) * mLat, BAND = 70, WBAND = 420;
   const toM = (p: { lat: number; lon: number }): [number, number] => [(p.lon - b.west) * mLng, (p.lat - b.south) * mLat];
   // the four edges: 0 west (x = 0), 1 east (x = W), 2 south (y = 0), 3 north (y = Hh)
-  // a lake or a sea is a relation in OpenStreetMap: its named relation comes first (tags only), then its edge ways in the square (with no tags of their own)
+  const edgeOf = (e: number): { vertical: boolean; pos: number; span: number } => ({ vertical: e < 2, pos: e === 1 ? W : e === 3 ? Hh : 0, span: e < 2 ? Hh : W });
   const rel = els.find((e) => e.type === 'relation' && e.tags?.name), lakeName: string | null = rel ? rel.tags.name : els.some((e) => e.type === 'way' && !e.tags && e.geometry) ? '' : null;
   const streets: Record<string, number>[] = [{}, {}, {}, {}], nearest: Record<string, number>[] = [{}, {}, {}, {}];
-  const water = [0, 0, 0, 0], waterName: (string | null)[] = [null, null, null, null], waterRank = [0, 0, 0, 0];
+  const water = [0, 0, 0, 0], coastLen = [0, 0, 0, 0], riverLen = [0, 0, 0, 0], waterKind: string[] = ['', '', '', ''], waterRank = [0, 0, 0, 0];
+  const waterPts: [number, number][] = [], roadPts: { name: string; pts: [number, number][] }[] = [];
   const SKIP = new Set(['service', 'footway', 'path', 'cycleway', 'steps', 'track', 'pedestrian', 'bridleway', 'construction', 'proposed', 'corridor']);
+  // what the water is called: from the nearest named bay, harbour, sound or sea, else by what it is
+  const features: { name: string; kind: string; x: number; y: number; tags: Record<string, string> }[] = [];
+  for (const el of els) {
+    const t = el.tags;
+    const lat = el.center?.lat ?? el.lat, lon = el.center?.lon ?? el.lon;
+    if (!t?.name || lat === undefined || el.type === 'relation' && !el.center) continue;
+    const [x, y] = toM({ lat, lon });
+    if (t.natural === 'bay' || t.place === 'sea' || t.place === 'ocean' || t.harbour || t.natural === 'strait') features.push({ name: t.name, kind: 'waterword', x, y, tags: t });
+    else if (t.leisure === 'park' || t.leisure === 'garden' || t.man_made === 'pier' || t.tourism === 'attraction' || t.tourism === 'museum' || t.tourism === 'zoo' || t.tourism === 'aquarium' || t.historic === 'ship' || t.amenity === 'marketplace') features.push({ name: t.name, kind: 'landmark', x, y, tags: t });
+  }
+  const wordOf = (name: string): string | null => {
+    const n = name.toLowerCase();
+    for (const [k, v] of [['harbor', 'harbor'], ['harbour', 'harbor'], ['bay', 'bay'], ['sound', 'sound'], ['inlet', 'inlet'], ['gulf', 'gulf'], ['strait', 'strait'], ['channel', 'channel'], ['ocean', 'ocean'], ['sea', 'sea'], ['lake', 'lake'], ['river', 'river'], ['canal', 'canal'], ['bayou', 'bayou'], ['creek', 'creek'], ['lagoon', 'lagoon']]) if (new RegExp('\\b' + k + '\\b').test(n)) return v;
+    return null;
+  };
+  const nearbyWord = (): string | null => {
+    let best: string | null = null, d = 1e9;
+    for (const f of features) if (f.kind === 'waterword') { const dd = Math.hypot(f.x - W / 2, f.y - Hh / 2); if (dd < d && dd < 3500) { d = dd; best = wordOf(f.name) ?? (f.tags.place === 'ocean' ? 'ocean' : f.tags.place === 'sea' ? 'sea' : 'bay'); } }
+    return best;
+  };
+  const seaWord = nearbyWord();
   for (const el of els) {
     if (el.type !== 'way' || !el.geometry) continue;
     const t = el.tags ?? (lakeName !== null ? { natural: 'water', name: lakeName || undefined } : {}), pts = (el.geometry as { lat: number; lon: number }[]).map(toM);
     const road = !!t.highway && !!t.name && !SKIP.has(t.highway), wat = t.natural === 'coastline' || t.natural === 'water' || t.waterway === 'riverbank' || t.waterway === 'river' || t.waterway === 'canal';
     if (!road && !wat) continue;
     if (wat && t.natural === 'water' && !t.waterway) { let total = 0; for (let i = 0; i + 1 < pts.length; i++) total += Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]); if (total < 1500 && el.tags) continue; }   // (a pond, a fountain or a basin is not the water of a neighbourhood: only a lake, a sea or a river is)
-    const label = wat ? (t.name ? (/^(the |lake |mount )/i.test(t.name) ? t.name : 'the ' + t.name) : t.natural === 'coastline' ? 'the shore' : t.waterway ? 'the river' : 'the water') : '';
+    // what kind of water this is, as a word
+    const kind = t.waterway === 'canal' ? 'canal' : t.waterway ? 'river' : t.natural === 'coastline' ? (seaWord ?? (features.some((f) => f.tags.man_made === 'pier') ? 'harbor' : 'waterfront')) : t.water === 'river' || t.water === 'canal' || t.water === 'lake' || t.water === 'reservoir' || t.water === 'pond' ? (t.water === 'reservoir' || t.water === 'pond' ? 'lake' : t.water) : (wordOf(t.name ?? lakeName ?? '') ?? 'water');
     const rank = !el.tags && lakeName ? 4 : t.natural === 'coastline' ? 3 : t.name ? 2 : 1;
+    if (road) roadPts.push({ name: t.name, pts });
+    else for (const p of pts) waterPts.push(p);
     for (let i = 0; i + 1 < pts.length; i++) {
-      const a = pts[i], c = pts[i + 1], len = Math.hypot(c[0] - a[0], c[1] - a[1]), dx = Math.abs(c[0] - a[0]), dy = Math.abs(c[1] - a[1]);
+      const a2 = pts[i], c = pts[i + 1], len = Math.hypot(c[0] - a2[0], c[1] - a2[1]), dx = Math.abs(c[0] - a2[0]), dy = Math.abs(c[1] - a2[1]);
       if (len < 1) continue;
       for (let e = 0; e < 4; e++) {
-        const vertical = e < 2, pos = e === 0 ? 0 : e === 1 ? W : e === 2 ? 0 : Hh;
-        const ca = vertical ? a[0] : a[1], cc = vertical ? c[0] : c[1], along = vertical ? a[1] : a[0], along2 = vertical ? c[1] : c[0], span = vertical ? Hh : W;
+        const { vertical, pos, span } = edgeOf(e);
+        const ca = vertical ? a2[0] : a2[1], cc = vertical ? c[0] : c[1], along = vertical ? a2[1] : a2[0], along2 = vertical ? c[1] : c[0];
         if (Math.max(along, along2) < 0 || Math.min(along, along2) > span) continue;
         if (road) {
           { const d = Math.min(Math.abs(ca - pos), Math.abs(cc - pos)); if (d < 250) nearest[e][t.name] = Math.min(nearest[e][t.name] ?? 1e9, d); }
           if (Math.abs(ca - pos) > BAND || Math.abs(cc - pos) > BAND) continue;
           if ((vertical ? dy : dx) < 1.5 * (vertical ? dx : dy)) continue;   // (a street counts only if it runs ALONG the edge)
           streets[e][t.name] = (streets[e][t.name] ?? 0) + len;
-        } else if (Math.abs(ca - pos) <= WBAND && Math.abs(cc - pos) <= WBAND) { water[e] += len; if (rank > waterRank[e]) { waterRank[e] = rank; waterName[e] = label; } }
+        } else if (Math.abs(ca - pos) <= WBAND && Math.abs(cc - pos) <= WBAND) { water[e] += len; if (t.natural === 'coastline') coastLen[e] += len; if (t.waterway === 'river' || t.waterway === 'riverbank' || t.water === 'river') riverLen[e] += len; if (rank > waterRank[e]) { waterRank[e] = rank; waterKind[e] = kind; } }
       }
     }
   }
@@ -104,27 +130,65 @@ function borderText(b: Bounds, els: any[]): string | null {
     if (!n) { let d = 1e9; for (const [k, v] of Object.entries(nearest[e])) if (v < d) { d = v; n = k; } }   // (no street runs along this edge: the nearest street to it)
     return n ? abbr(n) : null;
   };
-  // (water lies along an edge when a good length of shore is within a few hundred metres of it, on the side the water is: the nearer edge of each pair wins when it is on both)
+  for (let e = 0; e < 4; e++) if (coastLen[e] >= 200) waterKind[e] = seaWord ?? (features.some((f) => f.tags.man_made === 'pier') ? 'harbor' : 'waterfront');
+  for (let e = 0; e < 4; e++) if (waterKind[e] === 'water' && riverLen[e] >= 150) waterKind[e] = 'river';   // (a river drawn as a plain area of water is still a river)
   const isWater = water.map((v) => v >= 300);
   for (const [lo, hi] of [[0, 1], [2, 3]]) if (isWater[lo] && isWater[hi]) { if (water[lo] >= water[hi]) isWater[hi] = false; else isWater[lo] = false; }
-  const lab = (e: number): string | null => (isWater[e] ? (waterName[e] ?? 'the water') : best(e));
-  const names = [0, 1, 2, 3].map(lab);
+  // a street that runs along the waterfront of this edge (its vertices keep close to the water), or a landmark on it
+  const used = new Set<string>();
+  const waterfrontRoad = (e: number): string | null => {
+    const { vertical, pos, span } = edgeOf(e); let bestName: string | null = null, bestScore = 1e9;
+    for (const r of roadPts) {
+      let sum = 0, n = 0, inBand = 0;
+      for (const [x, y] of r.pts) {
+        const across = vertical ? x : y, along = vertical ? y : x;
+        if (Math.abs(across - pos) > WBAND + 150 || along < -50 || along > span + 50) continue;
+        inBand++;
+        let d = 1e9; for (let i = 0; i < waterPts.length; i += 2) { const q = waterPts[i]; const dd = Math.hypot(q[0] - x, q[1] - y); if (dd < d) d = dd; }
+        sum += d; n++;
+      }
+      if (n >= 3 && inBand >= 3 && sum / n < 140 && sum / n < bestScore && !used.has(abbr(r.name))) { bestScore = sum / n; bestName = abbr(r.name); }
+    }
+    return bestName;
+  };
+  const landmarkOn = (e: number): string | null => {
+    const { vertical, pos, span } = edgeOf(e); let bestName: string | null = null, bestD = 1e9;
+    for (const f of features) {
+      if (f.kind !== 'landmark' || used.has(f.name)) continue;
+      const across = vertical ? f.x : f.y, along = vertical ? f.y : f.x;
+      if (Math.abs(across - pos) > 330 || along < 0 || along > span) continue;
+      let d = 1e9; for (let i = 0; i < waterPts.length; i += 3) { const q = waterPts[i]; const dd = Math.hypot(q[0] - f.x, q[1] - f.y); if (dd < d) d = dd; }
+      if (d < bestD && d < 260) { bestD = d; bestName = f.name; }
+    }
+    return bestName;
+  };
+  // the water edges, in reading order: the first takes the water's own word, a second a street along the waterfront or a landmark (never the same twice)
+  const label: (string | null)[] = [null, null, null, null];
+  const waterEdges = [0, 1, 2, 3].filter((e) => isWater[e]);
+  waterEdges.forEach((e, i) => {
+    const noun = 'the ' + (waterKind[e] || 'waterfront');
+    let pick: string | null = null;
+    if (i === 0) pick = noun; else pick = waterfrontRoad(e) ?? landmarkOn(e) ?? (noun === label[waterEdges[0]] ? 'the waterfront' : noun);
+    if (pick === label[waterEdges[0]] && i > 0) pick = waterfrontRoad(e) ?? landmarkOn(e) ?? 'the waterfront';
+    if (pick) used.add(pick);
+    label[e] = pick;
+  });
+  const names = [0, 1, 2, 3].map((e) => (isWater[e] ? label[e] : best(e)));
   if (names.filter(Boolean).length < 3) return null;
   const cap = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1);
   const axes: [number, number][] = [[0, 1], [2, 3]];   // [west, east], [south, north]
   const waterAxis = axes.findIndex(([lo, hi]) => (isWater[lo] ? 1 : 0) + (isWater[hi] ? 1 : 0) === 1);
   const phrase = (ax: number): string | null => {
-    const [lo, hi] = axes[ax], a = names[lo], c = names[hi];
-    if (!a || !c) return null;
-    if (isWater[lo] && !isWater[hi]) return `${c} to ${a}`;   // (from the furthest street to the water)
-    return `${a} to ${c}`;
+    const [lo, hi] = axes[ax], x1 = names[lo], x2 = names[hi];
+    if (!x1 || !x2) return null;
+    if (isWater[lo] && !isWater[hi]) return x2 + ' to ' + x1;   // (from the furthest street to the water)
+    return x1 + ' to ' + x2;
   };
-  // the axis that touches water leads (if both do, the one with more water); otherwise west to east, then south to north
   let lead = 0;
-  if (waterAxis >= 0) { const other = 1 - waterAxis, otherWater = (isWater[axes[other][0]] ? water[axes[other][0]] : 0) + (isWater[axes[other][1]] ? water[axes[other][1]] : 0), thisWater = (isWater[axes[waterAxis][0]] ? water[axes[waterAxis][0]] : 0) + (isWater[axes[waterAxis][1]] ? water[axes[waterAxis][1]] : 0); lead = otherWater > thisWater ? other : waterAxis; }
+  if (waterAxis >= 0) { const other = 1 - waterAxis, wsum = (ax: number): number => (isWater[axes[ax][0]] ? water[axes[ax][0]] : 0) + (isWater[axes[ax][1]] ? water[axes[ax][1]] : 0); lead = wsum(other) > wsum(waterAxis) ? other : waterAxis; }
   const p1 = phrase(lead), p2 = phrase(1 - lead);
   if (!p1 || !p2) return null;
-  return cap(`from ${p1}, ${p2}.`).replace(/\.\.$/, '.');   // (no double full stop after an abbreviation)
+  return cap('from ' + p1 + ', ' + p2 + '.').replace(/\.\.$/, '.');   // (no double full stop after an abbreviation)
 }
 
 Deno.serve(async (req) => {
@@ -144,8 +208,8 @@ Deno.serve(async (req) => {
     const path = `borders/${where.metro}/${hood.id}.json`;
     const cached = await db.storage.from('gazetteer').download(path);
     if (!cached.error && cached.data) { try { return reply(req, JSON.parse(await cached.data.text())); } catch { /* made again */ } }
-    const m = 0.0008, bb = `${hood.south - m},${hood.west - m},${hood.north + m},${hood.east + m}`;
-    const j = await overpass(`[out:json][timeout:25];(way["highway"]["name"](${bb});way["natural"="coastline"](${bb});way["natural"="water"](${bb});way["waterway"~"^(river|riverbank|canal)$"](${bb}););out geom 4000;rel["natural"="water"]["name"](${bb})->.wr;.wr out tags;way(r.wr)(${bb});out geom 4000;`);
+    const m = 0.0008, bb = `${hood.south - m},${hood.west - m},${hood.north + m},${hood.east + m}`, wide = `${hood.south - 0.03},${hood.west - 0.03},${hood.north + 0.03},${hood.east + 0.03}`;
+    const j = await overpass(`[out:json][timeout:25];(way["highway"]["name"](${bb});way["natural"="coastline"](${bb});way["natural"="water"](${bb});way["waterway"~"^(river|riverbank|canal)$"](${bb}););out geom 4000;rel["natural"="water"]["name"](${bb})->.wr;.wr out tags;way(r.wr)(${bb});out geom 4000;(nwr["natural"~"^(bay|strait)$"]["name"](${wide});nwr["place"~"^(sea|ocean)$"]["name"](${wide});nwr["harbour"]["name"](${wide});way["leisure"~"^(park|garden)$"]["name"](${bb});way["man_made"="pier"]["name"](${bb});nwr["tourism"~"^(attraction|museum|zoo|aquarium)$"]["name"](${bb});nwr["amenity"="marketplace"]["name"](${bb}););out center tags 300;`);
     if (!j) return reply(req, { text: null });
     const text = borderText(hood, j.elements ?? []);
     const body = { text };

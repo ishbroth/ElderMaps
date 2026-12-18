@@ -1509,6 +1509,7 @@ export default function App() {
   /** END pressed before the arrival: the road is closed and the guide says the route was cut short. */
   const endEarly = useCallback(() => {
     const early = tripRef.current !== null && !arrived.current;
+    { const t = tripRef.current; if (t && !arrived.current && t.remaining < 150) { const text = (t.to.real || t.to.name || '').trim(); if (text) setRecentTrips(pushRecentTrip(accountRef.current?.session?.user.id ?? 'anon', text)); } }   // (ended at the door: it still counts as a place travelled to)
     endTrip();
     if (early && voiceEnabled()) speak('Route truncated');
   }, [endTrip]);
@@ -1733,7 +1734,7 @@ export default function App() {
     const v = Math.max(4, speedRef.current), d = trip.toTurn, n = stage.current.n;
     // one warning ahead (half a mile, for a highway exit only) and one instruction about 150 feet before the turn: no running count down
     const big = /exit|ramp|merge|highway|freeway|interstate|\bI-\d|\bUS-\d|turnpike/i.test(next.text);
-    const far = big ? 805 : 0, near = trip.walking ? 25 : big ? clamp(v * 8, 150, 330) : clamp(v * 6, 46, 220);
+    const far = big ? 805 : 0, LEAD = trip.walking ? 0 : 30.5, near = trip.walking ? 25 : (big ? clamp(v * 8, 150, 330) : clamp(v * 6, 46, 220)) + LEAD;   // (driving: the instruction comes 100 feet earlier than it did)
     const last = /destination|^arrive/i.test(next.text) || trip.step + 1 >= trip.route.steps.length;   // (the end of the road is said as 'ahead', and 'arrived' only when it is)
     if (last) { if (d < near && n < 2) { stage.current.n = 2; speak(aheadLine(d)); } return; }
     if (TRIV.test(next.text)) return;
