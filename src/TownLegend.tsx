@@ -1,7 +1,7 @@
 import Coin from './Coin';
 import { useEffect, useState } from 'react';
 import { PROVINCES, type ProvinceId } from './lib/lore';
-import { legendStatus, legendUnlock, type LegendStatus } from './lib/townLegend';
+import { legendBorder, legendStatus, legendUnlock, type LegendStatus } from './lib/townLegend';
 import type { Metro } from './lib/world';
 import { hoodKey, type Hood } from './lib/atlasTiles';
 
@@ -27,6 +27,8 @@ export default function TownLegend({ metro, hood, province, signedIn, septims, o
   const [problem, setProblem] = useState('');
   const [busy, setBusy] = useState(false);
   const cost = status?.cost ?? 18;
+  const [border, setBorder] = useState<string | null>(null);
+  useEffect(() => { setBorder(null); if (!signedIn || !hood) return; let off = false; void legendBorder(key).then((t) => { if (!off) setBorder(t); }); return () => { off = true; }; }, [signedIn, key]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     // (while developing, ?legendtest opens the map without the server, to look at it)
@@ -63,6 +65,7 @@ export default function TownLegend({ metro, hood, province, signedIn, septims, o
         <div className="em-legend-gate">
           <h2>THE GAZETTEER OF {place.toUpperCase()}</h2>
           <p>A Detailed Legend of this Hamlet, Including All Discoveries by Fellow Journeyors{status.count > 0 ? ` (${status.count} so far)` : ''}.</p>
+          {border && <p className="em-legend-border">{border}</p>}
           <p className="em-septims"><Coin size={20} /> {(cost * 100).toLocaleString('en-US')}</p>
           <p className="em-fine">You hold {septims.toLocaleString('en-US')}.</p>
           <button type="button" className="em-btn" disabled={busy} onClick={() => void buy()}>{busy ? 'BUYING…' : 'BUY THE GAZETTEER'}</button>

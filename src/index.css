@@ -1454,3 +1454,6 @@ button { font: inherit; }
 /* the brief popup over a city whose gates are not yet cleared (the + button at the closest the large map goes) */
 .em-gate-flash { position: absolute; transform: translate(-50%, -150%); padding: 6px 12px; background: rgba(12, 16, 20, 0.94); color: #f2f2ee; border: 1px solid rgba(201, 194, 176, 0.75); font-size: 11px; letter-spacing: 0.14em; white-space: nowrap; pointer-events: none; animation: em-gate-flash 2.3s ease forwards; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5); }
 @keyframes em-gate-flash { 0% { opacity: 0; transform: translate(-50%, -130%); } 10% { opacity: 1; transform: translate(-50%, -150%); } 78% { opacity: 1; } 100% { opacity: 0; } }
+
+/* the defined border of a neighbourhood, under the description in the Gazetteer's shop window */
+.em-legend-border { margin: 6px 0 0; font-size: 12px; letter-spacing: 0.04em; opacity: 0.9; font-style: italic; }

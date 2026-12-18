@@ -18,6 +18,15 @@ const call = async <T,>(action: string, metroId: string): Promise<{ ok: true; da
 };
 
 export const legendStatus = (metroId: string) => call<LegendStatus>('status', metroId);
+const borders = new Map<string, string | null>();
+/** The defined border of a neighbourhood in words ('From 4th St. to the river, Broad St. to Maple Ave.'), or null when it cannot be told. */
+export async function legendBorder(key: string): Promise<string | null> {
+  if (borders.has(key)) return borders.get(key) ?? null;
+  const r = await call<{ text: string | null }>('border', key);
+  const text = r.ok ? r.data.text ?? null : null;
+  if (r.ok) borders.set(key, text);
+  return text;
+}
 export const legendUnlock = (metroId: string) => call<{ ok: boolean; charged: boolean }>('unlock', metroId);
 export const legendPlaces = (metroId: string) => call<{ places: LegendPlace[] }>('places', metroId);
 

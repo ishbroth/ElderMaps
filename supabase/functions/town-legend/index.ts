@@ -3,6 +3,7 @@
 //
 // POST { action: 'status', metroId }  ->  { unlocked, count, cost }      (count: how many glimpsed places there are in that metro)
 // POST { action: 'unlock', metroId }  ->  { ok, charged } | { error: 'no_credits' }
+// POST { action: 'border', metroId }  ->  { text }   (the defined border of a neighbourhood in words: 'From 4th St. to the river, Broad St. to Maple Ave.'; made from OpenStreetMap once and kept in the bucket)
 // POST { action: 'places', metroId }  ->  { places: [{ id, name, kind, lat, lng }] }   (only for a metro they have bought)
 // Deploy: supabase functions deploy town-legend
 
@@ -47,6 +48,85 @@ async function hoodOf(key: string): Promise<{ metro: string; hood: Hood | null }
   return hood ? { metro, hood } : null;
 }
 
+type Bounds = { south: number; west: number; north: number; east: number };
+const MIRRORS = ['https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
+// deno-lint-ignore no-explicit-any
+async function overpass(q: string): Promise<any | null> {
+  for (const u of [...MIRRORS, ...MIRRORS]) {
+    try {
+      const r = await fetch(u, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': 'ElderMaps/1.0 (fan project)' }, signal: AbortSignal.timeout(25000) });
+      if (r.ok) { const t = await r.text(); if (t.startsWith('{')) return JSON.parse(t); }
+    } catch { /* the next mirror */ }
+  }
+  return null;
+}
+const ABBR: [RegExp, string][] = [[/\bStreet\b/g, 'St.'], [/\bAvenue\b/g, 'Ave.'], [/\bBoulevard\b/g, 'Blvd.'], [/\bDrive\b/g, 'Dr.'], [/\bRoad\b/g, 'Rd.'], [/\bPlace\b/g, 'Pl.'], [/\bCourt\b/g, 'Ct.'], [/\bLane\b/g, 'Ln.'], [/\bHighway\b/g, 'Hwy.'], [/\bParkway\b/g, 'Pkwy.']];
+const abbr = (n: string): string => ABBR.reduce((t, [re, to]) => t.replace(re, to), n);
+/** The border of a neighbourhood in words. West to east and then south to north, but where water touches it the line leads with the furthest street from the water, to the water, and then the other two sides. */
+// deno-lint-ignore no-explicit-any
+function borderText(b: Bounds, els: any[]): string | null {
+  const cosL = Math.cos(((b.south + b.north) / 2) * Math.PI / 180), mLat = 111320, mLng = 111320 * cosL;
+  const W = (b.east - b.west) * mLng, Hh = (b.north - b.south) * mLat, BAND = 70, WBAND = 420;
+  const toM = (p: { lat: number; lon: number }): [number, number] => [(p.lon - b.west) * mLng, (p.lat - b.south) * mLat];
+  // the four edges: 0 west (x = 0), 1 east (x = W), 2 south (y = 0), 3 north (y = Hh)
+  // a lake or a sea is a relation in OpenStreetMap: its named relation comes first (tags only), then its edge ways in the square (with no tags of their own)
+  const rel = els.find((e) => e.type === 'relation' && e.tags?.name), lakeName: string | null = rel ? rel.tags.name : els.some((e) => e.type === 'way' && !e.tags && e.geometry) ? '' : null;
+  const streets: Record<string, number>[] = [{}, {}, {}, {}], nearest: Record<string, number>[] = [{}, {}, {}, {}];
+  const water = [0, 0, 0, 0], waterName: (string | null)[] = [null, null, null, null], waterRank = [0, 0, 0, 0];
+  const SKIP = new Set(['service', 'footway', 'path', 'cycleway', 'steps', 'track', 'pedestrian', 'bridleway', 'construction', 'proposed', 'corridor']);
+  for (const el of els) {
+    if (el.type !== 'way' || !el.geometry) continue;
+    const t = el.tags ?? (lakeName !== null ? { natural: 'water', name: lakeName || undefined } : {}), pts = (el.geometry as { lat: number; lon: number }[]).map(toM);
+    const road = !!t.highway && !!t.name && !SKIP.has(t.highway), wat = t.natural === 'coastline' || t.natural === 'water' || t.waterway === 'riverbank' || t.waterway === 'river' || t.waterway === 'canal';
+    if (!road && !wat) continue;
+    if (wat && t.natural === 'water' && !t.waterway) { let total = 0; for (let i = 0; i + 1 < pts.length; i++) total += Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]); if (total < 1500 && el.tags) continue; }   // (a pond, a fountain or a basin is not the water of a neighbourhood: only a lake, a sea or a river is)
+    const label = wat ? (t.name ? (/^(the |lake |mount )/i.test(t.name) ? t.name : 'the ' + t.name) : t.natural === 'coastline' ? 'the shore' : t.waterway ? 'the river' : 'the water') : '';
+    const rank = !el.tags && lakeName ? 4 : t.natural === 'coastline' ? 3 : t.name ? 2 : 1;
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const a = pts[i], c = pts[i + 1], len = Math.hypot(c[0] - a[0], c[1] - a[1]), dx = Math.abs(c[0] - a[0]), dy = Math.abs(c[1] - a[1]);
+      if (len < 1) continue;
+      for (let e = 0; e < 4; e++) {
+        const vertical = e < 2, pos = e === 0 ? 0 : e === 1 ? W : e === 2 ? 0 : Hh;
+        const ca = vertical ? a[0] : a[1], cc = vertical ? c[0] : c[1], along = vertical ? a[1] : a[0], along2 = vertical ? c[1] : c[0], span = vertical ? Hh : W;
+        if (Math.max(along, along2) < 0 || Math.min(along, along2) > span) continue;
+        if (road) {
+          { const d = Math.min(Math.abs(ca - pos), Math.abs(cc - pos)); if (d < 250) nearest[e][t.name] = Math.min(nearest[e][t.name] ?? 1e9, d); }
+          if (Math.abs(ca - pos) > BAND || Math.abs(cc - pos) > BAND) continue;
+          if ((vertical ? dy : dx) < 1.5 * (vertical ? dx : dy)) continue;   // (a street counts only if it runs ALONG the edge)
+          streets[e][t.name] = (streets[e][t.name] ?? 0) + len;
+        } else if (Math.abs(ca - pos) <= WBAND && Math.abs(cc - pos) <= WBAND) { water[e] += len; if (rank > waterRank[e]) { waterRank[e] = rank; waterName[e] = label; } }
+      }
+    }
+  }
+  const best = (e: number): string | null => {
+    let n: string | null = null, m = 100;
+    for (const [k, v] of Object.entries(streets[e])) if (v > m) { m = v; n = k; }
+    if (!n) { let d = 1e9; for (const [k, v] of Object.entries(nearest[e])) if (v < d) { d = v; n = k; } }   // (no street runs along this edge: the nearest street to it)
+    return n ? abbr(n) : null;
+  };
+  // (water lies along an edge when a good length of shore is within a few hundred metres of it, on the side the water is: the nearer edge of each pair wins when it is on both)
+  const isWater = water.map((v) => v >= 300);
+  for (const [lo, hi] of [[0, 1], [2, 3]]) if (isWater[lo] && isWater[hi]) { if (water[lo] >= water[hi]) isWater[hi] = false; else isWater[lo] = false; }
+  const lab = (e: number): string | null => (isWater[e] ? (waterName[e] ?? 'the water') : best(e));
+  const names = [0, 1, 2, 3].map(lab);
+  if (names.filter(Boolean).length < 3) return null;
+  const cap = (t: string): string => t.charAt(0).toUpperCase() + t.slice(1);
+  const axes: [number, number][] = [[0, 1], [2, 3]];   // [west, east], [south, north]
+  const waterAxis = axes.findIndex(([lo, hi]) => (isWater[lo] ? 1 : 0) + (isWater[hi] ? 1 : 0) === 1);
+  const phrase = (ax: number): string | null => {
+    const [lo, hi] = axes[ax], a = names[lo], c = names[hi];
+    if (!a || !c) return null;
+    if (isWater[lo] && !isWater[hi]) return `${c} to ${a}`;   // (from the furthest street to the water)
+    return `${a} to ${c}`;
+  };
+  // the axis that touches water leads (if both do, the one with more water); otherwise west to east, then south to north
+  let lead = 0;
+  if (waterAxis >= 0) { const other = 1 - waterAxis, otherWater = (isWater[axes[other][0]] ? water[axes[other][0]] : 0) + (isWater[axes[other][1]] ? water[axes[other][1]] : 0), thisWater = (isWater[axes[waterAxis][0]] ? water[axes[waterAxis][0]] : 0) + (isWater[axes[waterAxis][1]] ? water[axes[waterAxis][1]] : 0); lead = otherWater > thisWater ? other : waterAxis; }
+  const p1 = phrase(lead), p2 = phrase(1 - lead);
+  if (!p1 || !p2) return null;
+  return cap(`from ${p1}, ${p2}.`).replace(/\.\.$/, '.');   // (no double full stop after an abbreviation)
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders(req) });
   if (req.method !== 'POST') return reply(req, { error: 'POST only' }, 405);
@@ -58,6 +138,20 @@ Deno.serve(async (req) => {
   const db = serviceClient();
   const { data: has } = await db.from('metro_unlocks').select('metro_id').eq('user_id', user).eq('metro_id', metroId).maybeSingle();
 
+  if (action === 'border') {
+    const hood = where.hood;
+    if (!hood) return reply(req, { text: null });
+    const path = `borders/${where.metro}/${hood.id}.json`;
+    const cached = await db.storage.from('gazetteer').download(path);
+    if (!cached.error && cached.data) { try { return reply(req, JSON.parse(await cached.data.text())); } catch { /* made again */ } }
+    const m = 0.0008, bb = `${hood.south - m},${hood.west - m},${hood.north + m},${hood.east + m}`;
+    const j = await overpass(`[out:json][timeout:25];(way["highway"]["name"](${bb});way["natural"="coastline"](${bb});way["natural"="water"](${bb});way["waterway"~"^(river|riverbank|canal)$"](${bb}););out geom 4000;rel["natural"="water"]["name"](${bb})->.wr;.wr out tags;way(r.wr)(${bb});out geom 4000;`);
+    if (!j) return reply(req, { text: null });
+    const text = borderText(hood, j.elements ?? []);
+    const body = { text };
+    if (text) await db.storage.from('gazetteer').upload(path, new Blob([JSON.stringify(body)], { type: 'application/json' }), { upsert: true, contentType: 'application/json' });
+    return reply(req, body);
+  }
   if (action === 'status') {
     const { count } = await db.from('renders').select('place_id', { count: 'exact', head: true })
       .eq('metro_id', where.metro).eq('status', 'ready').gte('lat', where.hood?.south ?? -90).lte('lat', where.hood?.north ?? 90).gte('lng', where.hood?.west ?? -180).lte('lng', where.hood?.east ?? 180);
