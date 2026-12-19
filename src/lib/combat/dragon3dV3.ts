@@ -8,7 +8,6 @@ export interface Pose3 { yaw: number; pitch: number; roll: number; flap: number;
 export const REST3: Pose3 = { yaw: 0, pitch: 0.15, roll: 0, flap: -0.85, flap2: -0.85, tail: 0, neck: 0, thrust: 0, headYaw: 0, scale: 0.8, jaw: 0, legs: 0 };
 // ---- where the joints are (read from plots of the model: _tools/glb-plot.mjs) ----
 const SH = { x: 0.08, y: 0.09, z: 0.1 };          // the shoulder: where the arm leaves the chest
-const WING_UP = 0.89;                              // (radians) how far above level the wing is raised in the model as it stands
 const NECK = { y: 0.03, z: 0.18 };                 // the neck turns here (the base of the neck)
 const HEAD = { z: 0.3, y: 0.15 };                  // the jaw hinge
 const TAILBASE = { z: -0.04, y: -0.1 };            // where the tail leaves the body
