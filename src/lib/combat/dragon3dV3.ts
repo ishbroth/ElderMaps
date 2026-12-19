@@ -1,0 +1,160 @@
+// The THIRD dragon: a model made from a concept sheet asked for realism (one tail, a long tapered snout, real bat-wing anatomy; public/combat/dragon3d/dragon3.glb, see _tools/gen-dragon-v2-concept.mjs 3 and gen-dragon-v2-3d.mjs trellis 3 11), rigged here in code.
+// It takes the SAME game pose as the old dragon (yaw, pitch, roll, flap, flap2, tail, neck, thrust, headYaw, scale; dragon3d.ts targetPose) plus a jaw and the legs' tuck.
+// The model's own units: x across (the wings), y up, z forward (the head at +z, the tail at -z); about one unit across.
+// The wings leave the shoulder swept back and raised about 51 degrees; the flap turns each whole wing about the shoulder, kept between a level-and-below downstroke and an upstroke that stops well short of the back (the elbows never meet behind it),
+// with the outer wing following a beat later. The legs hang from the hips and fold up under the belly when the dragon swoops (legs = 1), shin and foot tucking.
+type THREE = typeof import('three');
+export interface Pose3 { yaw: number; pitch: number; roll: number; flap: number; flap2: number; tail: number; neck: number; thrust: number; headYaw: number; scale: number; jaw: number; legs: number }
+export const REST3: Pose3 = { yaw: 0, pitch: 0.15, roll: 0, flap: -0.85, flap2: -0.85, tail: 0, neck: 0, thrust: 0, headYaw: 0, scale: 0.8, jaw: 0, legs: 0 };
+// ---- where the joints are (read from plots of the model: _tools/glb-plot.mjs) ----
+const SH = { x: 0.08, y: 0.09, z: 0.1 };          // the shoulder: where the arm leaves the chest
+const WING_UP = 0.89;                              // (radians) how far above level the wing is raised in the model as it stands
+const NECK = { y: 0.03, z: 0.18 };                 // the neck turns here (the base of the neck)
+const HEAD = { z: 0.3, y: 0.15 };                  // the jaw hinge
+const TAILBASE = { z: -0.04, y: -0.1 };            // where the tail leaves the body
+const HIP = { x: 0.065, y: -0.21, z: 0.05 }, KNEE = { y: -0.31 }, ANKLE = { y: -0.39 };
+const sm = (a: number, b: number, v: number): number => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
+const mouthY = (z: number): number => 0.155 - 0.12 * (z - 0.3);   // (the line of the mouth along the head, seen from the side)
+interface Parts { T: THREE; renderer: import('three').WebGLRenderer; scene: import('three').Scene; camera: import('three').PerspectiveCamera; root: import('three').Group; model: import('three').Object3D; base: number; meshes: { m: import('three').Mesh; orig: Float32Array; w: Float32Array }[]; SIZE: number }
+let parts: Parts | null = null, loading = false, failed = false;
+const SIZE = 640;
+export const dragon3Ready = (): boolean => !!parts;
+export const dragon3Failed = (): boolean => failed;
+
+/** Per-vertex weights of the rig, from where each vertex lies in the rest pose: [wing, wingOuter, neck, tail, jaw, hip, knee, ankle]. */
+function weightsOf(x: number, y: number, z: number): number[] {
+  const ax = Math.abs(x);
+  const leg = ax < 0.13 && y < -0.17 && z > -0.04 && z < 0.2 ? sm(-0.17, -0.2, y) : 0;
+  const wing = (1 - leg) * sm(0.07, 0.125, ax) * (y > -0.12 ? 1 : 0);
+  const wingOuter = wing * sm(0.17, 0.3, ax);
+  const neck = (1 - leg) * (1 - wing) * sm(0.17, 0.32, z) * sm(-0.06, 0.06, y);
+  const tail = (1 - leg) * (1 - wing) * sm(-0.03, -0.14, z) * (y < 0.0 ? 1 : sm(0.1, 0.0, y));
+  const jaw = z > HEAD.z && y < mouthY(z) ? sm(HEAD.z, HEAD.z + 0.05, z) : 0;
+  return [wing, wingOuter, neck, tail, jaw, leg, leg * sm(KNEE.y + 0.04, KNEE.y - 0.04, y), leg * sm(ANKLE.y + 0.03, ANKLE.y - 0.03, y)];
+}
+
+export async function loadDragon3(): Promise<void> {
+  if (loading || parts || failed) return;
+  loading = true;
+  try {
+    const T = (await import('three')) as THREE;
+    const { GLTFLoader } = await import('three/examples/jsm/loaders/GLTFLoader.js');
+    const { mergeVertices, mergeGeometries } = await import('three/examples/jsm/utils/BufferGeometryUtils.js');
+    const canvas = document.createElement('canvas'); canvas.width = SIZE; canvas.height = SIZE;
+    const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true, premultipliedAlpha: true });
+    renderer.setPixelRatio(1); renderer.setSize(SIZE, SIZE, false); renderer.setClearColor(0x000000, 0);
+    renderer.outputColorSpace = T.SRGBColorSpace; renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.6;
+    const scene = new T.Scene(), camera = new T.PerspectiveCamera(30, 1, 0.1, 100); camera.position.set(0, 0, 7.4);
+    scene.add(new T.HemisphereLight(0xffe8d0, 0x6a5a78, 3.4));
+    const sun = new T.DirectionalLight(0xfff0dd, 4.4); sun.position.set(-2, 3, 3); scene.add(sun);
+    const rim = new T.DirectionalLight(0x9fb4ff, 1.4); rim.position.set(3, 1, -2); scene.add(rim);
+    const root = new T.Group(); scene.add(root);
+    const gltf = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}combat/dragon3d/dragon3.glb`);
+    const meshes: Parts['meshes'] = [];
+    gltf.scene.traverse((o) => {
+      const m = o as import('three').Mesh; if (!m.isMesh) return;
+      let g = m.geometry; g.deleteAttribute('normal'); g = mergeVertices(g, 1e-4);
+      const mat = m.material as import('three').MeshStandardMaterial, img = mat.map?.image as (CanvasImageSource & { width: number; height: number }) | undefined;
+      // the colours the added parts (teeth, the inside of the mouth) wear: the whitest and the darkest point of the model's own picture
+      const uvOf = (white: boolean): [number, number] => {
+        if (!img) return [0.5, 0.5];
+        const cv = document.createElement('canvas'); cv.width = 256; cv.height = 256; const c2 = cv.getContext('2d', { willReadFrequently: true }); if (!c2) return [0.5, 0.5];
+        c2.drawImage(img, 0, 0, 256, 256); const d = c2.getImageData(0, 0, 256, 256).data; let best = 0, bs = white ? -1 : 1e9;
+        for (let i = 0; i < 256 * 256; i++) { const r = d[i * 4], gg = d[i * 4 + 1], b = d[i * 4 + 2], l = (r + gg + b) / 3, sat = Math.max(r, gg, b) - Math.min(r, gg, b); const sc = white ? l - sat * 0.8 : l + sat * 0.5; if (white ? sc > bs : sc < bs) { bs = sc; best = i; } }
+        return [((best % 256) + 0.5) / 256, 1 - (Math.floor(best / 256) + 0.5) / 256];
+      };
+      const bone = uvOf(true), dark = uvOf(false), add: import('three').BufferGeometry[] = [];
+      const cone = (x: number, y: number, z: number, h: number, r: number, rx: number, rz: number, uv: [number, number]): void => {
+        const c = new T.ConeGeometry(r, h, 6, 1); c.translate(0, h / 2, 0); c.rotateX(rx); c.rotateZ(rz); c.translate(x, y, z);
+        c.deleteAttribute('normal'); const n = c.attributes.position.count, u = new Float32Array(n * 2); for (let i = 0; i < n; i++) { u[i * 2] = uv[0]; u[i * 2 + 1] = uv[1]; } c.setAttribute('uv', new T.BufferAttribute(u, 2)); add.push(c);
+      };
+      // teeth along the upper and lower jaw (the snout is narrow: the rows sit close to the middle), long fangs in front; two claws on each foot
+      for (let k = 0; k < 6; k++) { const z = 0.34 + k * 0.024, y = mouthY(z); for (const sd of [-1, 1]) { const x = sd * (0.016 - k * 0.0016); cone(x, y + 0.004, z, k === 0 ? 0.03 : 0.018, 0.0036, Math.PI, 0, bone); cone(x, y - 0.004, z + 0.006, 0.014, 0.0032, 0, 0, bone); } }
+      for (const sd of [-1, 1]) for (const fx of [-1, 0, 1]) cone(sd * (HIP.x + fx * 0.013), ANKLE.y - 0.05, 0.1 + fx * 0.002, 0.036, 0.0055, Math.PI * 0.62, 0, bone);
+      { const e = new T.SphereGeometry(0.026, 10, 8); e.scale(0.5, 0.5, 2.1); e.translate(0, mouthY(0.4) - 0.002, 0.4); e.deleteAttribute('normal'); const n = e.attributes.position.count, u = new Float32Array(n * 2); for (let i = 0; i < n; i++) { u[i * 2] = dark[0]; u[i * 2 + 1] = dark[1]; } e.setAttribute('uv', new T.BufferAttribute(u, 2)); add.push(e); }
+      for (const a of add) for (const nm of Object.keys(a.attributes)) if (!['position', 'uv'].includes(nm)) a.deleteAttribute(nm);
+      for (const nm of Object.keys(g.attributes)) if (!['position', 'uv'].includes(nm)) g.deleteAttribute(nm);
+      const merged = mergeGeometries([g, ...add.map((a) => (a.index ? a.toNonIndexed() : a))].map((a) => (a.index ? a.toNonIndexed() : a)));
+      if (!merged) return;
+      const g2 = mergeVertices(merged, 1e-5); g2.computeVertexNormals(); m.geometry = g2;
+      mat.side = T.DoubleSide; mat.metalness = 0.1; mat.roughness = 0.65;
+      const pos = g2.attributes.position, orig = Float32Array.from(pos.array as ArrayLike<number>), w = new Float32Array(pos.count * 8);
+      for (let i = 0; i < pos.count; i++) { const wv = weightsOf(orig[i * 3], orig[i * 3 + 1], orig[i * 3 + 2]); for (let k = 0; k < 8; k++) w[i * 8 + k] = wv[k]; }
+      meshes.push({ m, orig, w });
+    });
+    const box = new T.Box3().setFromObject(gltf.scene), sz = box.getSize(new T.Vector3()), c = box.getCenter(new T.Vector3());
+    gltf.scene.position.sub(c); const base = 2.2 / Math.max(sz.x, sz.y, sz.z); root.scale.setScalar(base); root.add(gltf.scene);
+    parts = { T, renderer, scene, camera, root, model: gltf.scene, base, meshes, SIZE };
+  } catch (e) { failed = true; if (import.meta.env.DEV) console.error('dragon3', e); }
+  loading = false;
+}
+
+/** The game's flap number (about -1.8 for the lowest downstroke to -0.3 for the highest upstroke; -0.85 is the outstretched glide) as the angle the whole wing is turned from the model's raised rest, kept in a real range:
+ *  the downstroke ends a little below level, the upstroke stops well short of the back. */
+export const wingAngle = (flap: number): number => Math.max(-1.45, Math.min(0.22, -0.7 + (flap + 0.85) * 0.74));
+
+/** Bends the rest pose into the pose. */
+export function poseDragon3(q: Pose3, time: number): void {
+  const p = parts; if (!p) return;
+  const a1 = wingAngle(q.flap), a2 = wingAngle(q.flap2) - a1;   // (the outer wing's extra turn, from the beat it lags)
+  const glide = -0.7, stroke = a1 - glide;                       // (how far from the glide the wing is: the down and up strokes)
+  const tuck = Math.max(0, Math.min(1, q.legs));
+  for (const { m, orig, w } of p.meshes) {
+    const pa = m.geometry.attributes.position;
+    for (let i = 0; i < pa.count; i++) {
+      let x = orig[i * 3], y = orig[i * 3 + 1], z = orig[i * 3 + 2];
+      const wing = w[i * 8], wingO = w[i * 8 + 1], neck = w[i * 8 + 2], tail = w[i * 8 + 3], jaw = w[i * 8 + 4], hip = w[i * 8 + 5], knee = w[i * 8 + 6], ank = w[i * 8 + 7];
+      const side = x >= 0 ? 1 : -1;
+      // -- the wings: the whole wing turned about the shoulder (tip up for a positive angle), the outer wing turned further by the beat it lags; the tip comes forward on the downstroke and goes back on the upstroke
+      if (wing > 0.001) {
+        const th = side * (a1 * wing + a2 * wingO * 0.8);
+        let dx = x - side * SH.x, dy = y - SH.y; const c = Math.cos(th), s = Math.sin(th);
+        [dx, dy] = [dx * c - dy * s, dx * s + dy * c];
+        x = side * SH.x + dx; y = SH.y + dy;
+        z -= 0.22 * stroke * wing * Math.min(1, Math.abs(x - side * SH.x) / 0.3);
+      }
+      // -- the tail: it swings about its base, more toward the tip; a wave runs down it
+      if (q.tail && tail > 0.001) { const th = q.tail * tail; const dx = x, dz = z - TAILBASE.z; x = dx * Math.cos(th) + dz * Math.sin(th); z = TAILBASE.z - dx * Math.sin(th) + dz * Math.cos(th); }
+      if (tail > 0.001) { const ph = time * 4 - z * 7; x += 0.035 * tail * Math.sin(ph); y += 0.01 * tail * Math.sin(ph + 1.2); }
+      // -- the neck and head: pitch about the base of the neck, a thrust forward; the head turns to the side
+      if ((q.neck || q.thrust || q.headYaw) && neck > 0.001) {
+        const th = (q.neck || 0) * neck, dy = y - NECK.y, dz = z - NECK.z;
+        y = NECK.y + dy * Math.cos(th) - dz * Math.sin(th); z = NECK.z + dy * Math.sin(th) + dz * Math.cos(th); z += q.thrust * neck * 0.6;
+        const hy = (q.headYaw || 0) * neck; if (hy) { const nx = x * Math.cos(hy) + (z - NECK.z) * Math.sin(hy); z = NECK.z - x * Math.sin(hy) + (z - NECK.z) * Math.cos(hy); x = nx; }
+      }
+      // -- the jaw: the lower jaw swings down about the hinge (the head has already been moved, so the hinge is where the neck put it)
+      if (q.jaw > 0.001 && jaw > 0.001) {
+        const th = q.jaw * jaw * 0.7; let hz = HEAD.z, hy2 = HEAD.y;
+        if (q.neck || q.thrust) { const t0 = (q.neck || 0) * sm(0.17, 0.32, HEAD.z); const dy0 = HEAD.y - NECK.y, dz0 = HEAD.z - NECK.z; hy2 = NECK.y + dy0 * Math.cos(t0) - dz0 * Math.sin(t0); hz = NECK.z + dy0 * Math.sin(t0) + dz0 * Math.cos(t0) + q.thrust * 0.6 * sm(0.17, 0.32, HEAD.z); }
+        const dy = y - hy2, dz = z - hz; y = hy2 + dy * Math.cos(th) + dz * Math.sin(th); z = hz - dy * Math.sin(th) + dz * Math.cos(th);
+      }
+      // -- the legs: they hang from the hip and swing a little with the body; with the tuck they fold up under the belly: the thigh comes back and up, the shin folds forward at the knee, the foot curls
+      if (hip > 0.001) {
+        const swing = 0.35 * q.thrust + 0.4 * q.pitch - 0.25 * stroke + 0.05 * Math.sin(time * 3 + side);
+        let dy = y - HIP.y, dz = z - HIP.z;
+        if (knee > 0.001) { const ky = KNEE.y - HIP.y, sy = dy - ky, sz = dz, tk = (0.25 + 1.7 * tuck) * knee; dy = ky + sy * Math.cos(tk) - sz * Math.sin(tk); dz = sy * Math.sin(tk) + sz * Math.cos(tk); }
+        if (ank > 0.001) { const ay = ANKLE.y - HIP.y, sy = dy - ay, sz = dz, ta = -(0.2 + 0.9 * tuck) * ank; dy = ay + sy * Math.cos(ta) - sz * Math.sin(ta); dz = sy * Math.sin(ta) + sz * Math.cos(ta); }
+        const th = -swing * 0.5 + 1.15 * tuck;   // (positive: the foot goes back and up)
+        const ny = dy * Math.cos(th) - dz * Math.sin(th) * -1, nz = dz * Math.cos(th) + dy * Math.sin(th);
+        y = HIP.y + ny; z = HIP.z + nz; x += side * 0.01 * hip * Math.sin(time * 2.6 + side * 1.1) - side * 0.02 * tuck * hip;
+      }
+      // -- the body heaves a little with each beat
+      y += 0.015 * stroke * (1 - wing) * sm(-0.3, 0.2, z) * (1 - hip);
+      pa.setXYZ(i, x, y, z);
+    }
+    pa.needsUpdate = true; m.geometry.computeVertexNormals();
+  }
+  p.root.rotation.set(q.pitch, q.yaw, q.roll, 'YXZ'); p.root.scale.setScalar(p.base * q.scale);
+}
+/** Draws what is posed to the canvas the model keeps, and returns that canvas. */
+export function renderDragon3(): HTMLCanvasElement | null { if (!parts) return null; parts.renderer.render(parts.scene, parts.camera); return parts.renderer.domElement; }
+/** Where the mouth is on the canvas the model keeps (0..1 across, 0..1 down): the foremost point of the head as it is posed now. */
+export function mouthDragon3(): [number, number] {
+  const p = parts; if (!p) return [0.5, 0.5];
+  let best: [number, number, number] | null = null, bz = -1e9;
+  for (const { m } of p.meshes) { const pa = m.geometry.attributes.position; for (let i = 0; i < pa.count; i += 2) { const z = pa.getZ(i); if (z > bz && Math.abs(pa.getX(i)) < 0.06 && pa.getY(i) > -0.1) { bz = z; best = [pa.getX(i), pa.getY(i), z]; } } }
+  if (!best) return [0.5, 0.5];
+  const v = new p.T.Vector3(best[0], best[1], best[2]); p.root.updateMatrixWorld(true); p.model.updateMatrixWorld(true);
+  const w = p.model.localToWorld(v); w.project(p.camera);
+  return [w.x * 0.5 + 0.5, -w.y * 0.5 + 0.5];
+}
