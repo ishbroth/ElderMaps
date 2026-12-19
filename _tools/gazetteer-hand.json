@@ -260,5 +260,77 @@
    "dir": "us-mn-minneapolis-downtown",
    "style": "nordic"
   }
+ ],
+ "us-ca-san-jose": [
+  {
+   "id": "downtown",
+   "name": "Downtown San Jose",
+   "south": 37.32652,
+   "west": -121.9043,
+   "north": 37.34448,
+   "east": -121.8817,
+   "dir": "us-ca-san-jose-downtown",
+   "style": "bosmer"
+  }
+ ],
+ "us-tx-san-antonio": [
+  {
+   "id": "downtown",
+   "name": "Downtown San Antonio",
+   "south": 29.41552,
+   "west": -98.49831,
+   "north": 29.43348,
+   "east": -98.47769,
+   "dir": "us-tx-san-antonio-downtown",
+   "style": "redguard"
+  }
+ ],
+ "us-wa-seattle": [
+  {
+   "id": "downtown",
+   "name": "Downtown Seattle",
+   "south": 47.60055,
+   "west": -122.35518,
+   "north": 47.61851,
+   "east": -122.32854,
+   "dir": "us-wa-seattle-downtown",
+   "style": "telvanni"
+  }
+ ],
+ "us-ak-anchorage": [
+  {
+   "id": "downtown",
+   "name": "Downtown Anchorage",
+   "south": 61.21068,
+   "west": -149.91704,
+   "north": 61.22865,
+   "east": -149.87972,
+   "dir": "us-ak-anchorage-downtown",
+   "style": "oblivion"
+  }
+ ],
+ "us-ca-san-diego": [
+  {
+   "id": "downtown",
+   "name": "Downtown San Diego",
+   "south": 32.707,
+   "west": -117.1782,
+   "north": 32.725,
+   "east": -117.15686,
+   "dir": "us-ca-san-diego-downtown",
+   "style": "hlaalu"
+  }
+ ],
+ "us-il-chicago": [
+  {
+   "id": "downtown",
+   "name": "Downtown Chicago",
+   "south": 41.876,
+   "west": -87.638,
+   "north": 41.894,
+   "east": -87.6058,
+   "dir": "us-il-chicago-downtown",
+   "style": "imperial"
+  }
  ]
 }

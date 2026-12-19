@@ -225,6 +225,12 @@ Deno.serve(async (req) => {
     const { data: spent, error } = await db.rpc('unlock_metro', { p_user: user, p_metro: metroId, p_cost: COST });
     if (error) return reply(req, { error: 'server' }, 500);
     if (spent === 'no_credits') return reply(req, { error: 'no_credits', cost: COST }, 402);
+    // a neighbourhood with no picture yet goes on the renderer's queue (one job per purchase key; the worker draws it, checks it, and refunds the buyer if it cannot)
+    if (spent === 'spent' && where.hood) {
+      const dir = `${where.metro}-${where.hood.id}`;
+      const { data: files } = await db.storage.from('gazetteer').list(dir, { limit: 5 });
+      if (!(files ?? []).some((f) => f.name === 'meta.json')) await db.from('render_jobs').upsert({ metro: where.metro, hood_id: where.hood.id, unlock_key: metroId, requested_by: user }, { onConflict: 'unlock_key', ignoreDuplicates: true });
+    }
     return reply(req, { ok: true, charged: spent === 'spent' });
   }
   if (action === 'places') {

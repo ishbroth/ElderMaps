@@ -36,7 +36,8 @@ if (process.env.CLOSE_WEST) {
   for (let y = 0; y < mh; y++) { if (xs[y] >= 0) { if (last >= 0 && y - last > 1) { for (let k = last + 1; k < y; k++) { const t = (k - last) / (y - last), x = Math.round(xs[last] + (xs[y] - xs[last]) * t); for (let dx = -1; dx <= 1; dx++) coast[k * mw + Math.max(0, x + dx)] = 255; } } last = y; } }
 }
 // flood fill the sea from the sea point
-const sea = new Uint8Array(mw * mh), stack = [];
+let sea = new Uint8Array(mw * mh);
+const stack = [];
 // (several sea points may be given in the lat place, as  lat,lng;lat,lng  : a narrow island has water on both sides)
 const seeds = String(seaLat).includes(';') || String(seaLat).includes(',') ? String(seaLat).split(';').map((p) => p.split(',').map(Number)) : [[Number(seaLat), Number(seaLng)]];
 for (const [la, ln] of seeds) {
@@ -53,7 +54,53 @@ while (stack.length) {
   }
 }
 if (process.env.DEBUG_MASK) { await sharp(Buffer.from(coast.map((v, i) => Math.max(v, sea[i] * 90))), { raw: { width: mw, height: mh, channels: 1 } }).png().toFile(process.env.DEBUG_MASK); }
-let n = 0; for (const v of sea) n += v; const share = n / sea.length; console.log('sea share', share.toFixed(2));
+let n = 0; for (const v of sea) n += v; let share = n / sea.length; console.log('sea share', share.toFixed(2));
+// THE SIDE METHOD (no sea points): OpenStreetMap draws every coastline with the land on its LEFT and the sea on its RIGHT, so a point is sea if it lies on the right of the coastline nearest to it.
+// SEA_MODE=side uses it alone; SEA_MODE=auto uses it only when the flood from the sea points failed (flooded nearly everything, or nothing). Lake shores (not coastline in OpenStreetMap) keep the flood.
+function sideSea() {
+  const N = mw * mh, nearest = new Int32Array(N).fill(-1), dirx = new Float32Array(N), diry = new Float32Array(N);
+  const coastWays = ways.filter((w) => w.tags?.natural === 'coastline' && !w.synthetic && !w.shoreproxy);
+  const put = (x, y, dx, dy) => { if (x < 0 || y < 0 || x >= mw || y >= mh) return; const i = y * mw + x; nearest[i] = i; dirx[i] = dx; diry[i] = dy; };
+  for (const w of coastWays) {
+    const pts = w.geometry.map((p) => [(wx(p.lon) - x0) / K, (wy(p.lat) - y0) / K]);
+    for (let i = 0; i + 1 < pts.length; i++) {
+      const [ax, ay] = pts[i], [bx, by] = pts[i + 1], len = Math.hypot(bx - ax, by - ay); if (len < 1e-6) continue;
+      const dx = (bx - ax) / len, dy = (by - ay) / len, steps = Math.ceil(len * 2);
+      for (let t = 0; t <= steps; t++) put(Math.round(ax + (bx - ax) * t / steps), Math.round(ay + (by - ay) * t / steps), dx, dy);
+    }
+  }
+  if (!coastWays.length) return null;
+  // jump flooding: every pixel learns which coastline pixel is nearest to it
+  const nx = new Int32Array(N), ny = new Int32Array(N); for (let i = 0; i < N; i++) { nx[i] = nearest[i] >= 0 ? i % mw : -1; ny[i] = nearest[i] >= 0 ? (i / mw) | 0 : -1; }
+  const seedAt = new Int32Array(N).fill(-1); for (let i = 0; i < N; i++) if (nearest[i] >= 0) seedAt[i] = i;
+  for (let step = 1 << Math.floor(Math.log2(Math.max(mw, mh))); step >= 1; step >>= 1) {
+    const next = Int32Array.from(seedAt);
+    for (let y = 0; y < mh; y++) for (let x = 0; x < mw; x++) {
+      const i = y * mw + x; let best = next[i], bd = best >= 0 ? (x - (best % mw)) ** 2 + (y - ((best / mw) | 0)) ** 2 : 1e18;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const X = x + dx * step, Y = y + dy * step; if (X < 0 || Y < 0 || X >= mw || Y >= mh) continue;
+        const c = seedAt[Y * mw + X]; if (c < 0) continue;
+        const d = (x - (c % mw)) ** 2 + (y - ((c / mw) | 0)) ** 2; if (d < bd) { bd = d; best = c; }
+      }
+      next[i] = best;
+    }
+    seedAt.set(next);
+  }
+  const out = new Uint8Array(N);
+  for (let i = 0; i < N; i++) { const c = seedAt[i]; if (c < 0) continue; const px = i % mw, py = (i / mw) | 0, qx = c % mw, qy = (c / mw) | 0; out[i] = (px - qx) * -diry[c] + (py - qy) * dirx[c] > 0 ? 1 : 0; }   // (the right of the line, in a picture whose y runs down)
+  // the coastline itself, and what the piers and ships keep, is land
+  for (let i = 0; i < N; i++) if (nearest[i] >= 0) out[i] = 0;
+  return out;
+}
+const mode = process.env.SEA_MODE || 'flood';
+if (mode === 'side' || (mode === 'auto' && (share > Number(process.env.MAX_SEA || 0.8) || share < 0.003))) {
+  const alt = sideSea();
+  if (alt) { sea = alt; n = 0; for (const v of sea) n += v; share = n / sea.length; console.log('sea share by the side method', share.toFixed(2)); }
+}
+{ // (what the piers and ships keep: the rings added to the coast file are land)
+  const rings = ways.filter((w) => w.synthetic).map((w) => `<polygon fill="#fff" points="${w.geometry.map((p) => `${((wx(p.lon) - x0) / K).toFixed(1)},${((wy(p.lat) - y0) / K).toFixed(1)}`).join(' ')}"/>`).join('');
+  if (rings && mode !== 'flood') { const pm = await sharp(Buffer.from(`<svg width="${mw}" height="${mh}" xmlns="http://www.w3.org/2000/svg"><rect width="${mw}" height="${mh}" fill="#000"/>${rings}</svg>`)).greyscale().raw().toBuffer(); for (let i = 0; i < sea.length; i++) if (pm[i] > 100) sea[i] = 0; }
+}
 // the guard: a cell that is nearly all water is not worth painting, and a share this large almost always means a sea point on land that flooded through the coast line (check before paying for a render)
 if (share > Number(process.env.MAX_SEA || 0.8)) { console.log('TOO MUCH WATER: more than', process.env.MAX_SEA || 0.8, 'of this cell would be sea; not written'); process.exit(2); }
 // (the coast line itself is kept as land: the sea mask is grown by nothing, and made soft at the edge)

@@ -39,7 +39,7 @@ for (const metro of metros) {
     const an = known[metro].find((a) => a.id === c.id) ?? known[metro][0];
     const shore = MANUAL[tag] ?? an?.shore ?? null, style = c.style ?? 'imperial';
     const [S, W, N, E] = [c.south, c.west, c.north, c.east];
-    const fx = FIXES[tag] ?? {}, seeds = fx.seeds ?? seedsFor(shore, S, W, N, E), sEnv = fx.coastW ? { COAST_W: String(fx.coastW) } : {};
+    const fx = FIXES[tag] ?? {}, seeds = fx.seeds ?? seedsFor(shore, S, W, N, E), sEnv = { SEA_MODE: 'auto', MAX_SEA: '0.8', ...(fx.coastW ? { COAST_W: String(fx.coastW) } : {}) };
     console.log('==', dir, style, 'shore', shore ?? '-', [S, W, N, E].join(' '));
     const P = (n) => path.join(BK, `${dir}-${n}`);
     for (const f of ['ai.png', 'final.png', 'guide.png', 'guide-shore.png', 'guide-clean.png', 'pier-guide.png', 'guide.png.coast.json', 'guide.png.piers.json', 'ai.png.coast.json']) fs.rmSync(P(f), { force: true });   // (the old 1.25 km pieces of this folder are not reused)

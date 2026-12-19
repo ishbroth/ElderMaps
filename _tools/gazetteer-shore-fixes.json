@@ -14,6 +14,7 @@
    "edge": "E",
    "meters": 120
   },
-  "note": "Navy Pier sinks into the lake over its last 120 m before the cell edge"
+  "note": "Navy Pier sinks into the lake over its last 120 m before the cell edge",
+  "seeds": "41.8800,-87.6062;41.8850,-87.6062;41.8900,-87.6062"
  }
 }

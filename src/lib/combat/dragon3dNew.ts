@@ -148,3 +148,14 @@ export function poseDragon2(q: Pose2, time: number, flapBase = q.flap): void {
 }
 /** Draws what is posed to the canvas the model keeps, and returns that canvas. */
 export function renderDragon2(): HTMLCanvasElement | null { if (!parts) return null; parts.renderer.render(parts.scene, parts.camera); return parts.renderer.domElement; }
+
+/** Where the mouth is on the canvas the model keeps (0..1 across, 0..1 down): the foremost point of the head as it is posed now. */
+export function mouthDragon2(): [number, number] {
+  const p = parts; if (!p) return [0.5, 0.5];
+  let best: [number, number, number] | null = null, bz = -1e9;
+  for (const { m } of p.meshes) { const pa = m.geometry.attributes.position; for (let i = 0; i < pa.count; i += 2) { const z = pa.getZ(i); if (z > bz && Math.abs(pa.getX(i)) < 0.06 && pa.getY(i) > -0.1) { bz = z; best = [pa.getX(i), pa.getY(i), z]; } } }
+  if (!best) return [0.5, 0.5];
+  const v = new p.T.Vector3(best[0], best[1], best[2]); p.root.updateMatrixWorld(true); p.model.updateMatrixWorld(true);
+  const w = p.model.localToWorld(v); w.project(p.camera);
+  return [w.x * 0.5 + 0.5, -w.y * 0.5 + 0.5];
+}

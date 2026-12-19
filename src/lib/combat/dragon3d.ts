@@ -4,6 +4,7 @@
 import type { CombatAssets } from './art';
 import type { Enemy, Game } from './engine';
 import { ATTACK } from './engine';
+import { loadDragon2, poseDragon2, renderDragon2, mouthDragon2, dragon2Ready, REST2, type Pose2 } from './dragon3dNew';
 import { drawCloseBreath, drawDragon, drawJet } from './dragonDraw';
 
 export const DRAGON_3D = true;
@@ -319,10 +320,50 @@ function draw3d(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, W: number, H: 
   return true;
 }
 
+/** The NEW sleek dragon is shown with ?dragon=new (or localStorage 'eldermaps:dragon' = 'new'); the old one stays the default and is untouched. ?dragon=old puts the old one back. */
+const useNew = (): boolean => { try { if (/[?&]dragon=old/.test(location.search)) { localStorage.removeItem('eldermaps:dragon'); return false; } if (/[?&]dragon=new/.test(location.search)) { localStorage.setItem('eldermaps:dragon', 'new'); return true; } return localStorage.getItem('eldermaps:dragon') === 'new'; } catch { return false; } };
+const states2 = new WeakMap<object, { pose: Pose2; at: number }>();
+/** The new dragon, in the same flight and the same poses as the old one, plus the jaw (open on a bite and on the breath) and the hanging legs. */
+function draw3dNew(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, W: number, H: number, time: number): boolean {
+  if (!e.sky) return false;
+  if (!dragon2Ready()) { void loadDragon2(); return false; }
+  const s = e.sky, t = time + e.id * 1.37, want = targetPose(e, g, t);
+  const at = s.atkT ?? 0, hover = s.mode === 'hover';
+  const jawWant = hover && s.atk === 'bite' ? Math.sin(Math.PI * Math.min(1, at / ATTACK.bite.total)) ** 0.6 : hover && s.atk === 'breath' ? seg(at / ATTACK.breath.total, 0.24, 0.34) * (1 - seg(at / ATTACK.breath.total, 0.85, 1)) : 0;
+  const w2: Pose2 = { ...REST2, ...want.pose, jaw: jawWant, legs: hover ? 0.25 : s.mode === 'swoop' ? 0.5 : 0 };
+  let st = states2.get(e);
+  if (!st) { st = { pose: { ...w2 }, at: time }; states2.set(e, st); }
+  const dt = Math.min(0.1, Math.max(0.001, time - st.at)); st.at = time;
+  const k = Math.min(1, dt * want.rate), cur = st.pose;
+  cur.flap2 += (cur.flap - cur.flap2) * Math.min(1, dt * 9);
+  { const dy = wrap(w2.yaw - cur.yaw), lim = (s.mode === 'circle' ? 1.6 : 4) * dt; cur.yaw += Math.max(-lim, Math.min(lim, dy * k)); }
+  for (const f of ['pitch', 'roll', 'flap', 'tail', 'neck', 'thrust', 'headYaw', 'scale', 'legs'] as const) cur[f] += (w2[f] - cur[f]) * Math.min(1, dt * (f === 'flap' ? 14 : want.rate));
+  cur.jaw += (w2.jaw - cur.jaw) * Math.min(1, dt * 18);
+  if (import.meta.env.DEV) { const f = (window as unknown as { __d3dForce?: Partial<Pose2> }).__d3dForce; if (f) Object.assign(cur, f); }
+  poseDragon2(cur, time, -0.85);
+  const cv = renderDragon2(); if (!cv) return false;
+  const hgt = g.heightOf(e) * H, D = hgt * (s.mode === 'hover' || s.mode === 'swoop' ? 2.0 : 2.1) * (6.4 / 4.6), x = e.u * W, base = (e.v - e.lift) * H;
+  const [mu, mv] = mouthDragon2();
+  let cy = base - hgt * 0.5;
+  if (s.mode === 'hover' || s.mode === 'swoop') { const rawMouth = cy + (mv - 0.5) * D + 0.05 * D, lowest = H * 0.7; if (rawMouth > lowest) cy -= rawMouth - lowest; }
+  ctx.save();
+  if (e.hurt > 0 && Math.floor(e.hurt * 40) % 2 === 0) ctx.globalAlpha = 0.65;
+  ctx.drawImage(cv, x - D / 2, cy - D / 2, D, D);
+  ctx.restore();
+  const mx = x + (mu - 0.5) * D, my = cy + (mv - 0.5) * D;
+  if (s.far && !(e as { noJet?: boolean }).noJet && s.far.t > 0.5) {
+    const farK = seg(s.far.t, 0.45, 0.9) * (1 - seg(s.far.t, 2.35, 2.8)), facing = Math.cos(s.ph ?? 0) * (s.dir ?? 1) >= 0 ? 1 : -1;
+    drawJet(ctx, mx, my, mx + facing * D * 0.35, Math.min(H * 0.97, my + D * 0.55), s.far.kind, time, farK, Math.max(4, Math.min(H * 0.03, D * 0.03)));
+  }
+  if (hover && s.atk === 'breath' && g.breath) drawCloseBreath(ctx, mx, my, g.breath.kind, g.breath.t, W, H, time);
+  return true;
+}
+
 /** The sky dragon: the 3D model when it is ready, the painted dragon otherwise. */
 export function drawSkyDragon(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, art: CombatAssets, W: number, H: number, time: number): boolean {
+  if (useNew()) { if (draw3dNew(ctx, e, g, W, H, time)) return true; return drawDragon(ctx, e, g, art, W, H, time); }
   if (draw3d(ctx, e, g, W, H, time)) return true;
   return drawDragon(ctx, e, g, art, W, H, time);
 }
 /** Start fetching the model (a fight with a dragon in it is about to begin). */
-export function preloadDragon3d(): void { if (enabled()) void load(); }
+export function preloadDragon3d(): void { if (useNew()) { void loadDragon2(); return; } if (enabled()) void load(); }

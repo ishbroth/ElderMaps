@@ -1,0 +1,32 @@
+<!doctype html><html><head><meta charset="utf-8"><title>dragon v2 test</title><style>body{margin:0;background:#1a1d22}canvas{display:block}</style></head>
+<body><canvas id="c" width="1920" height="1920"></canvas>
+<script type="module">
+import { loadDragon2, poseDragon2, renderDragon2, REST2, dragon2Ready, dragon2Failed } from '/src/lib/combat/dragon3dNew.ts';
+await loadDragon2();
+const c = document.getElementById('c'), g = c.getContext('2d');
+if (dragon2Failed()) { g.fillStyle = '#f66'; g.font = '40px sans-serif'; g.fillText('FAILED TO LOAD', 40, 80); document.title = 'failed'; }
+else {
+  const P = (o) => ({ ...REST2, ...o });
+  const url = new URLSearchParams(location.search);
+  const rows = [
+    ['hover: wings up', P({ yaw: 0.1, pitch: 0.15, flap: -1.0, flap2: -1.0, scale: 0.95 })],
+    ['hover: mid', P({ yaw: 0.1, pitch: 0.15, flap: -0.2, flap2: -0.45, scale: 0.95 })],
+    ['hover: downstroke', P({ yaw: 0.1, pitch: 0.15, flap: 0.5, flap2: 0.2, scale: 0.95, legs: 0.3 })],
+    ['bite: jaw open', P({ yaw: 0.1, flap: -0.5, flap2: -0.5, neck: 0.4, thrust: 0.3, jaw: 1, scale: 1.1 })],
+    ['tail whip', P({ yaw: 2.2, flap: -0.5, flap2: -0.5, tail: 1.6, roll: 0.3, scale: 1.0 })],
+    ['rear back', P({ yaw: 0.1, pitch: -0.25, flap: -1.0, flap2: -1.0, neck: -0.35, jaw: 0.5, legs: 0.5, scale: 1.0 })],
+    ['side view', P({ yaw: 1.5708, pitch: 0.1, flap: -0.6, flap2: -0.6, scale: 1.0 })],
+    ['swoop at you', P({ yaw: 0.1, pitch: 0.4, flap: 0.1, flap2: -0.4, neck: 0.3, jaw: 0.3, legs: 0.6, scale: 1.2 })],
+    ['circling', P({ yaw: 0.9, roll: -0.4, flap: -0.85, flap2: -0.85, scale: 0.8 })],
+  ];
+  const cols = 3, cw = 640, ch = 640;
+  for (let i = 0; i < rows.length; i++) {
+    const [name, pose] = rows[i];
+    poseDragon2(pose, 1.0 + i * 0.3, pose.flap);
+    const cv = renderDragon2();
+    const x = (i % cols) * cw, y = Math.floor(i / cols) * ch;
+    g.drawImage(cv, x, y, cw, ch); g.fillStyle = "#fff"; g.font = "26px sans-serif"; g.fillText(name, x + 14, y + 34);
+  }
+  document.title = 'done';
+}
+</script></body></html>
