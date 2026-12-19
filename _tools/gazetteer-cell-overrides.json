@@ -54,5 +54,47 @@
   "west": -75.15502,
   "east": -75.13158,
   "note": "Philadelphia: the cell as first painted; repainted because a ship came out giant beside the bridge"
+ },
+ "us-ca-los-angeles:downtown": {
+  "south": 34.03902,
+  "north": 34.05698,
+  "west": -118.26294,
+  "east": -118.24126,
+  "note": "kept as first painted; repainted because the painting invented a harbour"
+ },
+ "us-tn-nashville:downtown": {
+  "south": 36.15352,
+  "north": 36.17148,
+  "west": -86.78913,
+  "east": -86.76687,
+  "note": "kept as first painted; repainted because the painting invented a harbour"
+ },
+ "us-tx-houston:downtown": {
+  "south": 29.74902,
+  "north": 29.76698,
+  "west": -95.37435,
+  "east": -95.35365,
+  "note": "kept as first painted; repainted because the painting invented a harbour"
+ },
+ "us-ga-atlanta:downtown": {
+  "south": 33.74702,
+  "north": 33.76498,
+  "west": -84.4008,
+  "east": -84.3792,
+  "note": "kept as first painted; repainted because the painting invented a harbour"
+ },
+ "us-co-denver:downtown": {
+  "south": 39.74102,
+  "north": 39.75898,
+  "west": -105.00868,
+  "east": -104.98532,
+  "note": "kept as first painted; repainted because the painting invented a harbour"
+ },
+ "us-mn-minneapolis:downtown": {
+  "south": 44.97052,
+  "north": 44.98848,
+  "west": -93.2807,
+  "east": -93.2553,
+  "note": "kept as first painted; repainted because the painting invented a harbour"
  }
 }

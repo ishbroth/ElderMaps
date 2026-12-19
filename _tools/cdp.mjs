@@ -1,24 +1,30 @@
-// Small Chrome driver for looking at the running app: node _tools/cdp.mjs <url> <out.png> [js to run first] [width] [height]
-import { spawn } from 'node:child_process';
+// A small driver for headless Chrome over its debugging port, kept open between steps (for the App Store screenshot scenes):
+//   import { launch } from './cdp.mjs';  const b = await launch({ profile }); await b.size(393, 852, 3); await b.go(url); await b.shot('a.png'); await b.close();
+import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
-const [url, out, js = '', w = '1400', h = '900'] = process.argv.slice(2);
+import path from 'node:path';
 const CH = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
-const chrome = spawn(CH, ['--headless=new', '--disable-gpu', '--remote-debugging-port=9444', `--window-size=${w},${h}`, '--user-data-dir=' + process.env.TEMP + '/rm-cdp', 'about:blank'], { stdio: 'ignore' });
-let tabs;
-for (let i = 0; i < 40; i++) { await new Promise((r) => setTimeout(r, 500)); try { tabs = await (await fetch('http://127.0.0.1:9444/json')).json(); if (tabs.some((t) => t.type === 'page')) break; } catch { /* not up yet */ } }
-const ws = new WebSocket(tabs.find((t) => t.type === 'page').webSocketDebuggerUrl);
-await new Promise((r) => (ws.onopen = r));
-let id = 0; const pending = new Map(); const logs = [];
-ws.onmessage = (m) => { const d = JSON.parse(m.data); if (d.id && pending.has(d.id)) { pending.get(d.id)(d.result); pending.delete(d.id); } else if (d.method === 'Runtime.exceptionThrown') logs.push('EXCEPTION: ' + (d.params.exceptionDetails.exception?.description ?? d.params.exceptionDetails.text))
-  else if (d.method === 'Runtime.consoleAPICalled') logs.push(d.params.args.map((a) => a.value ?? a.description).join(' ')); };
-const send = (method, params = {}) => new Promise((res) => { const i = ++id; pending.set(i, res); ws.send(JSON.stringify({ id: i, method, params })); });
-await send('Page.enable'); await send('Runtime.enable');
-if (process.env.MOCK) await send('Page.addScriptToEvaluateOnNewDocument', { source: fs.readFileSync(new URL('./mock-google.js', import.meta.url), 'utf8') });
-await send('Emulation.setDeviceMetricsOverride', { width: Number(w), height: Number(h), deviceScaleFactor: 1, mobile: false });
-await send('Page.navigate', { url });
-await new Promise((r) => setTimeout(r, 7000));
-if (js) { const r = await send('Runtime.evaluate', { expression: js, returnByValue: true, awaitPromise: true }); await new Promise((r) => setTimeout(r, 5000)); console.log('js ->', JSON.stringify(r.result?.value)); await new Promise((r) => setTimeout(r, 800)); }
-const shot = await send('Page.captureScreenshot', { format: 'png' });
-fs.writeFileSync(out, Buffer.from(shot.data, 'base64'));
-if (logs.length) console.log('console:', logs.slice(0, 20).join(' | '));
-ws.close(); chrome.kill(); process.exit(0);
+export const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+export async function launch({ profile = path.join(process.env.TEMP, 'em-shots-profile'), keep = true } = {}) {
+  const port = 9300 + Math.floor(Math.random() * 500);
+  if (!keep) fs.rmSync(profile, { recursive: true, force: true });
+  const chrome = spawn(CH, ['--headless=new', '--disable-gpu', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--hide-scrollbars', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
+  let tabs; for (let i = 0; i < 80; i++) { await wait(400); try { tabs = await (await fetch(`http://127.0.0.1:${port}/json`)).json(); if (tabs.some((t) => t.type === 'page')) break; } catch { /* not up yet */ } }
+  const ws = new WebSocket(tabs.find((t) => t.type === 'page').webSocketDebuggerUrl); await new Promise((r) => (ws.onopen = r));
+  let id = 0; const pending = new Map();
+  ws.onmessage = (m) => { const d = JSON.parse(m.data); if (d.id && pending.has(d.id)) { pending.get(d.id)(d.result ?? d.error); pending.delete(d.id); } };
+  const send = (method, params = {}) => new Promise((res) => { const i = ++id; pending.set(i, res); ws.send(JSON.stringify({ id: i, method, params })); });
+  await send('Page.enable'); await send('Runtime.enable');
+  const api = {
+    send,
+    size: (w, h, dsf = 1, mobile = true) => send('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: dsf, mobile, screenWidth: w, screenHeight: h }),
+    go: async (url, ms = 8000) => { await send('Page.navigate', { url }); await wait(ms); },
+    eval: async (expression) => { const r = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }); return r?.result?.value ?? r?.exceptionDetails?.text; },
+    /** Click the first visible element matching the selector (or whose text matches `text`). */
+    click: (sel, text) => api.eval(`(() => { const els = [...document.querySelectorAll(${JSON.stringify(sel)})]; const el = els.find((e) => (!${JSON.stringify(text ?? '')} || (e.textContent || '').trim().toUpperCase().includes(${JSON.stringify((text ?? '').toUpperCase())})) && e.getBoundingClientRect().width > 0); if (!el) return 'none'; el.click(); return 'clicked'; })()`),
+    type: (sel, value) => api.eval(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); if (!el) return 'none'; const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set; set.call(el, ${JSON.stringify(value)}); el.dispatchEvent(new Event('input', { bubbles: true })); return 'typed'; })()`),
+    shot: async (file) => { const s = await send('Page.captureScreenshot', { format: 'png' }); fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, Buffer.from(s.data, 'base64')); return file; },
+    close: async () => { try { ws.close(); } catch { /* gone */ } try { chrome.kill(); } catch { /* gone */ } if (chrome.pid) spawnSync('taskkill', ['/PID', String(chrome.pid), '/T', '/F'], { stdio: 'ignore' }); },
+  };
+  return api;
+}

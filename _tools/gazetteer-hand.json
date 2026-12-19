@@ -165,18 +165,7 @@
    "style": "argonian"
   }
  ],
- "us-co-denver": [
-  {
-   "id": "downtown",
-   "name": "Downtown Denver",
-   "south": 39.74102,
-   "west": -105.00868,
-   "north": 39.75898,
-   "east": -104.98532,
-   "dir": "us-co-denver-downtown",
-   "style": "imperial"
-  }
- ],
+ "us-co-denver": [],
  "us-ut-salt-lake-city": [
   {
    "id": "downtown",
@@ -213,18 +202,7 @@
    "style": "imperial"
   }
  ],
- "us-ga-atlanta": [
-  {
-   "id": "downtown",
-   "name": "Downtown Atlanta",
-   "south": 33.74702,
-   "west": -84.4008,
-   "north": 33.76498,
-   "east": -84.3792,
-   "dir": "us-ga-atlanta-downtown",
-   "style": "orcish"
-  }
- ],
+ "us-ga-atlanta": [],
  "pr-127-san-juan": [
   {
    "id": "downtown",
@@ -237,18 +215,7 @@
    "style": "khajiit"
   }
  ],
- "us-mn-minneapolis": [
-  {
-   "id": "downtown",
-   "name": "Downtown Minneapolis",
-   "south": 44.97052,
-   "west": -93.2807,
-   "north": 44.98848,
-   "east": -93.2553,
-   "dir": "us-mn-minneapolis-downtown",
-   "style": "nordic"
-  }
- ],
+ "us-mn-minneapolis": [],
  "us-ca-san-jose": [
   {
    "id": "downtown",

@@ -24,7 +24,7 @@ function inset(poly, t) {
     return [l1.p[0] + l1.dx * s, l1.p[1] + l1.dy * s];
   });
 }
-const SCALE = 1.5, CX = 512, CY = 520;
+const SCALE = Number(process.env.ICON_SCALE ?? 1.5), CX = 512, CY = Number(process.env.ICON_CY ?? 520), FONT = Number(process.env.ICON_FONT ?? 104), SPACING = process.env.ICON_SPACING ?? '.34', TAG = process.env.ICON_NAME ?? '';   // (ICON_SCALE: the shield's size; ICON_FONT, ICON_SPACING: the title; ICON_NAME: a name for the page, page-<name>.html)
 const variants = { '6': 24 }; // the band's width, in the arrow's own units
 for (const [name, band] of Object.entries(variants)) {
   const outer = P, inner = inset(P, band), mid = inset(P, band / 2);
@@ -39,7 +39,7 @@ for (const [name, band] of Object.entries(variants)) {
 <style>html,body{margin:0;width:1024px;height:1024px;overflow:hidden;background:#000}
 .scene{position:absolute;inset:0;background:url(file:///${DIR}/scene-f.png) center/cover}
 .top{position:absolute;left:0;right:0;top:0;height:300px;background:linear-gradient(#000c,#0000)}
-h1{position:absolute;left:0;right:0;top:48px;margin:0;text-align:center;font:300 104px 'Jost',sans-serif;letter-spacing:.34em;padding-left:.34em;color:#f2f2ee;text-shadow:0 2px 14px #000,0 0 30px #000a}
+h1{position:absolute;left:0;right:0;top:48px;margin:0;text-align:center;font:300 ${FONT}px 'Jost',sans-serif;letter-spacing:${SPACING}em;padding-left:${SPACING}em;color:#f2f2ee;text-shadow:0 2px 14px #000,0 0 30px #000a}
 svg{position:absolute;inset:0}</style>
 <div class="scene"></div><div class="top"></div><h1>ELDERMAPS</h1>
 <svg width="1024" height="1024" viewBox="0 0 1024 1024" xmlns="http://www.w3.org/2000/svg"><defs>
@@ -73,6 +73,6 @@ ${rivets.map(([x, y]) => `<circle cx="${x.toFixed(1)}" cy="${y.toFixed(1)}" r="6
 <path d="${d([P[0], P[2], P[3]])}" fill="#000" opacity=".22"/>
 <path d="${d(outer)}" fill="none" stroke="#0a0806" stroke-width="5" stroke-linejoin="miter" stroke-miterlimit="10"/>
 </g></g></svg>`;
-  fs.writeFileSync(`${DIR}/page-${name}.html`, html);
+  fs.writeFileSync(`${DIR}/page-${TAG || name}.html`, html);
 }
 console.log('pages written');
