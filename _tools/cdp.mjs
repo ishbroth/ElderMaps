@@ -28,3 +28,5 @@ export async function launch({ profile = path.join(process.env.TEMP, 'em-shots-p
   };
   return api;
 }
+/** Waits until a page expression is true (up to `ms`), returns true or false. */
+export async function until(b, expr, ms = 90000) { const t0 = Date.now(); while (Date.now() - t0 < ms) { const v = await b.eval(`(()=>{try{return !!(${expr})}catch(e){return false}})()`); if (v === true) return true; await wait(1500); } return false; }

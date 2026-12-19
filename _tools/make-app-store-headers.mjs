@@ -48,7 +48,7 @@ html, body { margin: 0; width: ${W}px; height: ${H}px; overflow: hidden; backgro
 .brand { position: absolute; left: 6%; top: calc(var(--u) * 9); display: flex; align-items: center; gap: calc(var(--u) * 3.2); }
 .brand img { width: calc(var(--u) * 15); height: calc(var(--u) * 15); border-radius: 22%; box-shadow: 0 0 calc(var(--u) * 3) rgba(0,0,0,0.6); }
 .brand h1 { margin: 0; font: 300 calc(var(--u) * 10.5) 'Jost', sans-serif; letter-spacing: 0.34em; color: #f2f2ee; text-shadow: 0 calc(var(--u) * 0.5) calc(var(--u) * 2.4) rgba(0,0,0,0.85); }
-.tag { position: absolute; left: 6%; top: calc(var(--u) * 27); font: 400 calc(var(--u) * 5.1) 'Jost', sans-serif; line-height: 1.32; text-transform: uppercase; letter-spacing: 0.34em; color: #e6e1cf; text-shadow: 0 calc(var(--u) * 0.4) calc(var(--u) * 2) rgba(0,0,0,0.85); }
+.tag { position: absolute; left: 6%; top: calc(var(--u) * 27); font: 400 calc(var(--u) * 3.6) 'Jost', sans-serif; white-space: nowrap; text-transform: uppercase; letter-spacing: 0.36em; color: #e6e1cf; text-shadow: 0 calc(var(--u) * 0.4) calc(var(--u) * 2) rgba(0,0,0,0.85); }
 .card { position: absolute; border: calc(var(--u) * 0.45) solid #f1e4bd; border-radius: calc(var(--u) * 1.4); box-shadow: 0 calc(var(--u) * 1.6) calc(var(--u) * 4.5) rgba(0,0,0,0.7); background-size: cover; background-position: center; }
 .legend { left: 6%; bottom: calc(var(--u) * 6); width: calc(var(--u) * 72); height: calc(var(--u) * 48); background-image: url(${LEG}); }
 .nav { left: calc(6% + var(--u) * 42); bottom: calc(var(--u) * 3); width: calc(var(--u) * 46); height: calc(var(--u) * 35.4); background-image: url(${NAV}); }
@@ -59,7 +59,7 @@ html, body { margin: 0; width: ${W}px; height: ${H}px; overflow: hidden; backgro
 </style>
 <div class="map"></div><div class="shade"></div><div class="city"></div><div class="wallshade"></div><div class="wall"></div>
 <div class="brand"><img src="${ICON}"><h1>ELDERMAPS</h1></div>
-<div class="tag">Traversing the Realm<br>of <span class="eart">Earthriel</span></div>
+<div class="tag">Traversing the Realm of <span class="eart">Earthriel</span></div>
 <div class="card legend"></div><div class="card nav"></div>`;
 
 async function render(W, H, file) {
