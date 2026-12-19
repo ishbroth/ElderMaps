@@ -77,6 +77,27 @@ else if (mode === 'qa') {
   chk('greenery', s.green, s.green >= ref.green * 0.7, `ref ${ref.green} (at least 70% of it)`);
   chk('detail', s.detail, s.detail >= ref.detail * 0.8, `ref ${ref.detail} (at least 80%)`);
   chk('blank areas', s.flat, s.flat <= ref.flat + 0.05, `ref ${ref.flat} (at most +0.05)`);
+  // WATER: the painting may not invent water where the guide has none (a highway read as a river, a park as a harbour), and must keep the water the guide has
+  { const gF = path.join(BK, `${dir}-guide.png`), gsF = path.join(BK, `${dir}-guide-shore.png`);
+    if (fs.existsSync(gF)) {
+      const Z = 1024, rd = async (p) => sharp(p).ensureAlpha().resize(Z, Z, { fit: 'fill' }).raw().toBuffer(), fb = await rd(fin), gb = await rd(gF), sb = fs.existsSync(gsF) ? await rd(gsF) : null;
+      const blue = (b, i) => b[i + 3] >= 128 && b[i + 2] - b[i] > 18 && b[i + 2] >= b[i + 1] * 0.8;
+      const n = Z * Z, gw = new Uint8Array(n), fw = new Uint8Array(n); let solid = 0, gCount = 0, gKept = 0;
+      for (let i = 0; i < n; i++) { const o = i * 4; if (fb[o + 3] >= 128) solid++; fw[i] = blue(fb, o) ? 1 : 0; gw[i] = blue(gb, o) || (sb && sb[o + 3] < 128) ? 1 : 0; }
+      const R = 8, dil = new Uint8Array(n), tmp = new Uint8Array(n);   // (the guide's water, grown by 8 px = about 30 m: shores may differ a little)
+      for (let y = 0; y < Z; y++) { let cnt = 0; for (let x = -R; x < Z; x++) { if (x + R < Z) cnt += gw[y * Z + x + R]; if (x - R - 1 >= 0) cnt -= gw[y * Z + x - R - 1]; if (x >= 0) tmp[y * Z + x] = cnt > 0 ? 1 : 0; } }
+      for (let x = 0; x < Z; x++) { let cnt = 0; for (let y = -R; y < Z; y++) { if (y + R < Z) cnt += tmp[(y + R) * Z + x]; if (y - R - 1 >= 0) cnt -= tmp[(y - R - 1) * Z + x]; if (y >= 0) dil[y * Z + x] = cnt > 0 ? 1 : 0; } }
+      let gone = 0; for (let i = 0; i < n; i++) { if (fb[i * 4 + 3] < 128) gone++; if (gw[i] && fb[i * 4 + 3] >= 128 && gb[i * 4 + 3] >= 128) { gCount++; if (fw[i]) gKept++; } }
+      // invented water: only a LARGE connected body counts (ponds, park pools and water between buildings are fine): 0.5% of the picture, about 125 m square
+      const inv = new Uint8Array(n); for (let i = 0; i < n; i++) inv[i] = fw[i] && !dil[i] ? 1 : 0;
+      const seen = new Uint8Array(n), bigM = new Uint8Array(n); let bigSum = 0, bigMax = 0;
+      for (let i0 = 0; i0 < n; i0++) { if (!inv[i0] || seen[i0]) continue; const st = [i0], pix = []; seen[i0] = 1; let area = 0; while (st.length) { const i = st.pop(); area++; pix.push(i); const x = i % Z; for (const j of [x > 0 ? i - 1 : -1, x < Z - 1 ? i + 1 : -1, i - Z, i + Z]) if (j >= 0 && j < n && inv[j] && !seen[j]) { seen[j] = 1; st.push(j); } } if (area / solid >= 0.005) { for (const i of pix) bigM[i] = 1; bigSum += area; if (area > bigMax) bigMax = area; } }
+      const ex = solid ? bigSum / solid : 0;
+      if (process.env.DEBUG_WATER) { const ov = Buffer.from(fb); for (let i = 0; i < n; i++) if (bigM[i]) { ov[i * 4] = 255; ov[i * 4 + 1] = 0; ov[i * 4 + 2] = 255; } await sharp(ov, { raw: { width: Z, height: Z, channels: 4 } }).flatten({ background: '#333' }).jpeg({ quality: 80 }).toFile(path.join(BK, dir + '-water-debug.jpg')); }
+      chk('invented water', +ex.toFixed(4), ex === 0, 'no large body of painted water where the guide has none (ponds and pools are fine)');
+      if (gCount > 2000 && gone / n < 0.03) chk('water kept', +(gKept / gCount).toFixed(2), gKept / gCount >= 0.6, 'the water of the guide is painted as water: at least 60% of it');
+    }
+  }
   const pf = path.join(BK, `${dir}-guide.png.piers.json`);
   if (fs.existsSync(pf) && S) {
     const south = Number(S), west = Number(W), north = Number(N), east = Number(E), WORLD = 256 * 2 ** 18;

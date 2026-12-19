@@ -49,10 +49,10 @@
   {
    "id": "downtown",
    "name": "Downtown Boston",
-   "south": 42.35492,
-   "west": -71.06141,
-   "north": 42.37288,
-   "east": -71.0371,
+   "south": 42.351,
+   "west": -71.0735,
+   "north": 42.369,
+   "east": -71.0492,
    "dir": "us-ma-boston-downtown",
    "style": "breton"
   }
@@ -237,18 +237,6 @@
    "style": "khajiit"
   }
  ],
- "us-hi-honolulu": [
-  {
-   "id": "downtown",
-   "name": "Downtown Honolulu",
-   "south": 21.29796,
-   "west": -157.87453,
-   "north": 21.31592,
-   "east": -157.85524,
-   "dir": "us-hi-honolulu-downtown",
-   "style": "altmer"
-  }
- ],
  "us-mn-minneapolis": [
   {
    "id": "downtown",
@@ -331,6 +319,18 @@
    "east": -87.6058,
    "dir": "us-il-chicago-downtown",
    "style": "imperial"
+  }
+ ],
+ "us-hi-honolulu": [
+  {
+   "id": "downtown",
+   "name": "Downtown Honolulu",
+   "south": 21.2965,
+   "west": -157.8725,
+   "north": 21.3145,
+   "east": -157.853,
+   "dir": "us-hi-honolulu-downtown",
+   "style": "altmer"
   }
  ]
 }

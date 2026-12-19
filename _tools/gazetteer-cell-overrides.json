@@ -5,5 +5,47 @@
   "west": -87.638,
   "east": -87.6058,
   "note": "Chicago: 2.67 x 2.0 km (4:3), the Willis Tower on the west with a margin and the lake on the east; Navy Pier sinks into the lake after about 350 m"
+ },
+ "us-hi-honolulu:downtown": {
+  "south": 21.2965,
+  "north": 21.3145,
+  "west": -157.8725,
+  "east": -157.853,
+  "note": "Honolulu: the cell was fitted to a shore on the east, which is land; the harbour and Ala Moana shore lie south and south-west of the downtown"
+ },
+ "us-ma-boston:downtown": {
+  "south": 42.351,
+  "north": 42.369,
+  "west": -71.0735,
+  "east": -71.0492,
+  "note": "Boston: the North End to its waterline, the West End, downtown, to the Common and nearly Chinatown; less harbour, no Charlestown or East Boston"
+ },
+ "us-oh-columbus:downtown": {
+  "south": 39.95422,
+  "north": 39.97218,
+  "west": -83.01522,
+  "east": -82.99178,
+  "note": "Columbus: the cell as first painted (kept; repainted because the highway was read as a river)"
+ },
+ "us-ut-salt-lake-city:downtown": {
+  "south": 40.76052,
+  "north": 40.77848,
+  "west": -111.90585,
+  "east": -111.88215,
+  "note": "kept as first painted; repainted because the painting invented water"
+ },
+ "us-tx-san-antonio:downtown": {
+  "south": 29.41552,
+  "north": 29.43348,
+  "west": -98.49831,
+  "east": -98.47769,
+  "note": "kept as first painted; repainted because the painting invented water"
+ },
+ "us-wa-seattle:downtown": {
+  "south": 47.601,
+  "north": 47.6225,
+  "west": -122.352,
+  "east": -122.3285,
+  "note": "Seattle (PREPARED, not yet painted): about 1.76 x 2.39 km, the Space Needle just inside the upper left, I-5 on the right, the Colman Dock ferry terminal at the south edge, just before Pioneer Square"
  }
 }

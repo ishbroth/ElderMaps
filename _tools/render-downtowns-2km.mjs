@@ -39,7 +39,7 @@ for (const metro of metros) {
     const an = known[metro].find((a) => a.id === c.id) ?? known[metro][0];
     const shore = MANUAL[tag] ?? an?.shore ?? null, style = c.style ?? 'imperial';
     const [S, W, N, E] = [c.south, c.west, c.north, c.east];
-    const fx = FIXES[tag] ?? {}, seeds = fx.seeds ?? seedsFor(shore, S, W, N, E), sEnv = { SEA_MODE: 'auto', MAX_SEA: '0.8', ...(fx.coastW ? { COAST_W: String(fx.coastW) } : {}) };
+    const fx = FIXES[tag] ?? {}, seeds = fx.seeds ?? seedsFor(shore, S, W, N, E), sEnv = { SEA_MODE: fx.seaMode ?? 'auto', MAX_SEA: '0.8', ...(fx.coastW ? { COAST_W: String(fx.coastW) } : {}) };
     console.log('==', dir, style, 'shore', shore ?? '-', [S, W, N, E].join(' '));
     const P = (n) => path.join(BK, `${dir}-${n}`);
     for (const f of ['ai.png', 'final.png', 'guide.png', 'guide-shore.png', 'guide-clean.png', 'pier-guide.png', 'guide.png.coast.json', 'guide.png.piers.json', 'ai.png.coast.json']) fs.rmSync(P(f), { force: true });   // (the old 1.25 km pieces of this folder are not reused)
@@ -69,11 +69,11 @@ for (const metro of metros) {
     let best = null;
     for (let attempt = 1; attempt <= 2; attempt++) {
       fs.rmSync(P('ai.png'), { force: true });
-      const ai = run(['_tools/atlas-ai-whole.mjs', aiGuide, P('ai.png'), style, '4K'], { BG: '#86bfcb', NOTE: notes[dir] ?? '' });
+      const ai = run(['_tools/atlas-ai-whole.mjs', aiGuide, P('ai.png'), style, '4K'], { BG: '#86bfcb', NOTE: notes[dir] ?? '', ...(seeds ? {} : { NOSHIPS: '1' }) });
       if (!ai.ok || !fs.existsSync(P('ai.png'))) { console.log('painting failed', ai.out.slice(-150)); continue; }
       if (seeds) {
         if (fs.existsSync(P('guide.png.coast.json'))) fs.copyFileSync(P('guide.png.coast.json'), P('ai.png.coast.json'));
-        const cut = run(['_tools/atlas-shore.mjs', P('ai.png'), String(S), String(W), String(N), String(E), '18', seeds, '0', P('final.png')], sEnv);
+        const cut = run(['_tools/atlas-shore.mjs', P('ai.png'), String(S), String(W), String(N), String(E), '18', seeds, '0', P('final.png')], { ...sEnv, SEA_COLOUR: '1' });
         if (!cut.ok) { console.log('final cut failed', cut.out.slice(-150)); continue; }
         run(['_tools/atlas-piers.mjs', 'unwater', P('final.png'), P('guide.png'), String(S), String(W), String(N), String(E)]);
         if (fx.sink) run(['_tools/atlas-piers.mjs', 'sink', P('final.png'), P('guide.png'), String(S), String(W), String(N), String(E), fx.sink.edge, String(fx.sink.meters)]);   // (a pier the picture cuts off sinks into the water instead)

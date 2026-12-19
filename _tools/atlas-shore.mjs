@@ -95,6 +95,14 @@ function sideSea() {
 const mode = process.env.SEA_MODE || 'flood';
 if (mode === 'side' || (mode === 'auto' && (share > Number(process.env.MAX_SEA || 0.8) || share < 0.003))) {
   const alt = sideSea();
+  // SEA_COLOUR=1 (used on a PAINTING): where the coastline has gaps the side method cuts wedges out of the city, so the sea is kept only where the painting itself shows water (blue), grown a little
+  if (alt && process.env.SEA_COLOUR) {
+    const rgba = await sharp(src).ensureAlpha().resize(mw, mh, { fit: 'fill' }).raw().toBuffer(), N0 = mw * mh, bl = new Uint8Array(N0), tmp = new Uint8Array(N0), dil = new Uint8Array(N0), RR = 4;
+    for (let i = 0; i < N0; i++) { const o = i * 4; bl[i] = rgba[o + 3] < 128 || (rgba[o + 2] - rgba[o] > 18 && rgba[o + 2] >= rgba[o + 1] * 0.8) ? 1 : 0; }
+    for (let y = 0; y < mh; y++) { let cn = 0; for (let x = -RR; x < mw; x++) { if (x + RR < mw) cn += bl[y * mw + x + RR]; if (x - RR - 1 >= 0) cn -= bl[y * mw + x - RR - 1]; if (x >= 0) tmp[y * mw + x] = cn > 0 ? 1 : 0; } }
+    for (let x = 0; x < mw; x++) { let cn = 0; for (let y = -RR; y < mh; y++) { if (y + RR < mh) cn += tmp[(y + RR) * mw + x]; if (y - RR - 1 >= 0) cn -= tmp[(y - RR - 1) * mw + x]; if (y >= 0) dil[y * mw + x] = cn > 0 ? 1 : 0; } }
+    for (let i = 0; i < N0; i++) if (alt[i] && !dil[i]) alt[i] = 0;
+  }
   if (alt) { sea = alt; n = 0; for (const v of sea) n += v; share = n / sea.length; console.log('sea share by the side method', share.toFixed(2)); }
 }
 { // (what the piers and ships keep: the rings added to the coast file are land)

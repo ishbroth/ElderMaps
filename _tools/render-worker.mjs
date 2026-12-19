@@ -51,11 +51,11 @@ function tryCell(dir, h, attempt, notes) {
     if (r.ok) { shore = true; aiGuide = P('guide-shore.png'); if (run(['_tools/atlas-piers.mjs', 'ring', P('guide.png'), String(S), String(W), String(N), String(E)]).ok) { const pa = run(['_tools/atlas-pier-art.mjs', 'prep', dir, String(S), String(W), String(N), String(E)], { SEEDS: seeds, ...sEnv }); if (pa.ok && fs.existsSync(P('pier-guide.png'))) aiGuide = P('pier-guide.png'); } }
     else return { ok: false, fails: 99, note: 'sea cut: ' + r.out.split('\n').slice(-1)[0] };   // (nothing painted: the sea is wrong)
   }
-  const ai = run(['_tools/atlas-ai-whole.mjs', aiGuide, P('ai.png'), style, '4K'], { BG: '#86bfcb', NOTE: notes[dir] ?? '' });
+  const ai = run(['_tools/atlas-ai-whole.mjs', aiGuide, P('ai.png'), style, '4K'], { BG: '#86bfcb', NOTE: notes[dir] ?? '', ...(shore ? {} : { NOSHIPS: '1' }) });
   if (!ai.ok || !fs.existsSync(P('ai.png'))) return { ok: false, fails: 99, note: 'painting failed' };
   if (shore) {
     if (fs.existsSync(P('guide.png.coast.json'))) fs.copyFileSync(P('guide.png.coast.json'), P('ai.png.coast.json'));
-    if (!run(['_tools/atlas-shore.mjs', P('ai.png'), String(S), String(W), String(N), String(E), '18', seeds, '0', P('final.png')], sEnv).ok) return { ok: false, fails: 99, note: 'final cut failed' };
+    if (!run(['_tools/atlas-shore.mjs', P('ai.png'), String(S), String(W), String(N), String(E), '18', seeds, '0', P('final.png')], { ...sEnv, SEA_COLOUR: '1' }).ok) return { ok: false, fails: 99, note: 'final cut failed' };
     run(['_tools/atlas-piers.mjs', 'unwater', P('final.png'), P('guide.png'), String(S), String(W), String(N), String(E)]);
   } else fs.copyFileSync(P('ai.png'), P('final.png'));
   const ref = path.join(ROOT, '_data', 'style-refs', `${style}.json`), refArg = fs.existsSync(ref) ? ref : path.join(ROOT, '_data', 'style-refs', '_sd-v7.json');
