@@ -59,6 +59,7 @@ export function styleFor(p: Pt): StyleId {
   if (near(p, 49.9, -97.14, 230) || near(p, 48.38, -89.25, 230)) return 'nordic';  // Winnipeg and Thunder Bay
   if (near(p, 61.2, -149.9, 70) && c === 'US') return 'oblivion';      // Anchorage
   if (inPoly(p, CORRIDOR)) return 'imperial';                        // Colorado to Calgary and Edmonton, between Montana and Idaho
+  if (c === 'CD' && p.lng > 14.6 && inPoly(p, WEST_AFRICA_COAST)) return 'orcish';  // Kinshasa: the Orsimer lands come over from the east (Brazzaville across the river stays Argonian, with the rest of the west coast)
   if (inPoly(p, WEST_AFRICA_COAST) && any(c, ['AO', 'CD', 'CG', 'GA', 'GQ', 'CM', 'ST'])) return 'argonian'; // Luanda, Kinshasa, Douala
   if (inPoly(p, BANGKOK_VIENTIANE) && any(c, ['TH', 'LA'])) return 'argonian'; // Bangkok up the river to Vientiane
   if (c === 'SG') return 'oblivion';
