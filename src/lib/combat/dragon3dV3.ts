@@ -9,11 +9,11 @@ export const REST3: Pose3 = { yaw: 0, pitch: 0.15, roll: 0, flap: -0.85, flap2: 
 // ---- where the joints are (read from plots of the model: _tools/glb-plot.mjs) ----
 const SH = { x: 0.08, y: 0.09, z: 0.1 };          // the shoulder: where the arm leaves the chest
 const NECK = { y: 0.03, z: 0.18 };                 // the neck turns here (the base of the neck)
-const HEAD = { z: 0.3, y: 0.15 };                  // the jaw hinge
+const HEAD = { z: 0.3, y: 0.165 };                  // the jaw hinge
 const TAILBASE = { z: -0.04, y: -0.1 };            // where the tail leaves the body
 const HIP = { x: 0.065, y: -0.21, z: 0.05 }, KNEE = { y: -0.31 }, ANKLE = { y: -0.39 };
 const sm = (a: number, b: number, v: number): number => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
-const mouthY = (z: number): number => 0.155 - 0.12 * (z - 0.3);   // (the line of the mouth along the head, seen from the side)
+const mouthY = (z: number): number => 0.145 - 0.4 * (z - 0.37);   // (the line of the mouth along the head, seen from the side)
 interface Parts { T: THREE; renderer: import('three').WebGLRenderer; scene: import('three').Scene; camera: import('three').PerspectiveCamera; root: import('three').Group; model: import('three').Object3D; base: number; meshes: { m: import('three').Mesh; orig: Float32Array; w: Float32Array }[]; SIZE: number }
 let parts: Parts | null = null, loading = false, failed = false;
 const SIZE = 896;
@@ -45,8 +45,8 @@ export async function loadDragon3(): Promise<void> {
     renderer.outputColorSpace = T.SRGBColorSpace; renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.6;
     const scene = new T.Scene(), camera = new T.PerspectiveCamera(30, 1, 0.1, 100); camera.position.set(0, 0, 8.2);
     { const FLc = ((globalThis as unknown as { __d3flags?: Record<string, string> }).__d3flags) ?? {}; if (FLc.camz) camera.position.set(Number(FLc.camx ?? 0), Number(FLc.camy ?? 0), Number(FLc.camz)); }   // (development: a close-up camera)
-    scene.add(new T.HemisphereLight(0xffe8d0, 0x6a5a78, 3.4));
-    const sun = new T.DirectionalLight(0xfff0dd, 4.4); sun.position.set(-2, 3, 3); scene.add(sun);
+    scene.add(new T.HemisphereLight(0xffe8d0, 0x5a4a68, 2.7));
+    const sun = new T.DirectionalLight(0xfff0dd, 5.0); sun.position.set(-2, 3, 3); scene.add(sun);
     const rim = new T.DirectionalLight(0x9fb4ff, 1.4); rim.position.set(3, 1, -2); scene.add(rim);
     const root = new T.Group(); scene.add(root);
     const gltf = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}combat/dragon3d/dragon3.glb`);
@@ -69,8 +69,8 @@ export async function loadDragon3(): Promise<void> {
         c.deleteAttribute('normal'); const n = c.attributes.position.count, u = new Float32Array(n * 2); for (let i = 0; i < n; i++) { u[i * 2] = uv[0]; u[i * 2 + 1] = uv[1]; } c.setAttribute('uv', new T.BufferAttribute(u, 2)); add.push(c); kinds.push('bone');
       };
       // teeth: a row of long sharp teeth along the upper jaw (pointing down, their roots above the mouth line so they stay with the head) and the lower jaw (pointing up, their roots under the line so they swing with the jaw); two long curved fangs in front above; two claws on each foot
-      for (let k = 0; k < 7; k++) { const z = 0.335 + k * 0.026, y = mouthY(z), tall = k === 0 ? 1.7 : k === 1 ? 1.25 : 1; for (const sd of [-1, 1]) { const x = sd * (0.02 - k * 0.0016); cone(x, y + 0.014, z, 0.034 * tall, 0.0062, Math.PI, 0, bone); cone(x, y - 0.016, z + 0.01, 0.026 * (k === 0 ? 1.3 : 1), 0.0054, 0, 0, bone); } }
-      for (const sd of [-1, 1]) for (const fx of [-1, 0, 1]) cone(sd * (HIP.x + fx * 0.013), ANKLE.y - 0.05, 0.1 + fx * 0.002, 0.036, 0.0055, Math.PI * 0.62, 0, bone);
+      for (let k = 0; k < 12; k++) { const z = 0.352 + k * 0.0125, y = mouthY(z), hw = Math.max(0.006, 0.024 - (z - 0.352) * 0.1), big = k === 2 || k === 3 ? 1.25 : 1; for (const sd of [-1, 1]) { const x = sd * hw; cone(x, y + 0.014, z, 0.026 * big, 0.0034, Math.PI, 0, bone); cone(x, y - 0.016, z + 0.004, 0.021, 0.0031, 0, 0, bone); } }
+      for (const sd of [-1, 1]) for (const fx of [-1, 0, 1]) cone(sd * (HIP.x + fx * 0.013), -0.4, 0.1 + fx * 0.002, 0.03, 0.0048, Math.PI * 0.62, 0, bone);
       { const e = new T.SphereGeometry(0.026, 10, 8); e.scale(0.5, 0.5, 2.1); e.translate(0, mouthY(0.4) - 0.002, 0.4); e.deleteAttribute('normal'); const n = e.attributes.position.count, u = new Float32Array(n * 2); for (let i = 0; i < n; i++) { u[i * 2] = dark[0]; u[i * 2 + 1] = dark[1]; } e.setAttribute('uv', new T.BufferAttribute(u, 2)); add.push(e); kinds.push('dark'); }
       for (const a of add) for (const nm of Object.keys(a.attributes)) if (!['position', 'uv'].includes(nm)) a.deleteAttribute(nm);
       for (const nm of Object.keys(g.attributes)) if (!['position', 'uv'].includes(nm)) g.deleteAttribute(nm);
@@ -90,6 +90,7 @@ export async function loadDragon3(): Promise<void> {
           const sk = new T.CanvasTexture(cvt); sk.flipY = false; sk.colorSpace = T.SRGBColorSpace; sk.anisotropy = 4; sk.wrapS = sk.wrapT = T.RepeatWrapping; mat.map = sk;
         }
       }
+      if (!FL.noshade) mat.onBeforeCompile = (sh) => { sh.fragmentShader = sh.fragmentShader.replace('#include <lights_physical_fragment>', 'float fr = pow(1.0 - clamp(abs(dot(normalize(normal), normalize(vViewPosition))), 0.0, 1.0), 2.0); diffuseColor.rgb *= mix(1.0, 0.5, fr); diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * vec3(1.1, 0.88, 0.84), fr * 0.55);\n#include <lights_physical_fragment>'); };
       if (img && !FL.nobump) {
         const S2 = 256, sc = document.createElement('canvas'); sc.width = S2; sc.height = S2; const g3 = sc.getContext('2d');
         if (g3) {
@@ -108,16 +109,17 @@ export async function loadDragon3(): Promise<void> {
       const pos = g2.attributes.position, orig = Float32Array.from(pos.array as ArrayLike<number>), w = new Float32Array(pos.count * 8);
       for (let i = 0; i < pos.count; i++) { const wv = weightsOf(orig[i * 3], orig[i * 3 + 1], orig[i * 3 + 2]); for (let k = 0; k < 8; k++) w[i * 8 + k] = wv[k]; }
       // the legs came out flat (thin from the side): each leg is thickened in z about its own centre line, height by height
-      { const bins = new Map<string, [number, number]>(); const key = (i: number): string => `${orig[i * 3] >= 0 ? 1 : 0}|${Math.round(orig[i * 3 + 1] / 0.02)}`;
+      { for (let i = 0; i < pos.count; i++) if (w[i * 8 + 5] > 0.01 && orig[i * 3 + 1] < -0.31) orig[i * 3 + 1] = -0.31 + (orig[i * 3 + 1] + 0.31) * 0.8;   // (the shin and foot, a fifth shorter, before anything else is read from them)
+        const bins = new Map<string, [number, number]>(); const key = (i: number): string => `${orig[i * 3] >= 0 ? 1 : 0}|${Math.round(orig[i * 3 + 1] / 0.02)}`;
         for (let i = 0; i < pos.count; i++) if (w[i * 8 + 5] > 0.5) { const k = key(i), b = bins.get(k) ?? [0, 0]; b[0] += orig[i * 3 + 2]; b[1]++; bins.set(k, b); }
-        for (let i = 0; i < pos.count; i++) { const lw = w[i * 8 + 5] * sm(-0.25, -0.31, orig[i * 3 + 1]); if (lw < 0.01) continue;   // (only the shin and the foot: the thigh joins the belly) const b = bins.get(key(i)); if (!b || !b[1]) continue; const zc = b[0] / b[1]; orig[i * 3 + 2] = zc + (orig[i * 3 + 2] - zc) * (1 + 2.2 * lw);
+        for (let i = 0; i < pos.count; i++) { const lw = w[i * 8 + 5] * sm(-0.23, -0.29, orig[i * 3 + 1]); if (lw < 0.01) continue;   // (only the shin and the foot: the thigh joins the belly) const b = bins.get(key(i)); if (!b || !b[1]) continue; const zc = b[0] / b[1]; orig[i * 3 + 2] = zc + (orig[i * 3 + 2] - zc) * (1 + 3.1 * lw);
           // and a little rounder across, so it reads as a limb and not a plank
-          const xc = orig[i * 3] >= 0 ? HIP.x : -HIP.x; orig[i * 3] = xc + (orig[i * 3] - xc) * (1 + 0.15 * lw); } }
+          const xc = orig[i * 3] >= 0 ? HIP.x : -HIP.x; orig[i * 3] = xc + (orig[i * 3] - xc) * (1 + 0.28 * lw); } }
       if (!((globalThis as unknown as { __d3flags?: Record<string, string> }).__d3flags ?? {}).nooutline) outlined.push([m, g2]);
       meshes.push({ m, orig, w });
     });
     // the outline: a slightly fattened dark copy seen from behind (it shares the posed geometry buffer; added AFTER the walk over the meshes, or the walk would find it and add another)
-    for (const [m, g2] of outlined) { const ol = new T.Mesh(g2, new T.MeshBasicMaterial({ color: 0x120d0b, side: T.BackSide })); (ol.material as import('three').MeshBasicMaterial).onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', 'vec3 transformed = position + normalize(normal) * 0.006;'); }; ol.frustumCulled = false; m.add(ol); }
+    for (const [m, g2] of outlined) for (const [grow, op, col] of [[0.0075, 0.3, 0x2a1210], [0.0038, 0.92, 0x0c0606]] as [number, number, number][]) { const mt = new T.MeshBasicMaterial({ color: col, side: T.BackSide, transparent: true, opacity: op, depthWrite: false }); mt.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', `vec3 transformed = position + normalize(normal) * ${grow.toFixed(4)};`); }; const ol = new T.Mesh(g2, mt); ol.frustumCulled = false; m.add(ol); }
     const box = new T.Box3().setFromObject(gltf.scene), sz = box.getSize(new T.Vector3()), c = box.getCenter(new T.Vector3());
     gltf.scene.position.sub(c); const base = 2.2 / Math.max(sz.x, sz.y, sz.z); root.scale.setScalar(base); root.add(gltf.scene);
     parts = { T, renderer, scene, camera, root, model: gltf.scene, base, meshes, SIZE };

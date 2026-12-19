@@ -330,7 +330,7 @@ function draw3dNew(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, W: number, 
   const s = e.sky, t = time + e.id * 1.37, want = targetPose(e, g, t);
   const at = s.atkT ?? 0, hover = s.mode === 'hover';
   const jawWant = hover && s.atk === 'bite' ? Math.sin(Math.PI * Math.min(1, at / ATTACK.bite.total)) ** 0.6 : hover && s.atk === 'breath' ? seg(at / ATTACK.breath.total, 0.24, 0.34) * (1 - seg(at / ATTACK.breath.total, 0.85, 1)) : 0;
-  const w2: Pose3 = { ...REST3, ...want.pose, jaw: jawWant, legs: s.mode === 'swoop' ? 1 : hover ? (s.atk === 'tail' ? 0.15 : 0.3) : s.mode === 'circle' ? 0.5 : 0.7 };   // (feet tucked up in a swoop and in flight; let down a little when hovering)
+  const w2: Pose3 = { ...REST3, ...want.pose, jaw: jawWant, legs: s.mode === 'swoop' ? 1 : hover ? (s.atk === 'tail' ? 0.2 : 0.5) : s.mode === 'circle' ? 0.85 : 0.9 };   // (feet tucked up in a swoop and in flight; let down a little when hovering)
   let st = states2.get(e);
   if (!st) { st = { pose: { ...w2 }, at: time }; states2.set(e, st); }
   const dt = Math.min(0.1, Math.max(0.001, time - st.at)); st.at = time;

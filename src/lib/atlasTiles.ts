@@ -9,7 +9,7 @@ const BASE = `${import.meta.env.BASE_URL}atlas/`;
 /** The rendered neighbourhoods (their tiles and meta.json) are kept in the public Supabase bucket "gazetteer", not in the app: one folder for each, named by its dir. */
 const STORE = import.meta.env.VITE_SUPABASE_URL ? `${import.meta.env.VITE_SUPABASE_URL}/storage/v1/object/public/gazetteer/` : `${BASE}tiles/`;
 /** The city-map level (counting the first one the city map opens at as 1) at which a neighbourhood's picture shows and the map is held north-up: the second. */
-export const GAZETTEER_ZOOM = 14;
+export const GAZETTEER_ZOOM = 13;   // (the picture shows from the very first level the large map brings you down to)
 /** Changes whenever pictures or lists in the bucket are replaced under the same names (a phone or the CDN would keep showing the old ones for an hour or more otherwise). */
 const ART_V = '20261217b';
 
@@ -66,16 +66,17 @@ export function createTileLayer(map: google.maps.Map, metasIn: Meta[]): TileLaye
       getTile(coord: google.maps.Point, zoom: number, doc: Document): Element {
         const el = doc.createElement('div'); el.style.cssText = 'width:256px;height:256px;overflow:hidden;position:relative;pointer-events:none';
         if (zoom < GAZETTEER_ZOOM) return el;   // (at the farther levels of the city map the plat shows: the picture comes in at the second)
-        // one level farther out than the picture was cut for (the picture shows one level sooner): each tile is made of the four tiles of the level below it, at half size
+        // farther out than the picture was cut for (it shows from two levels sooner): each tile is made of the tiles of the lowest level cut, 2x2 of them one level out, 4x4 two levels out, each at a fraction of the size
         const lowest = Math.min(...Object.keys(meta.tiles).map(Number));
         if (zoom < lowest) {
-          const bx = meta.tiles[zoom + 1];
-          if (zoom !== lowest - 1 || !bx) return el;
-          for (let dy = 0; dy < 2; dy++) for (let dx = 0; dx < 2; dx++) {
-            const cx = coord.x * 2 + dx, cy = coord.y * 2 + dy;
+          const n = lowest - zoom, bx = meta.tiles[lowest];
+          if (n > 2 || !bx) return el;
+          const k = 2 ** n, px = 256 / k;
+          for (let dy = 0; dy < k; dy++) for (let dx = 0; dx < k; dx++) {
+            const cx = coord.x * k + dx, cy = coord.y * k + dy;
             if (cx < bx[0] || cx > bx[2] || cy < bx[1] || cy > bx[3]) continue;
-            const q = doc.createElement('img'); q.src = `${STORE}${meta.dir}/${zoom + 1}/${cx}/${cy}.webp?v=${ART_V}`; q.decoding = 'async'; q.draggable = false;
-            q.style.cssText = `position:absolute;left:${dx * 128}px;top:${dy * 128}px;width:128px;height:128px;max-width:none`; q.onerror = () => { q.style.display = 'none'; };
+            const q = doc.createElement('img'); q.src = `${STORE}${meta.dir}/${lowest}/${cx}/${cy}.webp?v=${ART_V}`; q.decoding = 'async'; q.draggable = false;
+            q.style.cssText = `position:absolute;left:${dx * px}px;top:${dy * px}px;width:${px}px;height:${px}px;max-width:none`; q.onerror = () => { q.style.display = 'none'; };
             el.appendChild(q);
           }
           return el;
