@@ -43,12 +43,53 @@ async function ask(query) {
   return null;
 }
 
+/** A ring (list of {lat, lon}) clipped to the area (Sutherland-Hodgman, one side at a time); returns a closed ring, or [] if nothing of it lies in the area. */
+function clipRing(ring, S, W, N, E) {
+  let pts = ring.slice(0, -1);
+  const edges = [[(p) => p.lat >= S, (p, q) => { const t = (S - p.lat) / (q.lat - p.lat); return { lat: S, lon: p.lon + (q.lon - p.lon) * t }; }],
+    [(p) => p.lat <= N, (p, q) => { const t = (N - p.lat) / (q.lat - p.lat); return { lat: N, lon: p.lon + (q.lon - p.lon) * t }; }],
+    [(p) => p.lon >= W, (p, q) => { const t = (W - p.lon) / (q.lon - p.lon); return { lat: p.lat + (q.lat - p.lat) * t, lon: W }; }],
+    [(p) => p.lon <= E, (p, q) => { const t = (E - p.lon) / (q.lon - p.lon); return { lat: p.lat + (q.lat - p.lat) * t, lon: E }; }]];
+  for (const [inside, cut] of edges) {
+    const next = [];
+    for (let i = 0; i < pts.length; i++) {
+      const p = pts[i], q = pts[(i + 1) % pts.length], pi = inside(p), qi = inside(q);
+      if (pi) next.push(p);
+      if (pi !== qi) next.push(cut(p, q));
+    }
+    pts = next; if (!pts.length) return [];
+  }
+  return pts.length >= 3 ? [...pts, pts[0]] : [];
+}
+/** Joins pieces of an outline (lists of {lat, lon}) end to end into closed rings. A piece that cannot be joined into a ring is left out (an open piece drawn as a shape is only a chord). */
+function joinRings(pieces) {
+  const same = (p, q) => Math.abs(p.lat - q.lat) < 2e-7 && Math.abs(p.lon - q.lon) < 2e-7;
+  const left = pieces.map((g) => g.slice()), rings = [];
+  while (left.length) {
+    let cur = left.pop(), grew = true;
+    while (grew && !same(cur[0], cur[cur.length - 1])) {
+      grew = false;
+      for (let i = 0; i < left.length; i++) {
+        const g = left[i], head = cur[0], tail = cur[cur.length - 1];
+        if (same(tail, g[0])) { cur = cur.concat(g.slice(1)); }
+        else if (same(tail, g[g.length - 1])) { cur = cur.concat(g.slice().reverse().slice(1)); }
+        else if (same(head, g[g.length - 1])) { cur = g.concat(cur.slice(1)); }
+        else if (same(head, g[0])) { cur = g.slice().reverse().concat(cur.slice(1)); }
+        else continue;
+        left.splice(i, 1); grew = true; break;
+      }
+    }
+    if (cur.length >= 4 && same(cur[0], cur[cur.length - 1])) rings.push(cur);
+  }
+  return rings;
+}
 let tiles = 0, failed = 0;
 for (let lat = south; lat < north; lat += STEP) for (let lng = west; lng < east; lng += STEP) {
   const bb = `${lat},${lng},${Math.min(north, lat + STEP)},${Math.min(east, lng + STEP)}`;
-  const q = `[out:json][timeout:90];(way["building"](${bb});way["highway"~"^(motorway|trunk|primary|secondary|tertiary|residential|unclassified|living_street|pedestrian|service|track|path|footway|cycleway)(_link)?$"](${bb});way["landuse"](${bb});way["natural"~"^(water|wood|scrub|heath|bare_rock|grassland|beach|sand)$"](${bb});way["leisure"~"^(park|garden|pitch|golf_course|playground|nature_reserve|recreation_ground)$"](${bb});way["waterway"="riverbank"](${bb});relation["natural"="water"](${bb});relation["leisure"="park"](${bb}););out tags geom;`;
+  const q = `[out:json][timeout:90];(way["building"](${bb});way["highway"~"^(motorway|trunk|primary|secondary|tertiary|residential|unclassified|living_street|pedestrian|service|track|path|footway|cycleway)(_link)?$"](${bb});way["landuse"](${bb});way["natural"~"^(water|wood|scrub|heath|bare_rock|grassland|beach|sand)$"](${bb});way["leisure"~"^(park|garden|pitch|golf_course|playground|nature_reserve|recreation_ground)$"](${bb});way["waterway"="riverbank"](${bb}););out tags geom;(relation["natural"="water"](${bb});relation["leisure"="park"](${bb}););out geom;`;   // (the relations are asked for with their members: in the plain tags output a relation comes back with NONE, and every river, lake and park kept as a relation was dropped)
   const els = await ask(q);
   tiles++;
+  if (process.env.DEBUG_REL && els) { const c2 = {}; for (const e of els) c2[e.type] = (c2[e.type] ?? 0) + 1; console.log('elements', JSON.stringify(c2), 'relations:', els.filter((e) => e.type === 'relation').map((e) => e.id + ':' + (e.members ?? []).length + ':' + (e.members ?? []).filter((m) => m.geometry).length).join(' ')); }
   if (!els) { failed++; console.log('tile failed', bb); await sleep(4000); continue; }
   let nb = 0, nr = 0, na = 0;
   for (const el of els) {
@@ -63,7 +104,17 @@ for (let lat = south; lat < north; lat += STEP) for (let lng = west; lng < east;
     } else if (el.type === 'relation' && el.members) {
       const k = AREA(t) || (t.natural === 'water' ? 5 : t.leisure === 'park' ? 1 : 0);
       if (!k) continue;
-      for (const m of el.members) if (m.role === 'outer' && m.geometry && m.geometry.length >= 4) { out.areas.push([k, ...enc(m.geometry.slice(0, -1), out.o)]); na++; }
+      // A big river, lake or park is one relation whose outline comes in PIECES (many ways, end to end): the pieces are joined into whole rings first (drawn one by one they are chords and gaps, and a river came out as nothing, or as streets)
+      // (the tile query hands back a big relation CUT to the tile, so its pieces never close: it is asked for again on its own, whole, joined into rings, and the rings are clipped to the area)
+      let rings = joinRings(el.members.filter((m) => m.role === 'outer' && m.geometry && m.geometry.length >= 2).map((m) => m.geometry));
+      if (!rings.length || el.members.some((m) => m.role === 'outer' && !m.geometry)) {
+        const whole = await ask(`[out:json][timeout:90];relation(${el.id});out geom;`);
+        const rel = whole?.find((x) => x.type === 'relation');
+        if (rel?.members) rings = joinRings(rel.members.filter((m) => m.role === 'outer' && m.geometry && m.geometry.length >= 2).map((m) => m.geometry));
+        await sleep(1200);
+      }
+      if (process.env.DEBUG_REL) console.log('relation', el.id, t.name ?? t['waterway:name'] ?? '', 'members', el.members.length, 'rings', rings.length, 'sizes', rings.map((r) => r.length).join(','));
+      for (const ring of rings) { const clipped = clipRing(ring, south, west, north, east); if (clipped.length >= 4) { out.areas.push([k, ...enc(clipped.slice(0, -1), out.o)]); na++; } }
     }
   }
   console.log(`tile ${tiles} ${bb}: ${nb} buildings, ${nr} roads, ${na} areas`);

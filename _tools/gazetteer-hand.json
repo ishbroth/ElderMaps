@@ -32,5 +32,233 @@
    "dir": "us-ny-new-york-city-financial-district",
    "style": "imperial"
   }
+ ],
+ "us-ca-los-angeles": [
+  {
+   "id": "downtown",
+   "name": "Downtown Los Angeles",
+   "south": 34.03902,
+   "west": -118.26294,
+   "north": 34.05698,
+   "east": -118.24126,
+   "dir": "us-ca-los-angeles-downtown",
+   "style": "velothi"
+  }
+ ],
+ "us-ma-boston": [
+  {
+   "id": "downtown",
+   "name": "Downtown Boston",
+   "south": 42.35492,
+   "west": -71.06141,
+   "north": 42.37288,
+   "east": -71.0371,
+   "dir": "us-ma-boston-downtown",
+   "style": "breton"
+  }
+ ],
+ "us-dc-washington": [
+  {
+   "id": "downtown",
+   "name": "Downtown Washington",
+   "south": 38.88712,
+   "west": -77.04414,
+   "north": 38.90508,
+   "east": -77.02106,
+   "dir": "us-dc-washington-downtown",
+   "style": "imperial"
+  }
+ ],
+ "us-pa-pittsburgh": [
+  {
+   "id": "downtown",
+   "name": "Downtown Pittsburgh",
+   "south": 40.43262,
+   "west": -80.0184,
+   "north": 40.45058,
+   "east": -79.9948,
+   "dir": "us-pa-pittsburgh-downtown",
+   "style": "imperial"
+  }
+ ],
+ "us-pa-philadelphia": [
+  {
+   "id": "downtown",
+   "name": "Downtown Philadelphia",
+   "south": 39.94112,
+   "west": -75.15502,
+   "north": 39.95908,
+   "east": -75.13158,
+   "dir": "us-pa-philadelphia-downtown",
+   "style": "imperial"
+  }
+ ],
+ "us-oh-columbus": [
+  {
+   "id": "downtown",
+   "name": "Downtown Columbus",
+   "south": 39.95422,
+   "west": -83.01522,
+   "north": 39.97218,
+   "east": -82.99178,
+   "dir": "us-oh-columbus-downtown",
+   "style": "imperial"
+  }
+ ],
+ "us-tn-nashville": [
+  {
+   "id": "downtown",
+   "name": "Downtown Nashville",
+   "south": 36.15352,
+   "west": -86.78913,
+   "north": 36.17148,
+   "east": -86.76687,
+   "dir": "us-tn-nashville-downtown",
+   "style": "breton"
+  }
+ ],
+ "us-oh-cleveland": [
+  {
+   "id": "downtown",
+   "name": "Downtown Cleveland",
+   "south": 41.49552,
+   "west": -81.70454,
+   "north": 41.51348,
+   "east": -81.68056,
+   "dir": "us-oh-cleveland-downtown",
+   "style": "imperial"
+  }
+ ],
+ "us-oh-cincinnati": [
+  {
+   "id": "downtown",
+   "name": "Downtown Cincinnati",
+   "south": 39.08912,
+   "west": -84.52408,
+   "north": 39.10708,
+   "east": -84.50092,
+   "dir": "us-oh-cincinnati-downtown",
+   "style": "imperial"
+  }
+ ],
+ "us-tx-houston": [
+  {
+   "id": "downtown",
+   "name": "Downtown Houston",
+   "south": 29.74902,
+   "west": -95.37435,
+   "north": 29.76698,
+   "east": -95.35365,
+   "dir": "us-tx-houston-downtown",
+   "style": "argonian"
+  }
+ ],
+ "us-la-new-orleans": [
+  {
+   "id": "french-quarter",
+   "name": "French Quarter",
+   "south": 29.94952,
+   "west": -90.07517,
+   "north": 29.96748,
+   "east": -90.05443,
+   "dir": "us-la-new-orleans-french-quarter",
+   "style": "argonian"
+  }
+ ],
+ "us-co-denver": [
+  {
+   "id": "downtown",
+   "name": "Downtown Denver",
+   "south": 39.74102,
+   "west": -105.00868,
+   "north": 39.75898,
+   "east": -104.98532,
+   "dir": "us-co-denver-downtown",
+   "style": "imperial"
+  }
+ ],
+ "us-ut-salt-lake-city": [
+  {
+   "id": "downtown",
+   "name": "Downtown Salt Lake City",
+   "south": 40.76052,
+   "west": -111.90585,
+   "north": 40.77848,
+   "east": -111.88215,
+   "dir": "us-ut-salt-lake-city-downtown",
+   "style": "imperial"
+  }
+ ],
+ "us-ca-san-francisco": [
+  {
+   "id": "downtown",
+   "name": "Downtown San Francisco",
+   "south": 37.78392,
+   "west": -122.40574,
+   "north": 37.80188,
+   "east": -122.38301,
+   "dir": "us-ca-san-francisco-downtown",
+   "style": "imperial"
+  }
+ ],
+ "us-mi-detroit": [
+  {
+   "id": "downtown",
+   "name": "Downtown Detroit",
+   "south": 42.32162,
+   "west": -83.05805,
+   "north": 42.33958,
+   "east": -83.03375,
+   "dir": "us-mi-detroit-downtown",
+   "style": "imperial"
+  }
+ ],
+ "us-ga-atlanta": [
+  {
+   "id": "downtown",
+   "name": "Downtown Atlanta",
+   "south": 33.74702,
+   "west": -84.4008,
+   "north": 33.76498,
+   "east": -84.3792,
+   "dir": "us-ga-atlanta-downtown",
+   "style": "orcish"
+  }
+ ],
+ "pr-127-san-juan": [
+  {
+   "id": "downtown",
+   "name": "Downtown San Juan",
+   "south": 18.45551,
+   "west": -66.12847,
+   "north": 18.47348,
+   "east": -66.10953,
+   "dir": "pr-127-san-juan-downtown",
+   "style": "khajiit"
+  }
+ ],
+ "us-hi-honolulu": [
+  {
+   "id": "downtown",
+   "name": "Downtown Honolulu",
+   "south": 21.29796,
+   "west": -157.87453,
+   "north": 21.31592,
+   "east": -157.85524,
+   "dir": "us-hi-honolulu-downtown",
+   "style": "altmer"
+  }
+ ],
+ "us-mn-minneapolis": [
+  {
+   "id": "downtown",
+   "name": "Downtown Minneapolis",
+   "south": 44.97052,
+   "west": -93.2807,
+   "north": 44.98848,
+   "east": -93.2553,
+   "dir": "us-mn-minneapolis-downtown",
+   "style": "nordic"
+  }
  ]
 }

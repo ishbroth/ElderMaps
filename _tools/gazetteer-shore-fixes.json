@@ -1,0 +1,19 @@
+{
+ "us-wa-seattle:downtown": {
+  "seeds": "47.60250,-122.35400;47.60550,-122.35400;47.60850,-122.35400;47.61150,-122.35400;47.61300,-122.35400",
+  "coastW": 5,
+  "roadProxy": {
+   "name": "Alaskan Way",
+   "top": "W",
+   "bottom": "S"
+  },
+  "note": "Seattle: the shoreline runs diagonally (the north of the west edge is land) and OpenStreetMap draws only pieces of it round the piers: the sea wall (Alaskan Way) closes it"
+ },
+ "us-il-chicago:downtown": {
+  "sink": {
+   "edge": "E",
+   "meters": 120
+  },
+  "note": "Navy Pier sinks into the lake over its last 120 m before the cell edge"
+ }
+}

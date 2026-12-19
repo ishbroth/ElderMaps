@@ -39,6 +39,16 @@ export async function renderedDirs(metroId: string, hoods: Hood[]): Promise<Map<
   return out;
 }
 
+/** How the drawing of a neighbourhood is going: attempt 1 is the first try; attempt 2 or more means the first picture failed its checks and it is being drawn again (the renderer writes status/<folder>.json into the bucket at the start of each try). Null when there is no word. */
+export async function renderAttempt(metroId: string, hoodId: string): Promise<number | null> {
+  try {
+    const r = await fetch(`${STORE}status/${metroId}-${hoodId}.json?t=${Date.now()}`, { cache: 'no-store' });
+    if (!r.ok) return null;
+    const j = (await r.json()) as { attempt?: number };
+    return typeof j.attempt === 'number' && j.attempt >= 1 ? j.attempt : null;
+  } catch { return null; }
+}
+
 export async function tilesOfHoods(hoods: Hood[]): Promise<Meta[]> {
   const metas = await Promise.all(hoods.filter((h) => h.dir).map((h) => fetch(`${STORE}${h.dir}/meta.json?v=${ART_V}`).then((r) => (r.ok ? r.json() : null)).then((m) => (m ? ({ ...m, dir: h.dir } as Meta) : null)).catch(() => null)));
   return metas.filter((m): m is Meta => !!m);
@@ -46,7 +56,10 @@ export async function tilesOfHoods(hoods: Hood[]): Promise<Meta[]> {
 
 export interface TileLayer { detach(): void }
 
-export function createTileLayer(map: google.maps.Map, metas: Meta[]): TileLayer {
+export function createTileLayer(map: google.maps.Map, metasIn: Meta[]): TileLayer {
+  // (the neighbourhoods are laid smallest first, so a bigger picture (a downtown made larger than the rest, such as Chicago's) is on top of any neighbour it overlaps)
+  const area = (m: Meta): number => (m.bounds.north - m.bounds.south) * (m.bounds.east - m.bounds.west);
+  const metas = [...metasIn].sort((a, b) => area(a) - area(b));
   const types = metas.map((meta) => {
     const type: google.maps.MapType = {
       tileSize: new google.maps.Size(256, 256), maxZoom: 22, minZoom: 0, name: `gazetteer-${meta.dir}`, alt: '', projection: null, radius: 6378137,

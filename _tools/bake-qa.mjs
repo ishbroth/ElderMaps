@@ -42,7 +42,11 @@ async function statsOf(file) {
   for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) { const i = y * W + x; if (!land[i] || !land[i - 1] || !land[i + 1] || !land[i - W] || !land[i + W]) continue; lap += Math.abs(4 * lab[i * 3] - lab[(i - 1) * 3] - lab[(i + 1) * 3] - lab[(i - W) * 3] - lab[(i + W) * 3]); lc++; }
   for (let by = 0; by + BS <= H; by += BS) for (let bx = 0; bx + BS <= W; bx += BS) {
     let all = true, s = 0, ss = 0; for (let y = by; y < by + BS && all; y++) for (let x = bx; x < bx + BS; x++) { const i = y * W + x; if (!land[i]) { all = false; break; } s += lab[i * 3]; ss += lab[i * 3] ** 2; }
-    if (!all) continue; blocks++; const v = ss / (BS * BS) - (s / (BS * BS)) ** 2; if (v < 6) flat++;
+    if (!all) continue;
+    // (a flat block of WATER is a river or a pool, not a blank roof: it is not counted)
+    let bl = 0, rr = 0; for (let y = by; y < by + BS; y += 3) for (let x = bx; x < bx + BS; x += 3) { const o = (y * W + x) * 4; bl += data[o + 2]; rr += data[o]; }
+    if (bl > rr + 9 * 16) continue;
+    blocks++; const v = ss / (BS * BS) - (s / (BS * BS)) ** 2; if (v < 6) flat++;
   }
   return { landShare: +(cnt / n).toFixed(3), L: +mL.toFixed(2), Lsd: +Math.sqrt(sLL / cnt - mL * mL).toFixed(2), a: +ma.toFixed(2), asd: +Math.sqrt(saa / cnt - ma * ma).toFixed(2), b: +mb.toFixed(2), bsd: +Math.sqrt(sbb / cnt - mb * mb).toFixed(2), chroma: +(sC / cnt).toFixed(2), green: +(green / cnt).toFixed(3), detail: +(lap / Math.max(1, lc)).toFixed(2), flat: +(flat / Math.max(1, blocks)).toFixed(3) };
 }

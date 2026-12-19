@@ -51,7 +51,7 @@ import FaceIdOffer from './FaceIdOffer';
 import RatePrompt from './RatePrompt';
 import DragonCount from './DragonCount';
 import { createWorldLayer, hasWorld, worldHold, zonesOf } from './lib/worldLayer';
-import { GAZETTEER_ZOOM, createTileLayer, hoodAt, hoodKey, hoodsOf, renderedDirs, tilesOfHoods, type Hood } from './lib/atlasTiles';
+import { GAZETTEER_ZOOM, createTileLayer, hoodAt, hoodKey, hoodsOf, renderAttempt, renderedDirs, tilesOfHoods, type Hood } from './lib/atlasTiles';
 import { enableNotifications, pushNotice } from './lib/notify';
 import { loadRecentTrips, pushRecentTrip } from './lib/recentTrips';
 import { createBuildingLayer, type BuildingLayer } from './lib/buildings';
@@ -1344,17 +1344,22 @@ export default function App() {
     const pending = hoodList.filter((h) => legendsOwned.has(hoodKey(m.id, h)) && !h.dir);
     if (!pending.length) return;
     let off = false, timer = 0;
-    const marks = new Map<string, HtmlMarkerHandle>();
+    const marks = new Map<string, HtmlMarkerHandle>(), tries = new Map<string, number>();   // (tries: which attempt each bar shows)
     const check = async () => {
       const dirs = await renderedDirs(m.id, pending);
       if (off) return;
       let done = false;
       for (const [id] of dirs) { marks.get(id)?.setMap(null); marks.delete(id); done = true; }
       for (const h of pending) {
-        if (dirs.has(h.id) || marks.has(h.id)) continue;
+        if (dirs.has(h.id)) continue;
+        // a picture that failed its checks is drawn again: the bar starts over and says so
+        const attempt = (await renderAttempt(m.id, h.id)) ?? 1;
+        if (off) return;
+        if (marks.has(h.id)) { if (attempt <= (tries.get(h.id) ?? 1)) continue; marks.get(h.id)?.setMap(null); marks.delete(h.id); }
+        tries.set(h.id, attempt);
         const el = document.createElement('div'); el.className = 'em-scribe';
         const bar = document.createElement('div'); bar.className = 'em-scribe-bar'; bar.appendChild(document.createElement('i'));
-        const label = document.createElement('span'); label.textContent = 'Scribing\u2026';
+        const label = document.createElement('span'); label.textContent = attempt > 1 ? 'Re-scribing\u2026' : 'Scribing\u2026';
         el.append(bar, label);
         const mk = createHtmlMarker({ position: { lat: (h.south + h.north) / 2, lng: (h.west + h.east) / 2 }, element: el, zIndex: 7 });
         mk.setMap(map); marks.set(h.id, mk);

@@ -2,7 +2,7 @@
 import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
-const [url, out, W = '1100', H = '800', WAIT = '12000'] = process.argv.slice(2);
+const [url, out, W = '1100', H = '800', WAIT = '12000', JS = ''] = process.argv.slice(2);
 const CH = 'C:/Program Files/Google/Chrome/Application/chrome.exe', port = 9733 + Math.floor(Math.random() * 40);
 const profile = path.join(process.env.TEMP, 'em-pageshot-' + port); fs.rmSync(profile, { recursive: true, force: true });
 const chrome = spawn(CH, ['--headless=new', '--disable-gpu', '--use-angle=swiftshader', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, 'about:blank'], { stdio: 'ignore' });
@@ -18,6 +18,7 @@ await send('Page.enable');
 await send('Emulation.setDeviceMetricsOverride', { width: Number(W), height: Number(H), deviceScaleFactor: 1, mobile: false });
 await send('Page.navigate', { url });
 await wait(Number(WAIT));
+if (JS) { await send('Runtime.evaluate', { expression: JS, awaitPromise: true }); await wait(2500); }
 const s = await send('Page.captureScreenshot', { format: 'png' });
 fs.writeFileSync(out, Buffer.from(s.data, 'base64'));
 console.log('wrote', out);

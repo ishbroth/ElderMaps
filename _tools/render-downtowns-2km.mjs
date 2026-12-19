@@ -13,6 +13,7 @@ const known = JSON.parse(fs.readFileSync(path.join(ROOT, '_tools', 'gazetteer-kn
 const MANUAL = { 'us-wa-seattle:downtown': 'W', 'us-il-chicago:downtown': 'E' };
 const notes = fs.existsSync(path.join(ROOT, '_tools', 'gazetteer-notes.json')) ? JSON.parse(fs.readFileSync(path.join(ROOT, '_tools', 'gazetteer-notes.json'), 'utf8')) : {};
 const handF = path.join(ROOT, '_tools', 'gazetteer-hand.json');
+const FIXES = fs.existsSync(path.join(ROOT, '_tools', 'gazetteer-shore-fixes.json')) ? JSON.parse(fs.readFileSync(path.join(ROOT, '_tools', 'gazetteer-shore-fixes.json'), 'utf8')) : {};   // (per cell: seeds set by hand, a thicker coast line, a road standing for a missing shoreline, a pier that sinks)
 const run = (args, env = {}) => { const r = spawnSync('node', args, { cwd: ROOT, env: { ...process.env, ...env }, encoding: 'utf8', maxBuffer: 1 << 28 }); return { ok: r.status === 0, out: ((r.stdout ?? '') + (r.stderr ?? '')).trim() }; };
 const only = process.argv.slice(2);
 const KM = 111.32;
@@ -38,7 +39,7 @@ for (const metro of metros) {
     const an = known[metro].find((a) => a.id === c.id) ?? known[metro][0];
     const shore = MANUAL[tag] ?? an?.shore ?? null, style = c.style ?? 'imperial';
     const [S, W, N, E] = [c.south, c.west, c.north, c.east];
-    const seeds = seedsFor(shore, S, W, N, E);
+    const fx = FIXES[tag] ?? {}, seeds = fx.seeds ?? seedsFor(shore, S, W, N, E), sEnv = fx.coastW ? { COAST_W: String(fx.coastW) } : {};
     console.log('==', dir, style, 'shore', shore ?? '-', [S, W, N, E].join(' '));
     const P = (n) => path.join(BK, `${dir}-${n}`);
     for (const f of ['ai.png', 'final.png', 'guide.png', 'guide-shore.png', 'guide-clean.png', 'pier-guide.png', 'guide.png.coast.json', 'guide.png.piers.json', 'ai.png.coast.json']) fs.rmSync(P(f), { force: true });   // (the old 1.25 km pieces of this folder are not reused)
@@ -57,10 +58,11 @@ for (const metro of metros) {
     // 3. sea, piers and ships (a shore cell), or the plain guide
     let aiGuide = P('guide.png');
     if (seeds) {
-      r = run(['_tools/atlas-shore.mjs', P('guide.png'), String(S), String(W), String(N), String(E), '18', seeds, '0', P('guide-shore.png')]);
+      if (fx.roadProxy) { run(['_tools/atlas-shore.mjs', P('guide.png'), String(S), String(W), String(N), String(E), '18', seeds, '0', P('guide-shore.png')], { MAX_SEA: '1' }); run(['_tools/shore-proxy.mjs', dir, String(S), String(W), String(N), String(E), fx.roadProxy.name, fx.roadProxy.top, fx.roadProxy.bottom]); }
+      r = run(['_tools/atlas-shore.mjs', P('guide.png'), String(S), String(W), String(N), String(E), '18', seeds, '0', P('guide-shore.png')], sEnv);
       if (!r.ok) { console.log('FAILED at the sea cut (nothing charged):', r.out.split('\n').slice(-2).join(' | ')); summary.push([dir, 'sea cut failed']); continue; }
       r = run(['_tools/atlas-piers.mjs', 'ring', P('guide.png'), String(S), String(W), String(N), String(E)]);
-      if (r.ok) { const pa = run(['_tools/atlas-pier-art.mjs', 'prep', dir, String(S), String(W), String(N), String(E)], { SEEDS: seeds }); if (pa.ok && fs.existsSync(P('pier-guide.png'))) aiGuide = P('pier-guide.png'); else aiGuide = P('guide-shore.png'); }
+      if (r.ok) { const pa = run(['_tools/atlas-pier-art.mjs', 'prep', dir, String(S), String(W), String(N), String(E)], { SEEDS: seeds, ...sEnv }); if (pa.ok && fs.existsSync(P('pier-guide.png'))) aiGuide = P('pier-guide.png'); else aiGuide = P('guide-shore.png'); }
       else aiGuide = P('guide-shore.png');
     }
     // 4-6. painting, cut, checks: at most two tries
@@ -71,9 +73,10 @@ for (const metro of metros) {
       if (!ai.ok || !fs.existsSync(P('ai.png'))) { console.log('painting failed', ai.out.slice(-150)); continue; }
       if (seeds) {
         if (fs.existsSync(P('guide.png.coast.json'))) fs.copyFileSync(P('guide.png.coast.json'), P('ai.png.coast.json'));
-        const cut = run(['_tools/atlas-shore.mjs', P('ai.png'), String(S), String(W), String(N), String(E), '18', seeds, '0', P('final.png')]);
+        const cut = run(['_tools/atlas-shore.mjs', P('ai.png'), String(S), String(W), String(N), String(E), '18', seeds, '0', P('final.png')], sEnv);
         if (!cut.ok) { console.log('final cut failed', cut.out.slice(-150)); continue; }
         run(['_tools/atlas-piers.mjs', 'unwater', P('final.png'), P('guide.png'), String(S), String(W), String(N), String(E)]);
+        if (fx.sink) run(['_tools/atlas-piers.mjs', 'sink', P('final.png'), P('guide.png'), String(S), String(W), String(N), String(E), fx.sink.edge, String(fx.sink.meters)]);   // (a pier the picture cuts off sinks into the water instead)
       } else fs.copyFileSync(P('ai.png'), P('final.png'));
       const qa = run(['_tools/bake-qa.mjs', 'qa', dir, P('final.png'), path.join(ROOT, '_data', 'style-refs', '_sd-v7.json'), String(S), String(W), String(N), String(E)]);
       // (the tone and greenery lines are for a style that has an approved reference: here only the structural checks count)

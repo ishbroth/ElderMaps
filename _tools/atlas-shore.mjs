@@ -26,7 +26,7 @@ for (let t = 0; !json && t < 6; t++) {
 if (!json) process.exit(1);
 const ways = json.elements.filter((e) => e.geometry);
 console.log('coastline ways', ways.length);
-const lines = ways.map((w) => `<polyline fill="none" stroke="#fff" stroke-width="3" stroke-linejoin="round" points="${w.geometry.map((p) => `${((wx(p.lon) - x0) / K).toFixed(1)},${((wy(p.lat) - y0) / K).toFixed(1)}`).join(' ')}"/>`).join('');
+const lines = ways.map((w) => `<polyline fill="none" stroke="#fff" stroke-width="${process.env.COAST_W || 3}" stroke-linejoin="round" points="${w.geometry.map((p) => `${((wx(p.lon) - x0) / K).toFixed(1)},${((wy(p.lat) - y0) / K).toFixed(1)}`).join(' ')}"/>`).join('');
 const coast = await sharp(Buffer.from(`<svg width="${mw}" height="${mh}" xmlns="http://www.w3.org/2000/svg"><rect width="${mw}" height="${mh}" fill="#000"/>${lines}</svg>`)).greyscale().raw().toBuffer();
 // a shore that runs up and down the picture with a gap in OpenStreetMap's line (a lagoon mouth): CLOSE_WEST=<fraction of the width to look in> joins the rows that have no shore to the shore above and below them
 if (process.env.CLOSE_WEST) {

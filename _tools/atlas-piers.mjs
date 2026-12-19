@@ -22,7 +22,28 @@ if (!fs.existsSync(cache)) {
 }
 const els = JSON.parse(fs.readFileSync(cache, 'utf8')).elements.filter((x) => x.geometry && x.geometry.length >= 2);
 console.log('piers and ships:', els.length);
-if (mode === 'unwater') {
+if (mode === 'sink') {
+  // node _tools/atlas-piers.mjs sink <final.png> <guide.png> S W N E <edge N|S|E|W> <meters>   the piers the cell's edge cuts off break up and sink into the water over the last <meters> before that edge (the final picture is rewritten)
+  const fin = a, edge = process.argv[9] ?? 'E', M = Number(process.argv[10] ?? 120), meta = await sharp(fin).metadata();
+  let svg2 = '';
+  for (const x of els) { if (x.tags?.historic === 'ship') continue; const g = x.geometry.map((p) => [wx(p.lon) - x0, wy(p.lat) - y0]); const cl = x.geometry.length >= 4 && x.geometry[0].lat === x.geometry[x.geometry.length - 1].lat && x.geometry[0].lon === x.geometry[x.geometry.length - 1].lon; svg2 += cl ? `<polygon points="${g.map((q) => q.join(',')).join(' ')}" fill="#fff" stroke="#fff" stroke-width="20"/>` : `<polyline points="${g.map((q) => q.join(',')).join(' ')}" fill="none" stroke="#fff" stroke-width="34"/>`; }
+  const pm = await sharp(Buffer.from(`<svg width="${meta.width}" height="${meta.height}" xmlns="http://www.w3.org/2000/svg"><rect width="100%" height="100%" fill="#000"/>${svg2}</svg>`)).greyscale().raw().toBuffer();
+  const raw = await sharp(fin).ensureAlpha().raw().toBuffer();
+  const pxM = M * 2, h2 = (x, y) => { let h = (x * 374761393 + y * 668265263) >>> 0; h = ((h ^ (h >>> 13)) * 1274126177) >>> 0; return (h & 0xffff) / 65535; };
+  const noise = (x, y) => { const cx = Math.floor(x / 14), cy = Math.floor(y / 14), fx = (x / 14) - cx, fy = (y / 14) - cy; const a1 = h2(cx, cy), b1 = h2(cx + 1, cy), c1 = h2(cx, cy + 1), d1 = h2(cx + 1, cy + 1); return (a1 * (1 - fx) + b1 * fx) * (1 - fy) + (c1 * (1 - fx) + d1 * fx) * fy; };
+  let n = 0;
+  for (let y = 0; y < meta.height; y++) for (let x = 0; x < meta.width; x++) {
+    const i = y * meta.width + x; if (pm[i] < 128) continue;
+    const dist = edge === 'E' ? meta.width - 1 - x : edge === 'W' ? x : edge === 'N' ? y : meta.height - 1 - y;
+    if (dist >= pxM) continue;
+    const t = dist / pxM, keep = Math.max(0, Math.min(1, (t - 0.8 * noise(x, y)) / 0.25));
+    const o = i * 4; raw[o + 3] = Math.round(raw[o + 3] * keep);
+    // (what is left of the deck going under is darker and wetter)
+    const wet = 1 - 0.35 * (1 - t); raw[o] = Math.round(raw[o] * wet); raw[o + 1] = Math.round(raw[o + 1] * wet); raw[o + 2] = Math.round(raw[o + 2] * Math.min(1, wet + 0.1)); n++;
+  }
+  await sharp(raw, { raw: { width: meta.width, height: meta.height, channels: 4 } }).png().toFile(fin + '.tmp.png'); fs.renameSync(fin + '.tmp.png', fin);
+  console.log('piers sunk over the last', M, 'm at the', edge, 'edge:', n, 'pixels');
+} else if (mode === 'unwater') {
   // node _tools/atlas-piers.mjs unwater <final.png> <guide.png> S W N E   (the final picture is rewritten)
   const fin = a, meta = await sharp(fin).metadata();
   const room = els.filter((x) => x.tags?.historic === 'ship').map((x) => {

@@ -105,6 +105,7 @@ const handFor = (id) => (hand[id] ?? []).filter((h) => h.dir);
 // The downtowns the owner has seen and approved are the cells painted at 1.25 km (_tools/gazetteer-known-downtowns.json, made by known-downtowns.mjs: where each is and which side its shore lies on).
 // The 2 km downtown cell of each KEEPS its shore edge (stretched out to the last pier tip), reaches 2 km inland from it, and is centred on the old cell along the shore. A downtown with no shore is centred on the old cell. Two cells less than 2.2 km apart become one downtown.
 const MANUAL_SHORE = { 'us-wa-seattle:downtown': 'W', 'us-il-chicago:downtown': 'E' };   // (where the old painting had no sea cut out to read it from: Seattle's bay lies to the west, Chicago's lake to the east)
+const CELL_OVERRIDES = (() => { const f = path.join(ROOT, '_tools', 'gazetteer-cell-overrides.json'); return fs.existsSync(f) ? JSON.parse(fs.readFileSync(f, 'utf8')) : {}; })();
 const knownDowntowns = (() => {
   const f = path.join(ROOT, '_tools', 'gazetteer-known-downtowns.json');
   if (!fs.existsSync(f)) return {};
@@ -155,6 +156,8 @@ for (const m0 of metros) {
     else if (an.shore === 'E') { const edge = an.east; let tip = edge; for (const p of pts) if (inLat(p) && p.lng > edge && p.lng < edge + reach / (KM * cx)) tip = Math.max(tip, p.lng); E2 = tip + 0.12 / (KM * cx); W2 = E2 - dLng; notes.push('shore E'); }
     else if (an.shore === 'N') { const edge = an.north; let tip = edge; for (const p of pts) if (inLng(p) && p.lat > edge && p.lat < edge + reach / KM) tip = Math.max(tip, p.lat); N2 = tip + 0.12 / KM; S2 = N2 - dLat; notes.push('shore N'); }
     else if (an.shore === 'S') { const edge = an.south; let tip = edge; for (const p of pts) if (inLng(p) && p.lat < edge && p.lat > edge - reach / KM) tip = Math.min(tip, p.lat); S2 = tip - 0.12 / KM; N2 = S2 + dLat; notes.push('shore S'); }
+    const ov = CELL_OVERRIDES[m.id + ':' + an.id];   // (a downtown made bigger or smaller than 2 km, set by hand: Chicago's, to hold the Willis Tower and the lake)
+    if (ov) { S2 = ov.south; N2 = ov.north; W2 = ov.west; E2 = ov.east; notes.push('override'); }
     const cell = { id: an.id, name: an.id === 'downtown' ? `Downtown ${m.name}` : an.name, south: +S2.toFixed(5), west: +W2.toFixed(5), north: +N2.toFixed(5), east: +E2.toFixed(5), style: home, shift: [+(((W2 + E2) / 2 - cLng) * KM * cx).toFixed(2), +(((S2 + N2) / 2 - cLat) * KM).toFixed(2)], fit: notes };
     cells.push(cell); painted.push({ ...cell });   // (a later cell is not made over it)
   }

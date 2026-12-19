@@ -18,6 +18,7 @@ import { concoctHouseName } from './lib/houseName';
 import { loadStyleMap, styleOfSpot } from './lib/styleMap';
 import { StairDefs, StairShell, UStairShell, doorLook, doorOutline, stairPal } from './StairArt';
 import { CELL, HALL_W, KX, KY, P, armsOf, doorsOf, type Rect } from './lib/houseLayout';
+import { BARE_WALLS } from './lib/stairWalls';
 
 const BASE = import.meta.env.BASE_URL;
 /** A pickaxe and a shovel, crossed: the sign of a place where a room can be dug out (the same one WastelandMaps uses). */
@@ -600,6 +601,27 @@ const hasIn = (v: VaultHome) => (lv: number, col: number, row: number, fc?: numb
   return true;
 };
 const spotIn = (rm: VaultRoom, item: string): { u: number; v: number } => { const p = rm.put?.[item]; if (p) return { u: p.u, v: p.v }; if (rm.type === 'hallway') return { u: 0.5, v: 0.5 }; return spotFor(rm, item); };
+/** Styles whose hallway floor has a striped border along each arm (Khajiit's woven rug): at a turn the two arms' stripes meet in a straight seam, so the corner square is covered with the floor's own plain colour. */
+const STRIPED_FLOOR = new Set(['khajiit']);
+const FLOOR_TINT = new Map<string, string | null>();
+/** The plain colour of the middle of a hallway picture's floor (read once from the picture itself); null until it has been read (done is called then). */
+function floorTint(src: string, at: [number, number], done: () => void): string | null {
+  if (FLOOR_TINT.has(src)) return FLOOR_TINT.get(src) ?? null;
+  FLOOR_TINT.set(src, null);
+  const im = new Image();
+  im.onload = () => {
+    try {
+      const cv = document.createElement('canvas'); cv.width = im.width; cv.height = im.height;
+      const g = cv.getContext('2d', { willReadFrequently: true }); if (!g) return;
+      g.drawImage(im, 0, 0);
+      const d = g.getImageData(Math.max(0, Math.round(at[0] - 30)), Math.max(0, Math.round(at[1] - 12)), 60, 24).data;   // (the middle of the floor: where the plain colour is)
+      let r = 0, gr = 0, b = 0, n = 0; for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200) { r += d[i]; gr += d[i + 1]; b += d[i + 2]; n++; }
+      if (n) { FLOOR_TINT.set(src, `rgb(${Math.round(r / n)},${Math.round(gr / n)},${Math.round(b / n)})`); done(); }
+    } catch { /* the picture cannot be read: the seam stays */ }
+  };
+  im.src = src;
+  return null;
+}
 interface DoorState { links: { side: 'L' | 'R'; pos: number; other: VaultRoom; free: boolean }[]; /** Every open doorway can be walked to from every other inside the room. */ joined: boolean }
 function doorState(v: VaultHome, rm: VaultRoom): DoorState {
   const has = hasIn(v), at = (c: number, r: number) => roomAt(v, rm.level, c, r);
@@ -676,6 +698,8 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, owns, septims, onBuySty
 
   const [mode, setMode] = useState<'layout' | 'mid' | 'close'>('layout');
   const [focus, setFocus] = useState<number | null>(null);
+  // the entrance hall shows a style only while its style list is open: shut, or another room chosen, it is back as it was
+  useEffect(() => { if (mode !== 'mid' || (focus !== null && vault.rooms[focus]?.type !== 'entry')) setEntryPick(null); }, [mode, focus]); // eslint-disable-line react-hooks/exhaustive-deps
   const [cell, setCell] = useState<{ col: number; row: number } | null>(null);
   const [placing, setPlacing] = useState<Placing | null>(null);
   const placingRef = useRef<Placing | null>(null);
@@ -1047,6 +1071,15 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, owns, septims, onBuySty
       const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
       const clipTo = (spans: [number, number][], lo: number, hi: number, start: number, len: number) => spans.map(([a, b]) => [Math.max(a, lo), Math.min(b, hi)] as [number, number]).filter(([a, b]) => b - a > 0.5).map(([a, b]) => [(a - start) / len, (b - start) / len] as [number, number]);
       { const fi = p.floorImg(`${key}${i}f`, L.poly); if (fi) out.push(fi); }
+      // a turn, a tee or a crossing in a style with a striped floor: the corner square gets the plain floor colour over the seam
+      if (horiz && vert && i === layers.length - 1 && STRIPED_FLOOR.has(rs)) {
+        const fl0 = floorOf(src), tint = floorTint(src, [(fl0.left[0] + fl0.right[0]) / 2, (fl0.left[1] + fl0.right[1]) / 2], () => setFeet((n) => n + 1));
+        if (tint) {
+          const sq = ([[cx - hw + 5, cy - hw + 5], [cx + hw - 5, cy - hw + 5], [cx + hw - 5, cy + hw - 5], [cx - hw + 5, cy + hw - 5]] as [number, number][]).map(([x, y]) => S(x, y));
+          const bx = Math.min(...sq.map((q) => q[0])) - 2, by = Math.min(...sq.map((q) => q[1])) - 2, bw = Math.max(...sq.map((q) => q[0])) - bx + 4, bh = Math.max(...sq.map((q) => q[1])) - by + 4;
+          out.push(<svg key={`${key}tint`} className="em-bldg-deco" style={{ left: bx, top: by, filter: "blur(1.6px)" }} width={bw} height={bh} viewBox={`${bx} ${by} ${bw} ${bh}`} aria-hidden="true"><polygon points={pts(sq)} fill={tint} /></svg>);
+        }
+      }
       let lw: [number, number][] = [], rw: [number, number][] = [];
       if (L.h) {
         rw = clipTo(hBack, x0, x1, rc.x, rc.w);
@@ -1078,11 +1111,10 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, owns, septims, onBuySty
       const g3 = STAIR_PIC.u, k3 = 1 / g3.s, [bx3, by3] = S(rc.x, rc.y);
       const topPic = <img key={key} className="em-bldg-img" src={`${BASE}house/${rs}/stair-${W_STYLES.has(rs) ? 'w' : 'u'}d-${tb ? 'back' : 'front'}.webp`} alt="" draggable={false}
         style={{ left: bx3 - g3.A[0], top: by3 - g3.A[1], transformOrigin: `${g3.A[0]}px ${g3.A[1]}px`, transform: `scale(${tm ? -k3 : k3}, ${k3})` }} />;
-      // the Nordic top picture that opens to the front is painted with ONE back wall (the upper-left; the upper-right when it is mirrored) and the other edge bare: the style's own wall is put there, behind the stairwell, so both back walls show like every other room
-      if (rs === 'nordic' && !tb) {
-        const hall = place(`${BASE}house/${rs}/hallway.webp`, { x: rc.x, y: rc.y, w: CELL, d: CELL }, false);
-        return <Fragment key={key}>{tm ? hall.leftImg(key + 'wl') : hall.rightImg(key + 'wr')}{topPic}</Fragment>;
-      }
+      // A painted picture often has only ONE back wall (see src/lib/stairWalls.ts, made by _tools/stair-wall-audit.mjs): on a bare edge the style's own wall is put, behind the stairwell, so both back walls always show like every other room
+      { const bare = BARE_WALLS[rs]?.[`${W_STYLES.has(rs) ? 'wd' : 'ud'}-${tb ? 'back' : 'front'}`];
+        const bl = !!bare && (tm ? bare.right : bare.left), br = !!bare && (tm ? bare.left : bare.right);   // (a mirrored picture has its walls the other way round)
+        if (bl || br) { const hall = place(`${BASE}house/${rs}/hallway.webp`, { x: rc.x, y: rc.y, w: CELL, d: CELL }, false); return <Fragment key={key}>{bl && hall.leftImg(key + 'wl')}{br && hall.rightImg(key + 'wr')}{topPic}</Fragment>; } }
       return topPic;
     }
     if (shape === 'u' && !climbing) {
@@ -1125,10 +1157,11 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, owns, septims, onBuySty
     const [ax, ay] = S(rc.x, rc.y);
     const pic = <img key={key} className="em-bldg-img" src={`${BASE}house/${rs}/stair-${name}-${back ? 'back' : 'front'}.webp`} alt="" draggable={false}
       style={{ left: ax - g.A[0], top: ay - g.A[1], transformOrigin: `${g.A[0]}px ${g.A[1]}px`, transform: `scale(${mirror ? -k : k}, ${k})` }} />;
-    // a "back" picture is painted open on the upper-left edge (the upper-right when it is turned about) and has no wall there: these styles show BOTH back walls like every other stairwell, so the style's own wall is put on that bare edge, behind the stairs
-    if (shape === 'u' && climbing && back && (rs === 'velothi' || rs === 'oblivion' || rs === 'orcish')) {
-      const hall = place(`${BASE}house/${rs}/hallway.webp`, { x: rc.x, y: rc.y, w: CELL, d: CELL }, false);
-      return <Fragment key={key}>{mirror ? hall.rightImg(key + 'wr') : hall.leftImg(key + 'wl')}{pic}</Fragment>;
+    // A painted bottom picture can have a bare back edge too (the "back" ones are painted open on the upper-left edge, the upper-right when turned about): the style's own wall is put there, behind the stairs
+    if (shape === 'u' && climbing) {
+      const bare = BARE_WALLS[rs]?.[`${W_STYLES.has(rs) ? 'w' : 'u'}-${back ? 'back' : 'front'}`];
+      const bl = !!bare && (mirror ? bare.right : bare.left), br = !!bare && (mirror ? bare.left : bare.right);
+      if (bl || br) { const hall = place(`${BASE}house/${rs}/hallway.webp`, { x: rc.x, y: rc.y, w: CELL, d: CELL }, false); return <Fragment key={key}>{bl && hall.leftImg(key + 'wl')}{br && hall.rightImg(key + 'wr')}{pic}</Fragment>; }
     }
     return pic;
   };
@@ -1155,7 +1188,8 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, owns, septims, onBuySty
     const type = r.type;
     const rc = arms[0];
     const parts: React.ReactElement[] = [];
-    const rs = r.style ?? homeStyle;
+    // (stepping through the styles the entrance hall can be changed to shows the hall in the style being looked at, as a room being placed shows in its style)
+    const rs = type === 'entry' && entryPick ? entryPick : r.style ?? homeStyle;
     if (type === 'stairs') {
       // a stairwell is drawn the way WastelandMaps draws one (a corridor with a flight of steps, a pit where it goes down), in this style's colours
       const pal = stairPal(rs), face = r.face ?? 'l', up = stairDir(vault, r) === 'down'; // (the rules call a flight to the floor above "down"; where it climbs, the steps are seen going up)
@@ -1615,6 +1649,14 @@ function seedHouse(now: number): VaultHome {
   take(applyFurnish(checkIn(v, now), 0, 'decon', now, undefined));
   const b = (type: RoomType, col: number, row: number, side?: Face) => take(applyBuild(checkIn(v, now), type, 0, col, row, now, 'down', 'straight', side));
   const { col: ec, row: er } = ENTRY_AT;
+  if (new URLSearchParams(window.location.search).get('seedhouse') === '10') {
+    // a room with a CORRIDOR stairwell built off each of its free sides (the back, the right and the front), to see which way each one is drawn
+    b('living', ec + 1, er);
+    take(applyBuild(checkIn(v, now), 'stairs', 0, ec + 1, er - 1, now, 'down', 'straight', 'f'));
+    take(applyBuild(checkIn(v, now), 'stairs', 0, ec + 2, er, now, 'down', 'straight', 'l'));
+    take(applyBuild(checkIn(v, now), 'stairs', 0, ec + 1, er + 1, now, 'down', 'straight', 'b'));
+    return v;
+  }
   if (new URLSearchParams(window.location.search).get('seedhouse') === '9') {
     // a spiral stairwell opening onto a room, with a BEDROOM behind its wall and another beside it (the doorways into the stairwell's own walls, from rooms)
     b('bedroom', ec + 1, er); b('bedroom', ec, er + 1); b('hallway', ec + 2, er); b('living', ec + 2, er + 1);
