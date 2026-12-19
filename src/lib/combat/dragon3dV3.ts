@@ -16,7 +16,7 @@ const sm = (a: number, b: number, v: number): number => { const t = Math.min(1, 
 const mouthY = (z: number): number => 0.155 - 0.12 * (z - 0.3);   // (the line of the mouth along the head, seen from the side)
 interface Parts { T: THREE; renderer: import('three').WebGLRenderer; scene: import('three').Scene; camera: import('three').PerspectiveCamera; root: import('three').Group; model: import('three').Object3D; base: number; meshes: { m: import('three').Mesh; orig: Float32Array; w: Float32Array }[]; SIZE: number }
 let parts: Parts | null = null, loading = false, failed = false;
-const SIZE = 640;
+const SIZE = 896;
 export const dragon3Ready = (): boolean => !!parts;
 export const dragon3Failed = (): boolean => failed;
 

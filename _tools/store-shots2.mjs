@@ -35,8 +35,8 @@ const cityScene = (tab, lat, lng, zoom) => async (b) => {
 const SCENES = {
   '01-dragonview-map': { url: '/?at=37.8,-121.2,6', look: 'vivid', run: async (b) => { await until(b, mapReady, 120000); await wait(7000); } },
   '02-parchment-map': { url: '/?at=48.5,10,5', look: 'oblivion', run: async (b) => { await until(b, mapReady, 120000); await wait(7000); } },
-  '03-city-view': { url: '/?legendtest=us-ca-san-diego', run: cityScene('PARCHMENT', 32.7157, -117.1611, 14) },
-  '04-gazetteer': { url: '/?legendtest=us-ca-san-diego', run: cityScene('GAZETTEER', 32.7163, -117.1665, 17) },
+  '03-city-view': { url: '/?legendtest=us-ca-san-diego', run: cityScene('PLAT', 32.7157, -117.1611, 15) },
+  '04-gazetteer': { url: '/?legendtest=us-ca-san-diego', run: cityScene('GAZETTEER', 32.7163, -117.1665, 16) },
   '05-navigation': { url: '/?at=37.775,-122.42,13', geo: [37.7749, -122.4194], run: async (b) => {
     await until(b, 'window.__travel', 120000); await wait(3000);
     await b.eval("window.__travel({id:'k:test:Ferry',kind:'landmark',real:'Ferry Building',name:'Ferry Building',province:'cyrodiil',lat:37.7955,lng:-122.3937,fame:5,note:'landmark'})"); await wait(12000);
@@ -46,14 +46,14 @@ const SCENES = {
     await furnishHall(b, vw, vh);
     await tap(b, vw * 0.93, vh * 0.25); await wait(3500);
     for (let i = 0; i < 4; i++) { const st = await b.eval("(document.querySelector('.em-stylebox')||{}).textContent||''"); if (/IMPERIAL/i.test(st)) break; await b.eval("(()=>{const bt=[...document.querySelectorAll('.em-bldg-menu button')].find(x=>x.textContent.trim()==='▲');if(bt)bt.click()})()"); await wait(1200); }
-    await b.eval("(()=>{const li=[...document.querySelectorAll('.em-bldg-menu li')].find(x=>/GREAT HALL/.test(x.textContent));const bt=li&&li.querySelector('button');if(bt)bt.click()})()"); await wait(4000); } },
-  '08-fight-dragon': { url: '/?combattest=crest&img=/_test-tall.png', run: async (b) => { await until(b, 'window.__game', 120000); await wait(4000); await b.eval(COMBAT_FLOW); await wait(4000); } },
+    await b.eval("(()=>{const bb=[...document.querySelectorAll('.em-bldg-menu b')].find(x=>x.textContent.trim()==='GREAT HALL');let p=bb;for(let i=0;i<4&&p;i++){const bt=p.querySelector&&p.querySelector('button');if(bt){bt.click();return 'ok'}p=p.parentElement}})()"); await wait(4500); } },
+  '08-fight-dragon': { url: '/?combattest=crest&img=/_test-tall.png', run: async (b) => { await until(b, 'window.__game', 120000); await wait(4000); for (let i = 0; i < 400; i++) { const ok = await b.eval("(()=>{const e=window.__game.enemies[0];return !!(e&&e.sky&&e.sky.mode==='hover'&&e.p>0.3&&e.p<0.8)})()"); if (ok === true) break; await wait(300); } await wait(2500); } },
   '09-fight-wilds': { url: '/?combattest=waterfall&img=/_nat.png', run: async (b) => { await until(b, 'window.__game', 120000); await until(b, "window.__game.enemies.some(e=>e.p>0.55&&e.state!=='dying')", 120000); await wait(1500); } },
   '10-forge': { url: '/?forgetest', run: async (b) => { await until(b, "document.querySelector('.em-shop')", 120000); await wait(5000); } },
   '11-inventory': { url: '/?at=37.8,-121.2,6', run: async (b) => {
-    await until(b, mapReady, 120000); await wait(4000); await clickText(b, 'button', 'INVENTORY'); await wait(2500);
+    await until(b, mapReady, 120000); await wait(4000); await clickText(b, 'button', 'INVENTORY'); await wait(11000);
     // the ledger of stores and the forge: below the account's own page, which is never shown
-    await b.eval("(()=>{const e=[...document.querySelectorAll('*')].find(x=>x.children.length===0&&/^LOOT$/.test((x.textContent||'').trim()));const t=document.querySelector('.em-ledger');if(e){const r=e.getBoundingClientRect();const sc=document.querySelector('.em-app')||document.scrollingElement;sc.scrollTop+=r.top-70}})()"); await wait(2500); } },
+    await b.eval("(()=>{const e=[...document.querySelectorAll('*')].find(x=>x.children.length===0&&/^LOOT$/.test((x.textContent||'').trim()));if(e){e.scrollIntoView({block:'start'});const sc=document.querySelector('.em-app')||document.scrollingElement;sc.scrollTop+=40}})()"); await wait(2500); } },
   '12-quests': { url: '/?at=37.8,-121.2,6', run: async (b) => { await until(b, mapReady, 120000); await wait(4000); await clickText(b, 'button', 'QUESTS'); await wait(2500); await b.eval("(()=>{const l=document.querySelector('.em-ledger');const sc=document.querySelector('.em-app')||document.scrollingElement;if(l)sc.scrollTop+=l.getBoundingClientRect().top-8})()"); await wait(2500); } },
 };
 
@@ -67,11 +67,12 @@ for (const fk of formatKeys.length ? formatKeys : Object.keys(FORMATS)) {
   await b.send('Emulation.setTouchEmulationEnabled', { enabled: true });
   for (const [name, s] of Object.entries(SCENES)) {
     if (only.length && !only.some((o) => name.includes(o))) continue;
-    const pre = `try{localStorage.setItem(${JSON.stringify(session.key)}, ${JSON.stringify(session.value)});localStorage.setItem('eldermaps:promo-wastelandmaps','1');localStorage.setItem('eldermaps:look','${s.look ?? 'vivid'}');${s.style ? `localStorage.setItem('eldermaps:housestyle','${s.style}');` : ''}}catch(e){}`;
+    const pre = `try{localStorage.setItem(${JSON.stringify(session.key)}, ${JSON.stringify(session.value)});localStorage.setItem('eldermaps:promo-wastelandmaps','1');localStorage.setItem('eldermaps:appbar',String(Date.now()));localStorage.setItem('eldermaps:look','${s.look ?? 'vivid'}');${s.style ? `localStorage.setItem('eldermaps:housestyle','${s.style}');` : ''}}catch(e){}`;
     const reg = await b.send('Page.addScriptToEvaluateOnNewDocument', { source: pre });
     if (s.geo) { await b.send('Browser.grantPermissions', { permissions: ['geolocation'], origin: 'http://localhost:5199' }); await b.send('Emulation.setGeolocationOverride', { latitude: s.geo[0], longitude: s.geo[1], accuracy: 10 }); }
     await b.go('http://localhost:5199' + s.url, 2500);
     try { await s.run(b, vw, vh); } catch (e) { console.log(fk, name, 'scene error:', String(e).slice(0, 120)); }
+    await b.eval(`(()=>{const w=document.createTreeWalker(document.body,NodeFilter.SHOW_TEXT);const n=[];while(w.nextNode())n.push(w.currentNode);for(const t of n){const v=t.nodeValue||'';if(/@|isaac|wiley|gmail/i.test(v))t.nodeValue='';else if(/Polaris|La Mesa|\\bCA \\d{5}/i.test(v))t.nodeValue='A hall in the realm'}for(const e of document.querySelectorAll('p,a,div,span,small')){const t=(e.children.length===0?e.textContent:'')||'';if(/^(OPENING THE FORGE|Delete my account|Privacy policy)/i.test(t.trim()))e.style.display='none'}})()`);
     const png = await b.send('Page.captureScreenshot', { format: 'png' });
     const buf = Buffer.from(png.data, 'base64'), meta = await sharp(buf).metadata();
     const file = path.join(dir, `${name}-${PW}x${PH}.png`);
