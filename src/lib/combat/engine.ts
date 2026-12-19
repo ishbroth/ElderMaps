@@ -718,7 +718,13 @@ export class Game {
     }
     this.spawnGap -= edt;
     const standing = this.enemies.filter((e) => e.state !== 'dying' && e.state !== 'leaving' && !e.boss).length;
-    if (this.toSpawn.length === 0 && this.order[0].length > 0 && standing < 3 && this.spawnGap <= 0) { const nx = this.order[0].shift() as { type: EnemyType; boss: boolean }; this.toSpawn.push(nx); }
+    // mammoths and giants are huge: never more than two of them standing at once (a third waits, and a lesser foe from the line goes first)
+    const isBig = (t: EnemyType): boolean => t.id === 'mammoth' || t.id === 'giant';
+    const bigStanding = this.enemies.filter((e) => e.state !== 'dying' && e.state !== 'leaving' && !e.boss && isBig(e.type)).length;
+    if (this.toSpawn.length === 0 && this.order[0].length > 0 && standing < 3 && this.spawnGap <= 0) {
+      const at = bigStanding >= 2 ? this.order[0].findIndex((q) => !isBig(q.type)) : 0;
+      if (at >= 0) { const nx = this.order[0].splice(at, 1)[0] as { type: EnemyType; boss: boolean }; this.toSpawn.push(nx); }
+    }
     if (this.toSpawn.length > 0 && this.spawnGap <= 0) {
       const next = this.toSpawn.shift() as { type: EnemyType; boss: boolean };
       this.spawn(next.type, next.boss);
