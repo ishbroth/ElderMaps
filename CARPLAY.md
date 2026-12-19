@@ -9,7 +9,7 @@ phone: the realm-styled map, the same icons for the places plotted near the rout
 the distance/time estimates are CarPlay's own (driving apps get those), the spoken directions come out of the car's speakers (the phone speaks them), and a place
 discovered along the way shows as a banner on the car's screen. Ending the trip on the car's screen ends it on the phone.
 
-The car's map is the web app itself in a "car" mode (`src/car/CarApp.tsx`, opened as `https://www.eldermaps.com/?car=1`), so it looks exactly like
+The car's map is the web app itself in a "car" mode (`src/car/CarApp.tsx`, opened as `https://eldermaps.com/?car=1`), so it looks exactly like
 the phone's and needs no second copy of the map code. It needs the phone's data connection.
 
 Nobody else sees any change: with no CarPlay car in range the phone's map is all there is. iOS only starts the car's scene when a car is connected, and on the web and on

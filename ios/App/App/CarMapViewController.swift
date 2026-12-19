@@ -5,7 +5,7 @@ import WebKit
 /// in a web view that fills the car's window. The web app pushes what to show (position, route, places) and this page just displays it; it takes no touches.
 final class CarMapViewController: UIViewController, WKNavigationDelegate {
     /// The web app, in car mode (see src/car/CarApp.tsx), loaded from the live site, so it looks exactly as the phone's does and needs no second copy in the app.
-    static let pageURL = URL(string: "https://www.eldermaps.com/?car=1")!
+    static let pageURL = URL(string: "https://eldermaps.com/?car=1")!
 
     private let web: WKWebView
     private var loaded = false

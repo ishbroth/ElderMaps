@@ -42,7 +42,7 @@ import java.util.TimeZone;
  * estimates over it. The map page is loaded from the live site, so it looks exactly like the phone's.
  */
 public class CarMapScreen extends Screen implements SurfaceCallback, CarHub.Screen {
-    private static final String PAGE = "https://www.eldermaps.com/?car=1";
+    private static final String PAGE = "https://eldermaps.com/?car=1";
 
     private final NavigationManager navigation;
     private VirtualDisplay display;
