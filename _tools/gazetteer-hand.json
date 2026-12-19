@@ -273,7 +273,18 @@
    "style": "redguard"
   }
  ],
- "us-wa-seattle": [],
+ "us-wa-seattle": [
+  {
+   "id": "downtown",
+   "name": "Downtown Seattle",
+   "south": 47.601,
+   "west": -122.352,
+   "north": 47.6225,
+   "east": -122.3285,
+   "dir": "us-wa-seattle-downtown",
+   "style": "telvanni"
+  }
+ ],
  "us-ak-anchorage": [
   {
    "id": "downtown",
