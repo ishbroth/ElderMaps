@@ -320,8 +320,8 @@ function draw3d(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, W: number, H: 
   return true;
 }
 
-/** The NEW sleek dragon is shown with ?dragon=new (or localStorage 'eldermaps:dragon' = 'new'); the old one stays the default and is untouched. ?dragon=old puts the old one back. */
-const useNew = (): boolean => { try { if (/[?&]dragon=old/.test(location.search)) { localStorage.removeItem('eldermaps:dragon'); return false; } if (/[?&]dragon=new/.test(location.search)) { localStorage.setItem('eldermaps:dragon', 'new'); return true; } return localStorage.getItem('eldermaps:dragon') === 'new'; } catch { return false; } };
+/** The NEW sleek dragon is the one in the game. ?dragon=old (kept in localStorage 'eldermaps:dragon') puts the old one back, ?dragon=new returns to the new one; the old dragon's code is untouched. */
+const useNew = (): boolean => { try { if (/[?&]dragon=old/.test(location.search)) { localStorage.setItem('eldermaps:dragon', 'old'); return false; } if (/[?&]dragon=new/.test(location.search)) { localStorage.removeItem('eldermaps:dragon'); return true; } return localStorage.getItem('eldermaps:dragon') !== 'old'; } catch { return true; } };
 const states2 = new WeakMap<object, { pose: Pose2; at: number }>();
 /** The new dragon, in the same flight and the same poses as the old one, plus the jaw (open on a bite and on the breath) and the hanging legs. */
 function draw3dNew(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, W: number, H: number, time: number): boolean {
