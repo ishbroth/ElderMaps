@@ -23,3 +23,6 @@ export const ROOFS = {
   oblivion: 'braziers with flames, spiked iron planters with thorny plants, hanging chains, glowing lava vents, iron grills, house banners, piles of ash, small cauldrons',
   dwarven: 'steam pipes and valves, brass chimneys with puffs of steam, pressure gauges, copper water tanks, gear-driven weather vanes, coal piles, laundry lines with leather aprons, workshop skylights',
 };
+
+// SHIP SCALE: in every painting. Real moored ships (from the guide) keep their size; every other boat is small.
+export const SHIP_SCALE = ' SHIP SCALE (very important): any boat or ship you add on a river or in a harbour that is NOT one of the ships drawn in the guide is a modest sailing vessel, at most about 60 metres long (about three city blocks), always far smaller than the towers of the bridges and than the large buildings beside the water; never one huge ship, never a ship beside, under or across a bridge; two or three small boats are better than one big ship.';

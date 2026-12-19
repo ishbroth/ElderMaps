@@ -1,13 +1,9 @@
 {
  "us-wa-seattle:downtown": {
-  "seeds": "47.60250,-122.35400;47.60550,-122.35400;47.60850,-122.35400;47.61150,-122.35400;47.61300,-122.35400",
+  "seeds": "47.6040,-122.3510",
+  "seaMode": "side",
   "coastW": 5,
-  "roadProxy": {
-   "name": "Alaskan Way",
-   "top": "W",
-   "bottom": "S"
-  },
-  "note": "Seattle: the shoreline runs diagonally (the north of the west edge is land) and OpenStreetMap draws only pieces of it round the piers: the sea wall (Alaskan Way) closes it"
+  "note": "Seattle (new 1.76 x 2.39 km cell): the sea is south-west of the shore, decided by the side of the coastline"
  },
  "us-il-chicago:downtown": {
   "sink": {

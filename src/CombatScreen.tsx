@@ -868,7 +868,7 @@ function drawEffect(ctx: CanvasRenderingContext2D, f: Effect, W: number, H: numb
 /** Where the wrist is (shares of the picture) and which way the forearm runs (degrees below straight right), for the one-handed pictures: the forearm is bent about the wrist so it runs more steeply down toward the bottom of the screen
  * (the sword and the hand stay as they are), instead of off to the side and cut at the edge of the picture. */
 const ARMS: Record<string, { x: number; y: number; a: number }> = {
-  steel1h: { x: 0.34, y: 0.655, a: 40 }, iron1h: { x: 0.375, y: 0.64, a: 37 }, gilded1h: { x: 0.47, y: 0.53, a: 50 }, night1h: { x: 0.41, y: 0.57, a: 41 },
+  steel1h: { x: 0.34, y: 0.655, a: 40 }, iron1h: { x: 0.375, y: 0.64, a: 37 }, gilded1h: { x: 0.47, y: 0.53, a: 50 },   // (night1h, the Ebony Mace, has its own art whose forearm runs off to the lower left: it is drawn as it is)
 };
 const ARM_TO = 76;                 // the forearm's new direction, degrees below straight right
 const bentCache = new Map<string, { cv: HTMLCanvasElement; hk: number } | null>();

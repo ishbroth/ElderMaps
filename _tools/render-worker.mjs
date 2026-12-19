@@ -58,6 +58,7 @@ function tryCell(dir, h, attempt, notes) {
     if (!run(['_tools/atlas-shore.mjs', P('ai.png'), String(S), String(W), String(N), String(E), '18', seeds, '0', P('final.png')], { ...sEnv, SEA_COLOUR: '1' }).ok) return { ok: false, fails: 99, note: 'final cut failed' };
     run(['_tools/atlas-piers.mjs', 'unwater', P('final.png'), P('guide.png'), String(S), String(W), String(N), String(E)]);
   } else fs.copyFileSync(P('ai.png'), P('final.png'));
+  { const sh = run(['_tools/ship-shrink.mjs', P('final.png'), P('guide.png'), String(S), String(W), String(N), String(E), P('final-shrunk.png')]); if (sh.ok && fs.existsSync(P('final-shrunk.png'))) { fs.copyFileSync(P('final-shrunk.png'), P('final.png')); fs.rmSync(P('final-shrunk.png'), { force: true }); } }
   const ref = path.join(ROOT, '_data', 'style-refs', `${style}.json`), refArg = fs.existsSync(ref) ? ref : path.join(ROOT, '_data', 'style-refs', '_sd-v7.json');
   const qa = run(['_tools/bake-qa.mjs', 'qa', dir, P('final.png'), refArg, String(S), String(W), String(N), String(E)]);
   const strict = fs.existsSync(ref);   // (tone and greenery count only against a style's own approved reference)

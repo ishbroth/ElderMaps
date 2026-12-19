@@ -47,5 +47,12 @@
   "west": -122.352,
   "east": -122.3285,
   "note": "Seattle (PREPARED, not yet painted): about 1.76 x 2.39 km, the Space Needle just inside the upper left, I-5 on the right, the Colman Dock ferry terminal at the south edge, just before Pioneer Square"
+ },
+ "us-pa-philadelphia:downtown": {
+  "south": 39.94112,
+  "north": 39.95908,
+  "west": -75.15502,
+  "east": -75.13158,
+  "note": "Philadelphia: the cell as first painted; repainted because a ship came out giant beside the bridge"
  }
 }

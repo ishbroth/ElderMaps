@@ -32,7 +32,7 @@ const summary = [];
 for (const metro of metros) {
   const hf = path.join(ROOT, '_data', 'hoods2', metro + '.json');
   if (!fs.existsSync(hf)) { console.log('no district file yet:', metro); continue; }
-  const cells = JSON.parse(fs.readFileSync(hf, 'utf8')).hoods.filter((h) => h.fit && Math.abs((h.north - h.south) * KM - 2) < 0.1);
+  const cells = JSON.parse(fs.readFileSync(hf, 'utf8')).hoods.filter((h) => h.fit && (h.north - h.south) * KM > 1.9 && (h.north - h.south) * KM < 2.7);
   for (const c of cells) {
     const dir = `${metro}-${c.id}`, tag = `${metro}:${c.id}`;
     if (dir === 'us-ca-san-diego-downtown') { console.log('San Diego is made by hand (its own run)'); continue; }
@@ -78,6 +78,7 @@ for (const metro of metros) {
         run(['_tools/atlas-piers.mjs', 'unwater', P('final.png'), P('guide.png'), String(S), String(W), String(N), String(E)]);
         if (fx.sink) run(['_tools/atlas-piers.mjs', 'sink', P('final.png'), P('guide.png'), String(S), String(W), String(N), String(E), fx.sink.edge, String(fx.sink.meters)]);   // (a pier the picture cuts off sinks into the water instead)
       } else fs.copyFileSync(P('ai.png'), P('final.png'));
+      { const sh = run(['_tools/ship-shrink.mjs', P('final.png'), P('guide.png'), String(S), String(W), String(N), String(E), P('final-shrunk.png')]); if (sh.ok && fs.existsSync(P('final-shrunk.png'))) { fs.copyFileSync(P('final-shrunk.png'), P('final.png')); fs.rmSync(P('final-shrunk.png'), { force: true }); const m = /(d+) ship(s) shrunk/.exec(sh.out); if (m && m[1] !== '0') console.log('  ships shrunk:', m[1]); } }
       const qa = run(['_tools/bake-qa.mjs', 'qa', dir, P('final.png'), path.join(ROOT, '_data', 'style-refs', '_sd-v7.json'), String(S), String(W), String(N), String(E)]);
       // (the tone and greenery lines are for a style that has an approved reference: here only the structural checks count)
       const fails = qa.out.split('\n').filter((l) => l.startsWith('FAIL') && !/tone|greenery/.test(l));

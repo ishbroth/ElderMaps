@@ -371,6 +371,7 @@ async function mapillary(lat: number, lng: number, headers: Headers): Promise<Ph
 /** The best freely licensed photo of a place, or null. Each source that fails or has nothing hands over to the next. */
 /** Cities whose automatic picture was not a good one: the photograph to use instead (a Commons file; all of them freely licensed). */
 const PHOTO_PICKS: Record<string, [string, number, number]> = {
+  'san jose': ['SJPan.jpg', 37.34, -121.89],
   paris: ['Front de Seine - Paris 15.jpg', 48.86, 2.35],
   'buenos aires': ['9 de julio (Buenos Aires).JPG', -34.6, -58.4],
   montevideo: ['The City (198895997) (cropped).jpg', -34.9, -56.19],

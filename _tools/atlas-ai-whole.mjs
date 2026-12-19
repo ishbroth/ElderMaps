@@ -5,7 +5,7 @@ import path from 'node:path';
 import sharp from 'sharp';
 import { TOWN } from './atlas-styles.mjs';
 import { VARIETY } from './atlas-variety.mjs';
-import { DETAIL, PIERS_SHIPS, ROOFS } from './atlas-detail.mjs';
+import { DETAIL, PIERS_SHIPS, ROOFS, SHIP_SCALE } from './atlas-detail.mjs';
 const ROOT = path.resolve(import.meta.dirname, '..');
 const env = Object.fromEntries(fs.readFileSync(path.join(ROOT, '.env.local'), 'utf8').split(/\r?\n/).filter((l) => l.includes('=') && !l.startsWith('#')).map((l) => [l.slice(0, l.indexOf('=')).trim(), l.slice(l.indexOf('=') + 1).trim()]));
 const KEY = process.env.GEMINI_API_KEY || env.GEMINI_API_KEY, model = process.env.GEMINI_MODEL || 'gemini-3-pro-image';
@@ -39,7 +39,7 @@ const waterText = ' WATER: wherever the guide shows water of any kind (sea, bay,
 const roofText = ROOFS[style] ? ` ROOFTOP LIFE: do not leave the roofs bare: on about a third of the flat roofs, terraces and rooftop yards paint small everyday details of this style, such as ${ROOFS[style]}, small and in keeping with the building, never covering the architecture.` : '';
 const noWater = ' NO INVENTED WATER BODIES: do not add a harbour, bay, lake, wharf, dock, pier, boat or ship, and do not let the edge or a corner of the picture turn into water, anywhere the guide shows none (a flat open square, a park or a highway is NOT water). Small ponds, park pools and canals between buildings are welcome.';
 const noShips = ' There is NO harbour, dock, pier, boat or ship anywhere in this picture: all of it is city.';
-const parts = [{ text: prompt + joinText + waterText + (process.env.NOSHIPS ? noShips : noWater) + ' ' + DETAIL + ' ' + (process.env.NOSHIPS ? '' : PIERS_SHIPS) + roofText }, { inlineData: { mimeType: 'image/png', data: guide.toString('base64') } }, ...refs.map((d) => ({ inlineData: { mimeType: 'image/png', data: d } })), ...neighParts];
+const parts = [{ text: prompt + joinText + waterText + (process.env.NOSHIPS ? noShips : noWater + SHIP_SCALE) + ' ' + DETAIL + ' ' + (process.env.NOSHIPS ? '' : PIERS_SHIPS + SHIP_SCALE) + roofText }, { inlineData: { mimeType: 'image/png', data: guide.toString('base64') } }, ...refs.map((d) => ({ inlineData: { mimeType: 'image/png', data: d } })), ...neighParts];
 const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${KEY}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ contents: [{ parts }], generationConfig: { responseModalities: ['IMAGE'], imageConfig: { aspectRatio: aspectOut, imageSize: size } } }) });
 const j = await r.json(), img = j.candidates?.[0]?.content?.parts?.find((p) => p.inlineData);
 if (!img) { console.log('no image', JSON.stringify(j).slice(0, 300)); process.exit(1); }

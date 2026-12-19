@@ -81,18 +81,7 @@
    "style": "imperial"
   }
  ],
- "us-pa-philadelphia": [
-  {
-   "id": "downtown",
-   "name": "Downtown Philadelphia",
-   "south": 39.94112,
-   "west": -75.15502,
-   "north": 39.95908,
-   "east": -75.13158,
-   "dir": "us-pa-philadelphia-downtown",
-   "style": "imperial"
-  }
- ],
+ "us-pa-philadelphia": [],
  "us-oh-columbus": [
   {
    "id": "downtown",
@@ -273,18 +262,7 @@
    "style": "redguard"
   }
  ],
- "us-wa-seattle": [
-  {
-   "id": "downtown",
-   "name": "Downtown Seattle",
-   "south": 47.60055,
-   "west": -122.35518,
-   "north": 47.61851,
-   "east": -122.32854,
-   "dir": "us-wa-seattle-downtown",
-   "style": "telvanni"
-  }
- ],
+ "us-wa-seattle": [],
  "us-ak-anchorage": [
   {
    "id": "downtown",

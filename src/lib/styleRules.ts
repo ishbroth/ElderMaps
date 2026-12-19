@@ -40,6 +40,9 @@ const WEST_AFRICA_COAST: [number, number][] = [[8.4, 5], [10, 5], [12, 2], [14, 
 /** The river country from Bangkok up to Vientiane. */
 const BANGKOK_VIENTIANE: [number, number][] = [[99.6, 12.8], [101.4, 12.6], [101.2, 15], [103.4, 16.6], [104.2, 18.3], [102.2, 18.6], [100.7, 17.2], [99.4, 15.2]];
 
+/** The Lower Mainland of British Columbia: Vancouver, Burnaby, Richmond, the North Shore, Surrey, Langley, Coquitlam, Maple Ridge (the water of the Strait of Georgia and Vancouver Island lie west of it). */
+const LOWER_MAINLAND: [number, number][] = [[-123.3, 49.0], [-122.45, 49.0], [-122.45, 49.42], [-123.3, 49.42]];
+
 /** The style of a place. */
 export function styleFor(p: Pt): StyleId {
   const { iso2: c, adm1: a } = p;
@@ -101,6 +104,8 @@ export function styleFor(p: Pt): StyleId {
     if (a === 'alaska') return p.lng > 100 ? 'oblivion' : p.lng < -148 && p.lat < 62 ? 'oblivion' : p.lng < -165 ? 'oblivion' : 'telvanni';
     if (a === 'hawaii') return 'altmer';
   }
+
+  if (c === 'CA' && inPoly(p, LOWER_MAINLAND)) return 'bosmer';       // Vancouver through Surrey and Langley (Vancouver Island, Victoria and the rest of British Columbia stay Telvanni)
 
   // ===== Canada
   if (c === 'CA') {
