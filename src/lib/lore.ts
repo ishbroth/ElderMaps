@@ -268,6 +268,8 @@ export const NAME_OVERRIDES: Record<string, string> = {
   'Saint Louis|*': 'Sanctum Lus',
   'Athens|*': 'Athenius',
   'Chicago|*': 'Chicagus',
+  'Guatemala City|*': 'Guar-Temala',
+  'Ciudad de Guatemala|*': 'Guar-Temala',
   'California|*': 'Califurnum',
   'Detroit|*': 'Carriage City',
   'Cleveland|*': 'Clevelum',
@@ -643,7 +645,9 @@ function geoTable(): Map<string, string> {
   const sea = (i: number): string => (SEAS[i] ? first(SEAS[i].name) : '');
   for (const [real, i] of [['pacific', 0], ['atlantic', 1], ['caribbean', 5]] as [string, number][]) if (sea(i)) g.set(real, sea(i));
   g.set('america', PROVINCES.cyrodiil.name); g.set('europe', PROVINCES.highrock.name);
-  for (const [k, v] of Object.entries(NAME_OVERRIDES)) if (k.endsWith('|*')) g.set(k.slice(0, -2).toLowerCase(), v);
+  // (not the cities whose names are also plain words: a phoenix is a bird, a reading is a reading, a mobile is a mobile)
+  const PLAIN = new Set(['phoenix', 'reading', 'mobile', 'riverside', 'springfield', 'green bay', 'worcester']);
+  for (const [k, v] of Object.entries(NAME_OVERRIDES)) if (k.endsWith('|*') && !PLAIN.has(k.slice(0, -2).toLowerCase())) g.set(k.slice(0, -2).toLowerCase(), v);
   GEO = g; return g;
 }
 export function geoWords(real: string, out: string, province: ProvinceId, at?: { lat: number; lng: number }): string {
@@ -655,7 +659,7 @@ export function geoWords(real: string, out: string, province: ProvinceId, at?: {
       const phrase = ws.slice(i, i + n).join(' ');
       const hit = table.get(phrase.toLowerCase().replace(/[,.]$/, ''));
       if (hit && phrase.toLowerCase() !== whole && /^[A-Z]/.test(phrase)) { res.push(hit); i += n; done = true; }
-      else if (i === 0 && n <= 2 && ws.length > n && /^[A-Z]/.test(phrase) && KNOWN_PLACES.has(phrase) && !NAME_OVERRIDES[phrase + '|*'] && real.startsWith(phrase + ' ')) {
+      else if (i === 0 && n <= 2 && ws.length > n && /^[A-Z]/.test(phrase) && KNOWN_PLACES.has(phrase) && !NAME_OVERRIDES[phrase + '|*'] && !['Phoenix', 'Reading', 'Mobile', 'Riverside'].includes(phrase) && real.startsWith(phrase + ' ')) {
         // a known city standing first in a longer name (Dallas Heritage Village): the city's own lore name
         const lore = loreNameCore(phrase, province, at);
         if (lore && lore !== phrase) { res.push(lore); i += n; done = true; }

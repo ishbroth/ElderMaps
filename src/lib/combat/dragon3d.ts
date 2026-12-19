@@ -342,7 +342,7 @@ function draw3dNew(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, W: number, 
   if (import.meta.env.DEV) { const f = (window as unknown as { __d3dForce?: Partial<Pose3> }).__d3dForce; if (f) Object.assign(cur, f); }
   poseDragon3(cur, time);
   const cv = renderDragon3(); if (!cv) return false;
-  const hgt = g.heightOf(e) * H, D = hgt * (s.mode === 'hover' || s.mode === 'swoop' ? 2.0 : 2.1) * (7.4 / 4.6), x = e.u * W, base = (e.v - e.lift) * H;
+  const hgt = g.heightOf(e) * H, D = hgt * (s.mode === 'hover' || s.mode === 'swoop' ? 2.0 : 2.1) * (8.2 / 4.6), x = e.u * W, base = (e.v - e.lift) * H;
   const [mu, mv] = mouthDragon3();
   let cy = base - hgt * 0.5;
   if (s.mode === 'hover' || s.mode === 'swoop') { const rawMouth = cy + (mv - 0.5) * D + 0.05 * D, lowest = H * 0.7; if (rawMouth > lowest) cy -= rawMouth - lowest; }
