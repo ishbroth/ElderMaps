@@ -144,6 +144,8 @@ function hearthSvg(sigilCity: string | undefined, sigilIso: string | undefined, 
     + '</svg>';
 }
 
+/** What a double click on an icon does on the large map (set by the app: it knows the map and the gates). */
+let pinDouble: ((s: Spot) => void) | null = null;
 function pinElement(spot: Spot, ink: string, seen: boolean, labelled: boolean, cleared: boolean, onPick: () => void): HTMLElement {
   const el = document.createElement('button');
   el.type = 'button';
@@ -162,6 +164,7 @@ function pinElement(spot: Spot, ink: string, seen: boolean, labelled: boolean, c
     el.appendChild(label);
   }
   el.addEventListener('click', (e) => { e.stopPropagation(); onPick(); });
+  el.addEventListener('dblclick', (e) => { e.stopPropagation(); e.preventDefault(); pinDouble?.(spot); });
   return el;
 }
 
@@ -1115,6 +1118,23 @@ export default function App() {
   };
 
 
+  /** Goes to a place from the large map: to the closest zoom of the large map over it (its card stays open); but a city or town whose gates are cleared goes down into the city map, centred on its downtown. */
+  const focusSpot = (spot: Spot) => {
+    const map = mapRef.current;
+    if (!map || !world || localRef.current) return;
+    if (spot.kind === 'crest' || spot.kind === 'town') {
+      const m = metroForSpot(world, spot);
+      if (m && (cleared.has(spot.id) || metroOpen(m))) { setSelected(null); void openFogged(m, { lat: m.lat, lng: m.lng }, 'card'); return; }
+    }
+    map.panTo({ lat: spot.lat, lng: spot.lng });
+    map.setZoom(MAX_ZOOM);
+  };
+  const focusRef = useRef(focusSpot); focusRef.current = focusSpot;
+  useEffect(() => { pinDouble = (sp) => focusRef.current(sp); return () => { pinDouble = null; }; }, []);
+  // (the name on a card: a tap on a phone or tablet, a double click on a computer; a tap that is also reported as a double click goes once)
+  const lastFocus = useRef(0);
+  const cardNameFocus = (sp: Spot, kind: 'tap' | 'double') => { const coarse = window.matchMedia?.('(pointer: coarse)').matches; if ((kind === 'tap') !== !!coarse) return; const t = Date.now(); if (t - lastFocus.current < 600) return; lastFocus.current = t; focusRef.current(sp); };
+
   /** With a Town Atlas, zooming in over its city (pinch, or the + button, at the closest the large map goes) goes down into the city's own map, and zooming out leaves it again: freely, both ways. */
   // (the newest of these, not the ones from when the map was set up: they know who is signed in and which atlases they own)
   const latestGate = useRef<{ open: typeof openFogged; isOpen: typeof metroOpen } | null>(null);
@@ -2014,7 +2034,7 @@ export default function App() {
             <div className="em-card-head">
               <div className="em-card-icon" dangerouslySetInnerHTML={{ __html: selected.kind === 'crest' ? crestSvg(selected.real, selected.iso2) : glyph(selected.pic ?? (selected.kind === 'landmark' ? glyphForCategory(selected.note) : selected.kind)) }} />
               <div className="em-card-titles">
-                <h2><span translate="no">{selected.name}</span></h2>
+                <h2 onClick={() => cardNameFocus(selected, 'tap')} onDoubleClick={() => cardNameFocus(selected, 'double')} style={{ cursor: 'pointer' }} title="Go to this place"><span translate="no">{selected.name}</span></h2>
                 <p className="em-card-kind">{selected.pic === 'hearth' && selected.id === account.home?.placeId ? (account.home?.hearthName || 'Hearthstile') : cardLine(province.id, world ? world.homeProvinceAt(selected.lat, selected.lng) : undefined)}</p>
               </div>
             </div>
