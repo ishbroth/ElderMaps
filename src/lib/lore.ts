@@ -303,6 +303,8 @@ export const NAME_OVERRIDES: Record<string, string> = {
   'New York|*': 'Olde Yorkum',
   'New York City|*': 'Olde Yorkum',
   'San Diego|*': 'Bal Diego',
+  'Ciudad Juárez|*': 'Gnaarez',
+  'Ciudad Juarez|*': 'Gnaarez',
 };
 
 /** Places that share a name with a great city but are not it (the other Columbus, Washington, Cleveland and Miami are ordinary towns), told apart by where they stand: the great city's own spot, and how near counts. */

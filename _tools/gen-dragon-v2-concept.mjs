@@ -1,0 +1,20 @@
+// Concept turnaround sheets for the NEW sleeker dragon (made from scratch: the old dragon's pictures are not used):
+//   node _tools/gen-dragon-v2-concept.mjs <n> [variant]       -> _data/dragon3d-v2/concept-<n>.png (the 2 x 2 sheet) and the four views cut out as view-<n>-front|side|back|three.png
+// One 2K image-model call each (about $0.13).
+import fs from 'node:fs';
+import path from 'node:path';
+import sharp from 'sharp';
+const ROOT = path.resolve(import.meta.dirname, '..'), OUT = path.join(ROOT, '_data', 'dragon3d-v2'); fs.mkdirSync(OUT, { recursive: true });
+const env = Object.fromEntries(fs.readFileSync(path.join(ROOT, '.env.local'), 'utf8').split(/\r?\n/).filter((l) => l.includes('=') && !l.startsWith('#')).map((l) => [l.slice(0, l.indexOf('=')).trim(), l.slice(l.indexOf('=') + 1).trim()]));
+const KEY = process.env.GEMINI_API_KEY || env.GEMINI_API_KEY, model = process.env.GEMINI_MODEL || 'gemini-3-pro-image';
+const [n = '1', variant = ''] = process.argv.slice(2);
+const DESIGN = `a SLEEK, lethal, athletic high-fantasy dragon (the build of a hunting raptor and a greyhound, not a bulky lizard): a powerful deep barrel CHEST with heavy pectoral muscle that TAPERS sharply to a narrow, lean waist and midsection; a long, supple, serpentine neck that curves in an S; a long, wedge-shaped, predatory head with swept-back horns, a heavy brow, a strong jaw lined with rows of sharp teeth, and glowing amber eyes; a spine of pointed dorsal spikes from the skull to the tail tip; layered overlapping scales with a visible texture, lighter ridged plates along the belly and throat; a very long, thin, muscular tail ending in a barbed spade blade. The WINGS are huge bat-like wings: a thick muscular arm bone, a long forearm, a clawed thumb and four very long finger-bones that fan out and carry a thin, taut, veined leather membrane with a scalloped trailing edge, spread wide. The HIND LEGS are half human and half bat: a thick muscular human-like thigh and a long shin with a visible knee, a digitigrade bird-like foot, and long hooked talons; the legs hang under the belly the way a person's do, not splayed out sideways. The colour: obsidian-black scales with dark crimson along the belly and the wing membranes, ember-orange glow in the cracks between the scales, bone-white horns, teeth and claws. Painted game-concept-art quality, very detailed, sharp focus.`;
+const prompt = `A character turnaround sheet in a 2 x 2 grid on a plain flat mid-grey background, the SAME dragon in all four cells, exactly the same design and proportions in every cell, no text, no labels, nothing else in the picture: ${DESIGN} Hovering in the air with the wings fully spread and the hind legs hanging, mouth closed. TOP-LEFT cell: seen exactly from the FRONT. TOP-RIGHT cell: seen exactly from its LEFT SIDE, head to the left. BOTTOM-LEFT cell: seen exactly from BEHIND. BOTTOM-RIGHT cell: a three-quarter view from the front-left, slightly from above. ${variant}`;
+const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${KEY}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseModalities: ['IMAGE'], imageConfig: { aspectRatio: '1:1', imageSize: '2K' } } }) });
+const j = await r.json(), img = j.candidates?.[0]?.content?.parts?.find((p) => p.inlineData);
+if (!img) { console.log('no image', JSON.stringify(j).slice(0, 300)); process.exit(1); }
+const buf = Buffer.from(img.inlineData.data, 'base64'), m = await sharp(buf).metadata();
+fs.writeFileSync(path.join(OUT, `concept-${n}.png`), buf);
+const w = Math.floor(m.width / 2), h = Math.floor(m.height / 2);
+for (const [i, name] of ['front', 'side', 'back', 'three'].entries()) await sharp(buf).extract({ left: (i % 2) * w, top: Math.floor(i / 2) * h, width: w, height: h }).png().toFile(path.join(OUT, `view-${n}-${name}.png`));
+console.log('wrote concept-' + n, m.width, 'x', m.height);

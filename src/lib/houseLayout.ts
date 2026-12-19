@@ -81,14 +81,15 @@ export interface DoorLink { side: 'L' | 'R'; pos: number; other: VaultRoom }
 export function doorsOf(room: VaultRoom, at: (col: number, row: number) => VaultRoom | undefined, has: Has): { doorsL: number[]; doorsR: number[]; /** Each doorway with the room it leads to. */ links: DoorLink[] } {
   // a hallway or a stairwell has no doorways: its ends are open to whatever joins them (a room cuts its own doorway in its own wall, in its own style)
   if (room.type === 'hallway') return { doorsL: [], doorsR: [], links: [] };
-  // a stairwell has doorways in its own walls (the two back walls, where a room lies behind them), like any room; the side it opens on has no wall, so no doorway
+  // a stairwell has a doorway in its own wall only on the side of the room it was built from (the room at its open end), when that is one of its two back walls
   const me = roomRect(room, has);
   const slots = roomDef(room.type).slots;
   const doorsL: number[] = [], doorsR: number[] = [], links: DoorLink[] = [];
   const rows = room.vertical ? Array.from({ length: slots }, (_, k) => room.row + k) : [room.row];
   for (const r2 of rows) {
     const left = at(room.col - 1, r2);
-    if (room.type === 'stairs') { const oc = openCell(room); if (oc && oc[0] === room.col - 1 && oc[1] === r2) continue; if (!left || left.type === 'stairs') continue; }
+    // a stairwell has a doorway only in the wall that faces the room it was built from (the room at its open end); the rooms built round it afterwards get none
+    if (room.type === 'stairs') { const oc = openCell(room); if (!(oc && oc[0] === room.col - 1 && oc[1] === r2)) continue; }
     if (!(left && (left.type !== 'stairs' || ((): boolean => { const oc = openCell(left); return !!oc && oc[0] === room.col && oc[1] === r2; })()))) continue;
     const l = roomRect(left, has);
     const pos = l.yc ?? (Math.max(me.y, l.y) + Math.min(me.y + me.d, l.y + l.d)) / 2;
@@ -97,7 +98,7 @@ export function doorsOf(room: VaultRoom, at: (col: number, row: number) => Vault
   const cols = room.vertical ? [room.col] : Array.from({ length: slots }, (_, k) => room.col + k);
   for (const c of cols) {
     const back = at(c, room.row - 1);
-    if (room.type === 'stairs') { const oc = openCell(room); if (oc && oc[0] === c && oc[1] === room.row - 1) continue; if (!back || back.type === 'stairs') continue; }
+    if (room.type === 'stairs') { const oc = openCell(room); if (!(oc && oc[0] === c && oc[1] === room.row - 1)) continue; }
     if (!back || (back.type === 'stairs' && !((): boolean => { const oc = openCell(back); return !!oc && oc[0] === c && oc[1] === room.row; })())) continue;
     const b2 = roomRect(back, has);
     const lo = Math.max(me.x, b2.x, c * CELL), hi = Math.min(me.x + me.w, b2.x + b2.w, (c + 1) * CELL);

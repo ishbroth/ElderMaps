@@ -91,7 +91,8 @@ const canPay = (bag: LootBag, loot: Record<string, number>): boolean => Object.e
 const REASONS: Record<string, string> = { no_home: 'Finish making your character first: the house stands in your home city.', stale: 'The house changed somewhere else: it has been reloaded.', loot: 'You do not have the loot for that.' };
 
 type Style = 'dwarven' | 'nordic' | 'imperial' | 'hlaalu' | 'redoran' | 'telvanni' | 'velothi' | 'breton' | 'argonian' | 'redguard' | 'altmer' | 'oblivion' | 'orcish' | 'khajiit' | 'bosmer';
-const STYLE_LIST: [Style, string][] = [['nordic', 'NORDIC'], ['imperial', 'IMPERIAL'], ['breton', 'BRETON'], ['hlaalu', 'HLAALU'], ['redoran', 'REDORAN'], ['telvanni', 'TELVANNI'], ['velothi', 'VELOTHI'], ['argonian', 'ARGONIAN'], ['redguard', 'REDGUARD'], ['altmer', 'ALTMER'], ['khajiit', 'KHAJIIT'], ['bosmer', 'BOSMER'], ['oblivion', 'OBLIVION'], ['orcish', 'ORCISH'], ['dwarven', 'DWEMER']];
+// (the order the styles come in as the picker steps through them: the same as the Holds selector on the map, with the Dwemer after the last of them)
+const STYLE_LIST: [Style, string][] = [['imperial', 'IMPERIAL'], ['nordic', 'NORDIC'], ['breton', 'BRETON'], ['redguard', 'REDGUARD'], ['orcish', 'ORCISH'], ['argonian', 'ARGONIAN'], ['khajiit', 'KHAJIIT'], ['bosmer', 'BOSMER'], ['altmer', 'ALTMER'], ['telvanni', 'TELVANNI'], ['velothi', 'VELOTHI'], ['hlaalu', 'HLAALU'], ['redoran', 'REDORAN'], ['oblivion', 'OBLIVION'], ['dwarven', 'DWEMER']];
 /** A picture that is not painted yet in a style shows the northern one in its place. */
 /**
  * Where the foot of a painted piece is in its picture: the middle of the base is a little above the lowest opaque row (the base is a diamond as seen from the corner: its middle is a quarter of the
@@ -356,11 +357,23 @@ export default function House({ account, onClose, local, vaultKey, title, vacati
   /** The styles the district's name is drawn from: the district's own and the land round it (both, when they differ). */
   const [districtStyle, setDistrictStyle] = useState<string | null>(null);
   const [level, setLevel] = useState(() => (typeof window !== 'undefined' ? Number(new URLSearchParams(window.location.search).get('level') || 0) || 0 : 0));
-  const [style, setStyle] = useState<Style>(() => {
-    const saved = (import.meta.env.DEV && new URLSearchParams(window.location.search).get('style')) || localStorage.getItem('eldermaps:housestyle');
-    return STYLE_LIST.some(([id]) => id === saved) ? (saved as Style) : 'nordic'; // the northern style to begin with
+  // The style new rooms are built in: the one the person last picked or built in (kept between visits); until they have picked one, the entrance hall's own style.
+  const [picked, setPicked] = useState<Style | null>(() => {
+    const saved = (import.meta.env.DEV && new URLSearchParams(window.location.search).get('style')) || localStorage.getItem('eldermaps:housestyle-last');
+    return STYLE_LIST.some(([id]) => id === saved) ? (saved as Style) : null;
   });
-  const chooseStyle = (s: Style) => { setStyle(s); try { localStorage.setItem('eldermaps:housestyle', s); } catch { /* fine */ } };
+  const entryStyle = (vault?.rooms.find((r) => r.type === 'entry')?.style ?? styles.home) as Style;
+  const style: Style = picked ?? (STYLE_LIST.some(([id]) => id === entryStyle) ? entryStyle : 'imperial');
+  const chooseStyle = (s: Style) => { setPicked(s); try { localStorage.setItem('eldermaps:housestyle-last', s); } catch { /* fine */ } };
+  // the entrance hall made over in another style: that is the style the person is now building in
+  // (told by the count of times it has been made over, so the first loading of the house, or of the styles, is not taken for one)
+  const lastEntryChanges = useRef<number | null>(null);
+  const entryChanges = vault?.entryChanges ?? 0;
+  useEffect(() => {
+    if (!vault) return;
+    if (lastEntryChanges.current !== null && entryChanges > lastEntryChanges.current && STYLE_LIST.some(([id]) => id === entryStyle)) chooseStyle(entryStyle);
+    lastEntryChanges.current = entryChanges;
+  }, [entryChanges, vault]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const call = useCallback(async (body: Record<string, unknown>): Promise<Answer> => {
     if (local) {
@@ -1063,8 +1076,14 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, owns, septims, onBuySty
       const handT = SPIRAL_TOP_BY_HAND[rs]?.[face];
       const tb = handT ? handT[0] === 'back' : topFace === 'l' || topFace === 'b', tm = handT ? handT[1] : topFace === 'b' || topFace === 'f';
       const g3 = STAIR_PIC.u, k3 = 1 / g3.s, [bx3, by3] = S(rc.x, rc.y);
-      return <img key={key} className="em-bldg-img" src={`${BASE}house/${rs}/stair-${W_STYLES.has(rs) ? 'w' : 'u'}d-${tb ? 'back' : 'front'}.webp`} alt="" draggable={false}
+      const topPic = <img key={key} className="em-bldg-img" src={`${BASE}house/${rs}/stair-${W_STYLES.has(rs) ? 'w' : 'u'}d-${tb ? 'back' : 'front'}.webp`} alt="" draggable={false}
         style={{ left: bx3 - g3.A[0], top: by3 - g3.A[1], transformOrigin: `${g3.A[0]}px ${g3.A[1]}px`, transform: `scale(${tm ? -k3 : k3}, ${k3})` }} />;
+      // the Nordic top picture that opens to the front is painted with ONE back wall (the upper-left; the upper-right when it is mirrored) and the other edge bare: the style's own wall is put there, behind the stairwell, so both back walls show like every other room
+      if (rs === 'nordic' && !tb) {
+        const hall = place(`${BASE}house/${rs}/hallway.webp`, { x: rc.x, y: rc.y, w: CELL, d: CELL }, false);
+        return <Fragment key={key}>{tm ? hall.leftImg(key + 'wl') : hall.rightImg(key + 'wr')}{topPic}</Fragment>;
+      }
+      return topPic;
     }
     if (shape === 'u' && !climbing) {
       // A U or W stairwell seen from the floor ABOVE. It is the very same stairwell as the one seen from below (the same camera), so its picture is made from that one: the floor above (the style's own floor, as in
@@ -1596,6 +1615,12 @@ function seedHouse(now: number): VaultHome {
   take(applyFurnish(checkIn(v, now), 0, 'decon', now, undefined));
   const b = (type: RoomType, col: number, row: number, side?: Face) => take(applyBuild(checkIn(v, now), type, 0, col, row, now, 'down', 'straight', side));
   const { col: ec, row: er } = ENTRY_AT;
+  if (new URLSearchParams(window.location.search).get('seedhouse') === '9') {
+    // a spiral stairwell opening onto a room, with a BEDROOM behind its wall and another beside it (the doorways into the stairwell's own walls, from rooms)
+    b('bedroom', ec + 1, er); b('bedroom', ec, er + 1); b('hallway', ec + 2, er); b('living', ec + 2, er + 1);
+    take(applyBuild(checkIn(v, now), 'stairs', 0, ec + 1, er + 1, now, 'down', 'u', 'r'));
+    return v;
+  }
   if (new URLSearchParams(window.location.search).get('seedhouse') === '8') {
     // a spiral stairwell opening onto a room, with a hallway behind its wall and one beside it (to see the doorways in its walls)
     b('hallway', ec + 1, er); b('hallway', ec + 2, er); b('living', ec + 2, er + 1); b('hallway', ec, er + 1);

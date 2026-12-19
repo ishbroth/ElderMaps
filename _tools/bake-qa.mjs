@@ -1,0 +1,104 @@
+// Checks and colour match for a finished Gazetteer picture (all free: no image-model call).
+//   node _tools/bake-qa.mjs stats <final.png>  [out.json]                       the measured look of a picture (its colour tone, greenery, detail ...)
+//   node _tools/bake-qa.mjs qa    <dir> <final.png> <ref-stats.json> [S W N E]  the checks, against the reference look of the style (and the cell's own guide and piers)
+//   node _tools/bake-qa.mjs grade <in.png> <ref-stats.json> <out.png> [strength=0.6]   the picture's colour tone moved toward the reference (land only; the sea stays see-through)
+// The reference look of a style is made from the pictures the owner approved (node _tools/bake-qa.mjs stats approved.png _data/style-refs/<style>.json).
+import fs from 'node:fs';
+import path from 'node:path';
+import sharp from 'sharp';
+const ROOT = path.resolve(import.meta.dirname, '..'), BK = path.join(ROOT, '_data', 'atlas-bake');
+// ---- colour: sRGB <-> Lab ----
+const lin = new Float32Array(256); for (let i = 0; i < 256; i++) { const c = i / 255; lin[i] = c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }
+const fT = (t) => (t > 216 / 24389 ? Math.cbrt(t) : (24389 / 27 * t + 16) / 116);
+function toLab(r, g, b, out, o) {
+  const R = lin[r], G = lin[g], B = lin[b];
+  const x = (0.4124564 * R + 0.3575761 * G + 0.1804375 * B) / 0.95047, y = 0.2126729 * R + 0.7151522 * G + 0.072175 * B, z = (0.0193339 * R + 0.119192 * G + 0.9503041 * B) / 1.08883;
+  const fx = fT(x), fy = fT(y), fz = fT(z);
+  out[o] = 116 * fy - 16; out[o + 1] = 500 * (fx - fy); out[o + 2] = 200 * (fy - fz);
+}
+const gam = (c) => { c = Math.max(0, Math.min(1, c)); return Math.round(255 * (c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055)); };
+function fromLab(L, a, b2) {
+  const fy = (L + 16) / 116, fx = fy + a / 500, fz = fy - b2 / 200;
+  const inv = (t) => (t ** 3 > 216 / 24389 ? t ** 3 : (116 * t - 16) / (24389 / 27));
+  const x = inv(fx) * 0.95047, y = inv(fy), z = inv(fz) * 1.08883;
+  return [gam(3.2404542 * x - 1.5371385 * y - 0.4985314 * z), gam(-0.969266 * x + 1.8760108 * y + 0.041556 * z), gam(0.0556434 * x - 0.2040259 * y + 1.0572252 * z)];
+}
+// ---- the measured look of a picture (its land: the pixels that are painted, not see-through) ----
+async function statsOf(file) {
+  const { data, info } = await sharp(file).ensureAlpha().resize({ width: 1600 }).raw().toBuffer({ resolveWithObject: true });
+  const W = info.width, H = info.height, n = W * H, lab = new Float32Array(n * 3);
+  let cnt = 0, sL = 0, sa = 0, sb = 0, sC = 0, green = 0, sLL = 0, saa = 0, sbb = 0;
+  const land = new Uint8Array(n);
+  for (let i = 0; i < n; i++) {
+    const o = i * 4; if (data[o + 3] < 230) continue;
+    land[i] = 1; toLab(data[o], data[o + 1], data[o + 2], lab, i * 3);
+    const L = lab[i * 3], a = lab[i * 3 + 1], b = lab[i * 3 + 2];
+    cnt++; sL += L; sa += a; sb += b; sLL += L * L; saa += a * a; sbb += b * b; sC += Math.hypot(a, b);
+    if (data[o + 1] > data[o] + 8 && data[o + 1] > data[o + 2] + 8) green++;
+  }
+  const mL = sL / cnt, ma = sa / cnt, mb = sb / cnt;
+  // detail: the mean absolute Laplacian of the lightness, and the share of 12 px blocks that are flat (nothing painted in them)
+  let lap = 0, lc = 0; const BS = 12; let flat = 0, blocks = 0;
+  for (let y = 1; y < H - 1; y++) for (let x = 1; x < W - 1; x++) { const i = y * W + x; if (!land[i] || !land[i - 1] || !land[i + 1] || !land[i - W] || !land[i + W]) continue; lap += Math.abs(4 * lab[i * 3] - lab[(i - 1) * 3] - lab[(i + 1) * 3] - lab[(i - W) * 3] - lab[(i + W) * 3]); lc++; }
+  for (let by = 0; by + BS <= H; by += BS) for (let bx = 0; bx + BS <= W; bx += BS) {
+    let all = true, s = 0, ss = 0; for (let y = by; y < by + BS && all; y++) for (let x = bx; x < bx + BS; x++) { const i = y * W + x; if (!land[i]) { all = false; break; } s += lab[i * 3]; ss += lab[i * 3] ** 2; }
+    if (!all) continue; blocks++; const v = ss / (BS * BS) - (s / (BS * BS)) ** 2; if (v < 6) flat++;
+  }
+  return { landShare: +(cnt / n).toFixed(3), L: +mL.toFixed(2), Lsd: +Math.sqrt(sLL / cnt - mL * mL).toFixed(2), a: +ma.toFixed(2), asd: +Math.sqrt(saa / cnt - ma * ma).toFixed(2), b: +mb.toFixed(2), bsd: +Math.sqrt(sbb / cnt - mb * mb).toFixed(2), chroma: +(sC / cnt).toFixed(2), green: +(green / cnt).toFixed(3), detail: +(lap / Math.max(1, lc)).toFixed(2), flat: +(flat / Math.max(1, blocks)).toFixed(3) };
+}
+const mode = process.argv[2];
+if (mode === 'stats') { const s = await statsOf(process.argv[3]); console.log(JSON.stringify(s)); if (process.argv[4]) { fs.mkdirSync(path.dirname(process.argv[4]), { recursive: true }); fs.writeFileSync(process.argv[4], JSON.stringify(s, null, 1)); } }
+else if (mode === 'grade') {
+  const [, , , inF, refF, outF, st = '0.6'] = process.argv; const ref = JSON.parse(fs.readFileSync(refF, 'utf8')), k = Number(st);
+  const cur = await statsOf(inF);
+  const { data, info } = await sharp(inF).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+  const clampR = (r) => Math.max(0.8, Math.min(1.25, r));
+  const kL = clampR(ref.Lsd / cur.Lsd), ka = clampR(ref.asd / cur.asd), kb = clampR(ref.bsd / cur.bsd), tmp = new Float32Array(3);
+  for (let i = 0; i < info.width * info.height; i++) {
+    const o = i * 4; if (data[o + 3] < 8) continue;
+    toLab(data[o], data[o + 1], data[o + 2], tmp, 0);
+    const L = tmp[0] + k * (((tmp[0] - cur.L) * kL + ref.L) - tmp[0]), a = tmp[1] + k * (((tmp[1] - cur.a) * ka + ref.a) - tmp[1]), b = tmp[2] + k * (((tmp[2] - cur.b) * kb + ref.b) - tmp[2]);
+    const rgb = fromLab(Math.max(0, Math.min(100, L)), a, b); data[o] = rgb[0]; data[o + 1] = rgb[1]; data[o + 2] = rgb[2];
+  }
+  await sharp(data, { raw: { width: info.width, height: info.height, channels: 4 } }).png().toFile(outF);
+  console.log('graded', inF, '->', outF, 'strength', k, 'from', JSON.stringify({ L: cur.L, a: cur.a, b: cur.b, chroma: cur.chroma }), 'toward', JSON.stringify({ L: ref.L, a: ref.a, b: ref.b, chroma: ref.chroma }));
+}
+else if (mode === 'qa') {
+  const [, , , dir, fin, refF, S, W, N, E] = process.argv; const ref = JSON.parse(fs.readFileSync(refF, 'utf8')), s = await statsOf(fin);
+  const res = []; const chk = (name, val, ok, note) => res.push({ name, val, ok, note });
+  const dL = Math.abs(s.L - ref.L), dChroma = Math.abs(s.chroma - ref.chroma) / Math.max(1, ref.chroma), dHue = Math.hypot(s.a - ref.a, s.b - ref.b);
+  chk('tone: lightness', s.L, dL <= 6, `ref ${ref.L} (within 6)`);
+  chk('tone: colourfulness', s.chroma, dChroma <= 0.22, `ref ${ref.chroma} (within 22%)`);
+  chk('tone: hue', +dHue.toFixed(1), dHue <= 5, 'distance of the average colour from the reference (within 5)');
+  chk('greenery', s.green, s.green >= ref.green * 0.7, `ref ${ref.green} (at least 70% of it)`);
+  chk('detail', s.detail, s.detail >= ref.detail * 0.8, `ref ${ref.detail} (at least 80%)`);
+  chk('blank areas', s.flat, s.flat <= ref.flat + 0.05, `ref ${ref.flat} (at most +0.05)`);
+  const pf = path.join(BK, `${dir}-guide.png.piers.json`);
+  if (fs.existsSync(pf) && S) {
+    const south = Number(S), west = Number(W), north = Number(N), east = Number(E), WORLD = 256 * 2 ** 18;
+    const wx = (lng) => ((lng + 180) / 360) * WORLD, wy = (lat) => { const q = Math.sin((lat * Math.PI) / 180); return (0.5 - Math.log((1 + q) / (1 - q)) / (4 * Math.PI)) * WORLD; };
+    const x0 = Math.floor(wx(west)), y0 = Math.floor(wy(north));
+    const { data, info } = await sharp(fin).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
+    const els = JSON.parse(fs.readFileSync(pf, 'utf8')).elements.filter((x) => x.geometry && x.geometry.length >= 2);
+    const alphaAt = (x, y) => (x < 0 || y < 0 || x >= info.width || y >= info.height ? 0 : data[(y * info.width + x) * 4 + 3]);
+    // piers: a painted pier is there (the picture is not see-through along its length)
+    let piers = 0, pierOk = 0;
+    for (const e of els) { if (e.tags?.historic === 'ship') continue; const pts = e.geometry.map((p) => [wx(p.lon) - x0, wy(p.lat) - y0]); if (pts.every((p) => p[0] < -5 || p[0] > info.width + 5 || p[1] < -5 || p[1] > info.height + 5)) continue; let n = 0, ok = 0; for (let i = 0; i + 1 < pts.length; i++) { const steps = Math.max(2, Math.round(Math.hypot(pts[i + 1][0] - pts[i][0], pts[i + 1][1] - pts[i][1]) / 6)); for (let t = 0; t <= steps; t++) { const x = Math.round(pts[i][0] + (pts[i + 1][0] - pts[i][0]) * t / steps), y = Math.round(pts[i][1] + (pts[i + 1][1] - pts[i][1]) * t / steps); if (x < 0 || y < 0 || x >= info.width || y >= info.height) continue; n++; if (alphaAt(x, y) > 200) ok++; } } if (n >= 4) { piers++; if (ok / n >= 0.8) pierOk++; } }
+    chk('piers painted', `${pierOk}/${piers}`, piers === 0 || pierOk / piers >= 0.9, 'every pier is there (at least 90% of them)');
+    // ships: whole = nothing painted touches the top, left or bottom edge of the ship's room (a cut-off mast or hull ends in a straight edge)
+    for (const e of els.filter((x) => x.tags?.historic === 'ship')) {
+      const lats = e.geometry.map((p) => p.lat), lons = e.geometry.map((p) => p.lon), lenM = Math.max((Math.max(...lats) - Math.min(...lats)) * 111000, (Math.max(...lons) - Math.min(...lons)) * 93000);
+      if (lenM < 120) continue;   // (only the big ships are held to this)
+      const up = Math.min(100, lenM / 2.4) / 111000, pad = 40 / 111000, padLon = 80 / 93000;
+      const rx0 = Math.round(wx(Math.min(...lons) - padLon) - x0), rx1 = Math.round(wx(Math.max(...lons) + padLon) - x0), ry0 = Math.round(wy(Math.max(...lats) + up + pad) - y0), ry1 = Math.round(wy(Math.min(...lats) - pad) - y0);
+      let edge = 0, len = 0; for (let x = rx0; x <= rx1; x += 2) { for (const y of [ry0 + 3, ry1 - 3]) { len++; if (alphaAt(x, y) > 200) edge++; } } for (let y = ry0; y <= ry1; y += 2) { len++; if (alphaAt(rx0 + 3, y) > 200) edge++; }
+      // the ship must also be there at all
+      let inside = 0, tot = 0; for (let y = ry0; y <= ry1; y += 4) for (let x = rx0; x <= rx1; x += 4) { tot++; if (alphaAt(x, y) > 200) inside++; }
+      chk(`ship ${e.tags?.name ?? e.id}`, `painted ${(inside / tot * 100).toFixed(0)}%, touching its edge ${(edge / Math.max(1, len) * 100).toFixed(1)}%`, inside / tot >= 0.25 && edge / Math.max(1, len) <= 0.03, 'present, and not cut off by a straight edge');
+    }
+  }
+  const bad = res.filter((r) => !r.ok);
+  for (const r of res) console.log((r.ok ? 'ok  ' : 'FAIL') + ' ' + r.name.padEnd(30) + String(r.val).padEnd(34) + r.note);
+  console.log(bad.length ? `QA FAIL (${bad.length}): ${bad.map((r) => r.name).join(', ')}` : 'QA PASS');
+}
+else console.log('usage: stats | qa | grade');
