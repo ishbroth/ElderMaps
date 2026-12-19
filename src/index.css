@@ -1459,8 +1459,8 @@ button { font: inherit; }
 .em-legend-border { margin: 6px 0 0; font-size: 12px; letter-spacing: 0.04em; opacity: 0.9; font-style: italic; }
 
 /* "Scribing...": the small bar over a neighbourhood whose picture is still being drawn */
-.em-scribe { transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 3px; pointer-events: none; }
-.em-scribe-bar { width: 54px; height: 5px; border-radius: 3px; background: rgba(11, 13, 16, 0.7); border: 1px solid rgba(244, 226, 168, 0.7); overflow: hidden; }
+.em-scribe { transform: translate(-50%, -50%); display: flex; flex-direction: column; align-items: center; gap: 6px; pointer-events: none; }
+.em-scribe-bar { width: 112px; height: 10px; border-radius: 5px; background: rgba(11, 13, 16, 0.7); border: 1.5px solid rgba(244, 226, 168, 0.7); overflow: hidden; }
 .em-scribe-bar i { display: block; width: 40%; height: 100%; background: #e0b44a; animation: em-scribe-run 1.4s ease-in-out infinite; }
-.em-scribe span { font-size: 8px; letter-spacing: 0.08em; line-height: 1; white-space: nowrap; color: #f4ecd2; text-shadow: 0 0 2px #000, 0 0 3px #000, 0 1px 2px rgba(0,0,0,0.9); font-family: 'IM Fell English', Georgia, serif; font-style: italic; }
+.em-scribe span { font-size: 16px; letter-spacing: 0.08em; line-height: 1; white-space: nowrap; color: #f4ecd2; text-shadow: 0 0 3px #000, 0 0 5px #000, 0 1px 3px rgba(0,0,0,0.9); font-family: 'IM Fell English', Georgia, serif; font-style: italic; }
 @keyframes em-scribe-run { 0% { transform: translateX(-100%); } 100% { transform: translateX(260%); } }
