@@ -386,6 +386,9 @@ function fortName(rest: string, province: ProvinceId, real: string): string {
 }
 
 export function loreName(realIn: string, province: ProvinceId, at?: { lat: number; lng: number }): string {
+  return geoWords(realIn, loreNameCore(realIn, province, at), province, at);
+}
+function loreNameCore(realIn: string, province: ProvinceId, at?: { lat: number; lng: number }): string {
   const real = REAL_AS[realIn] ?? realIn;
   const heres = GREAT_CITY_AT[real];
   const list = heres ? (Array.isArray(heres) ? heres : [heres]) : null;
@@ -481,6 +484,9 @@ const once = (s: string): string => { const out: string[] = []; for (const w of 
 
 /** The name of a natural or ruined place (a cave, falls, ruin, spring, pass, fort, mill, keep...): it says what it is once (its own word for it is kept, and added only if the name has none, so never "Havasu Falls Falls"). A name already made of plain old words is left just as it is (Ash Cave); a proper name from the real world (Havasu) is touched lightly with an ending of the land (Havasium Falls). It is not given a town's name (no 'Fort Ash', no 'Cavefort'). */
 export function wildName(realIn: string, kind: string, province: ProvinceId, at?: { lat: number; lng: number }): string {
+  return geoWords(realIn, wildNameCore(realIn, kind, province, at), province, at);
+}
+function wildNameCore(realIn: string, kind: string, province: ProvinceId, at?: { lat: number; lng: number }): string {
   const real = parkWords(realIn, province);
   if (['peak', 'volcano', 'glacier', 'grove'].includes(kind)) return real;
   const w = WILD_WORD[kind];
@@ -622,4 +628,40 @@ export function placeLine(province: ProvinceId, region?: string | null, home?: P
 export function cardLine(province: ProvinceId, home?: ProvinceId): string {
   const h = home ?? province;
   return isOutpost(province, h) ? `${PROVINCES[h].name} [${PEOPLE[province] ?? PROVINCES[province].name} Outpost]` : PROVINCES[h].name;
+}
+
+/**
+ * A place named after a land, a sea, a city or a state that we have already renamed keeps that rename: Pacific Rim National Park is told as Padomaic Rim Plains (the Pacific is the Padomaic Ocean), California Poppy Reserve as Califurnum Poppy ...,
+ * Dallas Heritage Village as Dallasus Heritage Village. The words are changed in the FINISHED name, one by one: oceans (the first word of the sea's own name), the continents, every city or state with a name of its own (NAME_OVERRIDES),
+ * and a known city standing first in a longer name. A name that is only the city's own is left to loreName.
+ */
+let GEO: Map<string, string> | null = null;
+function geoTable(): Map<string, string> {
+  if (GEO) return GEO;
+  const g = new Map<string, string>();
+  const first = (n: string): string => n.split(' ')[0];
+  const sea = (i: number): string => (SEAS[i] ? first(SEAS[i].name) : '');
+  for (const [real, i] of [['pacific', 0], ['atlantic', 1], ['caribbean', 5]] as [string, number][]) if (sea(i)) g.set(real, sea(i));
+  g.set('america', PROVINCES.cyrodiil.name); g.set('europe', PROVINCES.highrock.name);
+  for (const [k, v] of Object.entries(NAME_OVERRIDES)) if (k.endsWith('|*')) g.set(k.slice(0, -2).toLowerCase(), v);
+  GEO = g; return g;
+}
+export function geoWords(real: string, out: string, province: ProvinceId, at?: { lat: number; lng: number }): string {
+  const table = geoTable(), ws = out.split(' '), res: string[] = [];
+  const whole = out.trim().toLowerCase();
+  for (let i = 0; i < ws.length;) {
+    let done = false;
+    for (let n = Math.min(3, ws.length - i); n >= 1 && !done; n--) {
+      const phrase = ws.slice(i, i + n).join(' ');
+      const hit = table.get(phrase.toLowerCase().replace(/[,.]$/, ''));
+      if (hit && phrase.toLowerCase() !== whole && /^[A-Z]/.test(phrase)) { res.push(hit); i += n; done = true; }
+      else if (i === 0 && n <= 2 && ws.length > n && /^[A-Z]/.test(phrase) && KNOWN_PLACES.has(phrase) && !NAME_OVERRIDES[phrase + '|*'] && real.startsWith(phrase + ' ')) {
+        // a known city standing first in a longer name (Dallas Heritage Village): the city's own lore name
+        const lore = loreNameCore(phrase, province, at);
+        if (lore && lore !== phrase) { res.push(lore); i += n; done = true; }
+      }
+    }
+    if (!done) { res.push(ws[i]); i++; }
+  }
+  return res.join(' ');
 }

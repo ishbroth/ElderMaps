@@ -4,7 +4,7 @@
 //     (a falconry field, a longhouse, a star-watch tower, an arena, a waystation ...), one of several, by the land and the name;
 //  3. the noise (Comic-Con, International, Regional ...) is dropped, and a name left over (Marshall) is touched into the land's tongue (Marshallus).
 
-import { KNOWN_PLACES, NAME_OVERRIDES, hash, loreName, parkWords, saintWords, type ProvinceId } from './lore';
+import { KNOWN_PLACES, NAME_OVERRIDES, geoWords, hash, loreName, parkWords, saintWords, type ProvinceId } from './lore';
 
 type Group = 'nord' | 'ash' | 'orc' | 'desert' | 'cat' | 'wood' | 'bret' | 'alt' | 'marsh' | 'imp';
 const GROUP: Record<ProvinceId, Group> = {
@@ -57,6 +57,9 @@ const once = (s: string): string => { const o: string[] = []; for (const w of s.
 /** What a landmark of a city is called in the realm. (`metroReal` is the city's real name; the name is left as it is when it has nothing modern in it.) */
 const ARENA_TAIL = /\s+(park|field|grounds?|oval|gardens?|dome|bowl|speedway)$/i;
 export function landmarkName(real: string, metroReal: string, province: ProvinceId, at?: { lat: number; lng: number }, category?: string): string {
+  return geoWords(real, landmarkNameCore(real, metroReal, province, at, category), province, at);
+}
+function landmarkNameCore(real: string, metroReal: string, province: ProvinceId, at?: { lat: number; lng: number }, category?: string): string {
   // a 'Park' that is an arena (a ballpark: Petco Park, Fenway Park) is an arena; a real park (category park, or no word of its own) is open country: a knoll, a meadow, a lea ...
   let s = category === 'arena' ? real.replace(ARENA_TAIL, ' Stadium') : parkWords(real, province);   // (a park, a national park, a reserve ... is open country of the land: a knoll, a meadow, a lea, a marsh, grasslands ...)
   if (!s) return real;

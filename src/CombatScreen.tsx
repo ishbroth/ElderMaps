@@ -712,7 +712,10 @@ function drawEnemy(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, art: Combat
     if (a <= 0.004) return;
     const sc = scaleOf(img), iw = img.naturalWidth * sc, ih = img.naturalHeight * sc;
     ctx.save(); ctx.globalAlpha *= a;
-    if (moving && e.type.id !== 'brasssphere') {
+    if (moving && e.type.id === 'skeleton') {
+      // the skeleton's sword hangs down across its legs, so the legs are NOT split and stepped (the tip of the sword would come away from the rest of it): the whole figure bobs with its walking pictures
+      ctx.drawImage(img, -iw / 2, -ih - Math.abs(Math.sin(lp)) * ih * (0.012 + 0.03 * run), iw, ih);
+    } else if (moving && e.type.id !== 'brasssphere') {
       // the body above, then the legs in two halves that take turns stepping (the overlap hides the join)
       const lift = ih * (0.022 + 0.05 * run), split = ih * 0.36, ov = Math.max(2, ih * 0.02);
       ctx.save(); ctx.beginPath(); ctx.rect(-iw / 2 - 4, -ih * 1.2, iw + 8, ih * 1.2 - split + ov); ctx.clip(); ctx.drawImage(img, -iw / 2, -ih, iw, ih); ctx.restore();
@@ -734,7 +737,8 @@ function drawEnemy(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, art: Combat
     }
   } else { ctx.fillStyle = e.boss ? '#5a2a2a' : '#2a2f36'; ctx.fillRect(-w / 2, -h, w, h); }
   if (e.ench && !dying) { const sel = strike && attackMix > 0.5 ? strike : first; if (sel) { const sc2 = scaleOf(sel); drawBodyEnchant(ctx, e.ench, sel, sel.naturalWidth * sc2, sel.naturalHeight * sc2, e.id, performance.now() / 1000); } }
-  if (e.chill > 0) { ctx.globalCompositeOperation = 'source-atop'; ctx.fillStyle = 'rgba(140,200,255,0.35)'; ctx.fillRect(-w / 2, -h, w, h); }
+  // a chilled foe is tinted frost-blue ON ITS BODY ONLY: its own silhouette painted over it (a rectangle with 'source-atop' on this canvas tinted the whole picture behind it, a translucent box)
+  if (e.chill > 0 && !dying) { const sel = strike && attackMix > 0.5 ? strike : first; if (sel) { const sc2 = scaleOf(sel); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 0.35; ctx.drawImage(tintOf(sel, '140,200,255'), -sel.naturalWidth * sc2 / 2, -sel.naturalHeight * sc2, sel.naturalWidth * sc2, sel.naturalHeight * sc2); ctx.globalAlpha = 1; } }
   ctx.restore();
   bar(x, y, w);
 }
