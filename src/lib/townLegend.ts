@@ -24,7 +24,7 @@ export async function legendBorder(key: string): Promise<string | null> {
   if (borders.has(key)) return borders.get(key) ?? null;
   // the border is kept in the public bucket once it has been made (borders/<city>/<neighbourhood>.json): read it from there, straight and fast; the server is asked only when it has not been made yet
   { const i = key.indexOf(':'), base = import.meta.env.VITE_SUPABASE_URL as string | undefined;
-    if (i > 0 && base) { try { const r = await fetch(`${base}/storage/v1/object/public/gazetteer/borders/${key.slice(0, i)}/${key.slice(i + 1)}.json`); if (r.ok) { const j = (await r.json()) as { text?: string | null }; if (j.text) { borders.set(key, j.text); return j.text; } } } catch { /* the server will tell it */ } } }
+    if (i > 0 && base) { try { const r = await fetch(`${base}/storage/v1/object/public/gazetteer/borders/${key.slice(0, i)}/${key.slice(i + 1)}.json`); if (r.ok) { const j = (await r.json()) as { text?: string | null }; if (j.text !== undefined) { borders.set(key, j.text ?? null); return j.text ?? null; } } } catch { /* the server will tell it */ } } }
   const r = await call<{ text: string | null }>('border', key);
   const text = r.ok ? r.data.text ?? null : null;
   if (r.ok) borders.set(key, text);
