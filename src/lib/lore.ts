@@ -81,8 +81,9 @@ for (const id of Object.keys(ELDER_NAMES) as ProvinceId[]) { PROVINCES[id].ownNa
 const SCANDI = new Set(['NOR', 'SWE', 'FIN', 'DNK', 'ISL']);
 const NORTH_AFRICA_ARABIA = new Set(['SAU', 'YEM', 'OMN', 'ARE', 'QAT', 'KWT', 'BHR', 'JOR', 'IRQ', 'SYR', 'LBN', 'ISR', 'PSX', 'PSE', 'CYP']);
 const SUBCONTINENT = new Set(['IND', 'PAK', 'BGD', 'LKA', 'NPL', 'BTN', 'MDV']);
-const STEPPE = new Set(['RUS', 'KAZ', 'MNG']);
-const SOUTHWEST_ASIA = new Set(['IRN', 'TUR', 'AFG', 'GEO', 'ARM', 'AZE', 'UZB', 'TKM', 'TJK', 'KGZ']);
+const STEPPE = new Set(['RUS', 'KAZ']);
+const HAMMERFELL_EAST = new Set(['IRN', 'TUR', 'ARM']);                                   // (the territory: Iran, Turkey, Armenia stand in Hammerfell)
+const MORROWIND_EAST = new Set(['GEO', 'AZE', 'UZB', 'TKM', 'TJK', 'KGZ']);              // (Georgia, Azerbaijan and Central Asia stand in Morrowind; Kazakhstan already does)
 const CHINA_SEA = new Set(['CHN', 'TWN', 'PRK', 'KOR', 'THA', 'VNM', 'LAO', 'KHM', 'MMR', 'MYS', 'PHL', 'BRN', 'SGP', 'TLS']);
 const SHIVERING = new Set(['AUS', 'NZL', 'IDN', 'PNG', 'FJI', 'SLB', 'VUT', 'NCL']);
 
@@ -92,11 +93,14 @@ export function provinceOf(iso3: string, continent: string, subregion: string): 
   if (iso3 === 'ATA' || continent === 'Antarctica') return 'atmora';
   if (SCANDI.has(iso3)) return 'skyrim';
   if (iso3 === 'JPN') return 'summerset';
-  if (STEPPE.has(iso3)) return 'morrowind';
+  if (STEPPE.has(iso3) || MORROWIND_EAST.has(iso3)) return 'morrowind';
+  if (HAMMERFELL_EAST.has(iso3)) return 'hammerfell';
+  if (iso3 === 'AFG') return 'elsweyr';   // (Afghanistan: the Elsweyr territory, whatever its outposts are)
+  if (iso3 === 'MNG') return 'valenwood';   // (Mongolia, like Tibet, is Valenwood)
   if (SUBCONTINENT.has(iso3)) return 'elsweyr';
   if (SHIVERING.has(iso3) || continent === 'Oceania') return 'shivering';
   if (NORTH_AFRICA_ARABIA.has(iso3)) return 'hammerfell';
-  if (CHINA_SEA.has(iso3) || SOUTHWEST_ASIA.has(iso3)) return 'valenwood';
+  if (CHINA_SEA.has(iso3)) return 'valenwood';
   if (continent === 'Africa') return /Northern/i.test(subregion) ? 'hammerfell' : 'orsinium';
   if (continent === 'Europe') return 'highrock';
   if (continent === 'North America') return 'cyrodiil';
@@ -275,6 +279,25 @@ export const NAME_OVERRIDES: Record<string, string> = {
   'Salvador|*': 'Salvagul',
   'São Paulo|*': 'Sanctum Paulum',
   'Sao Paulo|*': 'Sanctum Paulum',
+  'Recife|*': 'Hissife',
+  'Fortaleza|*': 'Mooraleza',
+  'Kinshasa|*': 'Kinsavage',
+  'Pointe-Noire|*': 'Point Black',
+  'Pointe Noire|*': 'Point Black',
+  'Libreville|*': 'Librevale',
+  'Douala|*': 'Shadowuala',
+  'Port Harcourt|*': 'Port Hardcut',
+  'Nairobi|*': 'Dun-airobi',
+  'Dar es Salaam|*': 'Skar Es Saalam',
+  'Mogadishu|*': 'Morvayndishu',
+  'Djibouti|*': 'Djib-oad',
+  'Jeddah|*': 'Jeddahara',
+  'Makkah|*': 'Ald Makka',
+  'Mecca|*': 'Ald Makka',
+  'Riyadh|*': 'Riyah Dune',
+  'Anchorage|*': 'Anger-rage',
+  'Gold Coast|*': 'Gold Crucible',
+  'Newcastle|shivering': 'Nightcastle',
   'Maracaibo|*': 'Marshacaibo',
   'Caracas|*': 'Carackhiss',
   'Goiânia|*': 'Goj-Ania',
