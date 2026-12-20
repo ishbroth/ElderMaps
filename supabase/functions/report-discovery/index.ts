@@ -7,6 +7,7 @@
 
 import { foundCaps } from '../_shared/foundCaps.ts';
 import { callerId, corsHeaders, reply, serviceClient } from '../_shared/common.ts';
+import { callPartner } from '../_shared/partner.ts';
 
 const REACH_M = 900; // a little more than the phone's own 500 m, for a slow or poor position
 const WORTHS = [10, 15, 20, 30, 50, 75];
@@ -57,5 +58,11 @@ Deno.serve(async (req) => {
   // the loot that was waiting is delivered: now and then a few septims are found with it (the place's points stand for its worth)
   const found = held ? foundCaps(points) : 0;
   if (found > 0) await db.rpc('grant_found_caps', { p_user: user, p_caps: found });
+  // a linked account: tell the other game at once (it pulls what it missed); never delays or spoils the answer
+  if (added > 0) {
+    const tell = (async () => { try { const { data: link } = await db.from('partner_links').select('partner_user_id').eq('user_id', user).maybeSingle(); if (link) await callPartner('partner-notify', { userId: user }); } catch { /* the other game catches up when it opens */ } })();
+    // deno-lint-ignore no-explicit-any
+    const rt = (globalThis as any).EdgeRuntime; if (rt?.waitUntil) rt.waitUntil(tell);
+  }
   return reply(req, { added, total, loot: held ?? null, ...(found > 0 ? { septims: found } : {}) });
 });
