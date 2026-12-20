@@ -4,7 +4,12 @@
 import type { CombatAssets } from './art';
 import type { Enemy, Game } from './engine';
 import { ATTACK } from './engine';
-import { loadDragon3, poseDragon3, renderDragon3, mouthDragon3, dragon3Ready, setDragon3Element, REST3, type Pose3 } from './dragon3dV3';
+import * as V3 from './dragon3dV3';
+import * as V8 from './dragon3dV8';
+import type { Pose3 } from './dragon3dV3';
+/** The new simple dragon (the eighth model) is shown with ?dragon=8 (kept in localStorage 'eldermaps:dragon8'); ?dragon=4 goes back to the current one. */
+const use8 = (): boolean => { try { if (/[?&]dragon=8/.test(location.search)) localStorage.setItem('eldermaps:dragon8', '1'); if (/[?&]dragon=4/.test(location.search)) localStorage.removeItem('eldermaps:dragon8'); return localStorage.getItem('eldermaps:dragon8') === '1'; } catch { return false; } };
+const DM = () => (use8() ? V8 : V3);
 import { drawCloseBreath, drawDragon, drawJet } from './dragonDraw';
 
 export const DRAGON_3D = true;
@@ -326,14 +331,14 @@ const states2 = new WeakMap<object, { pose: Pose3; at: number }>();
 /** The new dragon, in the same flight and the same poses as the old one, plus the jaw (open on a bite and on the breath) and the hanging legs. */
 function draw3dNew(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, W: number, H: number, time: number): boolean {
   if (!e.sky) return false;
-  if (!dragon3Ready()) { void loadDragon3(); return false; }
+  if (!DM().dragon3Ready()) { void DM().loadDragon3(); return false; }
   const s = e.sky, t = time + e.id * 1.37, want = targetPose(e, g, t);
-  setDragon3Element(s.element);   // (frost: blue cracks, fire: red cracks, shock: white)
+  DM().setDragon3Element(s.element);   // (frost: blue cracks, fire: red cracks, shock: white)
   const at = s.atkT ?? 0, hover = s.mode === 'hover';
   const jawWant = hover && s.atk === 'bite' ? Math.sin(Math.PI * Math.min(1, at / ATTACK.bite.total)) ** 0.6 : hover && s.atk === 'breath' ? seg(at / ATTACK.breath.total, 0.24, 0.34) * (1 - seg(at / ATTACK.breath.total, 0.85, 1)) : 0;
   const farOpen = s.far && !(e as { noJet?: boolean }).noJet ? seg(s.far.t, 0.45, 0.7) * (1 - seg(s.far.t, 2.35, 2.8)) : 0;   // (the jaw open while he breathes from afar)
   const straightWant = hover ? (s.atk === 'tail' ? 0.45 : 0.05) : s.mode === 'swoop' ? 0.45 : s.far ? 0.2 : 0.9;   // (a straight, snaking tail in a glide; curled when he rears up)
-  const w2: Pose3 = { ...REST3, ...want.pose, jaw: Math.max(jawWant, farOpen), straight: straightWant, legs: s.mode === 'swoop' ? 0.85 : hover ? (s.atk === 'breath' ? 0.95 : s.atk === 'bite' ? 0.1 : s.atk === 'tail' ? 0.55 : 0.3) : s.mode === 'circle' ? 1 : 0.95 };   // (feet tucked up in a swoop and in flight; let down a little when hovering)
+  const w2: Pose3 = { ...DM().REST3, ...want.pose, jaw: Math.max(jawWant, farOpen), straight: straightWant, legs: s.mode === 'swoop' ? 0.85 : hover ? (s.atk === 'breath' ? 0.95 : s.atk === 'bite' ? 0.1 : s.atk === 'tail' ? 0.55 : 0.3) : s.mode === 'circle' ? 1 : 0.95 };   // (feet tucked up in a swoop and in flight; let down a little when hovering)
   let st = states2.get(e);
   if (!st) { st = { pose: { ...w2 }, at: time }; states2.set(e, st); }
   const dt = Math.min(0.1, Math.max(0.001, time - st.at)); st.at = time;
@@ -344,10 +349,10 @@ function draw3dNew(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, W: number, 
   cur.straight += (w2.straight - cur.straight) * Math.min(1, dt * 2.5);
   cur.jaw += (w2.jaw - cur.jaw) * Math.min(1, dt * 18);
   if (import.meta.env.DEV) { const f = (window as unknown as { __d3dForce?: Partial<Pose3> }).__d3dForce; if (f) Object.assign(cur, f); }
-  poseDragon3(cur, time);
-  const cv = renderDragon3(); if (!cv) return false;
+  DM().poseDragon3(cur, time);
+  const cv = DM().renderDragon3(); if (!cv) return false;
   const hgt = g.heightOf(e) * H, D = hgt * (s.mode === 'hover' || s.mode === 'swoop' ? 2.0 : 2.1) * (8.2 / 4.6), x = e.u * W, base = (e.v - e.lift) * H;
-  const [mu, mv] = mouthDragon3();
+  const [mu, mv] = DM().mouthDragon3();
   let cy = base - hgt * 0.5;
   if (s.mode === 'hover' || s.mode === 'swoop') { const rawMouth = cy + (mv - 0.5) * D + 0.05 * D, lowest = H * 0.7; if (rawMouth > lowest) cy -= rawMouth - lowest; }
   ctx.save();
@@ -370,4 +375,4 @@ export function drawSkyDragon(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, 
   return drawDragon(ctx, e, g, art, W, H, time);
 }
 /** Start fetching the model (a fight with a dragon in it is about to begin). */
-export function preloadDragon3d(): void { if (useNew()) { void loadDragon3(); return; } if (enabled()) void load(); }
+export function preloadDragon3d(): void { if (useNew()) { void DM().loadDragon3(); return; } if (enabled()) void load(); }
