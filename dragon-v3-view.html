@@ -4,9 +4,9 @@ import * as T from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 const g = await new GLTFLoader().loadAsync('/combat/dragon3d/' + (new URLSearchParams(location.search).get('m') || 'dragon3.glb'));
 const r = new T.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true }); r.setSize(420, 420); r.outputColorSpace = T.SRGBColorSpace;
-const sc = new T.Scene(); sc.add(new T.HemisphereLight(0xffffff, 0x666677, 3)); const d = new T.DirectionalLight(0xffffff, 2); d.position.set(2, 3, 4); sc.add(d);
+const sc = new T.Scene(); sc.add(new T.HemisphereLight(0xffffff, 0x8888aa, 7)); const d = new T.DirectionalLight(0xffffff, 4); d.position.set(2, 3, 4); sc.add(d);
 sc.add(g.scene);
-g.scene.traverse((o) => { if (o.isMesh) o.material.side = T.DoubleSide; });
+g.scene.traverse((o) => { if (o.isMesh) { const mp = o.material.map; o.material = new T.MeshBasicMaterial({ map: mp, side: T.DoubleSide }); } });
 const cam = new T.PerspectiveCamera(30, 1, 0.1, 50);
 for (const [name, p] of [['front', [0, 0, 3.6]], ['side', [3.6, 0, 0]], ['three', [2.5, 1.2, 2.5]], ['top', [0, 3.6, 0.01]], ['back', [0, 0, -3.6]], ['below', [1.5, -3, 1.5]]]) {
   cam.position.set(...p); cam.lookAt(0, 0, 0); r.render(sc, cam);
