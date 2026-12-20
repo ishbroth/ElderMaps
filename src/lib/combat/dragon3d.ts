@@ -7,8 +7,8 @@ import { ATTACK } from './engine';
 import * as V3 from './dragon3dV3';
 import * as V8 from './dragon3dV8';
 import type { Pose3 } from './dragon3dV3';
-/** The new simple dragon (the eighth model) is shown with ?dragon=8 (kept in localStorage 'eldermaps:dragon8'); ?dragon=4 goes back to the current one. */
-const use8 = (): boolean => { try { if (/[?&]dragon=8/.test(location.search)) localStorage.setItem('eldermaps:dragon8', '1'); if (/[?&]dragon=4/.test(location.search)) localStorage.removeItem('eldermaps:dragon8'); return localStorage.getItem('eldermaps:dragon8') === '1'; } catch { return false; } };
+/** The simple new dragon (the eighth model) is the dragon in the game. ?dragon=4 shows the previous one (kept in localStorage 'eldermaps:dragon4'); ?dragon=8 brings the new one back. */
+const use8 = (): boolean => { try { if (/[?&]dragon=4/.test(location.search)) localStorage.setItem('eldermaps:dragon4', '1'); if (/[?&]dragon=8/.test(location.search)) localStorage.removeItem('eldermaps:dragon4'); return localStorage.getItem('eldermaps:dragon4') !== '1'; } catch { return true; } };
 const DM = () => (use8() ? V8 : V3);
 import { drawCloseBreath, drawDragon, drawJet } from './dragonDraw';
 
