@@ -400,7 +400,7 @@ const SIDE_WORD: Partial<Record<ProvinceId, Record<string, string>>> = {
 };
 const SIDES = /^(North|South|East|West|Northeast|Northwest|Southeast|Southwest|Upper|Lower)\s+(.+)$/;
 const LANDMARK = /^(.+?)\s+(Mansion|Castle|Towers?|Hill|Windmill|Mill|House|Hall|Lighthouse|Bridge|Church|Cathedral|Museum|Library|Palace|Theatre|Theater|Hotel|Observatory|Cemetery|Stadium|Fountain|Temple|Tomb|Manor|Chapel|Monument|Memorial|Fortress|Citadel|Estate|Barn|Plantation|Abbey|Monastery|Cabin|Gardens?|Arboretum)$/i;
-const LEADING = /^(North|South|East|West|Northeast|Northwest|Southeast|Southwest|Upper|Lower|Lake|Mount|Mt\.?|Big|Little|Grand|Great|Port|Point|Cape)\s+(.+)$/;
+const LEADING = /^(North|South|East|West|Northeast|Northwest|Southeast|Southwest|Upper|Lower|Lake|Mount|Mt\.?|Big|Little|Grand|Great|Port|Porto|Puerto|Pôrto|Point|Cape)\s+(.+)$/;
 const TRAILING = /^(.+?)\s+(Lake|Lakes|Falls|Springs|Creek|River|Valley|Island|Islands|Bay|Hills|Heights|Mountain|Mountains|Peak|Canyon|Forest|Harbor|Harbour|Grove|Ridge|Junction|Crossing|Plains|Prairie|Rapids|Shores|Park|Beach)$/;
 const GENERIC_REST = /^(City|Town|Village|Park|Beach|Heights|Hills|Springs|Valley|Lake|Lakes|Falls|Bay|Island)$/;
 const SUBURB = /^(.+?)\s+(Beach|Gardens|Heights|Hills|Springs|Lakes|Shores|Park|Village|Township|Gables)$/;
@@ -458,7 +458,9 @@ function loreNameCore(realIn: string, province: ProvinceId, at?: { lat: number; 
   const base = stem(landmark ? landmark[1] : real);
   if (!base) return real;
   { const fm = /^(Fort|Ft\.?|Fuerte)\s+(\S.*)$/i.exec(base); if (fm && !landmark) return fortName(fm[2], province, real); }
-  const pats = suffixOnly && p.patterns.some((x) => x.startsWith('{b}') && !x.includes(' ')) ? p.patterns.filter((x) => x.startsWith('{b}') && !x.includes(' ')) : p.patterns;   // (the core of a longer name takes an ending, never a word in front of it)
+  const portish = /^(Port|Porto|Puerto|Pôrto)/i.test(base);   // (a name that already says port does not get a second one in front of it)
+  const patsAll = portish ? p.patterns.filter((x) => !/^Port\b/.test(x)) : p.patterns;
+  const pats = suffixOnly && patsAll.some((x) => x.startsWith('{b}') && !x.includes(' ')) ? patsAll.filter((x) => x.startsWith('{b}') && !x.includes(' ')) : patsAll;   // (the core of a longer name takes an ending, never a word in front of it)
   const pattern = pats[hash(real) % pats.length];
   const tail = landmark ? ' ' + landmark[2] : '';
   if (province === 'highrock' && pattern === 'Fort {b}') return fortBlend(base, hash(real)) + tail;
