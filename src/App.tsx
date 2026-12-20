@@ -1527,10 +1527,18 @@ export default function App() {
   const aimRef = useRef<(pos: LatLng, goingTo?: number) => void>(aimMap);
   aimRef.current = aimMap;
   /** The rider's head: the map is turned so the road ahead is up, so the rider only ever faces within a quarter-turn of up either way (never backward, however the fixes jitter at a light or mid-turn), and the angle is kept continuous so it never spins the long way round. */
+  // the angle of the rider from straight up, kept between fixes: it starts at 0 (up), follows the road only while the road's bearing is steady and the rider is really moving, and otherwise eases back to up
+  const faceRel = useRef({ rel: 0, last: 0, steady: 0 });
   const faceRider = (deg: number) => {
-    const h = heading.current;
-    const rel = Math.max(-80, Math.min(80, ((deg - h) % 360 + 540) % 360 - 180));
-    riderEl.current?.style.setProperty('--turn', `${(h + rel).toFixed(0)}deg`);
+    const h = heading.current, st = faceRel.current;
+    const want = Math.max(-80, Math.min(80, ((deg - h) % 360 + 540) % 360 - 180));
+    // a jump of the wanted angle (the phone is unsure which way it faces, or a jitter at a light) is not believed: the count of steady readings starts again
+    if (Math.abs(want - st.last) > 35) st.steady = 0; else st.steady = Math.min(6, st.steady + 1);
+    st.last = want;
+    const moving = speedRef.current > 1.2;
+    if (moving && st.steady >= 3) st.rel += (want - st.rel) * 0.3;   // (really moving, and the bearing has held: it turns with the road)
+    else st.rel += (0 - st.rel) * 0.2;                              // (any doubt: back to the top of the phone)
+    riderEl.current?.style.setProperty('--turn', `${(h + st.rel).toFixed(0)}deg`);
   };
   const clearRoad = useCallback(() => {
     streets.current?.detach();
@@ -1729,7 +1737,7 @@ export default function App() {
     const inMetro = !!world && world.metros.some((m) => distanceMeters(from, { lat: m.lat, lng: m.lng }) / 1000 <= m.radiusKm && distanceMeters(dest, { lat: m.lat, lng: m.lng }) / 1000 <= m.radiusKm);
     navLevel.current = null;
     overviewUntil.current = Date.now() + 3600;
-    heading.current = 0;
+    heading.current = 0; faceRel.current = { rel: 0, last: 0, steady: 0 };
     navApply(inMetro ? 'city' : 'wide');
     drawFog();
     // with the Town Atlas of the city the journey is in, and its look chosen, the houses stand up from the road as the atlas draws them (they lean toward the top of the screen as the map turns)
