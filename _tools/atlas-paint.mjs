@@ -15,9 +15,9 @@ const srv = http.createServer((q, s) => {
   if (!f || !fs.existsSync(f)) { s.writeHead(404); s.end(); return; }
   s.writeHead(200, { 'Content-Type': type }); fs.createReadStream(f).pipe(s);
 }).listen(5413);
-const CH = 'C:/Program Files/Google/Chrome/Application/chrome.exe', port = 9716;
-const profile = path.join(process.env.TEMP, 'em-paint'); fs.rmSync(profile, { recursive: true, force: true });
-const chrome = spawn(CH, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, '--disable-gpu', 'about:blank'], { stdio: 'ignore' });
+const WIN = process.platform === 'win32', CH = process.env.CHROME_PATH || (WIN ? 'C:/Program Files/Google/Chrome/Application/chrome.exe' : '/usr/bin/google-chrome'), port = 9716;   // (CHROME_PATH on a server)
+const profile = path.join(process.env.TEMP || process.env.TMPDIR || '/tmp', 'em-paint'); fs.rmSync(profile, { recursive: true, force: true });
+const chrome = spawn(CH, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, '--disable-gpu', ...(WIN ? [] : ['--no-sandbox', '--use-angle=swiftshader', '--enable-unsafe-swiftshader']), 'about:blank'], { stdio: 'ignore' });
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 let tabs; for (let i = 0; i < 40; i++) { await wait(500); try { tabs = await (await fetch(`http://127.0.0.1:${port}/json`)).json(); if (tabs.some((t) => t.type === 'page')) break; } catch { /* not yet */ } }
 const ws = new WebSocket(tabs.find((t) => t.type === 'page').webSocketDebuggerUrl); await new Promise((r) => (ws.onopen = r));

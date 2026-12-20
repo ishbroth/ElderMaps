@@ -1,0 +1,52 @@
+# The Gazetteer renderer for players: draws the neighbourhoods people have bought that have no picture yet (see _tools/render-worker.mjs).
+# It wakes every 5 minutes (GitHub may run it later when it is busy), takes ONE queued purchase, draws it (up to 3 tries, each checked), uploads it, and stops.
+# Needs two secrets in the repository's settings (Settings > Secrets and variables > Actions): SUPABASE_SERVICE_KEY and GEMINI_API_KEY. Without them it stops at once and spends nothing.
+name: Gazetteer renderer
+on:
+  schedule:
+    - cron: '*/5 * * * *'
+  workflow_dispatch: {}
+  repository_dispatch:
+    types: [render-queue]
+concurrency:
+  group: gazetteer-renderer
+  cancel-in-progress: false
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Keys present?
+        run: |
+          if [ -z "$SUPABASE_SERVICE_KEY" ] || [ -z "$GEMINI_API_KEY" ]; then echo "The two secrets are not set: nothing to do."; echo "go=no" >> "$GITHUB_OUTPUT"; else echo "go=yes" >> "$GITHUB_OUTPUT"; fi
+        id: keys
+        env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      - uses: actions/checkout@v4
+        if: steps.keys.outputs.go == 'yes'
+      - uses: actions/setup-node@v4
+        if: steps.keys.outputs.go == 'yes'
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install
+        if: steps.keys.outputs.go == 'yes'
+        run: npm ci --ignore-scripts && npm rebuild sharp
+      - name: Is anything waiting?
+        id: queue
+        if: steps.keys.outputs.go == 'yes'
+        env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+        run: |
+          n=$(curl -s "https://spzkqfjdbzdbjemolhlx.supabase.co/rest/v1/render_jobs?status=eq.queued&select=id&limit=1" -H "apikey: $SUPABASE_SERVICE_KEY" -H "Authorization: Bearer $SUPABASE_SERVICE_KEY" | grep -c '"id"' || true)
+          echo "queued=$n" >> "$GITHUB_OUTPUT"; echo "queued jobs found: $n"
+      - name: Render one
+        if: steps.keys.outputs.go == 'yes' && steps.queue.outputs.queued != '0'
+        env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          CHROME_PATH: /usr/bin/google-chrome
+        run: |
+          printf 'GEMINI_API_KEY=%s\n' "$GEMINI_API_KEY" > .env.local
+          node _tools/render-worker.mjs --once

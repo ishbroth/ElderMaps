@@ -14,6 +14,7 @@ const ROOT = path.resolve(import.meta.dirname, '..'), BK = path.join(ROOT, '_dat
 const URL_ = (process.env.SUPABASE_URL || 'https://spzkqfjdbzdbjemolhlx.supabase.co').replace(/\/$/, ''), KEY = process.env.SUPABASE_SERVICE_KEY;
 if (!KEY) { console.error('SUPABASE_SERVICE_KEY is not set'); process.exit(1); }
 const KM = 111.32, TRIES = 3;
+fs.mkdirSync(BK, { recursive: true });
 const H = { apikey: KEY, Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json' };
 const rpc = async (fn, body) => { const r = await fetch(`${URL_}/rest/v1/rpc/${fn}`, { method: 'POST', headers: H, body: JSON.stringify(body ?? {}) }); if (!r.ok) throw new Error(`${fn}: ${r.status} ${await r.text()}`); const t = await r.text(); return t ? JSON.parse(t) : null; };
 const patch = (id, body) => fetch(`${URL_}/rest/v1/render_jobs?id=eq.${id}`, { method: 'PATCH', headers: H, body: JSON.stringify({ ...body, updated_at: new Date().toISOString() }) });
@@ -60,7 +61,7 @@ function tryCell(dir, h, attempt, notes) {
     run(['_tools/atlas-piers.mjs', 'unwater', P('final.png'), P('guide.png'), String(S), String(W), String(N), String(E)]);
   } else fs.copyFileSync(P('ai.png'), P('final.png'));
   { const sh = run(['_tools/ship-shrink.mjs', P('final.png'), P('guide.png'), String(S), String(W), String(N), String(E), P('final-shrunk.png')]); if (sh.ok && fs.existsSync(P('final-shrunk.png'))) { fs.copyFileSync(P('final-shrunk.png'), P('final.png')); fs.rmSync(P('final-shrunk.png'), { force: true }); } }
-  const ref = path.join(ROOT, '_data', 'style-refs', `${style}.json`), refArg = fs.existsSync(ref) ? ref : path.join(ROOT, '_data', 'style-refs', '_sd-v7.json');
+  const refDirs = [path.join(ROOT, '_tools', 'style-refs'), path.join(ROOT, '_data', 'style-refs')], ref = refDirs.map((d) => path.join(d, `${style}.json`)).find((f) => fs.existsSync(f)) ?? path.join(refDirs[0], `${style}.json`), refArg = fs.existsSync(ref) ? ref : (refDirs.map((d) => path.join(d, '_sd-v7.json')).find((f) => fs.existsSync(f)) ?? path.join(refDirs[0], '_sd-v7.json'));
   const qa = run(['_tools/bake-qa.mjs', 'qa', dir, P('final.png'), refArg, String(S), String(W), String(N), String(E)]);
   const strict = fs.existsSync(ref);   // (tone and greenery count only against a style's own approved reference)
   const fails = qa.out.split('\n').filter((l) => l.startsWith('FAIL') && (strict || !/tone|greenery/.test(l)));
