@@ -5,6 +5,7 @@ import { loadWorld } from './lib/world';
 import { randomCharacterName } from './lib/names';
 import SigilPicker, { Quill, type SigilChoice } from './Sigil';
 import { db } from './lib/account';
+import { linkWithOtherGame, otherAppInstalled } from './lib/partnerLink';
 import { nameIsClean, FOUL_NOTE } from './lib/clean';
 import { faceIdName, forgetFaceId, savedFaceIds } from './lib/faceid';
 
@@ -59,7 +60,9 @@ function TypePicker({ value, onChange, sex, onSex }: { value: string; onChange: 
 export default function AccountModal({ account, onClose, auto }: { account: Account; onClose: () => void; /** Opened by the app itself because an account is saved behind Face ID: the check starts at once. */ auto?: boolean }) {
   const signedIn = !!account.session;
   const needsSetup = signedIn && account.loaded && (!account.profile?.characterName || !account.home?.hearthNumber || !account.profile?.sigilCity);
-  const [mode, setMode] = useState<'in' | 'new'>('in');
+  const [mode, setMode] = useState<'in' | 'new' | 'link'>('in');
+  const [otherHere, setOtherHere] = useState(false);
+  useEffect(() => { void otherAppInstalled().then(setOtherHere); }, []);
   const [email, setEmail] = useState('');
   const [digits, setDigits] = useState('');
   const [note, setNote] = useState('');
@@ -97,6 +100,21 @@ export default function AccountModal({ account, onClose, auto }: { account: Acco
     const problem = await signInWithHearth(email.trim().toLowerCase(), digits);
     setBusy(false);
     if (problem) setNote(problem); else { await account.refresh(); onClose(); }
+  };
+  /** Links with the WastelandMaps account of this email (checked there with its vault number); a new account is made here with the same email and number, an existing one is simply linked and signed into as usual. */
+  const linkOther = async () => {
+    setBusy(true); setNote('');
+    const em = email.trim().toLowerCase();
+    const r = await linkWithOtherGame(em, digits);
+    if (!r.ok) { setBusy(false); setNote(r.message); return; }
+    if (r.created) {
+      const problem = await signInWithHearth(em, digits);
+      setBusy(false);
+      if (problem) { setMode('in'); setNote(problem); } else { await account.refresh(); onClose(); }
+      return;
+    }
+    setBusy(false); setMode('in'); setDigits('');
+    setNote('Linked. You already had an account here: enter its serf number to go in. What you found in WastelandMaps is now marked here.');
   };
   const [editAddr, setEditAddr] = useState(false);
   const [newAddr, setNewAddr] = useState<HearthPick | null>(null);
@@ -151,9 +169,10 @@ export default function AccountModal({ account, onClose, auto }: { account: Acco
 
         {!signedIn && (
           <>
-            <h2>{mode === 'in' ? 'ENTER THE REALM' : 'CONSCRIBE'}</h2>
+            <h2>{mode === 'in' ? 'ENTER THE REALM' : mode === 'link' ? 'LINK TO WASTELANDMAPS' : 'CONSCRIBE'}</h2>
+            {mode === 'link' && <p className="em-fine">Give the email and the four-digit vault number of your WastelandMaps account. Your account here is made with the same email and number, and the places you have found in both games are shared from now on. Their experience points are yours here when you first glimpse and clear them.</p>}
             <label className="em-field">EMAIL<input type="email" value={email} autoComplete="email" inputMode="email" onChange={(e) => setEmail(e.target.value)} placeholder="you@example.com" /></label>
-            {mode === 'in' && <label className="em-field">SERF NUMBER<input value={digits} inputMode="numeric" maxLength={4} pattern="[0-9]*" type="text" autoComplete="off" onChange={(e) => setDigits(e.target.value.replace(/\D/g, '').slice(0, 4))} placeholder="four digits" /></label>}
+            {mode !== 'new' && <label className="em-field">{mode === 'link' ? 'WASTELANDMAPS VAULT NUMBER' : 'SERF NUMBER'}<input value={digits} inputMode="numeric" maxLength={4} pattern="[0-9]*" type="text" autoComplete="off" onChange={(e) => setDigits(e.target.value.replace(/\D/g, '').slice(0, 4))} placeholder="four digits" /></label>}
             {mode === 'new' && !sent && <p className="em-fine">A link will be sent to this address. Open it on this device to confirm it is yours: you will then make your character and choose your serf number.</p>}
             {mode === 'new' && sent && <p className="em-fine">The link is on its way. Open it on this device to finish.</p>}
             {mode === 'in' && face && saved.length > 0 && (
@@ -165,10 +184,16 @@ export default function AccountModal({ account, onClose, auto }: { account: Acco
             )}
             {note && <p className="em-note">{note}</p>}
             <div className="em-card-buttons">
-              {mode === 'in' ? (
+              {mode === 'link' ? (
+                <>
+                  <button type="button" className="em-btn" disabled={busy || !/^\S+@\S+\.\S+$/.test(email) || digits.length !== 4} onClick={() => void linkOther()}>{busy ? 'LINKING…' : 'LINK THE TWO'}</button>
+                  <button type="button" className="em-btn em-btn-ghost" onClick={() => { setMode('in'); setNote(''); }}>BACK</button>
+                </>
+              ) : mode === 'in' ? (
                 <>
                   <button type="button" className="em-btn" disabled={busy || !/^\S+@\S+\.\S+$/.test(email) || digits.length !== 4} onClick={() => void hearth()}>{busy ? 'OPENING…' : 'ENTER THE REALM'}</button>
                   <button type="button" className="em-btn em-btn-ghost" onClick={() => { setMode('new'); setNote(''); setSent(false); }}>CONSCRIBE</button>
+                  {otherHere && <button type="button" className="em-btn em-btn-ghost" onClick={() => { setMode('link'); setNote(''); setDigits(''); }}><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true" style={{ verticalAlign: '-3px', marginRight: 6 }} fill="none" stroke="currentColor" strokeWidth="2"><circle cx="12" cy="12" r="7" /><circle cx="12" cy="12" r="2.5" /><path d="M12 2v3M12 19v3M2 12h3M19 12h3" /></svg>LINK TO WASTELANDMAPS</button>}
                 </>
               ) : (
                 <>
