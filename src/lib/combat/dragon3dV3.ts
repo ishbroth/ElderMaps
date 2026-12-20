@@ -16,6 +16,7 @@ const sm = (a: number, b: number, v: number): number => { const t = Math.min(1, 
 const mouthY = (z: number): number => 0.145 - 0.4 * (z - 0.37);   // (the line of the mouth along the head, seen from the side)
 interface Parts { T: THREE; renderer: import('three').WebGLRenderer; scene: import('three').Scene; camera: import('three').PerspectiveCamera; root: import('three').Group; model: import('three').Object3D; base: number; meshes: { m: import('three').Mesh; orig: Float32Array; w: Float32Array }[]; SIZE: number }
 let parts: Parts | null = null, loading = false, failed = false;
+let skin: { mat: import('three').MeshStandardMaterial; base: HTMLCanvasElement } | null = null, skinElement = '';
 const SIZE = 896;
 export const dragon3Ready = (): boolean => !!parts;
 export const dragon3Failed = (): boolean => failed;
@@ -87,6 +88,7 @@ export async function loadDragon3(): Promise<void> {
         const tw = Math.min(2048, img.width), cvt = document.createElement('canvas'); cvt.width = tw; cvt.height = tw; const tg = cvt.getContext('2d');
         if (tg) {
           tg.filter = 'blur(1.4px) saturate(1.45) contrast(1.22) brightness(1.12)'; tg.drawImage(img, 0, 0, tw, tw); tg.filter = 'none';
+          if (!skin) skin = { mat, base: cvt };
           const sk = new T.CanvasTexture(cvt); sk.flipY = false; sk.colorSpace = T.SRGBColorSpace; sk.anisotropy = 4; sk.wrapS = sk.wrapT = T.RepeatWrapping; mat.map = sk;
         }
       }
@@ -198,4 +200,46 @@ export function mouthDragon3(): [number, number] {
   const v = new p.T.Vector3(best[0], best[1], best[2]); p.root.updateMatrixWorld(true); p.model.updateMatrixWorld(true);
   const w = p.model.localToWorld(v); w.project(p.camera);
   return [w.x * 0.5 + 0.5, -w.y * 0.5 + 0.5];
+}
+
+// ---- the three element dragons: the same dark, scaled dragon, with a very slight tinge of colour and thin glowing cracks in the scales and skin (frost: blue; fire: red); the shock dragon is white ----
+const SKINS: Record<string, { tint: string | null; white: boolean; crack: number; cracks: number; strength: number }> = {
+  frost: { tint: 'rgba(90,140,255,0.055)', white: false, crack: 0x3a9cff, cracks: 1, strength: 0.75 },
+  fire: { tint: 'rgba(255,90,60,0.05)', white: false, crack: 0xff4a1a, cracks: 1, strength: 0.8 },
+  shock: { tint: 'rgba(255,248,225,0.10)', white: true, crack: 0xdcecff, cracks: 1, strength: 0.4 },
+};
+const skinCache = new Map<string, import('three').CanvasTexture>();
+let crackTex: import('three').CanvasTexture | null = null;
+/** A tileable web of thin cracks and a few flecks, white on black (it lights, in the element's colour, where it is white). */
+function makeCracks(T: THREE): import('three').CanvasTexture {
+  const S = 512, cv = document.createElement('canvas'); cv.width = S; cv.height = S; const g = cv.getContext('2d') as CanvasRenderingContext2D;
+  g.fillStyle = '#000'; g.fillRect(0, 0, S, S); g.strokeStyle = '#fff'; g.fillStyle = '#fff'; g.lineCap = 'round'; g.lineJoin = 'round';
+  let seed = 7; const rnd = (): number => { seed = (seed * 1103515245 + 12345) & 0x7fffffff; return seed / 0x7fffffff; };
+  const draw = (x: number, y: number, ang: number, steps: number, w: number, depth: number): void => {
+    const pts: [number, number][] = [[x, y]];
+    for (let i = 0; i < steps; i++) { ang += (rnd() - 0.5) * 1.3; x += Math.cos(ang) * (10 + rnd() * 16); y += Math.sin(ang) * (10 + rnd() * 16); pts.push([x, y]); if (depth < 1 && rnd() < 0.22) draw(x, y, ang + (rnd() < 0.5 ? 1 : -1) * (0.5 + rnd() * 0.6), 2 + Math.floor(rnd() * 4), w * 0.7, depth + 1); }
+    for (const [ox, oy] of [[0, 0], [S, 0], [-S, 0], [0, S], [0, -S]]) { g.lineWidth = w; g.beginPath(); pts.forEach(([px, py], i) => { if (i === 0) g.moveTo(px + ox, py + oy); else g.lineTo(px + ox, py + oy); }); g.stroke(); }
+  };
+  for (let i = 0; i < 11; i++) draw(rnd() * S, rnd() * S, rnd() * Math.PI * 2, 4 + Math.floor(rnd() * 8), 0.8 + rnd() * 0.7, 0);
+  for (let i = 0; i < 22; i++) { const x = rnd() * S, y = rnd() * S, r = 0.5 + rnd() * 1.1; for (const [ox, oy] of [[0, 0], [S, 0], [-S, 0], [0, S], [0, -S]]) { g.beginPath(); g.arc(x + ox, y + oy, r, 0, Math.PI * 2); g.fill(); } }
+  const t = new T.CanvasTexture(cv); t.wrapS = t.wrapT = T.RepeatWrapping; t.repeat.set(7, 7); t.anisotropy = 4; return t;
+}
+/** Which dragon this is: 'frost', 'fire', 'shock' (anything else: the plain dark one). Cheap to call every frame. */
+export function setDragon3Element(el: string | undefined): void {
+  const p = parts; if (!p || !skin) return;
+  const key = el && SKINS[el] ? el : '';
+  if (key === skinElement) return;
+  skinElement = key; const T = p.T, m = skin.mat;
+  if (!key) { m.map = skinCache.get('') ?? m.map; m.emissiveMap = null; m.emissiveIntensity = 0; m.needsUpdate = true; return; }
+  if (!skinCache.has('')) skinCache.set('', m.map as import('three').CanvasTexture);   // (the plain picture, kept)
+  let tex = skinCache.get(key);
+  if (!tex) {
+    const d = SKINS[key], c2 = document.createElement('canvas'); c2.width = skin.base.width; c2.height = skin.base.height; const g = c2.getContext('2d') as CanvasRenderingContext2D;
+    if (d.white) g.filter = 'grayscale(0.9) brightness(3.1) contrast(0.7)';
+    g.drawImage(skin.base, 0, 0); g.filter = 'none';
+    if (d.tint) { g.globalCompositeOperation = 'soft-light'; g.fillStyle = d.tint; g.fillRect(0, 0, c2.width, c2.height); g.globalCompositeOperation = 'source-over'; }
+    tex = new T.CanvasTexture(c2); tex.flipY = false; tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 4; tex.wrapS = tex.wrapT = T.RepeatWrapping; skinCache.set(key, tex);
+  }
+  crackTex ??= makeCracks(T);
+  m.map = tex; m.emissiveMap = crackTex; m.emissive = new T.Color(SKINS[key].crack); m.emissiveIntensity = SKINS[key].strength; m.needsUpdate = true;
 }

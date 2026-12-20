@@ -199,7 +199,12 @@ export class Game {
   /** The line a foe's feet end on, as it stands waiting. */
   private standV(): number { return Math.min(0.9, Math.max(0.5, this.view.safeV ?? 0.84)); }
   /** Where a coming foe is: from where it started to the line it stands on (when it has come as far as it holds), and on toward you as it strikes. */
-  private vAt(e: Enemy): number { const stand = this.standV(), hold = Math.max(0.2, e.hold ?? HOLD), end = e.v0 + (stand - e.v0) / hold; return Math.min(stand + 0.1, e.v0 + (end - e.v0) * e.p); }   // (even striking, a foe does not come lower than a little below its line)
+  private vAt(e: Enemy): number {
+    const stand = this.standV(), hold = Math.max(0.2, e.hold ?? HOLD), end = e.v0 + (stand - e.v0) / hold, raw = e.v0 + (end - e.v0) * e.p;
+    // a foe may come right up to you, but its BODY stays in the picture and above the buttons: the middle of it never goes lower than a little above the line the buttons start at (or the picture's own bottom edge); the feet may go below it and be cut off, the more so the closer it comes
+    const centre = (this.view.safeV ?? 0.84) - 0.1;
+    return Math.min(raw, centre + 0.5 * this.heightOf(e));
+  }
   /** The enemy the drain is on now, if it is streaming. */
   drainOn: Enemy | null = null;
   ratio: (e: Enemy) => number;

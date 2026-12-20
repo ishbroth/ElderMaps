@@ -2,8 +2,8 @@
 <body><canvas id="c" width="1920" height="1920"></canvas>
 <script>window.__d3flags=Object.fromEntries(new URLSearchParams(location.search));</script>
 <script type="module">
-import { loadDragon3, poseDragon3, renderDragon3, REST3, dragon3Failed } from '/src/lib/combat/dragon3dV3.ts';
-await loadDragon3();
+import { loadDragon3, poseDragon3, renderDragon3, setDragon3Element, REST3, dragon3Failed } from '/src/lib/combat/dragon3dV3.ts';
+await loadDragon3(); setDragon3Element(new URLSearchParams(location.search).get('el') || undefined);
 const c = document.getElementById('c'), g = c.getContext('2d');
 if (dragon3Failed()) { g.fillStyle = '#f66'; g.font = '40px sans-serif'; g.fillText('FAILED TO LOAD', 40, 80); document.title = 'failed'; }
 else {
