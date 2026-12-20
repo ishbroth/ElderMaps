@@ -1464,3 +1464,24 @@ button { font: inherit; }
 .em-scribe-bar i { display: block; width: 40%; height: 100%; background: #e0b44a; animation: em-scribe-run 1.4s ease-in-out infinite; }
 .em-scribe span { font-size: 16px; letter-spacing: 0.08em; line-height: 1; white-space: nowrap; color: #f4ecd2; text-shadow: 0 0 3px #000, 0 0 5px #000, 0 1px 3px rgba(0,0,0,0.9); font-family: 'IM Fell English', Georgia, serif; font-style: italic; }
 @keyframes em-scribe-run { 0% { transform: translateX(-100%); } 100% { transform: translateX(260%); } }
+
+/* the fight and the house: nothing on them can be selected, called out or lifted with a held finger (the text fields of the house still select) */
+.em-combat, .em-combat *, .em-house, .em-house * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
+.em-combat img, .em-house img { -webkit-user-drag: none; }
+.em-house input, .em-house textarea { -webkit-user-select: text; user-select: text; }
+
+/* the weapon wheel on a phone: larger circles, icons and writing */
+@media (pointer: coarse), (max-width: 700px) {
+  .em-wheel-ring { width: 290px; height: 290px; }
+  .em-wheel-slot, .em-wheel-spell { width: 112px; height: 112px; }
+  .em-wheel-top, .em-wheel-bottom { left: 89px; }
+  .em-wheel-left, .em-wheel-right { top: 89px; }
+  .em-wheel-slot small, .em-wheel-spell small { font-size: 12.5px; max-width: 100px; }
+  .em-wheel-hub { width: 86px; }
+  .em-wheel-hub small, .em-wheel-hub button { font-size: 11.5px; }
+  .em-wheel-opt { width: 90px; height: 90px; }
+  .em-wheel-opt small { font-size: 11.5px; }
+  .em-wheel-spells .em-wheel-spell { width: 84px; height: 84px; }
+  .em-wheel-arrow { width: 52px; height: 30px; }
+}
+@media (max-width: 460px) { .em-wheel-spells .em-wheel-spell { width: 74px; height: 74px; } }

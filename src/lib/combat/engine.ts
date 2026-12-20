@@ -17,7 +17,6 @@ export interface Spawns {
 export const DEFAULT_SPAWNS: Spawns = { horizon: 0.56, points: [0.1, 0.25, 0.4, 0.55, 0.7, 0.85, 0.18, 0.5, 0.78].map((u, i) => ({ u, v: 0.62 + (i % 3) * 0.05 })) };
 
 const PERSON_HEIGHT = 0.3;
-const STRIKE_V = 1.2;
 /** How far along (of the way from the far end of the street to the player) a foe stands while it waits for its turn, and strikes from at 1. */
 const HOLD = 0.62;
 /** What a foe's blow sounds like, by what it is. */
@@ -195,7 +194,12 @@ export class Game {
   get holding(): boolean { return this.slots.some((s) => s.holding); }
   aim = { u: 0.5, v: 0.6 };
   /** The part of the picture that is on the screen (when it is zoomed in, its sides are cut off): enemies stay inside it. */
-  view = { u0: 0, u1: 1, v0: 0 };
+  /** What is on the screen, in the picture's units: its left, right and top edge, and (set by the screen) the lowest line a foe may stand on: above the buttons and the joystick and above the picture's own bottom edge. */
+  view: { u0: number; u1: number; v0: number; safeV?: number } = { u0: 0, u1: 1, v0: 0 };
+  /** The line a foe's feet end on, as it stands waiting. */
+  private standV(): number { return Math.min(0.9, Math.max(0.5, this.view.safeV ?? 0.84)); }
+  /** Where a coming foe is: from where it started to the line it stands on (when it has come as far as it holds), and on toward you as it strikes. */
+  private vAt(e: Enemy): number { const stand = this.standV(), hold = Math.max(0.2, e.hold ?? HOLD), end = e.v0 + (stand - e.v0) / hold; return Math.min(stand + 0.1, e.v0 + (end - e.v0) * e.p); }   // (even striking, a foe does not come lower than a little below its line)
   /** The enemy the drain is on now, if it is streaming. */
   drainOn: Enemy | null = null;
   ratio: (e: Enemy) => number;
@@ -560,7 +564,7 @@ export class Game {
     const raw = pts[Math.floor(this.random() * pts.length)] ?? { u: 0.5, v: 0.64 };
     const { u0: vu0, u1: vu1 } = this.view; const pad = Math.min(0.08, (vu1 - vu0) / 6);
     const point = { u: Math.min(vu1 - pad, Math.max(vu0 + pad, raw.u)), v: raw.v };
-    const v0 = Math.max(this.spawns.horizon + 0.02, point.v, this.view.v0 + 0.1);
+    const v0 = Math.min(Math.max(this.spawns.horizon + 0.02, point.v, this.view.v0 + 0.1), Math.max(this.spawns.horizon + 0.02, this.standV() - 0.14));
     const wavePace = Math.max(0.65, 1.2 - 0.07 * Math.max(0, this.wave));
     const travel = Math.min(24, Math.max(8, 6.5 * (0.065 / type.speed) * wavePace * (boss ? 1.2 : 1) * 1.7)) * (0.88 + this.random() * 0.24);
     const archer = !boss && /^bandit/.test(type.id) && this.random() < 0.4;
@@ -754,7 +758,7 @@ export class Game {
         e.p = Math.min(e.hold, e.p + (edt * slow * mult) / e.travel);
         e.run += (Math.max(0, Math.min(1, (mult - 0.8) / 1.3)) - e.run) * Math.min(1, edt * 5);
         e.gait += edt * slow * mult * (1.05 / Math.sqrt(Math.max(0.5, e.type.size)));
-        e.v = e.v0 + (STRIKE_V - e.v0) * e.p;
+        e.v = this.vAt(e);
         e.u = e.u0 + (e.toU - e.u0) * Math.min(1, e.p / e.hold) * 0.7 + Math.sin(e.phase + e.p * 6.5) * 0.018 * (1 - e.p);
         e.lift = e.type.flying ? 0.02 + 0.015 * Math.sin(e.gait * 2) : Math.abs(Math.sin(e.gait * Math.PI)) * 0.006;
         if (e.p >= e.hold) { e.state = 'ready'; e.t = 0; e.cd = 0.5 + this.random() * 1.2; e.shots = 0; }
@@ -764,7 +768,7 @@ export class Game {
         e.run *= 1 - Math.min(1, edt * 6);
         e.cd = (e.cd ?? 0) - edt * slow;
         e.p += (e.hold + 0.015 * Math.sin(e.t * 1.6 + e.phase) - e.p) * Math.min(1, edt * 4);
-        e.v = e.v0 + (STRIKE_V - e.v0) * e.p;
+        e.v = this.vAt(e);
         const slotU = e.slotU ?? e.toU;
         e.u += (slotU + Math.sin(e.t * 0.9 + e.phase) * 0.012 - e.u) * Math.min(1, edt * 1.5);
         e.lift = Math.abs(Math.sin(e.gait * Math.PI)) * 0.003;
@@ -786,7 +790,7 @@ export class Game {
         e.p = Math.min(1, e.p + ((1 - HOLD) / 0.65) * edt * slow);
         e.gait += edt * slow * 2.4;
         e.run += (0.75 - e.run) * Math.min(1, edt * 6);
-        e.v = e.v0 + (STRIKE_V - e.v0) * e.p;
+        e.v = this.vAt(e);
         e.lift = Math.abs(Math.sin(e.gait * Math.PI)) * 0.008;
         if (e.p >= 1) { e.state = 'striking'; e.t = 0; }
       } else if (e.state === 'striking') {
@@ -802,7 +806,7 @@ export class Game {
         e.p = Math.max(e.hold, e.p - ((1 - HOLD) / 0.8) * edt * slow);
         e.run *= 1 - Math.min(1, edt * 4);
         e.gait += edt * slow * 1.2;
-        e.v = e.v0 + (STRIKE_V - e.v0) * e.p;
+        e.v = this.vAt(e);
         e.lift = Math.abs(Math.sin(e.gait * Math.PI)) * 0.006;
         if (e.p <= e.hold) {
           e.state = 'ready'; e.t = 0; e.lastTurn = this.t; this.turn = null;

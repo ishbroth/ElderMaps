@@ -151,7 +151,8 @@ export default function CombatScreen({ enchants, held = '', title, imageUrl, pla
       const g = game.current; const c = canvas.current; const img = bg.current;
       if (g && c && img) try {
         const vw = viewFor(img.naturalWidth / img.naturalHeight, c.width, c.height);
-        g.view = { u0: Math.max(0, -vw.x0 / vw.pw), u1: Math.min(1, (c.width - vw.x0) / vw.pw), v0: Math.max(0, -vw.y0 / vw.ph) };
+        { const bottomShown = Math.min(1, (c.height - vw.y0) / vw.ph), reserve = Math.min(0.22 * c.height, 190 * (c.height / (c.clientHeight || c.height)));   // (the lowest part of the screen is the weapon button and the joystick: no foe stands there)
+          g.view = { u0: Math.max(0, -vw.x0 / vw.pw), u1: Math.min(1, (c.width - vw.x0) / vw.pw), v0: Math.max(0, -vw.y0 / vw.ph), safeV: Math.min(bottomShown - 0.04, (c.height - reserve - vw.y0) / vw.ph) }; }
         { const L = aimLimits.current, m = 0.03, v1 = Math.min(1, (c.height - vw.y0) / vw.ph);
           L.u0 = Math.min(0.5, g.view.u0 + m); L.u1 = Math.max(0.5, g.view.u1 - m); L.v0 = Math.min(0.5, g.view.v0 + m + 0.02); L.v1 = Math.max(0.5, v1 - m);
           const a = padAim.current, u = Math.max(L.u0, Math.min(L.u1, a.u)), v = Math.max(L.v0, Math.min(L.v1, a.v));

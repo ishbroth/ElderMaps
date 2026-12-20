@@ -25,3 +25,7 @@ document.addEventListener('contextmenu', (e) => {
   const t = e.target as HTMLElement | null;
   if (t && !/^(INPUT|TEXTAREA)$/.test(t.tagName) && t.closest?.('#root')) e.preventDefault();
 });
+
+// a held finger on the fight or the house never selects text that is not there, and never lifts a picture out (Copy, Share, Look Up): the touch on a drawing surface is taken
+document.addEventListener('selectstart', (e) => { const t = e.target as HTMLElement | null; const el = t && (t.nodeType === 1 ? t : t.parentElement); if (el && !/^(INPUT|TEXTAREA)$/.test(el.tagName) && el.closest?.('.em-combat, .em-house, .em-scene')) e.preventDefault(); });
+document.addEventListener('touchstart', (e) => { const t = e.target as HTMLElement | null; if (t && t.closest?.('.em-combat-canvas, .em-piece, .em-bldg-img, .em-roomstage img')) e.preventDefault(); }, { passive: false });
