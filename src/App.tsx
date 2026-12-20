@@ -443,7 +443,8 @@ export default function App() {
   useEffect(() => {
     const id = account.session?.user.id;
     if (!id) return;
-    void loadFound(id).then((ids) => { if (ids.length) setSeen((prev) => new Set([...prev, ...ids])); });
+    // (the server's list is the truth for a signed-in account: a place no longer found there is not shown as found from an old copy kept on the device; the account's own address marks stay)
+    void loadFound(id).then((ids) => { setSeen((prev) => new Set([...ids, ...[...prev].filter((p) => p.startsWith('a:'))])); });
   }, [account.session?.user.id]);
   useEffect(() => { clearedRef.current = cleared; }, [cleared]);
   // signing out: the Town Atlas leaves the city map (back to the plain PLAT map, with no ATLAS button), and the lists of quests go back to what anyone sees: only the places available

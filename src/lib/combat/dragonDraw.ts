@@ -245,23 +245,23 @@ export function drawCloseBreath(ctx: CanvasRenderingContext2D, mx: number, my: n
   const R = Math.hypot(W, H) * 0.75;
   ctx.save(); ctx.globalCompositeOperation = 'lighter';
   const grow = 0.25 + 0.75 * seg(t, 0, 0.55);
-  for (let i = 0; i < 120; i++) {
-    const s = (i / 120 + time * (1.1 + hash(i * 1.7) * 0.5)) % 1;
+  for (let i = 0; i < 70; i++) {
+    const s = (i / 70 + time * (1.1 + hash(i * 1.7) * 0.5)) % 1;
     const ang = (hash(i) - 0.5) * 2.6 + Math.sin(time * 3 + i) * 0.08, run = Math.pow(s, 1.35) * R * grow;
     const x = mx + Math.sin(ang) * run * 1.15, y = my + (Math.cos(ang) * 0.25 - 0.1) * run + (hash(i * 3.3) - 0.5) * run * 0.5;
-    const r = 8 + Math.pow(s, 1.1) * 230 * grow;
+    const r = 8 + Math.pow(s, 1.1) * 150 * grow;
     const gr = ctx.createRadialGradient(x, y, 0, x, y, r);
-    gr.addColorStop(0, flameColour(kind, s * 0.85, 0.5 * (1 - s * 0.7) * env)); gr.addColorStop(1, flameColour(kind, 0.5 + s * 0.5, 0));
+    gr.addColorStop(0, flameColour(kind, s * 0.85, 0.3 * (1 - s * 0.7) * env)); gr.addColorStop(1, flameColour(kind, 0.5 + s * 0.5, 0));
     ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
   }
   // the hot core at the mouth
-  const rc = 60 + 220 * grow;
+  const rc = 50 + 130 * grow;
   const gc = ctx.createRadialGradient(mx, my, 0, mx, my, rc);
-  gc.addColorStop(0, flameColour(kind, 0, 0.95 * env)); gc.addColorStop(0.45, flameColour(kind, 0.3, 0.55 * env)); gc.addColorStop(1, flameColour(kind, 0.6, 0));
+  gc.addColorStop(0, flameColour(kind, 0, 0.65 * env)); gc.addColorStop(0.45, flameColour(kind, 0.3, 0.32 * env)); gc.addColorStop(1, flameColour(kind, 0.6, 0));
   ctx.fillStyle = gc; ctx.beginPath(); ctx.arc(mx, my, rc, 0, Math.PI * 2); ctx.fill();
   ctx.globalCompositeOperation = 'source-over';
   if (kind === 'shock') { ctx.globalCompositeOperation = 'lighter'; for (let i = 0; i < 4; i++) { const ang = Math.PI / 2 + (i - 1.5) * 0.35, len = H * (0.45 + 0.1 * i), ux = Math.cos(ang), uy = Math.sin(ang); bolts(ctx, (s2) => ({ x: mx + ux * len * s2, y: my + uy * len * s2 }), -uy, ux, H * 0.07, 3, time + i * 0.37, env); } ctx.globalCompositeOperation = 'source-over'; }
-  ctx.fillStyle = kind === 'fire' ? `rgba(255,110,20,${0.28 * env * seg(t, 0.3, 1.1)})` : kind === 'shock' ? `rgba(255,246,190,${0.26 * env * seg(t, 0.3, 1.1)})` : `rgba(150,215,255,${0.28 * env * seg(t, 0.3, 1.1)})`;
+  ctx.fillStyle = kind === 'fire' ? `rgba(255,110,20,${0.09 * env * seg(t, 0.3, 1.1)})` : kind === 'shock' ? `rgba(255,246,190,${0.09 * env * seg(t, 0.3, 1.1)})` : `rgba(150,215,255,${0.09 * env * seg(t, 0.3, 1.1)})`;
   ctx.fillRect(0, 0, W, H);
   ctx.restore();
 }

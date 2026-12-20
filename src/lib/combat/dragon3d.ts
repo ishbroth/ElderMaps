@@ -270,7 +270,7 @@ function targetPose(e: Enemy, _g: Game, t: number): { pose: Pose; rate: number; 
       // the tail whip: the body wheels away quickly (the tail comes round toward you), the tail is cocked, then it SNAPS across the screen as the body comes back, and settles
       const u = at / ATTACK.tail.total, out = (x: number): number => 1 - (1 - Math.min(1, Math.max(0, x))) ** 3;
       const wind = out(u / 0.3), snap = out((u - 0.3) / 0.26), back = ease((u - 0.58) / 0.38);
-      q.yaw = lerp(0.1, 1.0, wind) - 0.2 * snap + (0.1 - 0.8) * back;   // (a slight turn: he whips the tail at you over his shoulder)
+      q.yaw = lerp(0.1, 2.5, wind) - 0.5 * snap + (0.1 - 2.0) * back;
       q.roll = 0.35 * wind * (1 - snap) - 0.25 * snap * (1 - back);
       q.pitch = 0.15 - 0.1 * wind + 0.12 * snap * (1 - back);
       q.tail = -1.5 * wind + 3.8 * snap - 2.3 * back;
@@ -346,7 +346,7 @@ function draw3dNew(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, W: number, 
   if (import.meta.env.DEV) { const f = (window as unknown as { __d3dForce?: Partial<Pose3> }).__d3dForce; if (f) Object.assign(cur, f); }
   poseDragon3(cur, time);
   const cv = renderDragon3(); if (!cv) return false;
-  const hgt = g.heightOf(e) * H, D = hgt * (s.mode === 'hover' || s.mode === 'swoop' ? 2.0 : 2.1) * (10.4 / 4.6), x = e.u * W, base = (e.v - e.lift) * H;
+  const hgt = g.heightOf(e) * H, D = hgt * (s.mode === 'hover' || s.mode === 'swoop' ? 2.0 : 2.1) * (8.2 / 4.6), x = e.u * W, base = (e.v - e.lift) * H;
   const [mu, mv] = mouthDragon3();
   let cy = base - hgt * 0.5;
   if (s.mode === 'hover' || s.mode === 'swoop') { const rawMouth = cy + (mv - 0.5) * D + 0.05 * D, lowest = H * 0.7; if (rawMouth > lowest) cy -= rawMouth - lowest; }
