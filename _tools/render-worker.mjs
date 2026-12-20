@@ -15,10 +15,11 @@ const URL_ = (process.env.SUPABASE_URL || 'https://spzkqfjdbzdbjemolhlx.supabase
 if (!KEY) { console.error('SUPABASE_SERVICE_KEY is not set'); process.exit(1); }
 const KM = 111.32, TRIES = 3;
 fs.mkdirSync(BK, { recursive: true });
-const H = { apikey: KEY, Authorization: `Bearer ${KEY}`, 'Content-Type': 'application/json' };
+const AUTH = KEY && KEY.startsWith('sb_') ? {} : { Authorization: `Bearer ${KEY}` };   // (a new secret key goes in apikey only; the old service key in both)
+const H = { apikey: KEY, ...AUTH, 'Content-Type': 'application/json' };
 const rpc = async (fn, body) => { const r = await fetch(`${URL_}/rest/v1/rpc/${fn}`, { method: 'POST', headers: H, body: JSON.stringify(body ?? {}) }); if (!r.ok) throw new Error(`${fn}: ${r.status} ${await r.text()}`); const t = await r.text(); return t ? JSON.parse(t) : null; };
 const patch = (id, body) => fetch(`${URL_}/rest/v1/render_jobs?id=eq.${id}`, { method: 'PATCH', headers: H, body: JSON.stringify({ ...body, updated_at: new Date().toISOString() }) });
-const put = async (key, buf, type) => { const r = await fetch(`${URL_}/storage/v1/object/gazetteer/${key}`, { method: 'POST', headers: { apikey: KEY, Authorization: `Bearer ${KEY}`, 'Content-Type': type, 'x-upsert': 'true', 'cache-control': 'max-age=3600' }, body: buf }); if (!r.ok) throw new Error(`upload ${key}: ${r.status} ${await r.text()}`); };
+const put = async (key, buf, type) => { const r = await fetch(`${URL_}/storage/v1/object/gazetteer/${key}`, { method: 'POST', headers: { apikey: KEY, ...AUTH, 'Content-Type': type, 'x-upsert': 'true', 'cache-control': 'max-age=3600' }, body: buf }); if (!r.ok) throw new Error(`upload ${key}: ${r.status} ${await r.text()}`); };
 const run = (args, env = {}) => { const r = spawnSync('node', args, { cwd: ROOT, env: { ...process.env, ...env }, encoding: 'utf8', maxBuffer: 1 << 28 }); return { ok: r.status === 0, out: ((r.stdout ?? '') + (r.stderr ?? '')).trim() }; };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 

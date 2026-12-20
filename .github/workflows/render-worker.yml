@@ -39,7 +39,9 @@ jobs:
         env:
           SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
         run: |
-          n=$(curl -s "https://spzkqfjdbzdbjemolhlx.supabase.co/rest/v1/render_jobs?status=eq.queued&select=id&limit=1" -H "apikey: $SUPABASE_SERVICE_KEY" -H "Authorization: Bearer $SUPABASE_SERVICE_KEY" | grep -c '"id"' || true)
+          hdr=(-H "apikey: $SUPABASE_SERVICE_KEY")
+          case "$SUPABASE_SERVICE_KEY" in sb_*) ;; *) hdr+=(-H "Authorization: Bearer $SUPABASE_SERVICE_KEY") ;; esac   # (a new secret key goes in apikey only)
+          n=$(curl -s "https://spzkqfjdbzdbjemolhlx.supabase.co/rest/v1/render_jobs?status=eq.queued&select=id&limit=1" "${hdr[@]}" | grep -c '"id"' || true)
           echo "queued=$n" >> "$GITHUB_OUTPUT"; echo "queued jobs found: $n"
       - name: Render one
         if: steps.keys.outputs.go == 'yes' && steps.queue.outputs.queued != '0'
