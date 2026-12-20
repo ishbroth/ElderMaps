@@ -273,7 +273,7 @@ function targetPose(e: Enemy, _g: Game, t: number): { pose: Pose; rate: number; 
       q.yaw = lerp(0.1, 2.5, wind) - 0.5 * snap + (0.1 - 2.0) * back;
       q.roll = 0.35 * wind * (1 - snap) - 0.25 * snap * (1 - back);
       q.pitch = 0.15 - 0.1 * wind + 0.12 * snap * (1 - back);
-      q.tail = -1.15 * wind + 2.6 * snap - 1.45 * back;
+      q.tail = -1.5 * wind + 3.8 * snap - 2.3 * back;
       q.scale = 0.95 + 0.12 * wind + 0.22 * snap * (1 - back); rate = 16;
     }
   } else {
@@ -331,7 +331,7 @@ function draw3dNew(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, W: number, 
   setDragon3Element(s.element);   // (frost: blue cracks, fire: red cracks, shock: white)
   const at = s.atkT ?? 0, hover = s.mode === 'hover';
   const jawWant = hover && s.atk === 'bite' ? Math.sin(Math.PI * Math.min(1, at / ATTACK.bite.total)) ** 0.6 : hover && s.atk === 'breath' ? seg(at / ATTACK.breath.total, 0.24, 0.34) * (1 - seg(at / ATTACK.breath.total, 0.85, 1)) : 0;
-  const w2: Pose3 = { ...REST3, ...want.pose, jaw: jawWant, legs: s.mode === 'swoop' ? 1 : hover ? (s.atk === 'tail' ? 0.2 : 0.5) : s.mode === 'circle' ? 0.85 : 0.9 };   // (feet tucked up in a swoop and in flight; let down a little when hovering)
+  const w2: Pose3 = { ...REST3, ...want.pose, jaw: jawWant, legs: s.mode === 'swoop' ? 0.85 : hover ? (s.atk === 'breath' ? 0.95 : s.atk === 'bite' ? 0.1 : s.atk === 'tail' ? 0.55 : 0.3) : s.mode === 'circle' ? 1 : 0.95 };   // (feet tucked up in a swoop and in flight; let down a little when hovering)
   let st = states2.get(e);
   if (!st) { st = { pose: { ...w2 }, at: time }; states2.set(e, st); }
   const dt = Math.min(0.1, Math.max(0.001, time - st.at)); st.at = time;
