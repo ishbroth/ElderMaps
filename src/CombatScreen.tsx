@@ -1037,7 +1037,8 @@ function drawHands(ctx: CanvasRenderingContext2D, g: Game, art: CombatAssets, W0
     // lower on the screen: the forearms rise from the bottom edge, with the hand and weapon in the lower part of the picture
     if (pair && !bothInPicture) dx *= 0.5;   // (with two hands up they swing less far toward the middle, so they stay well apart in a fight)
     ctx.translate(baseX + (left ? -dx : dx), H + rest + dy); ctx.rotate(left ? -rot : rot); if (sx !== 1 || sy !== 1) ctx.scale(sx, sy);
-    if (left && !bothInPicture) ctx.scale(-1, 1);
+    // (the Ebony Mace's picture is a LEFT hand holding it: the hand on the right side turns it over, and the left one leaves it as it is; every other one-handed picture is a right hand)
+    if (!bothInPicture && (left !== (s.weapon.art === 'night1h'))) ctx.scale(-1, 1);
     if (img && spell) {
       const ih = w * (img.naturalHeight / img.naturalWidth);
       ctx.drawImage(img, -w / 2, -ih * 0.92, w, ih);
