@@ -10,8 +10,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 const ROOT = path.resolve(import.meta.dirname, '..'), BK = path.join(ROOT, '_data', 'atlas-bake');
-{ const ef = path.join(ROOT, '.env.local'); if (fs.existsSync(ef)) for (const l of fs.readFileSync(ef, 'utf8').split(/?
-/)) { const i = l.indexOf('='); if (i > 0 && !l.startsWith('#')) { const k = l.slice(0, i).trim(); if (!(k in process.env)) process.env[k] = l.slice(i + 1).trim(); } } }
+{ const ef = path.join(ROOT, '.env.local'); if (fs.existsSync(ef)) for (const l of fs.readFileSync(ef, 'utf8').split('\n')) { const i = l.indexOf('='); if (i > 0 && !l.startsWith('#')) { const k = l.slice(0, i).trim(); if (!(k in process.env)) process.env[k] = l.slice(i + 1).trim().replace(/\r$/, ''); } } }
 const URL_ = (process.env.SUPABASE_URL || 'https://spzkqfjdbzdbjemolhlx.supabase.co').replace(/\/$/, ''), KEY = process.env.SUPABASE_SERVICE_KEY;
 if (!KEY) { console.error('SUPABASE_SERVICE_KEY is not set'); process.exit(1); }
 const KM = 111.32, TRIES = 3;
