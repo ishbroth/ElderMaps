@@ -331,7 +331,9 @@ function draw3dNew(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, W: number, 
   setDragon3Element(s.element);   // (frost: blue cracks, fire: red cracks, shock: white)
   const at = s.atkT ?? 0, hover = s.mode === 'hover';
   const jawWant = hover && s.atk === 'bite' ? Math.sin(Math.PI * Math.min(1, at / ATTACK.bite.total)) ** 0.6 : hover && s.atk === 'breath' ? seg(at / ATTACK.breath.total, 0.24, 0.34) * (1 - seg(at / ATTACK.breath.total, 0.85, 1)) : 0;
-  const w2: Pose3 = { ...REST3, ...want.pose, jaw: jawWant, legs: s.mode === 'swoop' ? 0.85 : hover ? (s.atk === 'breath' ? 0.95 : s.atk === 'bite' ? 0.1 : s.atk === 'tail' ? 0.55 : 0.3) : s.mode === 'circle' ? 1 : 0.95 };   // (feet tucked up in a swoop and in flight; let down a little when hovering)
+  const farOpen = s.far && !(e as { noJet?: boolean }).noJet ? seg(s.far.t, 0.45, 0.7) * (1 - seg(s.far.t, 2.35, 2.8)) : 0;   // (the jaw open while he breathes from afar)
+  const straightWant = hover ? (s.atk === 'tail' ? 0.45 : 0.05) : s.mode === 'swoop' ? 0.45 : s.far ? 0.2 : 0.9;   // (a straight, snaking tail in a glide; curled when he rears up)
+  const w2: Pose3 = { ...REST3, ...want.pose, jaw: Math.max(jawWant, farOpen), straight: straightWant, legs: s.mode === 'swoop' ? 0.85 : hover ? (s.atk === 'breath' ? 0.95 : s.atk === 'bite' ? 0.1 : s.atk === 'tail' ? 0.55 : 0.3) : s.mode === 'circle' ? 1 : 0.95 };   // (feet tucked up in a swoop and in flight; let down a little when hovering)
   let st = states2.get(e);
   if (!st) { st = { pose: { ...w2 }, at: time }; states2.set(e, st); }
   const dt = Math.min(0.1, Math.max(0.001, time - st.at)); st.at = time;
@@ -339,6 +341,7 @@ function draw3dNew(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, W: number, 
   cur.flap2 += (cur.flap - cur.flap2) * Math.min(1, dt * 9);
   { const dy = wrap(w2.yaw - cur.yaw), lim = (s.mode === 'circle' ? 1.6 : 4) * dt; cur.yaw += Math.max(-lim, Math.min(lim, dy * k)); }
   for (const f of ['pitch', 'roll', 'flap', 'tail', 'neck', 'thrust', 'headYaw', 'scale', 'legs'] as const) cur[f] += (w2[f] - cur[f]) * Math.min(1, dt * (f === 'flap' ? 14 : want.rate));
+  cur.straight += (w2.straight - cur.straight) * Math.min(1, dt * 2.5);
   cur.jaw += (w2.jaw - cur.jaw) * Math.min(1, dt * 18);
   if (import.meta.env.DEV) { const f = (window as unknown as { __d3dForce?: Partial<Pose3> }).__d3dForce; if (f) Object.assign(cur, f); }
   poseDragon3(cur, time);

@@ -4,8 +4,8 @@
 // The wings leave the shoulder swept back and raised about 51 degrees; the flap turns each whole wing about the shoulder, kept between a level-and-below downstroke and an upstroke that stops well short of the back (the elbows never meet behind it),
 // with the outer wing following a beat later. The legs hang from the hips and fold up under the belly when the dragon swoops (legs = 1), shin and foot tucking.
 type THREE = typeof import('three');
-export interface Pose3 { yaw: number; pitch: number; roll: number; flap: number; flap2: number; tail: number; neck: number; thrust: number; headYaw: number; scale: number; jaw: number; legs: number }
-export const REST3: Pose3 = { yaw: 0, pitch: 0.15, roll: 0, flap: -0.85, flap2: -0.85, tail: 0, neck: 0, thrust: 0, headYaw: 0, scale: 0.8, jaw: 0, legs: 0 };
+export interface Pose3 { yaw: number; pitch: number; roll: number; flap: number; flap2: number; tail: number; neck: number; thrust: number; headYaw: number; scale: number; jaw: number; legs: number; straight: number }
+export const REST3: Pose3 = { yaw: 0, pitch: 0.15, roll: 0, flap: -0.85, flap2: -0.85, tail: 0, neck: 0, thrust: 0, headYaw: 0, scale: 0.8, jaw: 0, legs: 0, straight: 0 };
 // ---- where the joints are (read from plots of the model: _tools/glb-plot.mjs) ----
 const SH = { x: 0.12, y: 0.13, z: 0.05 };          // the shoulder: where the arm leaves the chest
 const NECK = { y: 0.08, z: 0.2 };                 // the neck turns here (the base of the neck)
@@ -46,8 +46,8 @@ export async function loadDragon3(): Promise<void> {
     renderer.outputColorSpace = T.SRGBColorSpace; renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.6;
     const scene = new T.Scene(), camera = new T.PerspectiveCamera(30, 1, 0.1, 100); camera.position.set(0, 0, 8.2);
     { const FLc = ((globalThis as unknown as { __d3flags?: Record<string, string> }).__d3flags) ?? {}; if (FLc.camz) camera.position.set(Number(FLc.camx ?? 0), Number(FLc.camy ?? 0), Number(FLc.camz)); }   // (development: a close-up camera)
-    scene.add(new T.HemisphereLight(0xffe8d0, 0x5a4a68, 2.7));
-    const sun = new T.DirectionalLight(0xfff0dd, 5.0); sun.position.set(-2, 3, 3); scene.add(sun);
+    scene.add(new T.HemisphereLight(0xffe8d0, 0x4a3c58, 2.0));
+    const sun = new T.DirectionalLight(0xfff0dd, 4.0); sun.position.set(-2, 3, 3); scene.add(sun);
     const rim = new T.DirectionalLight(0x9fb4ff, 1.4); rim.position.set(3, 1, -2); scene.add(rim);
     const root = new T.Group(); scene.add(root);
     const gltf = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}combat/dragon3d/dragon4.glb`);
@@ -87,7 +87,7 @@ export async function loadDragon3(): Promise<void> {
       if (img && !FL.nofilter) {
         const tw = Math.min(2048, img.width), cvt = document.createElement('canvas'); cvt.width = tw; cvt.height = tw; const tg = cvt.getContext('2d');
         if (tg) {
-          tg.filter = 'blur(1.4px) saturate(1.45) contrast(1.22) brightness(1.12)'; tg.drawImage(img, 0, 0, tw, tw); tg.filter = 'none';
+          tg.filter = 'blur(1.4px) saturate(1.25) contrast(1.25) brightness(0.74)'; tg.drawImage(img, 0, 0, tw, tw); tg.filter = 'none';
           if (!skin) skin = { mat, base: cvt };
           const sk = new T.CanvasTexture(cvt); sk.flipY = false; sk.colorSpace = T.SRGBColorSpace; sk.anisotropy = 4; sk.wrapS = sk.wrapT = T.RepeatWrapping; mat.map = sk;
         }
@@ -121,7 +121,7 @@ export async function loadDragon3(): Promise<void> {
       meshes.push({ m, orig, w });
     });
     // the outline: a slightly fattened dark copy seen from behind (it shares the posed geometry buffer; added AFTER the walk over the meshes, or the walk would find it and add another)
-    for (const [m, g2] of outlined) for (const [grow, op, col] of [[0.006, 0.14, 0x2a1a14], [0.003, 0.45, 0x1a0e0c]] as [number, number, number][]) { const mt = new T.MeshBasicMaterial({ color: col, side: T.BackSide, transparent: true, opacity: op, depthWrite: false }); mt.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', `vec3 transformed = position + normalize(normal) * ${grow.toFixed(4)};`); }; const ol = new T.Mesh(g2, mt); ol.frustumCulled = false; m.add(ol); }
+    for (const [m, g2] of outlined) for (const [grow, op, col] of [[0.0018, 0.4, 0x120a08]] as [number, number, number][]) { const mt = new T.MeshBasicMaterial({ color: col, side: T.BackSide, transparent: true, opacity: op, depthWrite: false }); mt.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', `vec3 transformed = position + normalize(normal) * ${grow.toFixed(4)};`); }; const ol = new T.Mesh(g2, mt); ol.frustumCulled = false; m.add(ol); }
     const box = new T.Box3().setFromObject(gltf.scene), sz = box.getSize(new T.Vector3()), c = box.getCenter(new T.Vector3());
     gltf.scene.position.sub(c); const base = 2.2 / Math.max(sz.x, sz.y, sz.z); root.scale.setScalar(base); root.add(gltf.scene);
     parts = { T, renderer, scene, camera, root, model: gltf.scene, base, meshes, SIZE };
@@ -140,7 +140,7 @@ export function poseDragon3(q: Pose3, time: number): void {
   const glide = -0.7, stroke = a1 - glide;                       // (how far from the glide the wing is: the down and up strokes)
   const tuck = Math.max(0, Math.min(1, q.legs));
   const facing = Math.cos(q.yaw) ** 2;                    // (1 facing the viewer, 0 side-on)
-  const drop = 0.055 * facing, stretch = 1 + 0.32 * facing;   // (facing you: the shoulder and the whole wing sit lower on the chest, and the wings reach further out, as the swept-back wing is seen end-on)
+  const drop = 0.055 * facing, stretch = 1 + 0.12 * facing, spread = 0.95 * facing;   // (facing you: the shoulder and the whole wing sit lower on the chest, and the wings reach further out, as the swept-back wing is seen end-on)
   for (const { m, orig, w } of p.meshes) {
     const pa = m.geometry.attributes.position;
     for (let i = 0; i < pa.count; i++) {
@@ -150,6 +150,11 @@ export function poseDragon3(q: Pose3, time: number): void {
       // -- the wings: the whole wing turned about the shoulder (tip up for a positive angle), the outer wing turned further by the beat it lags; the tip comes forward on the downstroke and goes back on the upstroke
       if (wing > 0.001) {
         { const ax = Math.abs(x); x = side * (SH.x + (ax - SH.x) * (1 + (stretch - 1) * wing)); y -= drop * wing; }
+        if (spread > 0.01 && wingO > 0.001) {   // (the outer arm and its membrane turned outward about the wing's joint, and flattened: a wider, thinner wing)
+          const jx = side * 0.26, jy = 0.43, th = side * spread * wingO, c0 = Math.cos(th), s0 = Math.sin(th), rx = x - jx, ry = y - jy;
+          x = jx + rx * c0 - ry * s0; y = jy + rx * s0 + ry * c0;
+          y = SH.y + (y - SH.y) * (1 - 0.3 * facing * wingO);
+        }
         const th = side * (a1 * wing + a2 * wingO * 0.8);
         let dx = x - side * SH.x, dy = y - (SH.y - drop); const c = Math.cos(th), s = Math.sin(th);
         [dx, dy] = [dx * c - dy * s, dx * s + dy * c];
@@ -158,6 +163,8 @@ export function poseDragon3(q: Pose3, time: number): void {
       }
       // -- the tail: it swings about its base, more toward the tip; a wave runs down it
       if (q.tail && tail > 0.001) { const th = q.tail * tail * (0.2 + 0.8 * Math.min(1, Math.max(0, (TAILBASE.z - z) / 0.4)) ** 1.15); const dx = x, dz = z - TAILBASE.z; x = dx * Math.cos(th) + dz * Math.sin(th); z = TAILBASE.z - dx * Math.sin(th) + dz * Math.cos(th); }
+      if (q.straight > 0.001 && tail > 0.001) { const t = Math.min(1, Math.max(0, (TAILBASE.z - z) / 0.4)), line = TAILBASE.y - 0.04 - 0.1 * t; y += (line - y) * q.straight * Math.min(1, t * 2.2); }
+      if (q.straight > 0.001 && tail > 0.001) { const t = Math.min(1, Math.max(0, (TAILBASE.z - z) / 0.4)); x += 0.075 * q.straight * t * Math.sin(time * 3.2 - z * 9); }
       if (tail > 0.001) { const ph = time * 4 - z * 7; x += 0.035 * tail * Math.sin(ph); y += 0.01 * tail * Math.sin(ph + 1.2); }
       // -- the neck and head: pitch about the base of the neck, a thrust forward; the head turns to the side
       if ((q.neck || q.thrust || q.headYaw) && neck > 0.001) {
@@ -195,7 +202,9 @@ export function renderDragon3(): HTMLCanvasElement | null { if (!parts) return n
 export function mouthDragon3(): [number, number] {
   const p = parts; if (!p) return [0.5, 0.5];
   let best: [number, number, number] | null = null, bz = -1e9;
-  for (const { m } of p.meshes) { const pa = m.geometry.attributes.position; for (let i = 0; i < pa.count; i += 2) { const z = pa.getZ(i); if (z > bz && Math.abs(pa.getX(i)) < 0.06 && pa.getY(i) > -0.1) { bz = z; best = [pa.getX(i), pa.getY(i), z]; } } }
+  for (const { m } of p.meshes) { const pa = m.geometry.attributes.position; for (let i = 0; i < pa.count; i += 2) { const z = pa.getZ(i); if (z > bz && Math.abs(pa.getX(i)) < 0.06 && pa.getY(i) > -0.1) { bz = z; } } }
+  let lowY = 9;
+  for (const { m } of p.meshes) { const pa = m.geometry.attributes.position; for (let i = 0; i < pa.count; i += 2) { const z = pa.getZ(i), y = pa.getY(i); if (z > bz - 0.05 && z < bz + 0.001 && Math.abs(pa.getX(i)) < 0.05 && y > -0.1 && y < lowY) { lowY = y; best = [pa.getX(i), y, z]; } } }
   if (!best) return [0.5, 0.5];
   const v = new p.T.Vector3(best[0], best[1], best[2]); p.root.updateMatrixWorld(true); p.model.updateMatrixWorld(true);
   const w = p.model.localToWorld(v); w.project(p.camera);

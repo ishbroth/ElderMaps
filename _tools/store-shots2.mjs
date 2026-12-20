@@ -65,6 +65,7 @@ for (const fk of formatKeys.length ? formatKeys : Object.keys(FORMATS)) {
   const b = await launch({ keep: false, profile: path.join(process.env.TEMP, 'em-shots2-' + fk + '-' + Date.now()) });
   await b.size(vw, vh, dsf);
   await b.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+  await b.send('Network.enable'); await b.send('Network.setBlockedURLs', { urls: ['*found_places*', '*report-discovery*', '*/functions/v1/discover*'] });   // (a screenshot never records a discovery on the account it is signed in as)
   for (const [name, s] of Object.entries(SCENES)) {
     if (only.length && !only.some((o) => name.includes(o))) continue;
     const pre = `try{localStorage.setItem(${JSON.stringify(session.key)}, ${JSON.stringify(session.value)});localStorage.setItem('eldermaps:promo-wastelandmaps','1');localStorage.setItem('eldermaps:appbar',String(Date.now()));localStorage.setItem('eldermaps:look','${s.look ?? 'vivid'}');${s.style ? `localStorage.setItem('eldermaps:housestyle','${s.style}');` : ''}}catch(e){}`;

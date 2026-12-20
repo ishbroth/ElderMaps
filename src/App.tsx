@@ -777,7 +777,7 @@ export default function App() {
   useEffect(() => {
     addrMark.current?.setMap(null); addrMark.current = null;
     const map = mapRef.current;
-    if (!selected || !selected.id.startsWith('a:') || !map) return;
+    if (!selected || !selected.id.startsWith('a:') || selected.pic === 'hearth' || !map) return;   // (a hearth is already on the map: no second icon is laid over it)
     // the same picture as on the card, on the spot, above everything (the top-down streets of a Town Atlas too)
     const el = pinElement(selected, readableInk(PROVINCES[selected.province]), true, false, false, () => undefined);
     el.classList.add('em-addr-pin');
