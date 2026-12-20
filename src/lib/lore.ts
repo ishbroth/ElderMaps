@@ -400,6 +400,9 @@ const SIDE_WORD: Partial<Record<ProvinceId, Record<string, string>>> = {
 };
 const SIDES = /^(North|South|East|West|Northeast|Northwest|Southeast|Southwest|Upper|Lower)\s+(.+)$/;
 const LANDMARK = /^(.+?)\s+(Mansion|Castle|Towers?|Hill|Windmill|Mill|House|Hall|Lighthouse|Bridge|Church|Cathedral|Museum|Library|Palace|Theatre|Theater|Hotel|Observatory|Cemetery|Stadium|Fountain|Temple|Tomb|Manor|Chapel|Monument|Memorial|Fortress|Citadel|Estate|Barn|Plantation|Abbey|Monastery|Cabin|Gardens?|Arboretum)$/i;
+const LEADING = /^(North|South|East|West|Northeast|Northwest|Southeast|Southwest|Upper|Lower|Lake|Mount|Mt\.?|Big|Little|Grand|Great|Port|Point|Cape)\s+(.+)$/;
+const TRAILING = /^(.+?)\s+(Lake|Lakes|Falls|Springs|Creek|River|Valley|Island|Islands|Bay|Hills|Heights|Mountain|Mountains|Peak|Canyon|Forest|Harbor|Harbour|Grove|Ridge|Junction|Crossing|Plains|Prairie|Rapids|Shores|Park|Beach)$/;
+const GENERIC_REST = /^(City|Town|Village|Park|Beach|Heights|Hills|Springs|Valley|Lake|Lakes|Falls|Bay|Island)$/;
 const SUBURB = /^(.+?)\s+(Beach|Gardens|Heights|Hills|Springs|Lakes|Shores|Park|Village|Township|Gables)$/;
 
 /** What each land says for a fort. A fort is natural to the lands that have them (the Imperial, Breton, Nord and Dunmer ones keep 'Fort'); the others say it their own way: an Orsimer stronghold or garrison, an Altmer spire, a Bosmer briarhold, a Khajiit watch, an Argonian stilthold, a Redguard citadel. */
@@ -424,7 +427,7 @@ function fortName(rest: string, province: ProvinceId, real: string): string {
 export function loreName(realIn: string, province: ProvinceId, at?: { lat: number; lng: number }): string {
   return geoWords(realIn, loreNameCore(realIn, province, at), province, at);
 }
-function loreNameCore(realIn: string, province: ProvinceId, at?: { lat: number; lng: number }): string {
+function loreNameCore(realIn: string, province: ProvinceId, at?: { lat: number; lng: number }, suffixOnly = false): string {
   const real = REAL_AS[realIn] ?? realIn;
   const heres = GREAT_CITY_AT[real];
   const list = heres ? (Array.isArray(heres) ? heres : [heres]) : null;
@@ -443,6 +446,11 @@ function loreNameCore(realIn: string, province: ProvinceId, at?: { lat: number; 
   if (sd && (KNOWN_PLACES.has(sd[2]) || NAME_OVERRIDES[sd[2] + '|*'])) return `${SIDE_WORD[province]?.[sd[1]] ?? sd[1]} ${loreName(sd[2], province, at)}`;
   const sb = SUBURB.exec(real);
   if (sb && (KNOWN_PLACES.has(sb[1]) || NAME_OVERRIDES[sb[1] + '|*'])) return `${loreName(sb[1], province, at)} ${sb[2]}`;
+  // the words that only describe a place stay as they are, and only the name itself takes the land's twist: South Lake Tahoe is South Lake Tahus, Big Bear Lake is Big Bearus Lake, Mount Pleasant is Mount Pleasantus
+  { const ld = LEADING.exec(real);
+    if (ld && !GENERIC_REST.test(ld[2])) return `${SIDE_WORD[province]?.[ld[1]] ?? ld[1]} ${loreNameCore(ld[2], province, at, true)}`;
+    const tr = TRAILING.exec(real);
+    if (tr && !GENERIC_REST.test(tr[1]) && tr[1].length > 2) return `${loreNameCore(tr[1], province, at, true)} ${tr[2]}`; }
   // a landmark (a mansion, castle, tower, hill, windmill...) is named by its own name with what it is kept: Harbor Hill is Harboria Hill, Oheka Castle is Ohekum Castle, Beacon Towers is Beaconicus Towers
   const lm = LANDMARK.exec(real);
   const landmark = lm && !KNOWN_PLACES.has(real) ? lm : null;
@@ -450,7 +458,8 @@ function loreNameCore(realIn: string, province: ProvinceId, at?: { lat: number; 
   const base = stem(landmark ? landmark[1] : real);
   if (!base) return real;
   { const fm = /^(Fort|Ft\.?|Fuerte)\s+(\S.*)$/i.exec(base); if (fm && !landmark) return fortName(fm[2], province, real); }
-  const pattern = p.patterns[hash(real) % p.patterns.length];
+  const pats = suffixOnly && p.patterns.some((x) => x.startsWith('{b}') && !x.includes(' ')) ? p.patterns.filter((x) => x.startsWith('{b}') && !x.includes(' ')) : p.patterns;   // (the core of a longer name takes an ending, never a word in front of it)
+  const pattern = pats[hash(real) % pats.length];
   const tail = landmark ? ' ' + landmark[2] : '';
   if (province === 'highrock' && pattern === 'Fort {b}') return fortBlend(base, hash(real)) + tail;
   // a pattern that glues a suffix on is joined by blending: the name is cut back to its bones (Sydney + nettle = Sydnettle, Columbus + icus = Columbicus, Pittsburgh + ium = Pittsburgium)
