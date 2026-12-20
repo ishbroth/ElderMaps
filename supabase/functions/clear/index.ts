@@ -89,6 +89,8 @@ Deno.serve(async (req) => {
     await db.from('raid_runs').update({ won: true, finished_at: new Date().toISOString(), loot }).eq('id', runId);
     // paid now if the place has been discovered, otherwise held until it is
     const { data: paid } = await db.rpc('claim_loot', { p_user: user, p_place: run.place_id });
+    // a place counted as discovered through the linked game carries no discovery XP until its first clear: it is paid now (a failure here never spoils the win)
+    try { await db.rpc('claim_linked_xp', { p_user: user, p_place: run.place_id, p_points: await worthOf(run.place_id as string, kind) }); } catch { /* the loot and combat XP stand */ }
     const gained = xpTenths(kills, true, await worthOf(run.place_id as string, kind));
     if (gained > 0) await db.rpc('add_combat_xp', { p_user: user, p_tenths: gained });
     // now and then a few septims are found with the loot, once it is paid (a surprise: held loot rolls them when it is delivered)
