@@ -229,7 +229,12 @@ Deno.serve(async (req) => {
     if (spent === 'spent' && where.hood) {
       const dir = `${where.metro}-${where.hood.id}`;
       const { data: files } = await db.storage.from('gazetteer').list(dir, { limit: 5 });
-      if (!(files ?? []).some((f) => f.name === 'meta.json')) await db.from('render_jobs').upsert({ metro: where.metro, hood_id: where.hood.id, unlock_key: metroId, requested_by: user }, { onConflict: 'unlock_key', ignoreDuplicates: true });
+      if (!(files ?? []).some((f) => f.name === 'meta.json')) {
+        await db.from('render_jobs').upsert({ metro: where.metro, hood_id: where.hood.id, unlock_key: metroId, requested_by: user }, { onConflict: 'unlock_key', ignoreDuplicates: true });
+        // wake the renderer at once (a GitHub Actions workflow) instead of waiting for its timer; only when the token secret is set, and a failure here never spoils the purchase
+        const gh = Deno.env.get('GITHUB_DISPATCH_TOKEN');
+        if (gh) { try { await fetch('https://api.github.com/repos/ishbroth/ElderMaps/actions/workflows/render-worker.yml/dispatches', { method: 'POST', headers: { Authorization: `Bearer ${gh}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'ElderMaps-town-legend' }, body: JSON.stringify({ ref: 'main' }), signal: AbortSignal.timeout(6000) }); } catch { /* the timer will pick it up */ } }
+      }
     }
     return reply(req, { ok: true, charged: spent === 'spent' });
   }
