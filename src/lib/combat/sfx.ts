@@ -187,7 +187,7 @@ function gulp(c: AudioContext) {
   roar(c, 0.35, [2200, 1400, 900], 0.8, 0.07, 'bandpass');
 }
 
-export type Sfx = 'swing' | 'hit' | 'hurt' | 'arrow' | 'fire' | 'frost' | 'shock' | 'drain' | 'death' | 'dragon-death' | 'shout' | 'potion' | 'win' | 'lose' | 'tap' | 'cry' | 'dragon-bite' | 'dragon-tail' | 'dragon-bite-hit' | 'dragon-tail-hit' | 'breath-fire' | 'breath-ice' | 'breathhit-fire' | 'breathhit-ice' | 'burn' | 'chill' | 'melee-beast' | 'melee-humanoid' | 'melee-undead' | 'melee-metal' | 'hit-fire' | 'hit-ice' | 'hit-dark' | 'hit-shock' | 'hit-spell' | 'hit-arrow' | 'strike-blade' | 'strike-blunt' | 'strike-arrow' | 'strike-magic';
+export type Sfx = 'swing' | 'hit' | 'hurt' | 'arrow' | 'fire' | 'frost' | 'shock' | 'drain' | 'death' | 'dragon-death' | 'shout' | 'potion' | 'win' | 'lose' | 'tap' | 'cry' | 'dragon-bite' | 'dragon-tail' | 'dragon-bite-hit' | 'dragon-tail-hit' | 'breath-fire' | 'breath-ice' | 'breath-shock' | 'breathhit-fire' | 'breathhit-ice' | 'burn' | 'chill' | 'melee-beast' | 'melee-humanoid' | 'melee-undead' | 'melee-metal' | 'hit-fire' | 'hit-ice' | 'hit-dark' | 'hit-shock' | 'hit-spell' | 'hit-arrow' | 'strike-blade' | 'strike-blunt' | 'strike-arrow' | 'strike-magic';
 export function sfx(kind: Sfx): void {
   const c = audio(); if (!c) return;
   switch (kind) {
@@ -240,6 +240,12 @@ export function sfx(kind: Sfx): void {
     case 'dragon-bite-hit': click(c, 0, 0.03, 1800, 0.7, 'bandpass'); click(c, 0.02, 0.03, 900, 0.6, 'bandpass'); crunch(c, 0.7); voice(c, 0.04, 0.35, 140, 70, [600, 1000], 0.4, 0.8, 22); break;   // (the jaws snapping shut)
     case 'dragon-tail-hit': crunch(c, 0.7); tone(c, 0.4, 70, 28, 0.5, 'sine'); break;
     case 'breath-fire': scream(c, 0.7); tone(c, 0.5, 70, 30, 0.45, 'sine'); roar(c, 1.7, [300, 640, 180], 0.6, 0.6, 'lowpass', 0.4, 9); roar(c, 1.6, [380, 700, 300], 0.7, 0.28, 'bandpass', 0.3, 11); for (let i = 0; i < 22; i++) click(c, 0.05 + Math.random() * 1.4, 0.012 + Math.random() * 0.03, 1500 + Math.random() * 3500, 0.07 + Math.random() * 0.2); break;
+    case 'breath-shock': {
+      // the electric breath: a scream, a rising crackle of noise and the rough buzz of current, with sparks spitting all through it
+      scream(c, 0.6); roar(c, 1.6, [900, 2800, 1300], 3, 0.35, 'bandpass', 0.2, 4); bzzt(c, 0.9); buzz(c, 1.5, 110, 0.22);
+      for (let i = 0; i < 26; i++) click(c, 0.04 + Math.random() * 1.5, 0.004 + Math.random() * 0.012, 3000 + Math.random() * 4500, 0.1 + Math.random() * 0.3);
+      break;
+    }
     case 'breath-ice': scream(c, 0.6); roar(c, 1.6, [500, 1500, 800], 5, 0.4, 'bandpass', 0.2, 3.5); roar(c, 1.6, [2400, 4500, 2600], 0.8, 0.1, 'highpass'); for (let i = 0; i < 34; i++) click(c, Math.random() * 1.7, 0.006 + Math.random() * 0.018, 2200 + Math.random() * 4200, 0.05 + Math.random() * 0.1, 'bandpass'); break;   // (frost is a crackle of ice: no tones, no pings)
     case 'breathhit-fire': crunch(c, 0.3); roar(c, 0.5, [900, 350, 180], 0.7, 0.4, 'lowpass', 0.4, 12); for (let i = 0; i < 10; i++) click(c, Math.random() * 0.5, 0.012, 1600 + Math.random() * 3000, 0.2); break;
     case 'breathhit-ice': click(c, 0, 0.05, 2400, 0.5); for (let i = 0; i < 16; i++) click(c, 0.03 + Math.random() * 0.6, 0.006 + Math.random() * 0.016, 2000 + Math.random() * 4000, 0.05 + Math.random() * 0.12, 'bandpass'); roar(c, 0.5, [2800, 1600, 1000], 2, 0.12, 'bandpass'); break;

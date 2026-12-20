@@ -84,11 +84,11 @@ export interface Enemy {
   lift: number;
   /** A dragon in the sky of a city picture: circling far off, swooping in close and pausing to strike, then back up. */
   sky?: {
-    mode: 'circle' | 'swoop' | 'hover' | 'retreat'; t: number; next: number; baseV: number; hit: number; attacking: boolean; /** 0 to 1: how far the head has come out of the picture at the player (the bite). */ bite: number; /** Whether it is a fire dragon or a frost one for good (its breath, its eyes and the glow in its skin), and whether it still owes the city a breath on its way round. */ element?: 'fire' | 'ice'; owed?: boolean;
+    mode: 'circle' | 'swoop' | 'hover' | 'retreat'; t: number; next: number; baseV: number; hit: number; attacking: boolean; /** 0 to 1: how far the head has come out of the picture at the player (the bite). */ bite: number; /** Whether it is a fire dragon or a frost one for good (its breath, its eyes and the glow in its skin), and whether it still owes the city a breath on its way round. */ element?: 'fire' | 'ice' | 'shock'; owed?: boolean;
     /** The attack under way while it hovers close: a bite (the head comes in, tilts, opens and snaps), a tail whip (it turns and lashes) or a breath (the head comes in and blasts). */
-    atk?: 'bite' | 'tail' | 'breath' | null; /** Seconds into that attack. */ atkT?: number; /** What a breath is made of. */ kind?: 'fire' | 'ice'; /** The attack before this one (never the same twice running). */ last?: string; /** Seconds before the next attack. */ cool?: number; /** The blow of this attack has landed. */ dealt?: boolean;
+    atk?: 'bite' | 'tail' | 'breath' | null; /** Seconds into that attack. */ atkT?: number; /** What a breath is made of. */ kind?: 'fire' | 'ice' | 'shock'; /** The attack before this one (never the same twice running). */ last?: string; /** Seconds before the next attack. */ cool?: number; /** The blow of this attack has landed. */ dealt?: boolean;
     /** Breathing fire or frost down onto the city while it circles far off (for show): its kind and the seconds it has been going, and when the next is. */
-    far?: { kind: 'fire' | 'ice'; t: number } | null; nextFar?: number;
+    far?: { kind: 'fire' | 'ice' | 'shock'; t: number } | null; nextFar?: number;
     /** The angle round the circle it flies (kept going through a swoop, a hover and a retreat so it rejoins the circle where it would be), and where a swoop or retreat started from. */
     ph?: number; u0?: number; p0?: number; dv?: number;
     /** The circle's other motions: how near it comes round (a slow wave), the way it turns, how fast it turns now and the seconds until it changes direction. */
@@ -172,11 +172,11 @@ export class Game {
   /** Struck down with a potion in the pack: the fight waits for the answer. */
   downed = false;
   /** Told when a blow lands (hit) or is taken (hurt), so the phone can buzz. */
-  onBuzz?: (kind: 'hit' | 'hurt' | 'heavy' | 'rumble') => void;
+  onBuzz?: (kind: 'hit' | 'hurt' | 'heavy' | 'rumble' | 'buzz') => void;
   /** A sound the screen should make (a dragon's bite, a blow taken, a breath, a strike): named here, made there. */
   onSfx?: (name: string) => void;
   /** Burning or chilled (after a breath or a spell): health drains for a few seconds, with a crackle or a crack and a low shake of the phone. */
-  afflict: { kind: 'fire' | 'ice'; left: number; tick: number } | null = null;
+  afflict: { kind: 'fire' | 'ice' | 'shock'; left: number; tick: number } | null = null;
   /** What the last blow struck with, for its sound. */
   strikeKind: 'blade' | 'blunt' | 'arrow' | 'magic' = 'blade';
   enemies: Enemy[] = [];
@@ -223,7 +223,7 @@ export class Game {
   private strength: number;
   private easy = 1;
   /** A dragon's breath coming at the screen (fire or ice), 0 to 1.4 seconds. */
-  breath: { t: number; kind: 'fire' | 'ice' } | null = null;
+  breath: { t: number; kind: 'fire' | 'ice' | 'shock' } | null = null;
   /** The breath has already struck (it does so just after it starts). */
   breathLanded = false;
   private easyBoss = 1;
@@ -357,7 +357,7 @@ export class Game {
     if (this.outcome !== 'fighting' || this.downed) return;
     const [lo, hi] = share;
     this.health -= this.maxHealth * (lo + this.random() * (hi - lo)) * this.strength * scale;
-    this.shake = 0.5; this.hitFlash = 1; this.onBuzz?.(sound.startsWith('breathhit') ? 'heavy' : 'hurt'); this.onSfx?.(sound);
+    this.shake = 0.5; this.hitFlash = 1; this.onBuzz?.(sound === 'breathhit-shock' ? 'buzz' : sound.startsWith('breathhit') ? 'heavy' : 'hurt'); this.onSfx?.(sound);
     if (this.health <= 0) { if (this.potions > 0) { this.health = 0; this.downed = true; } else { this.health = 0; this.outcome = 'lost'; } }
   }
 
@@ -562,7 +562,7 @@ export class Game {
   private spawn(type: EnemyType, boss: boolean) {
     if (this.dragonSky && type.id === 'dragon') {
       const v = Math.max(0.12, Math.min(0.5, this.dragonSky.v * 0.5));
-      this.enemies.push({ id: this.nextId++, type, boss: true, u0: 0.5, v0: v, toU: 0.5, u: 0.5, v, p: 0.12, travel: 1, hp: Math.max(40, Math.round(type.hp * 1.4 * DRAGON_HEALTH * this.strength * this.dragonEase)), maxHp: Math.max(40, Math.round(type.hp * 1.4 * DRAGON_HEALTH * this.strength * this.dragonEase)), state: 'walking', t: 0, hurt: 0, phase: 0, exit: 1, chill: 0, gait: 0, lift: 0, hold: HOLD, run: 0, sky: { mode: 'circle', t: 0, next: 7 + this.random() * 4.5, baseV: v, hit: 0, attacking: false, bite: 0, element: this.random() < 0.5 ? 'fire' : 'ice', owed: true } });
+      this.enemies.push({ id: this.nextId++, type, boss: true, u0: 0.5, v0: v, toU: 0.5, u: 0.5, v, p: 0.12, travel: 1, hp: Math.max(40, Math.round(type.hp * 1.4 * DRAGON_HEALTH * this.strength * this.dragonEase)), maxHp: Math.max(40, Math.round(type.hp * 1.4 * DRAGON_HEALTH * this.strength * this.dragonEase)), state: 'walking', t: 0, hurt: 0, phase: 0, exit: 1, chill: 0, gait: 0, lift: 0, hold: HOLD, run: 0, sky: { mode: 'circle', t: 0, next: 7 + this.random() * 4.5, baseV: v, hit: 0, attacking: false, bite: 0, element: ((r: number) => (r < 1 / 3 ? 'fire' : r < 2 / 3 ? 'ice' : 'shock'))(this.random()) as 'fire' | 'ice' | 'shock', owed: true } });
       return;
     }
     const pts = this.spawns.points;
@@ -628,7 +628,7 @@ export class Game {
       } else {
         s.atkT = (s.atkT ?? 0) + dt;
         const hitAt = s.atk === 'bite' ? ATTACK.bite.hit : s.atk === 'tail' ? ATTACK.tail.hit : ATTACK.breath.hit;
-        if (s.atk === 'breath' && !this.breath && !s.dealt && s.atkT >= ATTACK.breath.blast) { this.breath = { t: 0, kind: s.kind ?? 'fire' }; this.onSfx?.('breath-' + (s.kind ?? 'fire')); } // (it lands its own blow when the blast ends)
+        if (s.atk === 'breath' && !this.breath && !s.dealt && s.atkT >= ATTACK.breath.blast) { this.breath = { t: 0, kind: s.kind ?? 'fire' }; if ((s.kind ?? 'fire') === 'shock') this.onBuzz?.('buzz'); this.onSfx?.('breath-' + (s.kind ?? 'fire')); } // (it lands its own blow when the blast ends)
         if (s.atk !== 'breath' && !s.dealt && s.atkT >= hitAt) {
           s.dealt = true;
           const [lo, hi] = STRIKE_SHARE.medium;
@@ -676,7 +676,7 @@ export class Game {
       if (this.afflict.tick <= 0) {
         this.afflict.tick = 0.55;
         this.health -= this.maxHealth * 0.012 * this.strength; this.hitFlash = Math.max(this.hitFlash, 0.25);
-        this.onSfx?.(this.afflict.kind === 'fire' ? 'burn' : 'chill'); this.onBuzz?.('rumble');
+        this.onSfx?.(this.afflict.kind === 'fire' ? 'burn' : this.afflict.kind === 'shock' ? 'shock' : 'chill'); this.onBuzz?.('rumble');
         if (this.health <= 0) { if (this.potions > 0) { this.health = 0; this.downed = true; } else { this.health = 0; this.outcome = 'lost'; } }
       }
       if (this.afflict.left <= 0) this.afflict = null;

@@ -1,0 +1,8 @@
+<!doctype html><html><head><meta charset="utf-8"><title>jet test</title><style>body{margin:0;background:#222}</style></head><body><canvas id="c" width="1500" height="520"></canvas>
+<script type="module">
+import { drawJet } from '/src/lib/combat/dragonDraw.ts';
+const c = document.getElementById('c'), g = c.getContext('2d');
+const bg = g.createLinearGradient(0, 0, 0, 520); bg.addColorStop(0, '#7a6a9a'); bg.addColorStop(1, '#c9a070'); g.fillStyle = bg; g.fillRect(0, 0, 1500, 520);
+['fire', 'ice', 'shock'].forEach((k, i) => { g.save(); g.translate(i * 500, 0); drawJet(g, 90, 40, 400, 470, k, 1.234, 1, 14); g.restore(); });
+document.title = 'done';
+</script></body></html>

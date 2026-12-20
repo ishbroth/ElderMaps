@@ -184,8 +184,8 @@ interface Pose { yaw: number; pitch: number; roll: number; flap: number; /** The
 const REST: Pose = { yaw: 0, pitch: 0.15, roll: 0, flap: 0.2, flap2: 0.2, tail: 0, neck: 0, thrust: 0, headYaw: 0, scale: 0.8 };
 let lastDeformKey = 'none';
 /** Bends the wings, tail, neck and head into the pose, and draws it (to the spare canvas). */
-function render(p: Parts, q: Pose, element: 'fire' | 'ice', time: number): void {
-  for (const { m } of p.flap) { const v = SKINS.get(m); if (v) { const mm = element === 'ice' ? v.ice : v.fire; m.material = mm; mm.emissiveIntensity = 0.85 + 0.25 * Math.sin(time * 1.7); } }
+function render(p: Parts, q: Pose, element: 'fire' | 'ice' | 'shock', time: number): void {
+  for (const { m } of p.flap) { const v = SKINS.get(m); if (v) { const mm = element === 'fire' ? v.fire : v.ice; m.material = mm; mm.emissiveIntensity = 0.85 + 0.25 * Math.sin(time * 1.7); } }
   const key = [q.flap, q.flap2, q.yaw, q.tail, q.neck, q.thrust, q.headYaw, time * 30].map((v) => v.toFixed(3)).join() + (lastDeformKey === 'none' ? 'first' : '');
   if (key !== lastDeformKey) {
     lastDeformKey = key;

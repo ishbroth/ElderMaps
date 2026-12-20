@@ -143,15 +143,28 @@ function curve(keys: [number, number][], t: number): number {
 const mix = (a: number[], b: number[], t: number): number[] => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
 const FIRE = [[255, 240, 180], [255, 185, 60], [255, 105, 20], [150, 35, 8]];
 const ICE = [[255, 255, 255], [205, 240, 255], [115, 195, 255], [40, 100, 215]];
-function flameColour(kind: 'fire' | 'ice', s: number, a: number): string {
-  const ramp = kind === 'fire' ? FIRE : ICE;
+const SHOCK = [[255, 255, 250], [255, 252, 218], [255, 240, 165], [205, 188, 112]];   // (pale yellow-white)
+/** Thin, jagged bolts of electricity along a line, redrawn many times a second (the electric breath). */
+function bolts(ctx: CanvasRenderingContext2D, pts: (s: number) => { x: number; y: number }, nx: number, ny: number, spread: number, count: number, time: number, alpha: number): void {
+  const step = Math.floor(time * 18), rnd = (n: number): number => { const v = Math.sin(n * 91.7 + step * 17.3) * 43758.5453; return v - Math.floor(v); };
+  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+  for (let b = 0; b < count; b++) {
+    const s0 = rnd(b * 3.1) * 0.5, s1 = Math.min(1, s0 + 0.25 + rnd(b * 5.7) * 0.5), n = 16, path: [number, number][] = [];
+    for (let i = 0; i <= n; i++) { const t = s0 + (s1 - s0) * (i / n), p = pts(t), off = (rnd(b * 13 + i * 1.7) - 0.5) * spread * 0.55 * (i === 0 || i === n ? 0.3 : 1) * (0.5 + t); path.push([p.x + nx * off, p.y + ny * off]); }
+    const trace = (): void => { ctx.beginPath(); path.forEach(([x, y], i) => { if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); }); ctx.stroke(); };
+    ctx.strokeStyle = `rgba(205,140,10,${0.35 * alpha})`; ctx.lineWidth = 5.5; trace(); ctx.strokeStyle = `rgba(255,226,110,${0.45 * alpha})`; ctx.lineWidth = 3.2; trace();
+    ctx.strokeStyle = `rgba(255,255,245,${alpha})`; ctx.lineWidth = 1.5; trace();
+  }
+}
+function flameColour(kind: 'fire' | 'ice' | 'shock', s: number, a: number): string {
+  const ramp = kind === 'fire' ? FIRE : kind === 'shock' ? SHOCK : ICE;
   const f = Math.min(2.999, Math.max(0, s * 3)); const i = Math.floor(f);
   const c = mix(ramp[i], ramp[i + 1], f - i);
   return `rgba(${Math.round(c[0])},${Math.round(c[1])},${Math.round(c[2])},${Math.max(0, Math.min(1, a))})`;
 }
 
 /** A steady stream of fire or frost from (x0, y0) to (x1, y1): a tapering, wavering body of flame with turbulent puffs along it, a glow at the mouth and a splash where it lands. */
-export function drawJet(ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number, kind: 'fire' | 'ice', time: number, k: number, width: number) {
+export function drawJet(ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number, kind: 'fire' | 'ice' | 'shock', time: number, k: number, width: number) {
   if (k <= 0.01) return;
   const dx = x1 - x0, dy = y1 - y0, len0 = Math.hypot(dx, dy) || 1, len = len0 * (0.25 + 0.75 * k);
   const ux = dx / len0, uy = dy / len0, nx = -uy, ny = ux;
@@ -221,11 +234,12 @@ export function drawJet(ctx: CanvasRenderingContext2D, x0: number, y0: number, x
       ctx.globalCompositeOperation = 'lighter';
     }
   }
+  if (kind === 'shock') { ctx.globalCompositeOperation = 'lighter'; bolts(ctx, at, nx, ny, w1 * 1.1, 7, time, k); }
   ctx.restore();
 }
 
 /** The breath straight into the player's face: a steady roar from the mouth that grows to fill the whole screen. `t` is the seconds the blast has been going (it lasts 1.4). */
-export function drawCloseBreath(ctx: CanvasRenderingContext2D, mx: number, my: number, kind: 'fire' | 'ice', t: number, W: number, H: number, time: number) {
+export function drawCloseBreath(ctx: CanvasRenderingContext2D, mx: number, my: number, kind: 'fire' | 'ice' | 'shock', t: number, W: number, H: number, time: number) {
   const env = seg(t, 0, 0.25) * (1 - seg(t, 1.15, 1.4));
   if (env <= 0.01) return;
   const R = Math.hypot(W, H) * 0.75;
@@ -246,7 +260,8 @@ export function drawCloseBreath(ctx: CanvasRenderingContext2D, mx: number, my: n
   gc.addColorStop(0, flameColour(kind, 0, 0.95 * env)); gc.addColorStop(0.45, flameColour(kind, 0.3, 0.55 * env)); gc.addColorStop(1, flameColour(kind, 0.6, 0));
   ctx.fillStyle = gc; ctx.beginPath(); ctx.arc(mx, my, rc, 0, Math.PI * 2); ctx.fill();
   ctx.globalCompositeOperation = 'source-over';
-  ctx.fillStyle = kind === 'fire' ? `rgba(255,110,20,${0.28 * env * seg(t, 0.3, 1.1)})` : `rgba(150,215,255,${0.28 * env * seg(t, 0.3, 1.1)})`;
+  if (kind === 'shock') { ctx.globalCompositeOperation = 'lighter'; for (let i = 0; i < 4; i++) { const ang = Math.PI / 2 + (i - 1.5) * 0.35, len = H * (0.45 + 0.1 * i), ux = Math.cos(ang), uy = Math.sin(ang); bolts(ctx, (s2) => ({ x: mx + ux * len * s2, y: my + uy * len * s2 }), -uy, ux, H * 0.07, 3, time + i * 0.37, env); } ctx.globalCompositeOperation = 'source-over'; }
+  ctx.fillStyle = kind === 'fire' ? `rgba(255,110,20,${0.28 * env * seg(t, 0.3, 1.1)})` : kind === 'shock' ? `rgba(255,246,190,${0.26 * env * seg(t, 0.3, 1.1)})` : `rgba(150,215,255,${0.28 * env * seg(t, 0.3, 1.1)})`;
   ctx.fillRect(0, 0, W, H);
   ctx.restore();
 }

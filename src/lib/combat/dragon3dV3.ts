@@ -227,7 +227,7 @@ function makeCracks(T: THREE): import('three').CanvasTexture {
 /** Which dragon this is: 'frost', 'fire', 'shock' (anything else: the plain dark one). Cheap to call every frame. */
 export function setDragon3Element(el: string | undefined): void {
   const p = parts; if (!p || !skin) return;
-  const key = el && SKINS[el] ? el : '';
+  const key = el === 'ice' ? 'frost' : el && SKINS[el] ? el : '';
   if (key === skinElement) return;
   skinElement = key; const T = p.T, m = skin.mat;
   if (!key) { m.map = skinCache.get('') ?? m.map; m.emissiveMap = null; m.emissiveIntensity = 0; m.needsUpdate = true; return; }
