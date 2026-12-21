@@ -1486,7 +1486,8 @@ button { font: inherit; }
 }
 @media (max-width: 460px) { .em-wheel-spells .em-wheel-spell { width: 74px; height: 74px; } }
 
-/* the Icons: All / None toggle at the right of the Districts selector, over an owned Gazetteer */
-.em-holds .em-holds-icons { border: 0; border-left: 1px solid rgba(201, 194, 176, 0.45); background: transparent; color: inherit; padding: 0 10px; font: inherit; font-size: 10.5px; letter-spacing: 0.1em; text-transform: uppercase; white-space: nowrap; cursor: pointer; touch-action: manipulation; }
-.em-holds .em-holds-icons.on { background: var(--sky-ink, #f2f2ee); color: var(--sky-on, #0c1014); }
-.em-holds.lit .em-holds-icons.on { background: rgba(12, 16, 20, 0.85); color: #f2f2ee; }
+/* the Icons: All / None toggle: its own small box a smidge to the right of the Districts selector, over an owned Gazetteer */
+.em-holds .em-holds-icons { position: absolute; left: 100%; margin-left: 6px; top: -1px; height: calc(100% + 2px); border: 1px solid rgba(201, 194, 176, 0.75); background: rgba(12, 16, 20, 0.96); color: #f2f2ee; padding: 0 10px; font: inherit; font-size: 10.5px; letter-spacing: 0.1em; text-transform: uppercase; white-space: nowrap; cursor: pointer; touch-action: manipulation; }
+.em-holds .em-holds-icons.on { background: var(--sky-ink, #f2f2ee); color: var(--sky-on, #0c1014); border-color: var(--sky-ink, #f2f2ee); }
+.em-oblivion .em-holds .em-holds-icons { background: #14110d; }
+.em-oblivion .em-holds .em-holds-icons.on { background: var(--sky-ink, #f2f2ee); }
