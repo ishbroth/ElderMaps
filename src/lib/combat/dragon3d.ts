@@ -10,8 +10,8 @@ import * as V9 from './dragon3dV9';
 import type { Pose3 } from './dragon3dV3';
 /** The simple new dragon (the eighth model) is the dragon in the game. ?dragon=4 shows the previous one (kept in localStorage 'eldermaps:dragon4'); ?dragon=8 brings the new one back. */
 const use8 = (): boolean => { try { if (/[?&]dragon=4/.test(location.search)) localStorage.setItem('eldermaps:dragon4', '1'); if (/[?&]dragon=8/.test(location.search)) localStorage.removeItem('eldermaps:dragon4'); return localStorage.getItem('eldermaps:dragon4') !== '1'; } catch { return true; } };
-/** The newest dragon (the ninth model, in the style of the owner's reference pictures) is the dragon in the game. ?dragon=8 shows the one before it and ?dragon=4 the one before that (kept in localStorage); ?dragon=9 brings the newest back. */
-const use9 = (): boolean => { try { if (/[?&]dragon=9/.test(location.search)) { localStorage.removeItem('eldermaps:dragon8'); localStorage.removeItem('eldermaps:dragon4'); } if (/[?&]dragon=8/.test(location.search)) { localStorage.setItem('eldermaps:dragon8', '1'); localStorage.removeItem('eldermaps:dragon4'); } if (/[?&]dragon=4/.test(location.search)) localStorage.setItem('eldermaps:dragon4', '1'); return localStorage.getItem('eldermaps:dragon8') !== '1' && localStorage.getItem('eldermaps:dragon4') !== '1'; } catch { return true; } };
+/** The simple dragon (the eighth model, with the clawed feet) is the dragon in the game again. ?dragon=9 shows the newest one, made from the owner's reference pictures (kept in localStorage 'eldermaps:dragon9'); ?dragon=8 brings the eighth back; ?dragon=4 shows the one before it. */
+const use9 = (): boolean => { try { if (/[?&]dragon=9/.test(location.search)) localStorage.setItem('eldermaps:dragon9', '1'); if (/[?&]dragon=[48]/.test(location.search)) localStorage.removeItem('eldermaps:dragon9'); return localStorage.getItem('eldermaps:dragon9') === '1'; } catch { return false; } };
 const DM = () => (use9() ? V9 : use8() ? V8 : V3);
 import { drawCloseBreath, drawDragon, drawJet } from './dragonDraw';
 
