@@ -277,6 +277,7 @@ export const NAME_OVERRIDES: Record<string, string> = {
   'Luanda|*': 'Sloughanda',
   'Brazzaville|*': 'Brazzamoor',
   'Salvador|*': 'Salvagul',
+  'Oceanside|*': 'Oceanshire',
   'São Paulo|*': 'Sanctum Paulum',
   'Sao Paulo|*': 'Sanctum Paulum',
   'Recife|*': 'Hissife',
