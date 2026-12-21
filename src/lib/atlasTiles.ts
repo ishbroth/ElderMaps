@@ -12,7 +12,7 @@ const STORE = import.meta.env.VITE_SUPABASE_URL ? `${import.meta.env.VITE_SUPABA
 /** The city-map level (counting the first one the city map opens at as 1) at which a neighbourhood's picture shows and the map is held north-up: the second. */
 export const GAZETTEER_ZOOM = 13;   // (the picture shows from the very first level the large map brings you down to)
 /** Changes whenever pictures or lists in the bucket are replaced under the same names (a phone or the CDN would keep showing the old ones for an hour or more otherwise). */
-const ART_V = '20261220a';
+const ART_V = '20261221a';
 
 export interface Hood { id: string; name: string; south: number; west: number; north: number; east: number; dir?: string; style?: string }
 interface Meta { zoom: number; minZoom: number; bounds: { south: number; west: number; north: number; east: number }; tiles: Record<string, [number, number, number, number]>; dir: string; name?: string; /** Who plotted (rendered) this neighbourhood: a small credit at its lower-left corner. */ plottedBy?: string }
