@@ -332,5 +332,17 @@
    "dir": "us-hi-honolulu-downtown",
    "style": "altmer"
   }
+ ],
+ "us-tx-amarillo": [
+  {
+   "id": "downtown",
+   "name": "Downtown Amarillo",
+   "south": 35.21302,
+   "west": -101.8423,
+   "north": 35.23098,
+   "east": -101.8203,
+   "dir": "us-tx-amarillo-downtown",
+   "style": "redoran"
+  }
  ]
 }
