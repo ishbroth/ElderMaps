@@ -17,7 +17,9 @@ const PEOPLE: Record<string, string[]> = {
 const ALL_PEOPLE = ['aurelian', 'frostkin', 'highmarcher', 'sunblade', 'maned', 'scalekin', 'emberkin', 'gilded', 'greenkin', 'tuskborn'];   // (the other 30% of any crowd: every people of the realm)
 type Pose = 'stand' | 'walk1' | 'walk2' | 'work';
 
-interface Net { o: [number, number]; lat: Float64Array; lng: Float64Array; adj: number[][]; bounds: [number, number, number, number]; style: string }
+/** Where a building's body hides a person (see _tools/build-folk-hide.mjs): a small grey picture over the neighbourhood, white = hidden. */
+interface Hide { w: number; h: number; d: Uint8ClampedArray }
+interface Net { o: [number, number]; lat: Float64Array; lng: Float64Array; adj: number[][]; bounds: [number, number, number, number]; style: string; hide: Hide | null }
 interface Walker { net: Net; at: number; to: number; t: number; speed: number; kind: string; mode: 'walk' | 'stand' | 'work'; until: number; face: 1 | -1; phase: number }
 
 const km = (aLat: number, aLng: number, bLat: number, bLng: number): number => {
@@ -44,7 +46,9 @@ async function loadNet(h: Hood): Promise<Net | null> {
         prev = cur;
       }
     }
-    return { o: j.o, lat: Float64Array.from(lat), lng: Float64Array.from(lng), adj, bounds: [h.south, h.west, h.north, h.east], style: h.style ?? 'imperial' };
+    let hide: Hide | null = null;
+    try { const hr = await fetch(`${gazetteerStore}${h.dir}/hide.png`); if (hr.ok) { const bmp = await createImageBitmap(await hr.blob()); const cv = document.createElement('canvas'); cv.width = bmp.width; cv.height = bmp.height; const cx = cv.getContext('2d', { willReadFrequently: true }); if (cx) { cx.drawImage(bmp, 0, 0); const px = cx.getImageData(0, 0, bmp.width, bmp.height).data, d = new Uint8ClampedArray(bmp.width * bmp.height); for (let i = 0; i < d.length; i++) d[i] = px[i * 4]; hide = { w: bmp.width, h: bmp.height, d }; } } } catch { /* a neighbourhood without the file shows everyone all the time */ }
+    return { o: j.o, lat: Float64Array.from(lat), lng: Float64Array.from(lng), adj, bounds: [h.south, h.west, h.north, h.east], style: h.style ?? 'imperial', hide };
   } catch { return null; }
 }
 
@@ -134,10 +138,10 @@ export class FolkLayer {
     const mpp = (156543.03392 * Math.cos((bounds.getCenter().lat() * Math.PI) / 180)) / scale;
     const hpx = Math.max(8, Math.min(150, 19 / mpp)),   // (a person is drawn about 19 m tall at the scale of the picture: a dot far out, and near the ward's size at the closest view)
           fade = Math.max(0, Math.min(1, (zoom - 15.6) / 0.6));
-    const drawn = this.folk.map((w) => { const p = this.at(w), pt = proj.fromLatLngToPoint(new google.maps.LatLng(p.lat, p.lng)); return pt ? { w, x: (pt.x - nw.x) * scale, y: (pt.y - nw.y) * scale } : null; }).filter((d): d is { w: Walker; x: number; y: number } => !!d && d.x > -40 && d.y > -80 && d.x < W + 40 && d.y < H + 80);
+    const drawn = this.folk.map((w) => { const p = this.at(w), pt = proj.fromLatLngToPoint(new google.maps.LatLng(p.lat, p.lng)); return pt ? { w, x: (pt.x - nw.x) * scale, y: (pt.y - nw.y) * scale, vis: 1 - this.hidden(w, p) } : null; }).filter((d): d is { w: Walker; x: number; y: number; vis: number } => !!d && d.x > -40 && d.y > -80 && d.x < W + 40 && d.y < H + 80 && d.vis > 0.04);
     drawn.sort((a, b) => a.y - b.y);
-    g.globalAlpha = fade;
-    for (const { w, x, y } of drawn) {
+    for (const { w, x, y, vis } of drawn) {
+      g.globalAlpha = fade * vis;   // (behind a building's body a person fades out, and comes back out of the other side)
       const pose: Pose = w.mode === 'work' ? 'work' : w.mode === 'stand' ? 'stand' : (Math.floor((now + w.phase) * 3.2) % 2 ? 'walk1' : 'walk2');
       const im = sprite(w.kind, pose); if (!im) continue;
       const wpx = hpx * (im.naturalWidth / im.naturalHeight), bob = w.mode === 'walk' ? Math.abs(Math.sin((now + w.phase) * 6.4)) * hpx * 0.02 : 0;
@@ -146,6 +150,12 @@ export class FolkLayer {
     }
     g.globalAlpha = 1;
   };
+  /** How hidden a walker is by the buildings (0 clear .. 1 behind a building's body): read from the neighbourhood's hide picture. */
+  private hidden(w: Walker, p: { lat: number; lng: number }): number {
+    const n = w.net, hd = n.hide; if (!hd) return 0;
+    const [S, W, N, E] = n.bounds, x = Math.floor(((p.lng - W) / (E - W)) * hd.w), y = Math.floor(((N - p.lat) / (N - S)) * hd.h);
+    return x < 0 || y < 0 || x >= hd.w || y >= hd.h ? 0 : hd.d[y * hd.w + x] / 255;
+  }
   private at(w: Walker): { lat: number; lng: number } {
     const n = w.net, a = w.at, b = w.to;
     return { lat: n.lat[a] + (n.lat[b] - n.lat[a]) * w.t, lng: n.lng[a] + (n.lng[b] - n.lng[a]) * w.t };
