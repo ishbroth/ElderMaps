@@ -6,12 +6,8 @@
   "note": "Seattle (new 1.76 x 2.39 km cell): the sea is south-west of the shore, decided by the side of the coastline"
  },
  "us-il-chicago:downtown": {
-  "sink": {
-   "edge": "E",
-   "meters": 120
-  },
-  "note": "Navy Pier sinks into the lake over its last 120 m before the cell edge",
-  "seeds": "41.8800,-87.6062;41.8850,-87.6062;41.8900,-87.6062"
+  "seeds": "41.8800,-87.5959;41.8850,-87.5959;41.8900,-87.5959;41.8940,-87.5959;41.8890,-87.6010",
+  "note": "Chicago (wider cell): the lake is east of the shore, Navy Pier is whole and runs out into it"
  },
  "us-hi-honolulu:downtown": {
   "seeds": "21.2975,-157.8630",

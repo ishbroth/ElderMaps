@@ -1,10 +1,10 @@
 {
  "us-il-chicago:downtown": {
   "south": 41.876,
-  "north": 41.894,
+  "north": 41.896,
   "west": -87.638,
-  "east": -87.6058,
-  "note": "Chicago: 2.67 x 2.0 km (4:3), the Willis Tower on the west with a margin and the lake on the east; Navy Pier sinks into the lake after about 350 m"
+  "east": -87.5955,
+  "note": "Chicago: 3.5 x 2.2 km, the Willis Tower and the west bank of the river on the west and ALL of Navy Pier (to its tip) with the lake on the east"
  },
  "us-hi-honolulu:downtown": {
   "south": 21.2965,

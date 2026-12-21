@@ -32,7 +32,7 @@ const summary = [];
 for (const metro of metros) {
   const hf = path.join(ROOT, '_data', 'hoods2', metro + '.json');
   if (!fs.existsSync(hf)) { console.log('no district file yet:', metro); continue; }
-  const cells = JSON.parse(fs.readFileSync(hf, 'utf8')).hoods.filter((h) => h.fit && (h.north - h.south) * KM > 1.9 && (h.north - h.south) * KM < 2.7);
+  const cells = JSON.parse(fs.readFileSync(hf, 'utf8')).hoods.filter((h) => (h.fit || (process.env.ALLOW && h.id === 'downtown')) && (h.north - h.south) * KM > 1.9 && (h.north - h.south) * KM < 2.7);
   for (const c of cells) {
     const dir = `${metro}-${c.id}`, tag = `${metro}:${c.id}`;
     if (dir === 'us-ca-san-diego-downtown') { console.log('San Diego is made by hand (its own run)'); continue; }
@@ -42,10 +42,14 @@ for (const metro of metros) {
     const fx = FIXES[tag] ?? {}, seeds = fx.seeds ?? seedsFor(shore, S, W, N, E), sEnv = { SEA_MODE: fx.seaMode ?? 'auto', MAX_SEA: '0.8', ...(fx.coastW ? { COAST_W: String(fx.coastW) } : {}) };
     console.log('==', dir, style, 'shore', shore ?? '-', [S, W, N, E].join(' '));
     const P = (n) => path.join(BK, `${dir}-${n}`);
+    // KEEP=1: a repaint of a picture that already exists keeps its shapes and its guide exactly as they are (only the painting, the cut and the tiles are made again)
+    if (process.env.KEEP) { for (const f of ['ai.png', 'final.png', 'best.png', 'guide-shore.png', 'pier-guide.png']) fs.rmSync(P(f), { force: true }); } else
     for (const f of ['ai.png', 'final.png', 'guide.png', 'guide-shore.png', 'guide-clean.png', 'pier-guide.png', 'guide.png.coast.json', 'guide.png.piers.json', 'ai.png.coast.json']) fs.rmSync(P(f), { force: true });   // (the old 1.25 km pieces of this folder are not reused)
-    fs.rmSync(path.join(ROOT, '_data', 'world-packs', dir + '.json'), { force: true }); fs.rmSync(path.join(BK, 'tiles-' + dir), { recursive: true, force: true });
+    if (!process.env.KEEP) fs.rmSync(path.join(ROOT, '_data', 'world-packs', dir + '.json'), { force: true });
+    fs.rmSync(path.join(BK, 'tiles-' + dir), { recursive: true, force: true });
     // 1. shapes (asked up to three times; the painting is never paid for without them)
     let pk = null;
+    if (process.env.KEEP && fs.existsSync(path.join(ROOT, '_data', 'world-packs', dir + '.json'))) pk = JSON.parse(fs.readFileSync(path.join(ROOT, '_data', 'world-packs', dir + '.json'), 'utf8'));
     for (let t = 0; t < 3 && !pk; t++) {
       const r = run(['_tools/build-world-pack.mjs', dir, String(S - 0.0025), String(W - 0.0025), String(N + 0.0025), String(E + 0.0025)]);
       const f = path.join(ROOT, '_data', 'world-packs', dir + '.json');
@@ -53,7 +57,7 @@ for (const metro of metros) {
     }
     if (!pk) { console.log('FAILED at shapes: nothing painted, nothing charged'); summary.push([dir, 'no shapes']); continue; }
     // 2. guide
-    let r = run(['_tools/atlas-paint.mjs', P('guide.png'), dir, String(S), String(W), String(N), String(E), '18']);
+    let r = process.env.KEEP && fs.existsSync(P('guide.png')) ? { ok: true, out: '' } : run(['_tools/atlas-paint.mjs', P('guide.png'), dir, String(S), String(W), String(N), String(E), '18']);
     if (!r.ok) { console.log('FAILED at guide', r.out.slice(-150)); summary.push([dir, 'no guide']); continue; }
     // 3. sea, piers and ships (a shore cell), or the plain guide
     let aiGuide = P('guide.png');
