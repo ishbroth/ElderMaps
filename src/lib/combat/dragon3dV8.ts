@@ -9,7 +9,7 @@ export const REST3: Pose3 = { yaw: 0, pitch: 0.15, roll: 0, flap: -0.85, flap2: 
 // ---- where the joints are (read from plots of the model: _tools/glb-plot.mjs) ----
 const SH = { x: 0.08, y: 0.0, z: 0.0 };          // the shoulder: where the arm leaves the chest
 const NECK = { y: 0.0, z: 0.2 };                 // the neck turns here (the base of the neck)
-const HEAD = { z: 0.35, y: -0.04 };                  // the jaw hinge
+const HEAD = { z: Number(((globalThis as unknown as { __d3flags?: Record<string, string> }).__d3flags ?? {}).hz ?? 0.3), y: -0.04 };                  // the jaw hinge
 const TAILBASE = { z: -0.12, y: -0.12 };            // where the tail leaves the body
 const HIP = { x: 0.07, y: -0.15, z: 0.0 }, KNEE = { y: -0.24 }, ANKLE = { y: -0.3 };
 /** Half the width of the snout at the mouth line (measured on the model), so the teeth stand at the edge of the lips and show from the side. */
@@ -79,7 +79,7 @@ export async function loadDragon3(): Promise<void> {
       // (a pair of longer fangs at the front above)
       for (const sd of [-1, 1]) cone(sd * snoutHW(0.382) * 0.85, mouthY(0.382) + 0.013, 0.382, 0.04, 0.0042, Math.PI, 0, bone);
       // the feet: a ball at the heel, three long toes forward (each with two knuckles) and one back, a dark curved claw at the end of every toe
-      { const V = (x: number, y: number, z: number) => new T.Vector3(x, y, z);
+      { const V = (x: number, y: number, z: number) => new T.Vector3(x, y + 0.02, 0.008 + (z - 0.008) * 0.68);   // (seen from the side the toes were long flat flippers: shorter, and the foot sits higher on the leg)
         const flat = (geo: import('three').BufferGeometry, uv: [number, number]) => { geo.deleteAttribute('normal'); const n = geo.attributes.position.count, u = new Float32Array(n * 2); for (let i = 0; i < n; i++) { u[i * 2] = uv[0]; u[i * 2 + 1] = uv[1]; } geo.setAttribute('uv', new T.BufferAttribute(u, 2)); };
         const limb = (a: import('three').Vector3, b: import('three').Vector3, r0: number, r1: number, uv: [number, number], kind: 'skin' | 'bone'): void => { const d = b.clone().sub(a), len = d.length(); const c = new T.CylinderGeometry(r1, r0, len, 7, 1, kind === 'bone'); c.applyQuaternion(new T.Quaternion().setFromUnitVectors(V(0, 1, 0), d.clone().normalize())); const m = a.clone().add(b).multiplyScalar(0.5); c.translate(m.x, m.y, m.z); flat(c, uv); add.push(c); kinds.push(kind); };
         const ball = (p: import('three').Vector3, r: number, sx: number, sy: number, sz: number): void => { const e = new T.SphereGeometry(r, 8, 6); e.scale(sx, sy, sz); e.translate(p.x, p.y, p.z); flat(e, legUV); add.push(e); kinds.push('skin'); };
@@ -133,6 +133,7 @@ export async function loadDragon3(): Promise<void> {
       }
       const pos = g2.attributes.position, orig = Float32Array.from(pos.array as ArrayLike<number>), w = new Float32Array(pos.count * 8);
       for (let i = 0; i < pos.count; i++) { const wv = weightsOf(orig[i * 3], orig[i * 3 + 1], orig[i * 3 + 2]); for (let k = 0; k < 8; k++) w[i * 8 + k] = wv[k]; }
+      for (let i = 0; i < pos.count; i++) { const z = orig[i * 3 + 2]; if (w[i * 8 + 3] < 0.2) continue; const f = Number(((globalThis as unknown as { __d3flags?: Record<string, string> }).__d3flags ?? {}).tk ?? 0.34) * sm(-0.08, -0.15, z) * sm(-0.42, -0.22, z); if (f <= 0) continue; orig[i * 3] *= 1 - f; orig[i * 3 + 1] = -0.155 + (orig[i * 3 + 1] + 0.155) * (1 - f); }   // (the tail's base slimmed)
       { const col = new Float32Array(pos.count * 3).fill(1); for (let i = 0; i < pos.count; i++) { const jw = w[i * 8 + 4], f = Math.min(1, 4 * jw * (1 - jw) * 2.2); if (f > 0) { const c = 1 - 0.985 * f; col[i * 3] = c; col[i * 3 + 1] = c; col[i * 3 + 2] = c; } } g2.setAttribute('color', new T.BufferAttribute(col, 3)); (m.material instanceof Array ? m.material[0] : m.material as import('three').MeshStandardMaterial).vertexColors = true; }
       // the legs came out flat (thin from the side): each leg is thickened in z about its own centre line, height by height
       { for (let i = 0; i < pos.count; i++) if (false) orig[i * 3 + 1] = orig[i * 3 + 1];   // (the shin and foot, a fifth shorter, before anything else is read from them)
@@ -165,8 +166,9 @@ export function poseDragon3(q: Pose3, time: number): void {
   const tuck = Math.max(0, Math.min(1, q.legs));
   const facing = Math.cos(q.yaw) ** 2;                    // (1 facing the viewer, 0 side-on)
   const nkEff = (q.neck || 0) < 0 ? (q.neck || 0) * (1 - 0.8 * facing) : (q.neck || 0) * (1 - 0.45 * facing);   // (facing you, the head stays level so the snout does not rise over the eyes: the mouth opens instead)
-  const droop = 0.3 * facing;   // (facing you the arm of each wing, from the shoulder to the bend, sits lower: a '/-' and not a '/')
-  const drop = 0, stretch = 1 + 0.06 * facing, spread = 0.35 * facing;   // (facing you: the shoulder and the whole wing sit lower on the chest, and the wings reach further out, as the swept-back wing is seen end-on)
+  const DF = ((globalThis as unknown as { __d3flags?: Record<string, string> }).__d3flags) ?? {};   // (development: ?sp ?dr ?jx ?jy try other wing joints in the test page)
+  const droop = Number(DF.dr ?? 0) * facing;   // (facing you the arm of each wing, from the shoulder to the bend, sits lower: a '/-' and not a '/')
+  const drop = 0, stretch = 1 + 0.06 * facing, spread = Number(DF.sp ?? 0.54) * facing;   // (facing you the outer wing is bent at the elbow until it runs straight on from the upper arm that leaves the chest, and the whole straightened wing then beats from the base of that upper arm)   // (facing you: the shoulder and the whole wing sit lower on the chest, and the wings reach further out, as the swept-back wing is seen end-on)
   for (const { m, orig, w } of p.meshes) {
     const pa = m.geometry.attributes.position;
     for (let i = 0; i < pa.count; i++) {
@@ -176,12 +178,11 @@ export function poseDragon3(q: Pose3, time: number): void {
       // -- the wings: the whole wing turned about the shoulder (tip up for a positive angle), the outer wing turned further by the beat it lags; the tip comes forward on the downstroke and goes back on the upstroke
       if (wing > 0.001) {
         { const ax = Math.abs(x); x = side * (SH.x + (ax - SH.x) * (1 + (stretch - 1) * wing)); y -= drop * wing; }
-        if (spread > 0.01 && wingO > 0.001) {   // (the outer arm and its membrane turned outward about the wing's joint, and flattened: a wider, thinner wing)
-          const jx = side * 0.25, jy = 0.15, th = side * spread * wingO, c0 = Math.cos(th), s0 = Math.sin(th), rx = x - jx, ry = y - jy;
-          x = jx + rx * c0 - ry * s0; y = jy + rx * s0 + ry * c0;
-          y = SH.y + (y - SH.y) * (1 - 0.3 * facing * wingO);
+        if (spread > 0.01) {   // (the elbow, measured on the model at x 0.225, y 0.23: everything beyond it is turned about it, with a short blend, so the outer arm lines up with the upper arm)
+          const ew = wing * sm(0.215, 0.27, Math.abs(x));
+          if (ew > 0.001) { const jx = side * Number(DF.jx ?? 0.225), jy = Number(DF.jy ?? 0.23), th = side * spread * ew, c0 = Math.cos(th), s0 = Math.sin(th), rx = x - jx, ry = y - jy; x = jx + rx * c0 - ry * s0; y = jy + rx * s0 + ry * c0; }
         }
-        const th = side * (a1 * wing + a2 * wingO * 0.8 - droop * wing);
+        const th = side * (a1 * wing + a2 * wingO * 0.8 * (1 - facing) - droop * wing);   // (facing you the straightened wing swings as one piece from the shoulder)
         let dx = x - side * SH.x, dy = y - (SH.y - drop); const c = Math.cos(th), s = Math.sin(th);
         [dx, dy] = [dx * c - dy * s, dx * s + dy * c];
         x = side * SH.x + dx; y = SH.y - drop + dy;
@@ -200,7 +201,7 @@ export function poseDragon3(q: Pose3, time: number): void {
       }
       // -- the jaw: the lower jaw swings down about the hinge (the head has already been moved, so the hinge is where the neck put it)
       if (q.jaw > 0.001 && jaw > 0.001) {
-        const th = q.jaw * jaw * (0.55 + 0.45 * facing); let hz = HEAD.z, hy2 = HEAD.y;
+        const th = q.jaw * jaw * (0.55 + Number(((globalThis as unknown as { __d3flags?: Record<string, string> }).__d3flags ?? {}).jf ?? 0.2) * facing); let hz = HEAD.z, hy2 = HEAD.y;
         if (q.neck || q.thrust) { const t0 = nkEff * sm(0.14, 0.26, HEAD.z); const dy0 = HEAD.y - NECK.y, dz0 = HEAD.z - NECK.z; hy2 = NECK.y + dy0 * Math.cos(t0) - dz0 * Math.sin(t0); hz = NECK.z + dy0 * Math.sin(t0) + dz0 * Math.cos(t0) + q.thrust * 0.6 * sm(0.14, 0.26, HEAD.z); }
         const dy = y - hy2, dz = z - hz; y = hy2 + dy * Math.cos(th) - dz * Math.sin(th); z = hz + dy * Math.sin(th) + dz * Math.cos(th);   // (the lower jaw swings DOWN about the hinge: it was turned the other way, up through the snout, which read as the snout rising over the eyes)
       }
