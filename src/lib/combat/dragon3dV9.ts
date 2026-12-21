@@ -34,6 +34,15 @@ function weightsOf(x: number, y: number, z: number): number[] {
   return [wing, wingOuter, neck, tail, jaw, leg, leg * sm(KNEE.y + 0.04, KNEE.y - 0.04, y), leg * sm(ANKLE.y + 0.03, ANKLE.y - 0.03, y)];
 }
 
+/** The head a little smaller and the crown of horns much smaller (about the jaw hinge), applied to the model's points and to the teeth alike. */
+function reshape(x0: number, y0: number, z0: number): [number, number, number] {
+  let x = x0, y = y0, z = z0;
+  const h = sm(0.26, 0.34, z) * sm(-0.02, 0.08, y);
+  if (h > 0) { const k = 1 - 0.16 * h, cx = 0, cy = 0.13, cz = 0.37; x = cx + (x - cx) * k; y = cy + (y - cy) * k; z = cz + (z - cz) * k; }
+  const hornY = sm(0.19, 0.24, y) * sm(0.2, 0.3, z);
+  if (hornY > 0) { const k = 1 - 0.36 * hornY; y = 0.19 + (y - 0.19) * k; z = 0.34 + (z - 0.34) * (1 - 0.2 * hornY); x *= 1 - 0.22 * hornY; }
+  return [x, y, z];
+}
 export async function loadDragon3(): Promise<void> {
   if (loading || parts || failed) return;
   loading = true;
@@ -60,11 +69,63 @@ export async function loadDragon3(): Promise<void> {
       const m = o as import('three').Mesh; if (!m.isMesh) return;
       const g = m.geometry.clone(); g.applyMatrix4(m.matrixWorld); m.position.set(0, 0, 0); m.rotation.set(0, 0, 0); m.scale.set(1, 1, 1); m.updateMatrix();   // (the model's own placement baked in, so the weights read true positions)
       g.deleteAttribute('normal'); for (const nm of Object.keys(g.attributes)) if (!['position', 'uv'].includes(nm)) g.deleteAttribute(nm);
-      const g2 = mergeVertices(g, 1e-5); g2.computeVertexNormals(); m.geometry = g2;
-      const mat = m.material as import('three').MeshStandardMaterial; mat.side = T.DoubleSide; mat.metalness = 0.1; mat.roughness = 0.62;
-      if (mat.map) { mat.map.colorSpace = T.SRGBColorSpace; mat.map.anisotropy = 4; }
+      const g2 = mergeVertices(g, 1e-5);
+      { // smoothing: each point moves toward the average of its neighbours (the body, neck, head, tail and legs; the wings' outer membranes are left alone). Points at the same place (the two sides of a texture seam) move together, so nothing tears.
+        const P = g2.attributes.position, idx = g2.index, n = P.count, canon = new Int32Array(n), seen = new Map<string, number>();
+        for (let i = 0; i < n; i++) { const k = Math.round(P.getX(i) * 20000) + ',' + Math.round(P.getY(i) * 20000) + ',' + Math.round(P.getZ(i) * 20000); const c = seen.get(k); if (c === undefined) { seen.set(k, i); canon[i] = i; } else canon[i] = c; }
+        const nb: Set<number>[] = Array.from({ length: n }, () => new Set<number>());
+        if (idx) for (let t = 0; t < idx.count; t += 3) { const a = canon[idx.getX(t)], b = canon[idx.getX(t + 1)], c = canon[idx.getX(t + 2)]; nb[a].add(b).add(c); nb[b].add(a).add(c); nb[c].add(a).add(b); }
+        for (let round = 0; round < 3; round++) {
+          const nx = new Float32Array(n * 3);
+          for (let i = 0; i < n; i++) {
+            if (canon[i] !== i) continue;
+            const ax = Math.abs(P.getX(i)), set = nb[i];
+            if (ax > 0.2 || !set.size) { nx[i * 3] = P.getX(i); nx[i * 3 + 1] = P.getY(i); nx[i * 3 + 2] = P.getZ(i); continue; }
+            let sx = 0, sy = 0, sz = 0; for (const j of set) { sx += P.getX(j); sy += P.getY(j); sz += P.getZ(j); }
+            const k = set.size, l = 0.4; nx[i * 3] = P.getX(i) + (sx / k - P.getX(i)) * l; nx[i * 3 + 1] = P.getY(i) + (sy / k - P.getY(i)) * l; nx[i * 3 + 2] = P.getZ(i) + (sz / k - P.getZ(i)) * l;
+          }
+          for (let i = 0; i < n; i++) { const c = canon[i]; P.setXYZ(i, nx[c * 3], nx[c * 3 + 1], nx[c * 3 + 2]); }
+        }
+      }
+      g2.computeVertexNormals(); m.geometry = g2;
+      const mat = m.material as import('three').MeshStandardMaterial; mat.side = T.DoubleSide; mat.metalness = 0.1; mat.roughness = 0.62; mat.emissive = new T.Color(0x16161a); mat.emissiveIntensity = 1; mat.color = new T.Color(0xa6a6b2);   // (a faint glow of its own, so the shaded wings are never pure black)
+      { const img = mat.map?.image as (CanvasImageSource & { width: number; height: number }) | undefined;
+        if (img) {
+          const tw = Math.min(2048, img.width), cvt = document.createElement('canvas'); cvt.width = tw; cvt.height = tw; const tg = cvt.getContext('2d');
+          if (tg) {
+            tg.filter = 'blur(0.8px) brightness(1.12) contrast(1.08) saturate(0.6)'; tg.drawImage(img, 0, 0, tw, tw); tg.filter = 'none';
+            tg.globalCompositeOperation = 'lighten'; tg.fillStyle = '#3a3836'; tg.fillRect(0, 0, tw, tw);   // (no part of the skin or the wings is blacker than a dark charcoal: the membranes were pits of black)
+            tg.globalCompositeOperation = 'soft-light'; tg.fillStyle = 'rgba(96,88,84,0.2)'; tg.fillRect(0, 0, tw, tw); tg.globalCompositeOperation = 'source-over';
+            const tex = new T.CanvasTexture(cvt); tex.flipY = false; tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 4; tex.wrapS = tex.wrapT = T.RepeatWrapping; mat.map = tex;
+            const S2 = 256, sc = document.createElement('canvas'); sc.width = S2; sc.height = S2; const g3 = sc.getContext('2d');
+            if (g3) {
+              g3.fillStyle = '#707070'; g3.fillRect(0, 0, S2, S2);
+              const R = 22, stepX = 32, stepY = 24;
+              for (let row = -1; row <= S2 / stepY + 1; row++) for (let col = -1; col <= S2 / stepX + 1; col++) {
+                const cx = col * stepX + (row % 2 ? stepX / 2 : 0), cy = row * stepY;
+                for (const [ox, oy] of [[0, 0], [S2, 0], [-S2, 0], [0, S2], [0, -S2]]) { const gr = g3.createRadialGradient(cx + ox, cy + oy - 4, 2, cx + ox, cy + oy, R); gr.addColorStop(0, '#d8d8d8'); gr.addColorStop(0.6, '#b0b0b0'); gr.addColorStop(1, '#4a4a4a'); g3.fillStyle = gr; g3.beginPath(); g3.arc(cx + ox, cy + oy, R, 0, Math.PI * 2); g3.fill(); }
+              }
+              const st = new T.CanvasTexture(sc); st.wrapS = st.wrapT = T.RepeatWrapping; st.repeat.set(34, 34); st.anisotropy = 4; mat.bumpMap = st; mat.bumpScale = 0.45;
+            }
+          }
+        } else if (mat.map) { mat.map.colorSpace = T.SRGBColorSpace; mat.map.anisotropy = 4; } }
+      { const gp = g2.attributes.position; for (let i = 0; i < gp.count; i++) { const x = gp.getX(i), y = gp.getY(i), z = gp.getZ(i), ax = Math.abs(x); if (ax > 0.0 && ax < 0.26 && y < -0.3 && z > -0.08 && z < 0.52) { const sd = x < 0 ? -1 : 1, f = sm(-0.3, -0.35, y), k = 1 - 0.8 * f; gp.setXYZ(i, sd * 0.1 + (x - sd * 0.1) * k, y + (-0.345 - y) * f * 0.85, 0.2 + (z - 0.2) * k); } } }   // (the old flat paw tapers away to a small heel, gradually, so no fan of torn triangles is left)
       const pos = g2.attributes.position, orig = Float32Array.from(pos.array as ArrayLike<number>), w = new Float32Array(pos.count * 8);
       for (let i = 0; i < pos.count; i++) { const wv = weightsOf(orig[i * 3], orig[i * 3 + 1], orig[i * 3 + 2]); for (let k = 0; k < 8; k++) w[i * 8 + k] = wv[k]; }
+      // the head a little smaller and the crown of horns much smaller, about the jaw hinge
+      for (let i = 0; i < pos.count; i++) {
+        let x = orig[i * 3], y = orig[i * 3 + 1], z = orig[i * 3 + 2];
+        [x, y, z] = reshape(x, y, z);
+        orig[i * 3] = x; orig[i * 3 + 1] = y; orig[i * 3 + 2] = z;
+      }
+      for (let i = 0; i < 0; i++) {
+        let x = 0, y = 0, z = 0;
+        const h = sm(0.26, 0.34, z) * sm(-0.02, 0.08, y);   // (how much this point belongs to the head)
+        if (h > 0) { const k = 1 - 0.16 * h, cx = 0, cy = 0.13, cz = 0.37; x = cx + (x - cx) * k; y = cy + (y - cy) * k; z = cz + (z - cz) * k; }
+        const hornY = sm(0.19, 0.24, y) * sm(0.2, 0.3, z);   // (the horns and the crest of spikes above the brow)
+        if (hornY > 0) { const k = 1 - 0.36 * hornY; y = 0.19 + (y - 0.19) * k; z = 0.34 + (z - 0.34) * (1 - 0.2 * hornY); x *= 1 - 0.22 * hornY; }
+        orig[i * 3] = x; orig[i * 3 + 1] = y; orig[i * 3 + 2] = z;
+      }
       // the stretched skin where the jaw opens is the inside of the mouth: black
       { const col = new Float32Array(pos.count * 3).fill(1); for (let i = 0; i < pos.count; i++) { const jw = w[i * 8 + 4], f = Math.min(1, 4 * jw * (1 - jw) * 2.2); if (f > 0) { const c = 1 - 0.985 * f; col[i * 3] = c; col[i * 3 + 1] = c; col[i * 3 + 2] = c; } } g2.setAttribute('color', new T.BufferAttribute(col, 3)); mat.vertexColors = true; }
       skin ??= { mat, base: document.createElement('canvas') };
@@ -83,8 +144,32 @@ export async function loadDragon3(): Promise<void> {
         const tm = new T.Mesh(merged, new T.MeshStandardMaterial({ color: 0x4a4034, roughness: 0.55, metalness: 0 })); tm.frustumCulled = false; gltf.scene.add(tm);
         const tp = merged.attributes.position, to = Float32Array.from(tp.array as ArrayLike<number>), tw = new Float32Array(tp.count * 8);
         for (let i = 0; i < tp.count; i++) { const wv = weightsOf(to[i * 3], to[i * 3 + 1], to[i * 3 + 2]); for (let k = 0; k < 8; k++) tw[i * 8 + k] = wv[k]; }
+        for (let i = 0; i < tp.count; i++) { const [x, y, z] = reshape(to[i * 3], to[i * 3 + 1], to[i * 3 + 2]); to[i * 3] = x; to[i * 3 + 1] = y; to[i * 3 + 2] = z; }   // (the teeth go with the smaller head)
         meshes.push({ m: tm, orig: to, w: tw });
       } }
+    { // the feet (the same design as the clawed feet of the previous dragon, set on this one's ankles)
+      const V = (x: number, y: number, z: number) => new T.Vector3(x, y, z);
+      const skinG: import('three').BufferGeometry[] = [], clawG: import('three').BufferGeometry[] = [];
+      const bare = (geo: import('three').BufferGeometry): import('three').BufferGeometry => { geo.deleteAttribute('normal'); geo.deleteAttribute('uv'); return geo.index ? geo.toNonIndexed() : geo; };
+      const limb = (a: import('three').Vector3, b: import('three').Vector3, r0: number, r1: number, claw: boolean): void => { const d = b.clone().sub(a), len = d.length(); const c = new T.CylinderGeometry(r1, r0, len, 7, 1, claw); c.applyQuaternion(new T.Quaternion().setFromUnitVectors(V(0, 1, 0), d.clone().normalize())); const m = a.clone().add(b).multiplyScalar(0.5); c.translate(m.x, m.y, m.z); (claw ? clawG : skinG).push(bare(c)); };
+      const ball = (p: import('three').Vector3, r: number, sx: number, sy: number, sz: number): void => { const e = new T.SphereGeometry(r, 8, 6); e.scale(sx, sy, sz); e.translate(p.x, p.y, p.z); skinG.push(bare(e)); };
+      const OY = -0.055, OZ = 0.19, OX = 0.047;   // (from the previous dragon's ankle to this one's)
+      for (const sd of [-1, 1]) {
+        const X = (v: number): number => sd * (0.053 + OX + v);
+        ball(V(X(0), -0.292 + OY, 0.006 + OZ), 0.016, 1.15, 0.8, 1.2);
+        for (const ox of [-0.02, 0, 0.02]) { const fo = (ox / 0.02) * sd;
+          const p0 = V(X(ox * 0.45), -0.291 + OY, 0.008 + OZ), p1 = V(X(ox * 0.95 + fo * 0.004 * sd), -0.303 + OY, 0.032 + OZ), p2 = V(X(ox * 1.25 + fo * 0.007 * sd), -0.317 + OY, 0.052 + OZ), tip = V(X(ox * 1.45 + fo * 0.010 * sd), -0.338 + OY, 0.066 + OZ);
+          limb(p0, p1, 0.0118, 0.0098, false); ball(p1, 0.0100, 1, 1, 1); limb(p1, p2, 0.0098, 0.0082, false); ball(p2, 0.0084, 1, 1, 1); limb(p2, tip, 0.0076, 0.0004, true); }
+        { const p0 = V(X(0), -0.293 + OY, -0.004 + OZ), p1 = V(X(0), -0.303 + OY, -0.026 + OZ), tip = V(X(0), -0.322 + OY, -0.040 + OZ); limb(p0, p1, 0.0092, 0.0072, false); ball(p1, 0.0074, 1, 1, 1); limb(p1, tip, 0.0062, 0.0004, true); }
+      }
+      for (const [list, color, rough] of [[skinG, 0x3e3b3c, 0.7], [clawG, 0x2a241c, 0.5]] as [import('three').BufferGeometry[], number, number][]) {
+        const mg = mergeGeometries(list, false); if (!mg) continue; mg.computeVertexNormals();
+        const fm = new T.Mesh(mg, new T.MeshStandardMaterial({ color, roughness: rough, metalness: 0.05 })); fm.frustumCulled = false; gltf.scene.add(fm);
+        const fp = mg.attributes.position, fo2 = Float32Array.from(fp.array as ArrayLike<number>), fw = new Float32Array(fp.count * 8);
+        for (let i = 0; i < fp.count; i++) { const wv = weightsOf(fo2[i * 3], fo2[i * 3 + 1], fo2[i * 3 + 2]); for (let k = 0; k < 8; k++) fw[i * 8 + k] = wv[k]; }
+        meshes.push({ m: fm, orig: fo2, w: fw });
+      }
+    }
     for (const [m, g2] of outlined) for (const [grow, op, col] of [[0.0018, 0.4, 0x120a08]] as [number, number, number][]) { const mt = new T.MeshBasicMaterial({ color: col, side: T.BackSide, transparent: true, opacity: op, depthWrite: false }); mt.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed += normalize(normal) * ' + grow.toFixed(4) + ';'); }; const o = new T.Mesh(g2, mt); o.frustumCulled = false; m.add(o); }
     const box = new T.Box3().setFromObject(gltf.scene), sz = box.getSize(new T.Vector3());
     const base = 2.2 / Math.max(sz.x, sz.y, sz.z); root.scale.setScalar(base); root.add(gltf.scene);
@@ -105,8 +190,8 @@ export function poseDragon3(q: Pose3, time: number): void {
   const tuck = Math.max(0, Math.min(1, q.legs));
   const facing = Math.cos(q.yaw) ** 2;                    // (1 facing the viewer, 0 side-on)
   const nkEff = (q.neck || 0) < 0 ? (q.neck || 0) * (1 - 0.8 * facing) : (q.neck || 0) * (1 - 0.45 * facing);   // (facing you, the head stays level so the snout does not rise over the eyes: the mouth opens instead)
-  const droop = 0;   // (facing you the arm of each wing, from the shoulder to the bend, sits lower: a '/-' and not a '/')
-  const drop = 0, stretch = 1, spread = 0;   // (facing you: the shoulder and the whole wing sit lower on the chest, and the wings reach further out, as the swept-back wing is seen end-on)
+  const droop = 0.12 * facing;   // (facing you the arm of each wing, from the shoulder to the bend, sits lower: a '/-' and not a '/')
+  const drop = 0, stretch = 1 + 0.22 * facing, spread = 0.3 * facing;   // (facing you: the shoulder and the whole wing sit lower on the chest, and the wings reach further out, as the swept-back wing is seen end-on)
   for (const { m, orig, w } of p.meshes) {
     const pa = m.geometry.attributes.position;
     for (let i = 0; i < pa.count; i++) {
@@ -156,6 +241,7 @@ export function poseDragon3(q: Pose3, time: number): void {
       }
       // -- the body heaves a little with each beat
       y += 0.015 * stroke * (1 - wing) * sm(-0.3, 0.2, z) * (1 - hip);
+      y *= 1.08;   // (a little taller: the model came out squat)
       pa.setXYZ(i, x, y, z);
     }
     pa.needsUpdate = true; m.geometry.computeVertexNormals();
