@@ -1813,7 +1813,7 @@ export default function App() {
     roadLayers.current.end.setMap(map);
     const meEl = document.createElement('div');
     meEl.className = 'em-rider';
-    meEl.innerHTML = `<div class="em-rider-body">${riderSvg()}</div>`;
+    meEl.innerHTML = `<div class="em-rider-body">${riderSvg(accountRef.current?.profile?.characterType, accountRef.current?.profile?.characterSex)}</div>`;
     meEl.dataset.mode = riderMode.current;
     riderEl.current = meEl;
     lastHere.current = null;
