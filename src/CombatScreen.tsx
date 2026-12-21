@@ -872,8 +872,9 @@ function drawEffect(ctx: CanvasRenderingContext2D, f: Effect, W: number, H: numb
 
 /** Where the wrist is (shares of the picture) and which way the forearm runs (degrees below straight right), for the one-handed pictures: the forearm is bent about the wrist so it runs more steeply down toward the bottom of the screen
  * (the sword and the hand stay as they are), instead of off to the side and cut at the edge of the picture. */
-const ARMS: Record<string, { x: number; y: number; a: number }> = {
-  steel1h: { x: 0.34, y: 0.655, a: 40 }, iron1h: { x: 0.375, y: 0.64, a: 37 }, gilded1h: { x: 0.47, y: 0.53, a: 50 },   // (night1h, the Ebony Mace, has its own art whose forearm runs off to the lower left: it is drawn as it is)
+const ARMS: Record<string, { x: number; y: number; a: number; flip?: boolean }> = {
+  steel1h: { x: 0.34, y: 0.655, a: 40 }, iron1h: { x: 0.375, y: 0.64, a: 37 }, gilded1h: { x: 0.47, y: 0.53, a: 50 },
+  night1h: { x: 0.55, y: 0.68, a: 28, flip: true },   // (the Ebony Mace's art is a LEFT hand, its forearm running off to the lower left: it is turned over first, so it is a right hand like the others, and then bent the same way)
 };
 const ARM_TO = 76;                 // the forearm's new direction, degrees below straight right
 const bentCache = new Map<string, { cv: HTMLCanvasElement; hk: number } | null>();
@@ -885,13 +886,15 @@ function bentArm(img: HTMLImageElement, art: string, cls: string): { cv: HTMLCan
   const w0 = img.naturalWidth, h0 = img.naturalHeight, hk = 2.4;
   const cv = document.createElement('canvas'); cv.width = w0; cv.height = Math.round(h0 * hk);
   const g = cv.getContext('2d') as CanvasRenderingContext2D;
+  let src: CanvasImageSource = img;
+  if (p.flip) { const fc = document.createElement('canvas'); fc.width = w0; fc.height = h0; const fg = fc.getContext('2d') as CanvasRenderingContext2D; fg.translate(w0, 0); fg.scale(-1, 1); fg.drawImage(img, 0, 0); src = fc; }
   const wx = p.x * w0, wy = p.y * h0, al = (p.a * Math.PI) / 180, theta = ((ARM_TO - p.a) * Math.PI) / 180;
   const R = Math.hypot(w0, h0 * hk) * 1.2, sw = 22;
   // how long the forearm is in the picture (from the wrist to the picture's edge); beyond that the last of the sleeve is repeated, so the arm runs on off the bottom of the screen and is never cut off short
   const L0 = Math.min((w0 - wx) / Math.cos(al), (h0 - wy) / Math.sin(al)) - 4, kMax = Math.max(1, Math.floor((0.72 * L0) / sw));
   const N = Math.ceil((L0 + h0 * 1.3) / sw), rampN = (0.35 * L0) / sw;
   // the hand and the sword, as they are: everything on the shoulder-ward side of the wrist line
-  const withImage = () => { g.rotate(-al); g.translate(-wx, -wy); g.drawImage(img, 0, 0); };
+  const withImage = () => { g.rotate(-al); g.translate(-wx, -wy); g.drawImage(src, 0, 0); };
   g.save(); g.translate(wx, wy); g.rotate(al);
   g.beginPath(); g.rect(-R, -R, R + 1.5, 2 * R); g.clip(); withImage(); g.restore();
   // the forearm: a chain of narrow strips, each turned a little more than the one before until the forearm points the new way
@@ -1037,8 +1040,8 @@ function drawHands(ctx: CanvasRenderingContext2D, g: Game, art: CombatAssets, W0
     // lower on the screen: the forearms rise from the bottom edge, with the hand and weapon in the lower part of the picture
     if (pair && !bothInPicture) dx *= 0.5;   // (with two hands up they swing less far toward the middle, so they stay well apart in a fight)
     ctx.translate(baseX + (left ? -dx : dx), H + rest + dy); ctx.rotate(left ? -rot : rot); if (sx !== 1 || sy !== 1) ctx.scale(sx, sy);
-    // (the Ebony Mace's picture is a LEFT hand holding it: the hand on the right side turns it over, and the left one leaves it as it is; every other one-handed picture is a right hand)
-    if (!bothInPicture && (left !== (s.weapon.art === 'night1h'))) ctx.scale(-1, 1);
+    // (every one-handed picture is a right hand, the Ebony Mace's too once it is turned over for bending: the left hand mirrors it)
+    if (!bothInPicture && left) ctx.scale(-1, 1);
     if (img && spell) {
       const ih = w * (img.naturalHeight / img.naturalWidth);
       ctx.drawImage(img, -w / 2, -ih * 0.92, w, ih);
