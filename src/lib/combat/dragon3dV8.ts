@@ -87,6 +87,8 @@ export async function loadDragon3(): Promise<void> {
         const tw = Math.min(2048, img.width), cvt = document.createElement('canvas'); cvt.width = tw; cvt.height = tw; const tg = cvt.getContext('2d');
         if (tg) {
           tg.filter = 'blur(1px) saturate(1.0) contrast(1.1) brightness(0.92)'; tg.drawImage(img, 0, 0, tw, tw); tg.filter = 'none';
+          // the horns came out nearly white: every pale, colourless patch of the picture is pulled to a muddy bone (browner, darker, a little grey)
+          { const id = tg.getImageData(0, 0, tw, tw), d = id.data; for (let k = 0; k < d.length; k += 4) { const r = d[k], gg = d[k + 1], b = d[k + 2], l = (r + gg + b) / 3, sat = Math.max(r, gg, b) - Math.min(r, gg, b); const f = Math.max(0, Math.min(1, (l - 135) / 50)) * Math.max(0, 1 - sat / 70); if (f > 0) { d[k] = r + (l * 0.66 - r) * f; d[k + 1] = gg + (l * 0.55 - gg) * f; d[k + 2] = b + (l * 0.38 - b) * f; } } tg.putImageData(id, 0, 0); }
           if (!skin) skin = { mat, base: cvt };
           const sk = new T.CanvasTexture(cvt); sk.flipY = false; sk.colorSpace = T.SRGBColorSpace; sk.anisotropy = 4; sk.wrapS = sk.wrapT = T.RepeatWrapping; mat.map = sk;
         }
@@ -116,6 +118,8 @@ export async function loadDragon3(): Promise<void> {
         for (let i = 0; i < pos.count; i++) { const lw = w[i * 8 + 5] * sm(-0.2, -0.25, orig[i * 3 + 1]); if (lw < 0.01) continue;   // (only the shin and the foot: the thigh joins the belly) const b = bins.get(key(i)); if (!b || !b[1]) continue; const zc = b[0] / b[1]; orig[i * 3 + 2] = zc + (orig[i * 3 + 2] - zc) * (1 + 0.6 * lw);
           // and a little rounder across, so it reads as a limb and not a plank
           const xc = orig[i * 3] >= 0 ? HIP.x : -HIP.x; orig[i * 3] = xc + (orig[i * 3] - xc) * (1 + 0.12 * lw); } }
+      // the feet came out as big flat pads: smaller across and along, and a little deeper, about each foot's own centre
+      for (let i = 0; i < pos.count; i++) { const aw = w[i * 8 + 7]; if (aw < 0.01) continue; const xc = orig[i * 3] >= 0 ? HIP.x : -HIP.x, k = 1 - 0.34 * aw; orig[i * 3] = xc + (orig[i * 3] - xc) * k; orig[i * 3 + 2] = 0.04 + (orig[i * 3 + 2] - 0.04) * k; orig[i * 3 + 1] = ANKLE.y + (orig[i * 3 + 1] - ANKLE.y) * (1 + 0.18 * aw); }
       if (!((globalThis as unknown as { __d3flags?: Record<string, string> }).__d3flags ?? {}).nooutline) outlined.push([m, g2]);
       meshes.push({ m, orig, w });
     });
@@ -139,6 +143,8 @@ export function poseDragon3(q: Pose3, time: number): void {
   const glide = -0.38, stroke = a1 - glide;                       // (how far from the glide the wing is: the down and up strokes)
   const tuck = Math.max(0, Math.min(1, q.legs));
   const facing = Math.cos(q.yaw) ** 2;                    // (1 facing the viewer, 0 side-on)
+  const nkEff = (q.neck || 0) < 0 ? (q.neck || 0) * (1 - 0.8 * facing) : (q.neck || 0) * (1 - 0.45 * facing);   // (facing you, the head stays level so the snout does not rise over the eyes: the mouth opens instead)
+  const droop = 0.3 * facing;   // (facing you the arm of each wing, from the shoulder to the bend, sits lower: a '/-' and not a '/')
   const drop = 0, stretch = 1 + 0.06 * facing, spread = 0.35 * facing;   // (facing you: the shoulder and the whole wing sit lower on the chest, and the wings reach further out, as the swept-back wing is seen end-on)
   for (const { m, orig, w } of p.meshes) {
     const pa = m.geometry.attributes.position;
@@ -154,7 +160,7 @@ export function poseDragon3(q: Pose3, time: number): void {
           x = jx + rx * c0 - ry * s0; y = jy + rx * s0 + ry * c0;
           y = SH.y + (y - SH.y) * (1 - 0.3 * facing * wingO);
         }
-        const th = side * (a1 * wing + a2 * wingO * 0.8);
+        const th = side * (a1 * wing + a2 * wingO * 0.8 - droop * wing);
         let dx = x - side * SH.x, dy = y - (SH.y - drop); const c = Math.cos(th), s = Math.sin(th);
         [dx, dy] = [dx * c - dy * s, dx * s + dy * c];
         x = side * SH.x + dx; y = SH.y - drop + dy;
@@ -162,19 +168,19 @@ export function poseDragon3(q: Pose3, time: number): void {
       }
       // -- the tail: it swings about its base, more toward the tip; a wave runs down it
       if (q.tail && tail > 0.001) { const th = q.tail * tail * (0.2 + 0.8 * Math.min(1, Math.max(0, (TAILBASE.z - z) / 0.4)) ** 1.15); const dx = x, dz = z - TAILBASE.z; x = dx * Math.cos(th) + dz * Math.sin(th); z = TAILBASE.z - dx * Math.sin(th) + dz * Math.cos(th); }
-      if (q.straight > 0.001 && tail > 0.001) { const t = Math.min(1, Math.max(0, (TAILBASE.z - z) / 0.4)), line = TAILBASE.y - 0.04 - 0.1 * t; y += (line - y) * q.straight * Math.min(1, t * 2.2); }
+      if (q.straight > 0.001 && tail > 0.001) { const t = Math.min(1, Math.max(0, (TAILBASE.z - z) / 0.4)), line = TAILBASE.y - 0.04 - 0.1 * t; y += (line - (-0.15 + 0.05 * t)) * q.straight * Math.min(1, t * 2.2); }
       if (q.straight > 0.001 && tail > 0.001) { const t = Math.min(1, Math.max(0, (TAILBASE.z - z) / 0.4)); x += 0.075 * q.straight * t * Math.sin(time * 3.2 - z * 9); }
       if (tail > 0.001) { const ph = time * 4 - z * 7; x += 0.035 * tail * Math.sin(ph); y += 0.01 * tail * Math.sin(ph + 1.2); }
       // -- the neck and head: pitch about the base of the neck, a thrust forward; the head turns to the side
       if ((q.neck || q.thrust || q.headYaw) && neck > 0.001) {
-        const th = (q.neck || 0) * neck, dy = y - NECK.y, dz = z - NECK.z;
+        const th = nkEff * neck, dy = y - NECK.y, dz = z - NECK.z;
         y = NECK.y + dy * Math.cos(th) - dz * Math.sin(th); z = NECK.z + dy * Math.sin(th) + dz * Math.cos(th); z += q.thrust * neck * 0.6;
         const hy = (q.headYaw || 0) * neck; if (hy) { const nx = x * Math.cos(hy) + (z - NECK.z) * Math.sin(hy); z = NECK.z - x * Math.sin(hy) + (z - NECK.z) * Math.cos(hy); x = nx; }
       }
       // -- the jaw: the lower jaw swings down about the hinge (the head has already been moved, so the hinge is where the neck put it)
       if (q.jaw > 0.001 && jaw > 0.001) {
-        const th = q.jaw * jaw * 0.55; let hz = HEAD.z, hy2 = HEAD.y;
-        if (q.neck || q.thrust) { const t0 = (q.neck || 0) * sm(0.14, 0.26, HEAD.z); const dy0 = HEAD.y - NECK.y, dz0 = HEAD.z - NECK.z; hy2 = NECK.y + dy0 * Math.cos(t0) - dz0 * Math.sin(t0); hz = NECK.z + dy0 * Math.sin(t0) + dz0 * Math.cos(t0) + q.thrust * 0.6 * sm(0.14, 0.26, HEAD.z); }
+        const th = q.jaw * jaw * (0.55 + 0.45 * facing); let hz = HEAD.z, hy2 = HEAD.y;
+        if (q.neck || q.thrust) { const t0 = nkEff * sm(0.14, 0.26, HEAD.z); const dy0 = HEAD.y - NECK.y, dz0 = HEAD.z - NECK.z; hy2 = NECK.y + dy0 * Math.cos(t0) - dz0 * Math.sin(t0); hz = NECK.z + dy0 * Math.sin(t0) + dz0 * Math.cos(t0) + q.thrust * 0.6 * sm(0.14, 0.26, HEAD.z); }
         const dy = y - hy2, dz = z - hz; y = hy2 + dy * Math.cos(th) + dz * Math.sin(th); z = hz - dy * Math.sin(th) + dz * Math.cos(th);
       }
       // -- the legs: they hang from the hip and swing a little with the body; with the tuck they fold up under the belly: the thigh comes back and up, the shin folds forward at the knee, the foot curls
