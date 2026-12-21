@@ -9,11 +9,14 @@ export const REST3: Pose3 = { yaw: 0, pitch: 0.15, roll: 0, flap: -0.85, flap2: 
 // ---- where the joints are (read from plots of the model: _tools/glb-plot.mjs) ----
 const SH = { x: 0.08, y: 0.0, z: 0.0 };          // the shoulder: where the arm leaves the chest
 const NECK = { y: 0.0, z: 0.2 };                 // the neck turns here (the base of the neck)
-const HEAD = { z: 0.34, y: 0.0 };                  // the jaw hinge
+const HEAD = { z: 0.35, y: -0.04 };                  // the jaw hinge
 const TAILBASE = { z: -0.12, y: -0.12 };            // where the tail leaves the body
 const HIP = { x: 0.07, y: -0.15, z: 0.0 }, KNEE = { y: -0.24 }, ANKLE = { y: -0.3 };
+/** Half the width of the snout at the mouth line (measured on the model), so the teeth stand at the edge of the lips and show from the side. */
+const SNOUT_HW: [number, number][] = [[0.34, 0.023], [0.36, 0.026], [0.38, 0.028], [0.4, 0.037], [0.42, 0.036], [0.44, 0.029], [0.46, 0.024], [0.48, 0.021], [0.5, 0.012], [0.52, 0.006]];
+const snoutHW = (z: number): number => { for (let i = 1; i < SNOUT_HW.length; i++) if (z <= SNOUT_HW[i][0]) { const [z0, w0] = SNOUT_HW[i - 1], [z1, w1] = SNOUT_HW[i]; return w0 + (w1 - w0) * Math.max(0, (z - z0) / (z1 - z0)); } return 0.005; };
 const sm = (a: number, b: number, v: number): number => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
-const mouthY = (z: number): number => -0.005 - 0.02 * (z - 0.4);   // (the line of the mouth along the head, seen from the side)
+const mouthY = (z: number): number => -0.04 - 0.06 * (z - 0.4);   // (the line of the mouth along the head, seen from the side)
 interface Parts { T: THREE; renderer: import('three').WebGLRenderer; scene: import('three').Scene; camera: import('three').PerspectiveCamera; root: import('three').Group; model: import('three').Object3D; base: number; meshes: { m: import('three').Mesh; orig: Float32Array; w: Float32Array }[]; SIZE: number }
 let parts: Parts | null = null, loading = false, failed = false;
 let skin: { mat: import('three').MeshStandardMaterial; base: HTMLCanvasElement } | null = null, skinElement = '';
@@ -64,17 +67,30 @@ export async function loadDragon3(): Promise<void> {
         for (let i = 0; i < 256 * 256; i++) { const r = d[i * 4], gg = d[i * 4 + 1], b = d[i * 4 + 2], l = (r + gg + b) / 3, sat = Math.max(r, gg, b) - Math.min(r, gg, b); const sc = white ? l - sat * 0.8 : l + sat * 0.5; if (white ? sc > bs : sc < bs) { bs = sc; best = i; } }
         return [((best % 256) + 0.5) / 256, 1 - (Math.floor(best / 256) + 0.5) / 256];
       };
-      const bone = uvOf(true), dark = uvOf(false), add: import('three').BufferGeometry[] = [], kinds: ('bone' | 'dark' | 'tongue')[] = [];
+      { const gp = g.attributes.position; for (let i = 0; i < gp.count; i++) { const x = gp.getX(i), y = gp.getY(i), z = gp.getZ(i), ax = Math.abs(x); if (ax > 0.015 && ax < 0.12 && y < -0.283 && z > -0.06 && z < 0.06) { const sd = x < 0 ? -1 : 1; gp.setXYZ(i, sd * 0.053 + (x - sd * 0.053) * 0.25, -0.285 + (y + 0.285) * 0.15, -0.004 + z * 0.25); } } }   // (the old paw, folded to a small heel)
+      const legUV = ((): [number, number] => { const gp = g.attributes.position, gu = g.attributes.uv; for (let i = 0; i < gp.count; i++) if (gp.getY(i) > -0.27 && gp.getY(i) < -0.2 && Math.abs(gp.getX(i)) > 0.03 && Math.abs(gp.getX(i)) < 0.09 && gu) return [gu.getX(i), gu.getY(i)]; return [0.5, 0.5]; })();
+      const bone = uvOf(true), dark = uvOf(false), add: import('three').BufferGeometry[] = [], kinds: ('bone' | 'dark' | 'tongue' | 'skin')[] = [];
       const cone = (x: number, y: number, z: number, h: number, r: number, rx: number, rz: number, uv: [number, number]): void => {
         const c = new T.ConeGeometry(r, h, 6, 1); c.translate(0, h / 2, 0); c.rotateX(rx); c.rotateZ(rz); c.translate(x, y, z);
         c.deleteAttribute('normal'); const n = c.attributes.position.count, u = new Float32Array(n * 2); for (let i = 0; i < n; i++) { u[i * 2] = uv[0]; u[i * 2 + 1] = uv[1]; } c.setAttribute('uv', new T.BufferAttribute(u, 2)); add.push(c); kinds.push('bone');
       };
       // teeth: a row of long sharp teeth along the upper jaw (pointing down, their roots above the mouth line so they stay with the head) and the lower jaw (pointing up, their roots under the line so they swing with the jaw); two long curved fangs in front above; two claws on each foot
-      for (let k = 0; k < 19; k++) { const z = 0.372 + k * 0.0052, y = mouthY(z), hw = Math.max(0.006, 0.021 - (z - 0.372) * 0.1), t = 1 - k / 26; for (const sd of [-1, 1]) { const x = sd * hw; cone(x, y + 0.012, z, 0.024 * t + 0.006, 0.0028, Math.PI, 0, bone); cone(x, y - 0.012, z + 0.0025, 0.018 * t + 0.005, 0.0024, 0, 0, bone); } }
+      for (let k = 0; k < 10; k++) { const z = 0.382 + k * 0.0125, y = mouthY(z), hw = snoutHW(z) * 0.8, t = 1 - k / 16, r1 = 0.6 + 0.4 * Math.abs(Math.sin(k * 12.9898)), r2 = 0.6 + 0.4 * Math.abs(Math.sin(k * 7.233 + 1)); for (const sd of [-1, 1]) { const x = sd * hw; cone(x, y + 0.012, z, (0.02 * t + 0.008) * r1, 0.0032, Math.PI, 0, bone); cone(x, y - 0.012, z + 0.005, (0.016 * t + 0.006) * r2, 0.0029, 0, 0, bone); } }
       // (a pair of longer fangs at the front above)
-      for (const sd of [-1, 1]) cone(sd * 0.017, mouthY(0.376) + 0.013, 0.376, 0.04, 0.0042, Math.PI, 0, bone);
-      // claws: four on each foot, at the front of the toes, pointing forward and down
-      for (const sd of [-1, 1]) for (const ox of [-0.022, -0.0075, 0.0075, 0.022]) cone(sd * (0.053 + ox * (sd > 0 ? 1 : -1)), -0.302, 0.03, 0.03, 0.0052, 1.99, 0, bone);
+      for (const sd of [-1, 1]) cone(sd * snoutHW(0.382) * 0.85, mouthY(0.382) + 0.013, 0.382, 0.04, 0.0042, Math.PI, 0, bone);
+      // the feet: a ball at the heel, three long toes forward (each with two knuckles) and one back, a dark curved claw at the end of every toe
+      { const V = (x: number, y: number, z: number) => new T.Vector3(x, y, z);
+        const flat = (geo: import('three').BufferGeometry, uv: [number, number]) => { geo.deleteAttribute('normal'); const n = geo.attributes.position.count, u = new Float32Array(n * 2); for (let i = 0; i < n; i++) { u[i * 2] = uv[0]; u[i * 2 + 1] = uv[1]; } geo.setAttribute('uv', new T.BufferAttribute(u, 2)); };
+        const limb = (a: import('three').Vector3, b: import('three').Vector3, r0: number, r1: number, uv: [number, number], kind: 'skin' | 'bone'): void => { const d = b.clone().sub(a), len = d.length(); const c = new T.CylinderGeometry(r1, r0, len, 7, 1, kind === 'bone'); c.applyQuaternion(new T.Quaternion().setFromUnitVectors(V(0, 1, 0), d.clone().normalize())); const m = a.clone().add(b).multiplyScalar(0.5); c.translate(m.x, m.y, m.z); flat(c, uv); add.push(c); kinds.push(kind); };
+        const ball = (p: import('three').Vector3, r: number, sx: number, sy: number, sz: number): void => { const e = new T.SphereGeometry(r, 8, 6); e.scale(sx, sy, sz); e.translate(p.x, p.y, p.z); flat(e, legUV); add.push(e); kinds.push('skin'); };
+        for (const sd of [-1, 1]) {
+          const X = (v: number): number => sd * (0.053 + v);
+          ball(V(X(0), -0.292, 0.006), 0.014, 1.15, 0.8, 1.2);
+          for (const ox of [-0.02, 0, 0.02]) { const f = ox / 0.02 * sd;   // (the outer toes splay outward)
+            const p0 = V(X(ox * 0.45), -0.291, 0.008), p1 = V(X(ox * 0.95 + f * 0.004 * sd), -0.303, 0.032), p2 = V(X(ox * 1.25 + f * 0.007 * sd), -0.317, 0.052), tip = V(X(ox * 1.45 + f * 0.010 * sd), -0.338, 0.066);
+            limb(p0, p1, 0.0108, 0.0090, legUV, 'skin'); ball(p1, 0.0092, 1, 1, 1); limb(p1, p2, 0.0090, 0.0075, legUV, 'skin'); ball(p2, 0.0077, 1, 1, 1); limb(p2, tip, 0.0070, 0.0004, bone, 'bone'); }
+          { const p0 = V(X(0), -0.293, -0.004), p1 = V(X(0), -0.303, -0.026), tip = V(X(0), -0.322, -0.040); limb(p0, p1, 0.0085, 0.0065, legUV, 'skin'); ball(p1, 0.0068, 1, 1, 1); limb(p1, tip, 0.0056, 0.0004, bone, 'bone'); }
+        } }
       // the inside of the mouth: a black hollow (it shows only when the jaw is open) and a tongue in the lower jaw
       { const e = new T.SphereGeometry(0.026, 10, 8); e.scale(0.55, 0.5, 2.2); e.translate(0, mouthY(0.4) - 0.001, 0.405); e.deleteAttribute('normal'); const n = e.attributes.position.count, u = new Float32Array(n * 2); for (let i = 0; i < n; i++) { u[i * 2] = dark[0]; u[i * 2 + 1] = dark[1]; } e.setAttribute('uv', new T.BufferAttribute(u, 2)); add.push(e); kinds.push('dark'); }
       { const e = new T.SphereGeometry(1, 10, 8); e.scale(0.0105, 0.0042, 0.04); e.translate(0, mouthY(0.4) - 0.016, 0.412); e.deleteAttribute('normal'); const n = e.attributes.position.count, u = new Float32Array(n * 2); for (let i = 0; i < n; i++) { u[i * 2] = dark[0]; u[i * 2 + 1] = dark[1]; } e.setAttribute('uv', new T.BufferAttribute(u, 2)); add.push(e); kinds.push('tongue'); }
@@ -85,7 +101,7 @@ export async function loadDragon3(): Promise<void> {
       const g2 = mergeVertices(merged, 1e-5); g2.computeVertexNormals(); m.geometry = g2;
       // (teeth and claws are bone, the inside of the mouth a dark red: materials of their own, not the skin's picture)
       const boneMat = new T.MeshStandardMaterial({ color: 0x5a4e3a, roughness: 0.55, metalness: 0 }), darkMat = new T.MeshStandardMaterial({ color: 0x000000, roughness: 0.9, metalness: 0 }), tongueMat = new T.MeshStandardMaterial({ color: 0x6a2026, roughness: 0.6, metalness: 0 });
-      const skinMat = m.material as import('three').Material; if (g2.groups.length === kinds.length + 1) m.material = [skinMat, ...kinds.map((k) => (k === 'bone' ? boneMat : k === 'tongue' ? tongueMat : darkMat))];
+      const skinMat = m.material as import('three').Material; if (g2.groups.length === kinds.length + 1) m.material = [skinMat, ...kinds.map((k) => (k === 'bone' ? boneMat : k === 'tongue' ? tongueMat : k === 'skin' ? skinMat : darkMat))];
       mat.side = T.DoubleSide; mat.metalness = 0.12; mat.roughness = 0.55;
       // THE PAINTING of the skin: the model's own picture, softened (its speckle and gaps cleaned), richer in colour, a little brighter and more contrasty (an illustrated look), and a fine overlapping-scale relief over all of it
       const FL = ((globalThis as unknown as { __d3flags?: Record<string, string> }).__d3flags) ?? {};   // (development: ?nobump ?nofilter ?nooutline in the test page)
@@ -125,8 +141,6 @@ export async function loadDragon3(): Promise<void> {
         for (let i = 0; i < pos.count; i++) { const lw = w[i * 8 + 5] * sm(-0.2, -0.25, orig[i * 3 + 1]); if (lw < 0.01) continue;   // (only the shin and the foot: the thigh joins the belly) const b = bins.get(key(i)); if (!b || !b[1]) continue; const zc = b[0] / b[1]; orig[i * 3 + 2] = zc + (orig[i * 3 + 2] - zc) * (1 + 0.6 * lw);
           // and a little rounder across, so it reads as a limb and not a plank
           const xc = orig[i * 3] >= 0 ? HIP.x : -HIP.x; orig[i * 3] = xc + (orig[i * 3] - xc) * (1 + 0.12 * lw); } }
-      // the feet came out as big flat pads: smaller across and along, and a little deeper, about each foot's own centre
-      for (let i = 0; i < pos.count; i++) { const aw = w[i * 8 + 7]; if (aw < 0.01) continue; const xc = orig[i * 3] >= 0 ? HIP.x : -HIP.x, k = 1 - 0.42 * aw; orig[i * 3] = xc + (orig[i * 3] - xc) * k; orig[i * 3 + 2] = 0.04 + (orig[i * 3 + 2] - 0.04) * k; orig[i * 3 + 1] = ANKLE.y + (orig[i * 3 + 1] - ANKLE.y) * (1 + 0.18 * aw); }
       if (!((globalThis as unknown as { __d3flags?: Record<string, string> }).__d3flags ?? {}).nooutline) outlined.push([m, g2]);
       meshes.push({ m, orig, w });
     });
