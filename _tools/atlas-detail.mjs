@@ -24,5 +24,24 @@ export const ROOFS = {
   dwarven: 'steam pipes and valves, brass chimneys with puffs of steam, pressure gauges, copper water tanks, gear-driven weather vanes, coal piles, laundry lines with leather aprons, workshop skylights',
 };
 
+// MARKETS: the little everyday life of the streets, added to the end of the prompt (nothing above it is changed). Tiny market stalls, carts, wells and washing places, in the style's own look, only on open ground.
+export const MARKETS = {
+  imperial: 'small canvas-roofed market stalls with crates of fruit and bolts of cloth, handcarts, amphora stacks, a stone well, washing-tubs with laundry on lines',
+  nordic: 'small timber-and-hide market stalls with furs, fish racks and barrels, hand sledges, a well with a bucket, wash-tubs with laundry on poles',
+  breton: 'small striped-awning market stalls with flowers, bread and cheese, wooden handcarts, a village well, wash-tubs with laundry on lines',
+  redguard: 'small cloth-canopied bazaar stalls with spices, rugs and pottery, camel-less handcarts, water jars, a tiled well, wash-basins with bright laundry on lines',
+  orcish: 'small hide-roofed stalls with meat, hides and weapons, rough sleds, a fire pit with a cauldron, wash-troughs with laundry on poles',
+  argonian: 'small reed-roofed stalls with fish, baskets and clay pots, little punt-carts, a water pool, wash-troughs with laundry on reed lines',
+  khajiit: 'small cloth-canopied caravan stalls with moon-sugar, silks and trinkets, painted handcarts, cushions, a tiled well, wash-basins with laundry on lines',
+  bosmer: 'small leaf-roofed stalls with fruit, herbs and woven goods, woven handcarts, a spring pool, wash-baskets with laundry on vines',
+  altmer: 'small white-awninged stalls with glassware, silks and books, gilded handcarts, a little fountain, wash-basins with pale linen on lines',
+  telvanni: 'small mushroom-cap-roofed stalls with potions, spores and herbs, fungus-wood carts, a glowing pool, wash-troughs with laundry on vines',
+  velothi: 'small ash-brick stalls with ash-yams, cloth and pots, low handcarts, a stone cistern, wash-troughs with prayer cloths on lines',
+  hlaalu: 'small striped-umbrella market stalls with crates, bales and spices, dock handcarts, a well, wash-tubs with laundry on lines',
+  redoran: 'small chitin-roofed stalls with weapons, pots and banners, handcarts, a stone well, wash-tubs with laundry on lines',
+  oblivion: 'small spiked-iron stalls with oddities and ash goods, iron carts, a brazier pit, wash-troughs with dark laundry on chains',
+  dwarven: 'small brass-roofed stalls with gears, tools and lamps, steam-powered handcarts, a pump, wash-troughs with leather aprons on lines',
+};
+
 // SHIP SCALE: in every painting. Real moored ships (from the guide) keep their size; every other boat is small.
 export const SHIP_SCALE = ' SHIP SCALE (very important): any boat or ship you add on a river or in a harbour that is NOT one of the ships drawn in the guide is a modest sailing vessel, at most about 60 metres long (about three city blocks), always far smaller than the towers of the bridges and than the large buildings beside the water; never one huge ship, never a ship beside, under or across a bridge; two or three small boats are better than one big ship.';
