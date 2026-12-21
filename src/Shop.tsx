@@ -265,7 +265,7 @@ export function ShopBody({ onBought, region, preview, septims = 0 }: { onBought:
           return (
             <div className={`em-gun-card em-dual ${state.pack.pair ? 'have' : can ? 'can' : 'dim'}`}>
               <div className="em-gun-main">
-                <div className="em-gun-name"><b>BALANCED FORCE</b>{state.pack.pair ? <span>UNLOCKED</span> : <Hint text="With Dual Agony, both hands may hold the same one-handed weapon (the one equipped above), or any two spells, the same one twice or two different. Its price changes with the board." />}</div>
+                <div className="em-gun-name"><b>BALANCED FORCE</b>{state.pack.pair && <span>UNLOCKED</span>}</div>
                 <small>{`TWO ${wp.name.toUpperCase()}S, OR TWO SPELLS`}</small>
                 {!state.pack.pair && pair && <><CostLine cost={pair.cost} loot={state.loot} region={region} /><button type="button" className="em-btn" disabled={busy === 'pair'} onClick={() => craft(pair)}>{busy === 'pair' ? '…' : 'CRAFT'}</button></>}
               </div>
