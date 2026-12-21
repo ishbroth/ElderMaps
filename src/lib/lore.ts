@@ -246,7 +246,16 @@ export const NAME_OVERRIDES: Record<string, string> = {
   'Montevideo|*': 'Montvidale',
   'Santiago|*': 'Sanctumago',
   'Lima|*': 'Leamist',
-  'Los Angeles|*': 'Maar Angeles',
+  'Los Angeles|*': 'Vos Andules',
+  'Bakersfield|*': 'Bakersfolly',
+  'Grand Rapids|*': 'Epic Rapids',
+  'Madison|*': 'Madistead',
+  'Greenville|*': 'Greenvale',
+  'Columbia|*': 'Columbica',
+  'Raleigh|*': 'Raleia',
+  'Fayetteville|*': 'Fayettevale',
+  'High Point|*': 'High Keep',
+  'Québec|*': 'Quevec',
   'Moscow|*': 'Tel Moscora',
   'Lagos|*': 'Lagash',
   'Stockholm|*': 'Stockhelm',
@@ -319,7 +328,7 @@ export const NAME_OVERRIDES: Record<string, string> = {
   'Charlotte|*': 'Charlet',
   'Wilmington|*': 'Wilmingus',
   'Virginia Beach|*': 'Virginiumshore',
-  'Columbus|*': 'Culumbica',
+  'Columbus|*': 'Columbicus',
   'Indianapolis|*': 'Indianepulum',
   'Minneapolis|*': 'Manyriverspass',
   'Toronto|*': 'Torontus',
@@ -350,6 +359,8 @@ const GREAT_CITY_AT: Record<string, At | At[]> = {
   London: { lat: 51.51, lng: -0.13, within: 0.6 }, Madrid: { lat: 40.42, lng: -3.7, within: 0.5 }, Barcelona: { lat: 41.39, lng: 2.16, within: 0.4 }, Paris: { lat: 48.85, lng: 2.35, within: 0.5 }, Rome: { lat: 41.89, lng: 12.51, within: 0.5 }, Naples: { lat: 40.85, lng: 14.27, within: 0.4 },
   Denver: { lat: 39.74, lng: -104.99, within: 0.4 }, Phoenix: { lat: 33.45, lng: -112.07, within: 0.4 },
   Omaha: { lat: 41.26, lng: -95.94, within: 0.4 },
+  'Grand Rapids': { lat: 42.96, lng: -85.67, within: 0.4 }, Madison: { lat: 43.07, lng: -89.4, within: 0.4 }, Greenville: { lat: 34.85, lng: -82.39, within: 0.4 }, Columbia: { lat: 34.0, lng: -81.03, within: 0.4 },
+  Raleigh: { lat: 35.77, lng: -78.64, within: 0.4 }, Fayetteville: { lat: 35.05, lng: -78.88, within: 0.4 }, 'High Point': { lat: 35.96, lng: -80.0, within: 0.4 },
   Norwich: { lat: 41.52, lng: -72.08, within: 0.4 }, Springfield: { lat: 42.1, lng: -72.59, within: 0.4 }, Worcester: { lat: 42.26, lng: -71.8, within: 0.4 }, Syracuse: { lat: 43.05, lng: -76.15, within: 0.4 }, 'Green Bay': { lat: 44.52, lng: -88.02, within: 0.4 },
   Nashville: { lat: 36.17, lng: -86.78, within: 0.4 }, Memphis: { lat: 35.15, lng: -90.05, within: 0.5 }, Birmingham: { lat: 33.52, lng: -86.8, within: 0.4 }, Huntsville: { lat: 34.73, lng: -86.59, within: 0.4 }, Mobile: { lat: 30.69, lng: -88.04, within: 0.4 },
   Toledo: { lat: 41.66, lng: -83.56, within: 0.4 }, Dayton: { lat: 39.76, lng: -84.19, within: 0.4 }, Knoxville: { lat: 35.96, lng: -83.92, within: 0.4 },
@@ -425,6 +436,8 @@ function fortName(rest: string, province: ProvinceId, real: string): string {
   return form ? form(n, h) : `Fort ${n}`;
 }
 
+/** The lands where a name ending in -ville keeps its own front and takes -vale, -shire or -stead: the Imperials', the Bretons' and the Nords'. */
+const VILLE_LANDS = new Set<string>(['cyrodiil', 'highrock', 'skyrim', 'solstheim', 'atmora']);
 export function loreName(realIn: string, province: ProvinceId, at?: { lat: number; lng: number }): string {
   return geoWords(realIn, loreNameCore(realIn, province, at), province, at);
 }
@@ -437,6 +450,8 @@ function loreNameCore(realIn: string, province: ProvinceId, at?: { lat: number; 
   if (real === 'Kansas City' && at && isGreat && at.lng < -94.615) return 'Old Kansatch';
   const chosen = NAME_OVERRIDES[`${real}|${province}`] ?? (isGreat ? NAME_OVERRIDES[`${real}|*`] : undefined);
   if (chosen) return chosen;
+  if (VILLE_LANDS.has(province) && /[A-Za-z]{3,}ville$/i.test(real)) { const w = ['vale', 'shire', 'stead']; return real.replace(/ville$/i, w[hash(real) % w.length]); }   // (Thomasville is Thomasvale, Watsonville Watsonshire, Danville Danstead: never Thomasvilum)
+  if (VILLE_LANDS.has(province) && /[A-Za-z]{3,}field$/i.test(real)) { const w = ['folly', 'castle', 'shire', 'stead', 'meadow', 'hearth']; return real.replace(/field$/i, w[hash(real) % w.length]); }   // (and -field: Bakersfield is Bakersfolly, others take castle, shire, stead, meadow or hearth)
   // Saint and San (and St.) become each land's own word, and New becomes Old in the lands that say so: the rest of the name is left as it is
   const saint = SAINT_WORD[province];
   if (saint && /(^|\s)(St\.?|Saint|Sainte|San)(\s|-|$)/i.test(real)) return real.replace(/\b(St\.?|Saint|Sainte|San)(?=[\s-])/gi, saint[hash(real) % saint.length]);

@@ -29,6 +29,53 @@ async function hoodOf(metro, hoodId) {
   const r = await fetch(`${URL_}/storage/v1/object/public/gazetteer/hoods/${metro}.json`); if (!r.ok) return null;
   return unpackHoods(await r.json()).find((x) => x.id === hoodId) ?? null;
 }
+/** Every neighbourhood of a city (from the bucket's list). */
+async function hoodsOfMetro(metro) {
+  try { const r = await fetch(`${URL_}/storage/v1/object/public/gazetteer/hoods/${metro}.json`); if (!r.ok) return []; return unpackHoods(await r.json()); } catch { return []; }
+}
+/** A reference picture of a painted neighbourhood, put together again from its tiles in the bucket (the level-16 tiles, laid in their grid; the see-through sea stays see-through). Cached in _data/atlas-bake/ref-<dir>.png. */
+async function refPicture(dir) {
+  const out = path.join(BK, `ref-${dir}.png`);
+  if (fs.existsSync(out)) return out;
+  try {
+    const mr = await fetch(`${URL_}/storage/v1/object/public/gazetteer/${dir}/meta.json`); if (!mr.ok) return null;
+    const meta = await mr.json(), z = meta.tiles?.['16'] ? '16' : meta.tiles?.['15'] ? '15' : null; if (!z) return null;
+    const [x0, y0, x1, y1] = meta.tiles[z], comps = [];
+    for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) {
+      const tr = await fetch(`${URL_}/storage/v1/object/public/gazetteer/${dir}/${z}/${x}/${y}.webp`); if (!tr.ok) continue;
+      comps.push({ input: Buffer.from(await tr.arrayBuffer()), left: (x - x0) * 256, top: (y - y0) * 256 });
+    }
+    if (!comps.length) return null;
+    const sharp = (await import('sharp')).default;
+    await sharp({ create: { width: (x1 - x0 + 1) * 256, height: (y1 - y0 + 1) * 256, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).composite(comps).png().toFile(out);
+    return out;
+  } catch (e) { console.log('  reference picture failed', dir, String(e.message ?? e).slice(0, 80)); return null; }
+}
+/** The best finished downtown of each style, as the guide to its tone and motif for a neighbourhood of that style (Redoran has Amarillo; Dwarven has none yet). */
+const EXEMPLAR = { imperial: 'us-dc-washington-downtown', argonian: 'us-fl-miami-downtown', breton: 'us-ma-boston-downtown', nordic: 'us-mn-minneapolis-downtown', redguard: 'us-tx-san-antonio-downtown', khajiit: 'pr-127-san-juan-downtown', hlaalu: 'us-ca-san-diego-downtown', telvanni: 'us-wa-seattle-downtown', velothi: 'us-ca-los-angeles-downtown', bosmer: 'us-ca-san-jose-downtown', altmer: 'us-hi-honolulu-downtown', oblivion: 'us-ak-anchorage-downtown', orcish: 'us-ga-atlanta-downtown', redoran: 'us-tx-amarillo-downtown' };
+/** What a new neighbourhood is shown of what is already painted: the finished neighbours of its own city (up to three, the nearest, as the pictures to continue from: the ones that touch it by their side) and
+ *  the best downtown of its style in another city (tone and motif). Returns { NEIGHBOURS, EXTRA_REF } for the painter (either may be missing). */
+async function referencesFor(job, h, dir, style) {
+  const env = {}, centre = (x) => ({ lat: (x.south + x.north) / 2, lng: (x.west + x.east) / 2 });
+  try {
+    const all = await hoodsOfMetro(job.metro), me = centre(h), cs = Math.cos((me.lat * Math.PI) / 180);
+    const painted = all.filter((x) => x.dir && x.dir !== dir).map((x) => { const c = centre(x); return { x, c, d: Math.hypot((c.lat - me.lat) * 111.32, (c.lng - me.lng) * 111.32 * cs) }; }).sort((a, b) => a.d - b.d);
+    const size = Math.max((h.north - h.south) * 111.32, (h.east - h.west) * 111.32 * cs);
+    const neigh = [];
+    for (const p of painted.filter((q) => q.d < size * 1.6).slice(0, 3)) {
+      const f = await refPicture(p.x.dir); if (!f) continue;
+      const dLat = (p.c.lat - me.lat) * 111.32, dLng = (p.c.lng - me.lng) * 111.32 * cs;
+      neigh.push(`${f}|${Math.abs(dLat) > Math.abs(dLng) ? (dLat > 0 ? 'north' : 'south') : (dLng > 0 ? 'east' : 'west')}`);
+    }
+    if (neigh.length) env.NEIGHBOURS = neigh.join(',');
+    const refs = [];
+    const near = painted[0] && !neigh.length ? await refPicture(painted[0].x.dir) : null;   // (a city's own painting, even if it does not touch)
+    if (near) refs.push(near);
+    const ex = EXEMPLAR[style]; if (ex && ex !== dir) { const f = await refPicture(ex); if (f) refs.push(f); }
+    if (refs.length) env.EXTRA_REF = refs.slice(0, 2).join(',');
+  } catch (e) { console.log('  references skipped', String(e.message ?? e).slice(0, 80)); }
+  return env;
+}
 /** The bucket keeps a city's neighbourhoods packed (src/lib/hoodsPack.ts: { v: 2, st, o, h }); the older plain list { hoods: [...] } is read too. */
 const slugOf = (t) => t.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'hood';
 function unpackHoods(j) {
@@ -45,7 +92,7 @@ function unpackHoods(j) {
 const seedsFor = (S, W, N, E) => `${((S + N) / 2).toFixed(5)},${((W + E) / 2).toFixed(5)}`;
 
 /** One try at one cell. Returns { ok, fails, note }. */
-function tryCell(dir, h, attempt, notes) {
+function tryCell(dir, h, attempt, notes, refs = {}) {
   const [S, W, N, E] = [h.south, h.west, h.north, h.east], style = h.style ?? 'imperial', P = (n) => path.join(BK, `${dir}-${n}`);
   for (const f of ['ai.png', 'final.png', 'guide.png', 'guide-shore.png', 'pier-guide.png', 'guide.png.coast.json', 'guide.png.piers.json', 'ai.png.coast.json']) fs.rmSync(P(f), { force: true });
   const sEnv = { SEA_MODE: 'auto', MAX_SEA: '0.8' };
@@ -66,7 +113,7 @@ function tryCell(dir, h, attempt, notes) {
     if (r.ok) { shore = true; aiGuide = P('guide-shore.png'); if (run(['_tools/atlas-piers.mjs', 'ring', P('guide.png'), String(S), String(W), String(N), String(E)]).ok) { const pa = run(['_tools/atlas-pier-art.mjs', 'prep', dir, String(S), String(W), String(N), String(E)], { SEEDS: seeds, ...sEnv }); if (pa.ok && fs.existsSync(P('pier-guide.png'))) aiGuide = P('pier-guide.png'); } }
     else return { ok: false, fails: 99, note: 'sea cut: ' + r.out.split('\n').slice(-1)[0] };   // (nothing painted: the sea is wrong)
   }
-  const ai = run(['_tools/atlas-ai-whole.mjs', aiGuide, P('ai.png'), style, '4K'], { BG: '#86bfcb', NOTE: notes[dir] ?? '', ...(shore ? {} : { NOSHIPS: '1' }) });
+  const ai = run(['_tools/atlas-ai-whole.mjs', aiGuide, P('ai.png'), style, '4K'], { BG: '#86bfcb', NOTE: notes[dir] ?? '', ...refs, ...(shore ? {} : { NOSHIPS: '1' }) });
   if (!ai.ok || !fs.existsSync(P('ai.png'))) return { ok: false, fails: 99, note: 'painting failed' };
   if (shore) {
     if (fs.existsSync(P('guide.png.coast.json'))) fs.copyFileSync(P('guide.png.coast.json'), P('ai.png.coast.json'));
@@ -100,12 +147,14 @@ async function work(job) {
   const dir = `${job.metro}-${job.hood_id}`, notes = fs.existsSync(path.join(ROOT, '_tools', 'gazetteer-notes.json')) ? JSON.parse(fs.readFileSync(path.join(ROOT, '_tools', 'gazetteer-notes.json'), 'utf8')) : {};
   const h = await hoodOf(job.metro, job.hood_id);
   if (!h) { await patch(job.id, { status: 'needs_look', last_note: 'neighbourhood not found' }); await rpc('refund_gazetteer', { p_user: job.requested_by, p_unlock_key: job.unlock_key }); await patch(job.id, { status: 'refunded' }); return; }
+  const refs = await referencesFor(job, h, dir, h.style ?? 'imperial');
+  console.log(`${dir}: references`, refs.NEIGHBOURS ? 'neighbours ' + refs.NEIGHBOURS.split(',').length : 'no neighbours', refs.EXTRA_REF ? '+ ' + refs.EXTRA_REF.split(',').length + ' guide(s)' : '');
   let last = '';
   for (let a = 1; a <= TRIES; a++) {
     await patch(job.id, { attempt: a });
     await put(`status/${dir}.json`, JSON.stringify({ attempt: a }), 'application/json');
     console.log(`${dir}: try ${a}`);
-    const r = tryCell(dir, h, a, notes); last = r.note;
+    const r = tryCell(dir, h, a, notes, refs); last = r.note;
     if (r.ok) {
       try { await publish(dir, h, job); await patch(job.id, { status: 'done', last_note: `ok on try ${a}` }); console.log(`${dir}: done`); return; }
       catch (e) { last = String(e.message ?? e); console.log(`${dir}: publish failed ${last}`); }
@@ -117,6 +166,10 @@ async function work(job) {
   console.log(`${dir}: held and refunded (${last})`);
 }
 
+// node _tools/render-worker.mjs --refs <metro> <hood id>: shows which finished pictures a neighbourhood would be given (nothing is painted or charged)
+if (process.argv.includes('--refs')) { const [m, hid] = process.argv.slice(process.argv.indexOf('--refs') + 1); const hh = await hoodOf(m, hid); if (!hh) { console.log('no such neighbourhood'); process.exit(1); } const r = await referencesFor({ metro: m }, hh, `${m}-${hid}`, hh.style ?? 'imperial'); console.log(JSON.stringify(r, null, 1)); process.exit(0); }
+// node _tools/render-worker.mjs --try <metro> <hood id>: ONE try of a neighbourhood exactly as the worker does it (the references, the painting, the checks), written to _data/atlas-bake/<dir>-final.png and NOT uploaded (one painting, about $0.24)
+if (process.argv.includes('--try')) { const [m, hid] = process.argv.slice(process.argv.indexOf('--try') + 1); const hh = await hoodOf(m, hid); if (!hh) { console.log('no such neighbourhood'); process.exit(1); } const dir = `${m}-${hid}`, notes = fs.existsSync(path.join(ROOT, '_tools', 'gazetteer-notes.json')) ? JSON.parse(fs.readFileSync(path.join(ROOT, '_tools', 'gazetteer-notes.json'), 'utf8')) : {}; const refs = await referencesFor({ metro: m }, hh, dir, hh.style ?? 'imperial'); console.log('references', JSON.stringify(refs)); const r = tryCell(dir, hh, 1, notes, refs); console.log('result', JSON.stringify(r)); process.exit(0); }
 const once = process.argv.includes('--once');
 for (;;) {
   let job = null;

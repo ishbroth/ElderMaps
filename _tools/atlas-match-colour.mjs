@@ -9,7 +9,7 @@ const e = await sharp(newF, { limitInputPixels: false }).resize(W, H, { fit: 'fi
 const SIGMA = Number(process.env.SIGMA || 40);
 // land only: weights from the old picture's alpha (an inland picture is all land)
 const wgt = Buffer.alloc(W * H); for (let p = 0; p < W * H; p++) wgt[p] = o.data[p * 4 + 3] > 250 ? 255 : 0;
-const blur1 = async (buf, ch) => sharp(buf, { raw: { width: W, height: H, channels: ch } }).blur(SIGMA).raw().toBuffer();
+const blur1 = async (buf, ch) => { const im = sharp(buf, { raw: { width: W, height: H, channels: ch } }).blur(SIGMA); return (ch === 1 ? im.toColourspace('b-w') : im).raw().toBuffer(); };   // (a one-channel picture is kept one channel: it came back as three, and every pixel was then read from the wrong place, which showed as coloured bands and ghosts)
 const wb = await blur1(wgt, 1);
 const planes = (src, stride) => { const b = Buffer.alloc(W * H * 3); for (let p = 0; p < W * H; p++) { const w = wgt[p] / 255; for (let c = 0; c < 3; c++) b[p * 3 + c] = Math.round(src[p * stride + c] * w); } return b; };
 const ob = await blur1(planes(o.data, 4), 3), eb = await blur1(planes(e, 3), 3);

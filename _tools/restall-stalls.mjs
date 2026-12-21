@@ -15,7 +15,8 @@ async function one([dir, S, W, N, E, name, style]) {
   if (!fs.existsSync(saved)) fs.copyFileSync(old, saved);
   const edit = path.join(BK, `${dir}-stalls-edit.png`), matched = path.join(BK, `${dir}-stalls-matched.png`), fin = path.join(BK, `${dir}-stalls-final.png`);
   if (fs.existsSync(fin) && !process.env.REDO) return `${dir}: have`;
-  let r = await run(['_tools/atlas-add-stalls.mjs', saved, edit, style]); if (!r.ok) { r = await run(['_tools/atlas-add-stalls.mjs', saved, edit, style]); if (!r.ok) return `${dir}: EDIT FAILED ${r.out.slice(-120)}`; }
+  let r = { ok: true, out: '' };
+  if (!fs.existsSync(edit) || process.env.NEWEDIT) { r = await run(['_tools/atlas-add-stalls.mjs', saved, edit, style]); if (!r.ok) { r = await run(['_tools/atlas-add-stalls.mjs', saved, edit, style]); if (!r.ok) return `${dir}: EDIT FAILED ${r.out.slice(-120)}`; } }   // (an edit already made is kept: only the colour match and the sea cut are done again, free)
   r = await run(['_tools/atlas-match-colour.mjs', saved, edit, matched]); if (!r.ok) return `${dir}: MATCH FAILED ${r.out.slice(-120)}`;
   r = await run(['_tools/atlas-key-sea.mjs', saved, matched, fin]); if (!r.ok) return `${dir}: KEY FAILED ${r.out.slice(-120)}`;
   const a = await stats(saved), b = await stats(fin), d = Math.max(...a.map((v, i) => Math.abs(v - b[i])));
