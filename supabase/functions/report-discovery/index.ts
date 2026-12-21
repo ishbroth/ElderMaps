@@ -8,14 +8,19 @@
 import { foundCaps } from '../_shared/foundCaps.ts';
 import { callerId, corsHeaders, reply, serviceClient } from '../_shared/common.ts';
 import { callPartner } from '../_shared/partner.ts';
+import { inMetroReach } from '../_shared/metroReach.ts';
 
 const REACH_M = 900; // a little more than the phone's own 500 m, for a slow or poor position
 const WORTHS = [10, 15, 20, 30, 50, 75];
 
 let metros: { id: string; lat: number; lng: number; radiusKm: number }[] | null = null;
 async function metroInfo(id: string) {
-  if (!metros) { try { metros = (await (await fetch('https://eldermaps.com/data/metros-index.json')).json()) as typeof metros; } catch { metros = []; } }
+  await metroList();
   return (metros ?? []).find((m) => m.id === id) ?? null;
+}
+async function metroList() {
+  if (!metros) { try { metros = (await (await fetch('https://eldermaps.com/data/metros-index.json')).json()) as typeof metros; } catch { metros = []; } }
+  return metros ?? [];
 }
 
 const km = (aLat: number, aLng: number, bLat: number, bLng: number): number => {
@@ -38,7 +43,7 @@ Deno.serve(async (req) => {
   const metroId = typeof b.metroId === 'string' && /^[a-z0-9-]{3,80}$/.test(b.metroId) ? b.metroId : '';
   if (metroId && placeId.startsWith('c:')) {
     const m = await metroInfo(metroId);
-    if (!m || km(m.lat, m.lng, userLat, userLng) > m.radiusKm - 0.8) return reply(req, { error: 'too_far' }, 403);
+    if (!m || !inMetroReach(userLat, userLng, m, await metroList())) return reply(req, { error: 'too_far' }, 403);
   } else if (km(lat, lng, userLat, userLng) * 1000 > REACH_M) return reply(req, { error: 'too_far' }, 403);
   const asked = Number(b.points);
   // Nuuk, the one town of Greenland, pays five times the usual for being reached in person

@@ -64,6 +64,7 @@ import VoiceButton from './VoiceButton';
 import HorseRider from './HorseRider';
 import { aheadLine, distanceSaid, nordify, recalcLine, setVoiceEnabled, speak, stopSpeaking, voiceAvailable, voiceEnabled } from './lib/voice';
 import { loadWorld, type Metro, type World } from './lib/world';
+import { inMetroReach } from './lib/metroReach';
 import TornFrame from './TornFrame';
 import TintLayer from './TintLayer';
 import HoldsButton, { type Hold } from './HoldsButton';
@@ -836,7 +837,7 @@ export default function App() {
       if (!tripRef.current) {
         for (const m of world.metros) {
           if (Math.abs(m.lat - here.lat) > m.radiusKm / 111 + 0.05 || Math.abs(m.lng - here.lng) > m.radiusKm / (111 * Math.max(0.2, Math.cos((m.lat * Math.PI) / 180))) + 0.05) continue;
-          if (distanceMeters(here, { lat: m.lat, lng: m.lng }) / 1000 > m.radiusKm - 0.8) continue;
+          if (!inMetroReach(here.lat, here.lng, m, world.metros)) continue;
           let anchor: [string, number, number, number, 'crest' | 'town' | 'village', string] | null = null; let gap = 25_000;
           for (const c of [...world.cities.crest, ...world.cities.town]) { const d = distanceMeters({ lat: c[1], lng: c[2] }, { lat: m.lat, lng: m.lng }); if (d < gap) { gap = d; anchor = c; } }
           if (!anchor) continue;
@@ -912,6 +913,8 @@ export default function App() {
   const riderPos = useRef<LatLng | null>(null);
   const fogCircles = useRef<{ lat: number; lng: number; r: number }[]>([]);
   const fogMetro = useRef<Metro | null>(null);
+  /** The metros whose haze is lifted (this one, and any neighbour whose gates are open too): each a clear disc of its own radius. */
+  const fogClear = useRef<{ lat: number; lng: number; r: number }[]>([]);
   const fogOpenRef = useRef(false);
   const [fogOpen, setFogOpen] = useState(false);
   const drawFog = useCallback(() => {
@@ -919,7 +922,8 @@ export default function App() {
     if (!map || !cv || !box) return;
     // when no haze is wanted the canvas is wiped (it kept the last haze drawn on it, which showed as a dark large map when a journey began from inside a city)
     if (!localRef.current && !navFogRef.current) { cv.getContext('2d')?.clearRect(0, 0, cv.width, cv.height); return; }
-    if (localRef.current && fogOpenRef.current) { cv.getContext('2d')?.clearRect(0, 0, cv.width, cv.height); return; }
+    const edgeHaze = localRef.current && fogOpenRef.current;   // (the gates cleared: the city and its suburbs are clear, the haze of war waits beyond its edge)
+    if (edgeHaze && !fogClear.current.length) { cv.getContext('2d')?.clearRect(0, 0, cv.width, cv.height); return; }
     const proj = map.getProjection(), bounds = map.getBounds();
     if (!proj || !bounds) return;
     const W = box.clientWidth, H = box.clientHeight, dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -934,7 +938,19 @@ export default function App() {
     g.fillStyle = onRoad ? 'rgba(11, 13, 16, 0.8)' : 'rgba(11, 13, 16, 0.94)';
     g.fillRect(0, 0, W, H);
     g.globalCompositeOperation = 'destination-out';
-    for (const c of fogCircles.current) {
+    if (edgeHaze) {
+      // every open metro is a wide clear disc (its own radius, suburbs and all) with a soft rim; the haze closes in beyond
+      const mpp = (156543.03392 * Math.cos(((map.getCenter()?.lat() ?? 0) * Math.PI) / 180)) / 2 ** zoom;
+      for (const c of fogClear.current) {
+        const pt = proj.fromLatLngToPoint(new google.maps.LatLng(c.lat, c.lng));
+        if (!pt) continue;
+        const x = (pt.x - nw.x) * scale, y = (pt.y - nw.y) * scale, rin = (c.r * 1000) / mpp, rout = rin * 1.18;
+        const gr = g.createRadialGradient(x, y, rin, x, y, rout);
+        gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
+        g.fillStyle = gr; g.beginPath(); g.arc(x, y, rout, 0, Math.PI * 2); g.fill();
+      }
+    }
+    for (const c of edgeHaze ? [] : fogCircles.current) {
       const pt = proj.fromLatLngToPoint(new google.maps.LatLng(c.lat, c.lng));
       if (!pt) continue;
       const x = (pt.x - nw.x) * scale, y = (pt.y - nw.y) * scale;
@@ -1110,6 +1126,7 @@ export default function App() {
     const circles = open ? [] : [...(here ? [{ ...here, r: 900 }] : []), ...gate.bubbles, ...(address ? [{ lat: address.lat, lng: address.lng, r: 450 }] : [])];
     fogCircles.current = circles;
     fogMetro.current = metro;
+    fogClear.current = open ? [metro, ...world.metros.filter((x) => x.id !== metro.id && distanceMeters({ lat: x.lat, lng: x.lng }, { lat: metro.lat, lng: metro.lng }) / 1000 < x.radiusKm + metro.radiusKm && metroOpen(x))].map((x) => ({ lat: x.lat, lng: x.lng, r: x.radiusKm })) : [];
     fogCtx.current = { canPan, lock: canPan ? null : center, mode, lastNote: 0 };
     localRef.current = true; setLocal(true); setLegendSkin(owned);
     map.setCenter(center); map.setZoom(keepZoom ?? (mode === 'lookup' ? 17 : owned && mode === 'card' ? 14 : 15));
