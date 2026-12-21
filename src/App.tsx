@@ -65,6 +65,7 @@ import HorseRider from './HorseRider';
 import { aheadLine, distanceSaid, nordify, recalcLine, setVoiceEnabled, speak, stopSpeaking, voiceAvailable, voiceEnabled } from './lib/voice';
 import { loadWorld, type Metro, type World } from './lib/world';
 import { inMetroReach } from './lib/metroReach';
+import { FolkLayer } from './lib/folk';
 import TornFrame from './TornFrame';
 import TintLayer from './TintLayer';
 import HoldsButton, { type Hold } from './HoldsButton';
@@ -1232,6 +1233,13 @@ export default function App() {
     const t = window.setInterval(apply, 1500);   // (marks are added a little after the map settles)
     return () => { hs.forEach((h) => h.remove()); window.clearInterval(t); };
   }, [local, iconsOff, legendSkin, scribeDone, hoodNow?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // THE LITTLE FOLK: while a Gazetteer picture is showing, small people of the district's own peoples walk its streets (lib/folk.ts); nothing runs when it is not showing
+  useEffect(() => {
+    const map = mapRef.current, box = mapBox.current;
+    if (!local || !legendSkin || !gazShowing || !map || !box || !drawnHoods.current.length) return;
+    const layer = new FolkLayer(map, box, drawnHoods.current);
+    return () => layer.destroy();
+  }, [local, legendSkin, gazShowing, scribeDone]); // eslint-disable-line react-hooks/exhaustive-deps
   // the traveller's hearth stays on the city's own map too (when their home is within the city's view)
   const homeLocal = useRef<HtmlMarkerHandle | null>(null);
   const vacationLocal = useRef<HtmlMarkerHandle[]>([]);

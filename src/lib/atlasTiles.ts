@@ -7,6 +7,7 @@ import { unpackHoods } from './hoodsPack';
 
 const BASE = `${import.meta.env.BASE_URL}atlas/`;
 /** The rendered neighbourhoods (their tiles and meta.json) are kept in the public Supabase bucket "gazetteer", not in the app: one folder for each, named by its dir. */
+export const gazetteerStore = import.meta.env.VITE_SUPABASE_URL ? `${import.meta.env.VITE_SUPABASE_URL}/storage/v1/object/public/gazetteer/` : `${import.meta.env.BASE_URL}atlas/tiles/`;
 const STORE = import.meta.env.VITE_SUPABASE_URL ? `${import.meta.env.VITE_SUPABASE_URL}/storage/v1/object/public/gazetteer/` : `${BASE}tiles/`;
 /** The city-map level (counting the first one the city map opens at as 1) at which a neighbourhood's picture shows and the map is held north-up: the second. */
 export const GAZETTEER_ZOOM = 13;   // (the picture shows from the very first level the large map brings you down to)
