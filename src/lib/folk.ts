@@ -88,7 +88,7 @@ export class FolkLayer {
       const i = Math.floor(Math.random() * net.lat.length);
       if (!net.adj[i].length || !view.contains({ lat: net.lat[i], lng: net.lng[i] })) continue;
       const to = net.adj[i][Math.floor(Math.random() * net.adj[i].length)];
-      this.folk.push({ net, at: i, to, t: Math.random(), speed: 3.4 + Math.random() * 2.4, kind: this.kindFor(net.style), mode: 'walk', until: 0, face: 1, phase: Math.random() * 10 });
+      this.folk.push({ net, at: i, to, t: Math.random(), speed: 2.4 + Math.random() * 1.4, kind: this.kindFor(net.style), mode: 'walk', until: 0, face: 1, phase: Math.random() * 10 });
       return;
     }
   }
@@ -121,18 +121,19 @@ export class FolkLayer {
     const now = ms / 1000, dt = Math.min(0.1, this.last ? now - this.last : 0.016); this.last = now;
     // how many are about: a modest crowd in view
     const sw0 = bounds.getSouthWest(), ne0 = bounds.getNorthEast(), areaM2 = km(sw0.lat(), sw0.lng(), sw0.lat(), ne0.lng()) * km(sw0.lat(), sw0.lng(), ne0.lat(), sw0.lng()) * 1e6;
-    const want = Math.max(6, Math.min(28, Math.round(areaM2 / 4200)));   // (about one person to every 4,000 square metres of what is in view: a modest crowd, never a mob when zoomed in)
+    const want = Math.max(14, Math.min(46, Math.round(areaM2 / 1400)));   // (about one person to every 1,400 square metres of what is in view, never fewer than 14 at the closest view: a busy street, not a mob)
     const wide = new google.maps.LatLngBounds(
       { lat: bounds.getSouthWest().lat() - (bounds.getNorthEast().lat() - bounds.getSouthWest().lat()) * 0.4, lng: bounds.getSouthWest().lng() - (bounds.getNorthEast().lng() - bounds.getSouthWest().lng()) * 0.4 },
       { lat: bounds.getNorthEast().lat() + (bounds.getNorthEast().lat() - bounds.getSouthWest().lat()) * 0.4, lng: bounds.getNorthEast().lng() + (bounds.getNorthEast().lng() - bounds.getSouthWest().lng()) * 0.4 });
     for (const w of this.folk) this.step(w, dt, now);
     this.folk = this.folk.filter((w) => wide.contains(this.at(w)));
     for (let k = 0; k < 3 && this.folk.length < want; k++) this.spawn(bounds);
-    if (this.folk.length > want + 4) this.folk.length = want + 4;
+    if (this.folk.length > want + 4) { const cc = bounds.getCenter(); this.folk.sort((a, b) => { const pa = this.at(a), pb = this.at(b); return Math.hypot(pa.lat - cc.lat(), pa.lng - cc.lng()) - Math.hypot(pb.lat - cc.lat(), pb.lng - cc.lng()); }); this.folk.length = want + 4; }   // (when too many, the ones farthest from the middle of the view go: whoever is being watched, in the middle, stays)
     const scale = 2 ** zoom, nw = proj.fromLatLngToPoint(new google.maps.LatLng(bounds.getNorthEast().lat(), bounds.getSouthWest().lng()));
     if (!nw) return;
     const mpp = (156543.03392 * Math.cos((bounds.getCenter().lat() * Math.PI) / 180)) / scale;
-    const hpx = Math.max(10, Math.min(84, (1.75 * 2.8) / mpp)), fade = Math.max(0, Math.min(1, (zoom - 15.6) / 0.6));
+    const hpx = Math.max(8, Math.min(150, 19 / mpp)),   // (a person is drawn about 19 m tall at the scale of the picture: a dot far out, and near the ward's size at the closest view)
+          fade = Math.max(0, Math.min(1, (zoom - 15.6) / 0.6));
     const drawn = this.folk.map((w) => { const p = this.at(w), pt = proj.fromLatLngToPoint(new google.maps.LatLng(p.lat, p.lng)); return pt ? { w, x: (pt.x - nw.x) * scale, y: (pt.y - nw.y) * scale } : null; }).filter((d): d is { w: Walker; x: number; y: number } => !!d && d.x > -40 && d.y > -80 && d.x < W + 40 && d.y < H + 80);
     drawn.sort((a, b) => a.y - b.y);
     g.globalAlpha = fade;
