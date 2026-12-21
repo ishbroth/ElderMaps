@@ -24,8 +24,8 @@ export const dragon3Failed = (): boolean => failed;
 /** Per-vertex weights of the rig, from where each vertex lies in the rest pose: [wing, wingOuter, neck, tail, jaw, hip, knee, ankle]. */
 function weightsOf(x: number, y: number, z: number): number[] {
   const ax = Math.abs(x);
-  const leg = ax < 0.14 && y < -0.16 && z > -0.1 && z < 0.14 ? sm(-0.16, -0.2, y) : 0;
-  const wing = (1 - leg) * sm(0.08, 0.15, ax) * (y > -0.1 ? 1 : 0);
+  const leg = (1 - sm(0.11, 0.16, ax)) * sm(-0.13, -0.09, z) * (1 - sm(0.11, 0.17, z)) * sm(-0.16, -0.2, y);   // (soft on every side: a hard edge here tore the hip when the leg moved)
+  const wing = (1 - leg) * sm(0.08, 0.15, ax) * sm(-0.14, -0.07, y);
   const wingOuter = wing * sm(0.2, 0.34, ax);
   const neck = (1 - leg) * (1 - wing) * sm(0.12, 0.24, z) * sm(-0.14, -0.03, y);
   const tail = (1 - leg) * (1 - wing) * sm(-0.1, -0.2, z);
@@ -45,7 +45,7 @@ export async function loadDragon3(): Promise<void> {
     renderer.setPixelRatio(1); renderer.setSize(SIZE, SIZE, false); renderer.setClearColor(0x000000, 0);
     renderer.outputColorSpace = T.SRGBColorSpace; renderer.toneMapping = T.ACESFilmicToneMapping; renderer.toneMappingExposure = 1.6;
     const scene = new T.Scene(), camera = new T.PerspectiveCamera(30, 1, 0.1, 100); camera.position.set(0, 0, 8.2);
-    { const FLc = ((globalThis as unknown as { __d3flags?: Record<string, string> }).__d3flags) ?? {}; if (FLc.camz) camera.position.set(Number(FLc.camx ?? 0), Number(FLc.camy ?? 0), Number(FLc.camz)); }   // (development: a close-up camera)
+    { const FLc = ((globalThis as unknown as { __d3flags?: Record<string, string> }).__d3flags) ?? {}; if (FLc.camz) camera.position.set(Number(FLc.camx ?? 0), Number(FLc.camy ?? 0), Number(FLc.camz)); if (FLc.lookz !== undefined) camera.lookAt(Number(FLc.lookx ?? 0), Number(FLc.looky ?? 0), Number(FLc.lookz)); }   // (development: a close-up camera)
     scene.add(new T.HemisphereLight(0xffe8d0, 0x4a3c58, 2.0));
     const sun = new T.DirectionalLight(0xfff0dd, 4.0); sun.position.set(-2, 3, 3); scene.add(sun);
     const rim = new T.DirectionalLight(0x9fb4ff, 1.4); rim.position.set(3, 1, -2); scene.add(rim);
@@ -64,22 +64,28 @@ export async function loadDragon3(): Promise<void> {
         for (let i = 0; i < 256 * 256; i++) { const r = d[i * 4], gg = d[i * 4 + 1], b = d[i * 4 + 2], l = (r + gg + b) / 3, sat = Math.max(r, gg, b) - Math.min(r, gg, b); const sc = white ? l - sat * 0.8 : l + sat * 0.5; if (white ? sc > bs : sc < bs) { bs = sc; best = i; } }
         return [((best % 256) + 0.5) / 256, 1 - (Math.floor(best / 256) + 0.5) / 256];
       };
-      const bone = uvOf(true), dark = uvOf(false), add: import('three').BufferGeometry[] = [], kinds: ('bone' | 'dark')[] = [];
+      const bone = uvOf(true), dark = uvOf(false), add: import('three').BufferGeometry[] = [], kinds: ('bone' | 'dark' | 'tongue')[] = [];
       const cone = (x: number, y: number, z: number, h: number, r: number, rx: number, rz: number, uv: [number, number]): void => {
         const c = new T.ConeGeometry(r, h, 6, 1); c.translate(0, h / 2, 0); c.rotateX(rx); c.rotateZ(rz); c.translate(x, y, z);
         c.deleteAttribute('normal'); const n = c.attributes.position.count, u = new Float32Array(n * 2); for (let i = 0; i < n; i++) { u[i * 2] = uv[0]; u[i * 2 + 1] = uv[1]; } c.setAttribute('uv', new T.BufferAttribute(u, 2)); add.push(c); kinds.push('bone');
       };
       // teeth: a row of long sharp teeth along the upper jaw (pointing down, their roots above the mouth line so they stay with the head) and the lower jaw (pointing up, their roots under the line so they swing with the jaw); two long curved fangs in front above; two claws on each foot
-      for (let k = 0; k < 12; k++) { const z = 0.375 + k * 0.0078, y = mouthY(z), hw = Math.max(0.005, 0.02 - (z - 0.375) * 0.1); for (const sd of [-1, 1]) { const x = sd * hw; cone(x, y + 0.008, z, 0.012, 0.0017, Math.PI, 0, bone); cone(x, y - 0.01, z + 0.003, 0.01, 0.0015, 0, 0, bone); } }
-      { const e = new T.SphereGeometry(0.026, 10, 8); e.scale(0.5, 0.5, 2.1); e.translate(0, mouthY(0.4) - 0.002, 0.4); e.deleteAttribute('normal'); const n = e.attributes.position.count, u = new Float32Array(n * 2); for (let i = 0; i < n; i++) { u[i * 2] = dark[0]; u[i * 2 + 1] = dark[1]; } e.setAttribute('uv', new T.BufferAttribute(u, 2)); add.push(e); kinds.push('dark'); }
+      for (let k = 0; k < 19; k++) { const z = 0.372 + k * 0.0052, y = mouthY(z), hw = Math.max(0.006, 0.021 - (z - 0.372) * 0.1), t = 1 - k / 26; for (const sd of [-1, 1]) { const x = sd * hw; cone(x, y + 0.012, z, 0.024 * t + 0.006, 0.0028, Math.PI, 0, bone); cone(x, y - 0.012, z + 0.0025, 0.018 * t + 0.005, 0.0024, 0, 0, bone); } }
+      // (a pair of longer fangs at the front above)
+      for (const sd of [-1, 1]) cone(sd * 0.017, mouthY(0.376) + 0.013, 0.376, 0.04, 0.0042, Math.PI, 0, bone);
+      // claws: four on each foot, at the front of the toes, pointing forward and down
+      for (const sd of [-1, 1]) for (const ox of [-0.022, -0.0075, 0.0075, 0.022]) cone(sd * (0.053 + ox * (sd > 0 ? 1 : -1)), -0.302, 0.03, 0.03, 0.0052, 1.99, 0, bone);
+      // the inside of the mouth: a black hollow (it shows only when the jaw is open) and a tongue in the lower jaw
+      { const e = new T.SphereGeometry(0.026, 10, 8); e.scale(0.55, 0.5, 2.2); e.translate(0, mouthY(0.4) - 0.001, 0.405); e.deleteAttribute('normal'); const n = e.attributes.position.count, u = new Float32Array(n * 2); for (let i = 0; i < n; i++) { u[i * 2] = dark[0]; u[i * 2 + 1] = dark[1]; } e.setAttribute('uv', new T.BufferAttribute(u, 2)); add.push(e); kinds.push('dark'); }
+      { const e = new T.SphereGeometry(1, 10, 8); e.scale(0.0105, 0.0042, 0.04); e.translate(0, mouthY(0.4) - 0.016, 0.412); e.deleteAttribute('normal'); const n = e.attributes.position.count, u = new Float32Array(n * 2); for (let i = 0; i < n; i++) { u[i * 2] = dark[0]; u[i * 2 + 1] = dark[1]; } e.setAttribute('uv', new T.BufferAttribute(u, 2)); add.push(e); kinds.push('tongue'); }
       for (const a of add) for (const nm of Object.keys(a.attributes)) if (!['position', 'uv'].includes(nm)) a.deleteAttribute(nm);
       for (const nm of Object.keys(g.attributes)) if (!['position', 'uv'].includes(nm)) g.deleteAttribute(nm);
       const merged = mergeGeometries([g, ...add.map((a) => (a.index ? a.toNonIndexed() : a))].map((a) => (a.index ? a.toNonIndexed() : a)), true);   // (one group for the body and one for each tooth, claw and the inside of the mouth)
       if (!merged) return;
       const g2 = mergeVertices(merged, 1e-5); g2.computeVertexNormals(); m.geometry = g2;
       // (teeth and claws are bone, the inside of the mouth a dark red: materials of their own, not the skin's picture)
-      const boneMat = new T.MeshStandardMaterial({ color: 0xf0e6cc, roughness: 0.38, metalness: 0 }), darkMat = new T.MeshStandardMaterial({ color: 0x4a1216, roughness: 0.55, metalness: 0 });
-      const skinMat = m.material as import('three').Material; if (g2.groups.length === kinds.length + 1) m.material = [skinMat, ...kinds.map((k) => (k === 'bone' ? boneMat : darkMat))];
+      const boneMat = new T.MeshStandardMaterial({ color: 0x5a4e3a, roughness: 0.55, metalness: 0 }), darkMat = new T.MeshStandardMaterial({ color: 0x000000, roughness: 0.9, metalness: 0 }), tongueMat = new T.MeshStandardMaterial({ color: 0x6a2026, roughness: 0.6, metalness: 0 });
+      const skinMat = m.material as import('three').Material; if (g2.groups.length === kinds.length + 1) m.material = [skinMat, ...kinds.map((k) => (k === 'bone' ? boneMat : k === 'tongue' ? tongueMat : darkMat))];
       mat.side = T.DoubleSide; mat.metalness = 0.12; mat.roughness = 0.55;
       // THE PAINTING of the skin: the model's own picture, softened (its speckle and gaps cleaned), richer in colour, a little brighter and more contrasty (an illustrated look), and a fine overlapping-scale relief over all of it
       const FL = ((globalThis as unknown as { __d3flags?: Record<string, string> }).__d3flags) ?? {};   // (development: ?nobump ?nofilter ?nooutline in the test page)
@@ -88,7 +94,7 @@ export async function loadDragon3(): Promise<void> {
         if (tg) {
           tg.filter = 'blur(1px) saturate(1.0) contrast(1.1) brightness(0.92)'; tg.drawImage(img, 0, 0, tw, tw); tg.filter = 'none';
           // the horns came out nearly white: every pale, colourless patch of the picture is pulled to a muddy bone (browner, darker, a little grey)
-          { const id = tg.getImageData(0, 0, tw, tw), d = id.data; for (let k = 0; k < d.length; k += 4) { const r = d[k], gg = d[k + 1], b = d[k + 2], l = (r + gg + b) / 3, sat = Math.max(r, gg, b) - Math.min(r, gg, b); const f = Math.max(0, Math.min(1, (l - 135) / 50)) * Math.max(0, 1 - sat / 70); if (f > 0) { d[k] = r + (l * 0.66 - r) * f; d[k + 1] = gg + (l * 0.55 - gg) * f; d[k + 2] = b + (l * 0.38 - b) * f; } } tg.putImageData(id, 0, 0); }
+          { const id = tg.getImageData(0, 0, tw, tw), d = id.data; for (let k = 0; k < d.length; k += 4) { const r = d[k], gg = d[k + 1], b = d[k + 2], l = (r + gg + b) / 3, sat = Math.max(r, gg, b) - Math.min(r, gg, b); const f = Math.max(0, Math.min(1, (l - 135) / 50)) * Math.max(0, 1 - sat / 70); if (f > 0) { d[k] = r + (l * 0.56 - r) * f; d[k + 1] = gg + (l * 0.46 - gg) * f; d[k + 2] = b + (l * 0.32 - b) * f; } } tg.putImageData(id, 0, 0); }
           if (!skin) skin = { mat, base: cvt };
           const sk = new T.CanvasTexture(cvt); sk.flipY = false; sk.colorSpace = T.SRGBColorSpace; sk.anisotropy = 4; sk.wrapS = sk.wrapT = T.RepeatWrapping; mat.map = sk;
         }
@@ -111,6 +117,7 @@ export async function loadDragon3(): Promise<void> {
       }
       const pos = g2.attributes.position, orig = Float32Array.from(pos.array as ArrayLike<number>), w = new Float32Array(pos.count * 8);
       for (let i = 0; i < pos.count; i++) { const wv = weightsOf(orig[i * 3], orig[i * 3 + 1], orig[i * 3 + 2]); for (let k = 0; k < 8; k++) w[i * 8 + k] = wv[k]; }
+      { const col = new Float32Array(pos.count * 3).fill(1); for (let i = 0; i < pos.count; i++) { const jw = w[i * 8 + 4], f = Math.min(1, 4 * jw * (1 - jw) * 2.2); if (f > 0) { const c = 1 - 0.985 * f; col[i * 3] = c; col[i * 3 + 1] = c; col[i * 3 + 2] = c; } } g2.setAttribute('color', new T.BufferAttribute(col, 3)); (m.material instanceof Array ? m.material[0] : m.material as import('three').MeshStandardMaterial).vertexColors = true; }
       // the legs came out flat (thin from the side): each leg is thickened in z about its own centre line, height by height
       { for (let i = 0; i < pos.count; i++) if (false) orig[i * 3 + 1] = orig[i * 3 + 1];   // (the shin and foot, a fifth shorter, before anything else is read from them)
         const bins = new Map<string, [number, number]>(); const key = (i: number): string => `${orig[i * 3] >= 0 ? 1 : 0}|${Math.round(orig[i * 3 + 1] / 0.02)}`;
@@ -119,7 +126,7 @@ export async function loadDragon3(): Promise<void> {
           // and a little rounder across, so it reads as a limb and not a plank
           const xc = orig[i * 3] >= 0 ? HIP.x : -HIP.x; orig[i * 3] = xc + (orig[i * 3] - xc) * (1 + 0.12 * lw); } }
       // the feet came out as big flat pads: smaller across and along, and a little deeper, about each foot's own centre
-      for (let i = 0; i < pos.count; i++) { const aw = w[i * 8 + 7]; if (aw < 0.01) continue; const xc = orig[i * 3] >= 0 ? HIP.x : -HIP.x, k = 1 - 0.34 * aw; orig[i * 3] = xc + (orig[i * 3] - xc) * k; orig[i * 3 + 2] = 0.04 + (orig[i * 3 + 2] - 0.04) * k; orig[i * 3 + 1] = ANKLE.y + (orig[i * 3 + 1] - ANKLE.y) * (1 + 0.18 * aw); }
+      for (let i = 0; i < pos.count; i++) { const aw = w[i * 8 + 7]; if (aw < 0.01) continue; const xc = orig[i * 3] >= 0 ? HIP.x : -HIP.x, k = 1 - 0.42 * aw; orig[i * 3] = xc + (orig[i * 3] - xc) * k; orig[i * 3 + 2] = 0.04 + (orig[i * 3 + 2] - 0.04) * k; orig[i * 3 + 1] = ANKLE.y + (orig[i * 3 + 1] - ANKLE.y) * (1 + 0.18 * aw); }
       if (!((globalThis as unknown as { __d3flags?: Record<string, string> }).__d3flags ?? {}).nooutline) outlined.push([m, g2]);
       meshes.push({ m, orig, w });
     });
@@ -181,17 +188,17 @@ export function poseDragon3(q: Pose3, time: number): void {
       if (q.jaw > 0.001 && jaw > 0.001) {
         const th = q.jaw * jaw * (0.55 + 0.45 * facing); let hz = HEAD.z, hy2 = HEAD.y;
         if (q.neck || q.thrust) { const t0 = nkEff * sm(0.14, 0.26, HEAD.z); const dy0 = HEAD.y - NECK.y, dz0 = HEAD.z - NECK.z; hy2 = NECK.y + dy0 * Math.cos(t0) - dz0 * Math.sin(t0); hz = NECK.z + dy0 * Math.sin(t0) + dz0 * Math.cos(t0) + q.thrust * 0.6 * sm(0.14, 0.26, HEAD.z); }
-        const dy = y - hy2, dz = z - hz; y = hy2 + dy * Math.cos(th) + dz * Math.sin(th); z = hz - dy * Math.sin(th) + dz * Math.cos(th);
+        const dy = y - hy2, dz = z - hz; y = hy2 + dy * Math.cos(th) - dz * Math.sin(th); z = hz + dy * Math.sin(th) + dz * Math.cos(th);   // (the lower jaw swings DOWN about the hinge: it was turned the other way, up through the snout, which read as the snout rising over the eyes)
       }
       // -- the legs: they hang from the hip and swing a little with the body; with the tuck they fold up under the belly: the thigh comes back and up, the shin folds forward at the knee, the foot curls
       if (hip > 0.001) {
         const swing = 0.35 * q.thrust + 0.4 * q.pitch - 0.25 * stroke + 0.05 * Math.sin(time * 3 + side);
         let dy = y - HIP.y, dz = z - HIP.z;
         if (knee > 0.001) { const ky = KNEE.y - HIP.y, sy = dy - ky, sz = dz, tk = (0.25 + 1.7 * tuck) * knee; dy = ky + sy * Math.cos(tk) - sz * Math.sin(tk); dz = sy * Math.sin(tk) + sz * Math.cos(tk); }
-        if (ank > 0.001) { const ay = ANKLE.y - HIP.y, sy = dy - ay, sz = dz, ta = -(0.2 + 0.9 * tuck) * ank; dy = ay + sy * Math.cos(ta) - sz * Math.sin(ta); dz = sy * Math.sin(ta) + sz * Math.cos(ta); }
-        const th = -swing * 0.5 + 1.15 * tuck;   // (positive: the foot goes back and up)
+        if (ank > 0.001) { const ay = ANKLE.y - HIP.y, sy = dy - ay, sz = dz, ta = -(0.15 + 0.55 * tuck) * ank; dy = ay + sy * Math.cos(ta) - sz * Math.sin(ta); dz = sy * Math.sin(ta) + sz * Math.cos(ta); }
+        const th = -swing * 0.5 + 0.4 * tuck;   // (positive: the foot goes back and up)
         const ny = dy * Math.cos(th) - dz * Math.sin(th) * -1, nz = dz * Math.cos(th) + dy * Math.sin(th);
-        y = HIP.y + ny; z = HIP.z + nz; x += side * 0.01 * hip * Math.sin(time * 2.6 + side * 1.1) - side * 0.02 * tuck * hip;
+        y = HIP.y + ny; z = HIP.z + nz; x += side * 0.01 * hip * Math.sin(time * 2.6 + side * 1.1) + side * 0.018 * tuck * hip;
       }
       // -- the body heaves a little with each beat
       y += 0.015 * stroke * (1 - wing) * sm(-0.3, 0.2, z) * (1 - hip);
