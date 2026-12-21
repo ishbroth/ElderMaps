@@ -487,5 +487,22 @@
     "S": 0
    }
   }
+ ],
+ "us-tx-amarillo": [
+  {
+   "id": "downtown",
+   "name": "Downtown Amarillo",
+   "south": 35.21302,
+   "west": -101.8423,
+   "north": 35.23098,
+   "east": -101.8203,
+   "shore": null,
+   "sea": {
+    "W": 0,
+    "E": 0,
+    "N": 0,
+    "S": 0
+   }
+  }
  ]
 }

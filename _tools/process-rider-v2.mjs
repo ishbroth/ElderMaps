@@ -14,7 +14,17 @@ const keyed = async (file) => {
     if (a < 255) { const k = Math.max(0, mag) * 0.7; data[p] = Math.max(0, r - k); data[p + 2] = Math.max(0, b - k); }
     data[p + 3] = a;
   }
-  return { data, w: info.width, h: info.height };
+  // loose flecks (bits of the edge that the key left): every separate piece smaller than a fifth of the biggest one is cleared
+  const W = info.width, H = info.height, lab = new Int32Array(W * H), sizes = [0]; let next = 1; const stack = new Int32Array(W * H);
+  for (let p0 = 0; p0 < W * H; p0++) {
+    if (lab[p0] || data[p0 * 4 + 3] < 60) continue;
+    let sp = 0, n = 0; stack[sp++] = p0; lab[p0] = next;
+    while (sp) { const p = stack[--sp]; n++; const x = p % W, y = (p - x) / W; for (const q of [x > 0 ? p - 1 : -1, x < W - 1 ? p + 1 : -1, y > 0 ? p - W : -1, y < H - 1 ? p + W : -1]) if (q >= 0 && !lab[q] && data[q * 4 + 3] >= 60) { lab[q] = next; stack[sp++] = q; } }
+    sizes.push(n); next++;
+  }
+  const big = Math.max(...sizes);
+  for (let p = 0; p < W * H; p++) if (lab[p] && sizes[lab[p]] < big * 0.2) data[p * 4 + 3] = 0;
+  return { data, w: W, h: H };
 };
 const bbox = (f) => {
   let x0 = 1e9, y0 = 1e9, x1 = 0, y1 = 0;
@@ -26,11 +36,12 @@ const crop = (f, box, flip, outH, outFile) => {
   if (flip) im = im.flop();
   return im.resize({ height: outH }).webp({ quality: 90, alphaQuality: 95 }).toFile(outFile);
 };
-const union = (list, pad) => {
+const union = (list, pad) => {   // (clamped: the box never leaves the picture)
   let b = { x0: 1e9, y0: 1e9, x1: 0, y1: 0 };
   for (const f of list) { const k = bbox(f); b = { x0: Math.min(b.x0, k.x0), y0: Math.min(b.y0, k.y0), x1: Math.max(b.x1, k.x1), y1: Math.max(b.y1, k.y1) }; }
   const f0 = list[0];
-  return { left: Math.max(0, b.x0 - pad), top: Math.max(0, b.y0 - pad), width: Math.min(f0.w, b.x1 - b.x0 + 2 * pad), height: Math.min(f0.h, b.y1 - b.y0 + 2 * pad) };
+  const left = Math.max(0, b.x0 - pad), top = Math.max(0, b.y0 - pad);
+  return { left, top, width: Math.max(1, Math.min(f0.w - left, b.x1 - b.x0 + 2 * pad)), height: Math.max(1, Math.min(f0.h - top, b.y1 - b.y0 + 2 * pad)) };
 };
 const args = process.argv.slice(2), doAll = !args.length;
 if (doAll || args.includes('horse')) {
@@ -41,6 +52,7 @@ if (doAll || args.includes('horse')) {
 const sets = new Set(fs.readdirSync(IN).filter((n) => /^rider-.*-[mf]-0\.png$/.test(n)).map((n) => n.slice(6, -6)));
 for (const set of sets) {
   if (!doAll && !args.includes(set)) continue;
+  try {
   const rider = await keyed(path.join(IN, `rider-${set}-0.png`)), rb = union([rider], 6);
   // every rider is drawn at the same size across the shoulders: the picture is scaled so that the person is 150 px wide
   const rh = Math.round(150 * (rb.height / rb.width));
@@ -56,6 +68,7 @@ for (const set of sets) {
     if (src) await crop(src, wb, !w[i] && i === 2, 200, path.join(OUT, `walker2-${set}-${i}.webp`));
   }
   console.log('set', set, 'rider', rb.width + 'x' + rb.height);
+  } catch (e) { console.log('FAILED set', set, String(e.message).slice(0, 80)); }
 }
 // the list of sets the game may use (src/lib/riderSets.json): those with all their pictures made
 { const have = [...sets].filter((set) => [0, 1].every((i) => fs.existsSync(path.join(OUT, `rider2-${set}-${i}.webp`))) && [0, 1, 2, 3].every((i) => fs.existsSync(path.join(OUT, `walker2-${set}-${i}.webp`)))).sort();
