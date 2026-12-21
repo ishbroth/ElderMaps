@@ -27,7 +27,7 @@ export default function HoldsButton({ hold, onHold, word = 'Holds', icons }: { h
         <button type="button" className="em-holds-step" aria-label="Previous realm" onClick={() => step(-1)}><svg viewBox="0 0 10 6" width="9" height="5.4" aria-hidden="true"><path d="M0 6 5 0 10 6Z" fill="currentColor" /></svg></button>
         <button type="button" className="em-holds-step" aria-label="Next realm" onClick={() => step(1)}><svg viewBox="0 0 10 6" width="9" height="5.4" aria-hidden="true"><path d="M0 0 5 6 10 0Z" fill="currentColor" /></svg></button>
       </div>
-      {icons && <button type="button" className={'em-holds-icons' + (icons.off ? '' : ' on')} aria-pressed={!icons.off} onClick={icons.onToggle}>Icons: {icons.off ? 'None' : 'All'}</button>}
+      {icons && <button type="button" className={'em-holds-icons' + (icons.off ? '' : ' on')} aria-pressed={!icons.off} onClick={icons.onToggle}>Icons</button>}
     </div>
   );
 }
