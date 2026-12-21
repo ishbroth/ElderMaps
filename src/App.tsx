@@ -1213,6 +1213,8 @@ export default function App() {
   }, [local, legendSkin, hold, trip, fogMetro.current?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // ICONS: ALL / NONE over a Gazetteer: with the icons off, the marks that stand on a drawn neighbourhood of the traveller's own (the pre-plotted ones and the ones rendered into it) are hidden so the picture can be seen clean
   const [iconsOff, setIconsOff] = useState(false);
+  /** Is a Gazetteer picture showing right now (the map is close enough and its middle is over a drawn neighbourhood of the traveller's own)? The Icons button is there only then. */
+  const [gazShowing, setGazShowing] = useState(false);
   const drawnHoods = useRef<Hood[]>([]);
   useEffect(() => {
     const map = mapRef.current;
@@ -1372,7 +1374,7 @@ export default function App() {
         drawnHoods.current = drawn;
         const lock = () => {
           const z = map.getZoom() ?? 0, c = map.getCenter(), inside = !!c && z >= GAZETTEER_ZOOM && !!hoodAt(drawn, c.lat(), c.lng());
-          const was = tilesOn.current; tilesOn.current = inside; map.getDiv().classList.toggle('em-world-on', inside);
+          const was = tilesOn.current; tilesOn.current = inside; setGazShowing((p) => (p === inside ? p : inside)); map.getDiv().classList.toggle('em-world-on', inside);
           if (was !== inside && tripRef.current) window.setTimeout(() => navSettleRef.current?.(), 0);   // (over a neighbourhood of one's own the turned, heading-up map turns back to north; off it, it turns up again)
           credits.forEach((el) => { el.style.display = z >= GAZETTEER_ZOOM ? '' : 'none'; });
           if (inside && (map.getHeading?.() ?? 0) !== 0) map.setHeading?.(0);
@@ -1394,7 +1396,7 @@ export default function App() {
     base.forEach((sp) => put(sp, false));
     setLegendSpots(base);
     if (legendSkin) for (const h of ownedAll) void legendGlimpsed(m, province, hoodKey(m.id, h)).then((list) => { if (off) return; list.forEach((sp) => put(sp, true)); setLegendSpots((prev) => [...prev, ...list]); });
-    return () => { off = true; drawnHoods.current = []; setStreetHoles([]); lockL.forEach((l) => l.remove()); tilesOn.current = false; setAtlasLoad(null); mapRef.current?.getDiv().classList.remove('em-world-on'); skinLayer.current?.detach(); skinLayer.current = null; skinPins.current.forEach((h) => h.setMap(null)); skinPins.current = []; };
+    return () => { off = true; drawnHoods.current = []; setGazShowing(false); setStreetHoles([]); lockL.forEach((l) => l.remove()); tilesOn.current = false; setAtlasLoad(null); mapRef.current?.getDiv().classList.remove('em-world-on'); skinLayer.current?.detach(); skinLayer.current = null; skinPins.current.forEach((h) => h.setMap(null)); skinPins.current = []; };
   }, [local, legendSkin, world, hoodList, legendsOwned, scribeDone]); // eslint-disable-line react-hooks/exhaustive-deps
   // "Scribing...": a neighbourhood that is owned but whose picture is still being drawn shows a small bar over its square; the map can be panned and used meanwhile, and the picture comes up by itself when it is done
   useEffect(() => {
@@ -2039,7 +2041,7 @@ export default function App() {
           <div className="em-fog-note"><span>VIEW THE GAZETTEER FOR {hoodNow ? hoodNow.name.toUpperCase() : 'THIS VILLAGE'}!</span><button type="button" className="em-btn em-legend-buy" onClick={() => { const m = fogMetro.current; if (m && hoodNow) { setLegendHood(hoodNow); setLegend(m); } }}><span>GLANCE</span></button></div>
         )}
         {ready && world && <TintLayer map={mapRef.current} world={world} look={look} styleMap={styleMap} hold={hold} />}
-        {!trip && <HoldsButton hold={hold} onHold={setHold} word={local ? 'Districts' : 'Holds'} icons={local && legendSkin && !!hoodNow && !!fogMetro.current && legendsOwned.has(hoodKey(fogMetro.current.id, hoodNow)) ? { off: iconsOff, onToggle: () => setIconsOff((v) => !v) } : undefined} />}
+        {!trip && <HoldsButton hold={hold} onHold={setHold} word={local ? 'Districts' : 'Holds'} icons={local && legendSkin && gazShowing ? { off: iconsOff, onToggle: () => setIconsOff((v) => !v) } : undefined} />}
         <div className="em-vignette" aria-hidden="true" />
         {look === 'oblivion' && !trip && <TornFrame />}
 
