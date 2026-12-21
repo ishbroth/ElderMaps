@@ -27,7 +27,19 @@ async function hoodOf(metro, hoodId) {
   const local = path.join(ROOT, '_data', 'hoods2', metro + '.json');
   if (fs.existsSync(local)) { const h = JSON.parse(fs.readFileSync(local, 'utf8')).hoods.find((x) => x.id === hoodId); if (h) return h; }
   const r = await fetch(`${URL_}/storage/v1/object/public/gazetteer/hoods/${metro}.json`); if (!r.ok) return null;
-  const j = await r.json(); return (j.hoods ?? []).find((x) => x.id === hoodId) ?? null;
+  return unpackHoods(await r.json()).find((x) => x.id === hoodId) ?? null;
+}
+/** The bucket keeps a city's neighbourhoods packed (src/lib/hoodsPack.ts: { v: 2, st, o, h }); the older plain list { hoods: [...] } is read too. */
+const slugOf = (t) => t.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'hood';
+function unpackHoods(j) {
+  if (j?.v !== 2) return j?.hoods ?? [];
+  const U = 1e5;
+  return j.h.map((r) => {
+    const s0 = (j.o[0] + r[1]) / U, w0 = (j.o[1] + r[2]) / U;
+    const c = { id: r[7] || slugOf(r[0]), name: r[0], south: +s0.toFixed(5), west: +w0.toFixed(5), north: +(s0 + r[3] / U).toFixed(5), east: +(w0 + r[4] / U).toFixed(5), style: j.st[r[5]] };
+    if (r[6]) c.dir = r[6];
+    return c;
+  });
 }
 // the water seeds for a shore cell come from the coastline itself (SEA_MODE=auto: the side of the coastline decides when the flood from seeds fails), so a middle point is enough
 const seedsFor = (S, W, N, E) => `${((S + N) / 2).toFixed(5)},${((W + E) / 2).toFixed(5)}`;
