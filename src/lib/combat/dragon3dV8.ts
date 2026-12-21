@@ -18,7 +18,7 @@ const snoutHW = (z: number): number => { for (let i = 1; i < SNOUT_HW.length; i+
 const sm = (a: number, b: number, v: number): number => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 const mouthY = (z: number): number => -0.04 - 0.06 * (z - 0.4);   // (the line of the mouth along the head, seen from the side)
 interface Parts { T: THREE; renderer: import('three').WebGLRenderer; scene: import('three').Scene; camera: import('three').PerspectiveCamera; root: import('three').Group; model: import('three').Object3D; base: number; meshes: { m: import('three').Mesh; orig: Float32Array; w: Float32Array }[]; SIZE: number }
-let parts: Parts | null = null, loading = false, failed = false;
+let parts: Parts | null = null, loading = false, failed = false, tries = 0;
 let skin: { mat: import('three').MeshStandardMaterial; base: HTMLCanvasElement } | null = null, skinElement = '';
 const SIZE = 896;
 export const dragon3Ready = (): boolean => !!parts;
@@ -32,7 +32,7 @@ function weightsOf(x: number, y: number, z: number): number[] {
   const wingOuter = wing * sm(0.2, 0.34, ax);
   const neck = (1 - leg) * (1 - wing) * sm(0.12, 0.24, z) * sm(-0.14, -0.03, y);
   const tail = (1 - leg) * (1 - wing) * sm(-0.1, -0.2, z);
-  const jaw = sm(mouthY(z) + 0.012, mouthY(z) - 0.014, y) * sm(HEAD.z + 0.03, HEAD.z + 0.1, z);
+  const jaw = sm(mouthY(z) + 0.012, mouthY(z) - 0.014, y) * (1 - sm(mouthY(z) - 0.045, mouthY(z) - 0.08, y)) * sm(HEAD.z + 0.03, HEAD.z + 0.1, z);   // (the lower jaw is the thin slab just under the mouth line)
   return [wing, wingOuter, neck, tail, jaw, leg, leg * sm(KNEE.y + 0.04, KNEE.y - 0.04, y), leg * sm(ANKLE.y + 0.03, ANKLE.y - 0.03, y)];
 }
 
@@ -133,7 +133,11 @@ export async function loadDragon3(): Promise<void> {
       }
       const pos = g2.attributes.position, orig = Float32Array.from(pos.array as ArrayLike<number>), w = new Float32Array(pos.count * 8);
       for (let i = 0; i < pos.count; i++) { const wv = weightsOf(orig[i * 3], orig[i * 3 + 1], orig[i * 3 + 2]); for (let k = 0; k < 8; k++) w[i * 8 + k] = wv[k]; }
-      for (let i = 0; i < pos.count; i++) { const z = orig[i * 3 + 2]; if (w[i * 8 + 3] < 0.2) continue; const f = Number(((globalThis as unknown as { __d3flags?: Record<string, string> }).__d3flags ?? {}).tk ?? 0.34) * sm(-0.08, -0.15, z) * sm(-0.42, -0.22, z); if (f <= 0) continue; orig[i * 3] *= 1 - f; orig[i * 3 + 1] = -0.155 + (orig[i * 3 + 1] + 0.155) * (1 - f); }   // (the tail's base slimmed)
+      // the tail: the model's own thickness (measured: z, height, width) drops sharply behind the body and then runs on thin; each point is scaled about the tail's centre line so the tail tapers smoothly from a thick base to a fine tip
+      { const MEAS = [[-0.10, 0.090, 0.046], [-0.15, 0.100, 0.051], [-0.20, 0.082, 0.046], [-0.25, 0.056, 0.039], [-0.30, 0.047, 0.038], [-0.35, 0.045, 0.034], [-0.40, 0.046, 0.030], [-0.45, 0.047, 0.025], [-0.50, 0.028, 0.009]];
+        const at = (zz: number, k: 1 | 2): number => { if (zz >= MEAS[0][0]) return MEAS[0][k]; for (let m = 1; m < MEAS.length; m++) if (zz >= MEAS[m][0]) { const t = (zz - MEAS[m][0]) / (MEAS[m - 1][0] - MEAS[m][0]); return MEAS[m][k] + (MEAS[m - 1][k] - MEAS[m][k]) * t; } return MEAS[MEAS.length - 1][k]; };
+        const want = (zz: number, k: 1 | 2): number => { const t = Math.min(1, Math.max(0, (-0.1 - zz) / 0.4)); return (k === 1 ? 0.092 : 0.050) * (1 - t) + (k === 1 ? 0.026 : 0.012) * t; };   // (a straight run from the base to the tip)
+        for (let i = 0; i < pos.count; i++) { const z = orig[i * 3 + 2]; if (w[i * 8 + 3] < 0.2 || z > -0.09 || z < -0.5) continue; const kh = Math.min(1.45, Math.max(0.7, want(z, 1) / at(z, 1))), kw = Math.min(1.45, Math.max(0.7, want(z, 2) / at(z, 2))), blend = sm(-0.09, -0.13, z); orig[i * 3] *= 1 + (kw - 1) * blend; orig[i * 3 + 1] = -0.155 + (orig[i * 3 + 1] + 0.155) * (1 + (kh - 1) * blend); } }
       { const col = new Float32Array(pos.count * 3).fill(1); for (let i = 0; i < pos.count; i++) { const jw = w[i * 8 + 4], f = Math.min(1, 4 * jw * (1 - jw) * 2.2); if (f > 0) { const c = 1 - 0.985 * f; col[i * 3] = c; col[i * 3 + 1] = c; col[i * 3 + 2] = c; } } g2.setAttribute('color', new T.BufferAttribute(col, 3)); (m.material instanceof Array ? m.material[0] : m.material as import('three').MeshStandardMaterial).vertexColors = true; }
       // the legs came out flat (thin from the side): each leg is thickened in z about its own centre line, height by height
       { for (let i = 0; i < pos.count; i++) if (false) orig[i * 3 + 1] = orig[i * 3 + 1];   // (the shin and foot, a fifth shorter, before anything else is read from them)
@@ -150,7 +154,10 @@ export async function loadDragon3(): Promise<void> {
     const box = new T.Box3().setFromObject(gltf.scene), sz = box.getSize(new T.Vector3()), c = box.getCenter(new T.Vector3());
     gltf.scene.position.sub(c); const base = 2.2 / Math.max(sz.x, sz.y, sz.z); root.scale.setScalar(base); root.add(gltf.scene);
     parts = { T, renderer, scene, camera, root, model: gltf.scene, base, meshes, SIZE };
-  } catch (e) { failed = true; if (import.meta.env.DEV) console.error('dragon3', e); }
+  } catch (e) {
+    failed = true; console.error('dragon3', e);
+    if (++tries < 4) window.setTimeout(() => { failed = false; loading = false; void loadDragon3(); }, 2500 * tries);   // (a dropped connection: tried again)
+  }
   loading = false;
 }
 
@@ -201,7 +208,7 @@ export function poseDragon3(q: Pose3, time: number): void {
       }
       // -- the jaw: the lower jaw swings down about the hinge (the head has already been moved, so the hinge is where the neck put it)
       if (q.jaw > 0.001 && jaw > 0.001) {
-        const th = q.jaw * jaw * (0.55 + Number(((globalThis as unknown as { __d3flags?: Record<string, string> }).__d3flags ?? {}).jf ?? 0.2) * facing); let hz = HEAD.z, hy2 = HEAD.y;
+        const th = q.jaw * jaw * (0.26 + Number(((globalThis as unknown as { __d3flags?: Record<string, string> }).__d3flags ?? {}).jf ?? 0.06) * facing); let hz = HEAD.z, hy2 = HEAD.y;
         if (q.neck || q.thrust) { const t0 = nkEff * sm(0.14, 0.26, HEAD.z); const dy0 = HEAD.y - NECK.y, dz0 = HEAD.z - NECK.z; hy2 = NECK.y + dy0 * Math.cos(t0) - dz0 * Math.sin(t0); hz = NECK.z + dy0 * Math.sin(t0) + dz0 * Math.cos(t0) + q.thrust * 0.6 * sm(0.14, 0.26, HEAD.z); }
         const dy = y - hy2, dz = z - hz; y = hy2 + dy * Math.cos(th) - dz * Math.sin(th); z = hz + dy * Math.sin(th) + dz * Math.cos(th);   // (the lower jaw swings DOWN about the hinge: it was turned the other way, up through the snout, which read as the snout rising over the eyes)
       }
