@@ -7,12 +7,15 @@ import { ATTACK } from './engine';
 import * as V3 from './dragon3dV3';
 import * as V8 from './dragon3dV8';
 import * as V9 from './dragon3dV9';
+import * as V10 from './dragon3dV10';
 import type { Pose3 } from './dragon3dV3';
 /** The simple new dragon (the eighth model) is the dragon in the game. ?dragon=4 shows the previous one (kept in localStorage 'eldermaps:dragon4'); ?dragon=8 brings the new one back. */
 const use8 = (): boolean => { try { if (/[?&]dragon=4/.test(location.search)) localStorage.setItem('eldermaps:dragon4', '1'); if (/[?&]dragon=8/.test(location.search)) localStorage.removeItem('eldermaps:dragon4'); return localStorage.getItem('eldermaps:dragon4') !== '1'; } catch { return true; } };
 /** The simple dragon (the eighth model, with the clawed feet) is the dragon in the game again. ?dragon=9 shows the newest one, made from the owner's reference pictures (kept in localStorage 'eldermaps:dragon9'); ?dragon=8 brings the eighth back; ?dragon=4 shows the one before it. */
 const use9 = (): boolean => { try { if (/[?&]dragon=9/.test(location.search)) localStorage.setItem('eldermaps:dragon9', '1'); if (/[?&]dragon=[48]/.test(location.search)) localStorage.removeItem('eldermaps:dragon9'); return localStorage.getItem('eldermaps:dragon9') === '1'; } catch { return false; } };
-const DM = () => (use9() ? V9 : use8() ? V8 : V3);
+/** The thin sleek dragon made from the reference pictures alone (the tenth model) is shown with ?dragon=10 (kept in localStorage 'eldermaps:dragon10'); any other ?dragon= value turns it off. */
+const use10 = (): boolean => { try { if (/[?&]dragon=10/.test(location.search)) localStorage.setItem('eldermaps:dragon10', '1'); else if (/[?&]dragon=/.test(location.search)) localStorage.removeItem('eldermaps:dragon10'); return localStorage.getItem('eldermaps:dragon10') === '1'; } catch { return false; } };
+const DM = () => (use10() ? V10 : use9() ? V9 : use8() ? V8 : V3);
 import { drawCloseBreath, drawDragon, drawJet } from './dragonDraw';
 
 export const DRAGON_3D = true;
