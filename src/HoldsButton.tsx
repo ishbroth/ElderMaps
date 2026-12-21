@@ -7,7 +7,7 @@ export type Hold = 'all' | StyleId;
 const ORDER: Hold[] = ['all', 'imperial', 'nordic', 'breton', 'redguard', 'orcish', 'argonian', 'khajiit', 'bosmer', 'altmer', 'telvanni', 'velothi', 'hlaalu', 'redoran', 'oblivion'];
 
 /** "Holds: All": a single-line selector, up and down through the realms one at a time (like the style picker of the building game), by the two small arrows or by a thumb: slide a finger up or down on the words and it steps to the next realm, one step for each short slide, and it cycles round. At "All" it is plain black; on any realm it is lit like a switched-on button, and that realm's lands show on the map in their own colours under a heavy shadow over the rest. */
-export default function HoldsButton({ hold, onHold, word = 'Holds' }: { hold: Hold; onHold: (h: Hold) => void; /** 'Holds' on the large map, 'Districts' inside a city. */ word?: string }) {
+export default function HoldsButton({ hold, onHold, word = 'Holds', icons }: { hold: Hold; onHold: (h: Hold) => void; /** 'Holds' on the large map, 'Districts' inside a city. */ word?: string; /** Over a Gazetteer of the traveller's own: the toggle that takes the icons off the picture. */ icons?: { off: boolean; onToggle: () => void } }) {
   const at = Math.max(0, ORDER.indexOf(hold));
   const label = hold === 'all' ? 'All' : STYLES.find((s) => s.id === hold)?.name ?? 'All';
   const step = (d: number) => onHold(ORDER[(at + d + ORDER.length) % ORDER.length]);
@@ -27,6 +27,7 @@ export default function HoldsButton({ hold, onHold, word = 'Holds' }: { hold: Ho
         <button type="button" className="em-holds-step" aria-label="Previous realm" onClick={() => step(-1)}><svg viewBox="0 0 10 6" width="9" height="5.4" aria-hidden="true"><path d="M0 6 5 0 10 6Z" fill="currentColor" /></svg></button>
         <button type="button" className="em-holds-step" aria-label="Next realm" onClick={() => step(1)}><svg viewBox="0 0 10 6" width="9" height="5.4" aria-hidden="true"><path d="M0 0 5 6 10 0Z" fill="currentColor" /></svg></button>
       </div>
+      {icons && <button type="button" className={'em-holds-icons' + (icons.off ? '' : ' on')} aria-pressed={!icons.off} onClick={icons.onToggle}>Icons: {icons.off ? 'None' : 'All'}</button>}
     </div>
   );
 }

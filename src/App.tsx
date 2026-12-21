@@ -150,6 +150,7 @@ let pinDouble: ((s: Spot) => void) | null = null;
 function pinElement(spot: Spot, ink: string, seen: boolean, labelled: boolean, cleared: boolean, onPick: () => void): HTMLElement {
   const el = document.createElement('button');
   el.type = 'button';
+  el.dataset.ll = `${spot.lat},${spot.lng}`;
   el.className = `em-pin em-k-${spot.kind}${spot.pic?.startsWith('addr') ? ' em-addr' : ''}${seen ? ' em-seen' : ''}${spot.pic === 'hearth' ? ' em-hearth' : ''}`;
   el.style.setProperty('--pin', ink);
   el.setAttribute('aria-label', spot.name);
@@ -1192,12 +1193,12 @@ export default function App() {
     return () => { window.clearTimeout(t); h.remove(); };
   }, [ready, world, local, trip, enterAtlas]);
 
-  // DISTRICTS on the flat city maps (PLAT and PARCHMENT): with a style chosen, the districts of the other styles are veiled and that style's stay clear (the Town Atlas does its own veiling)
+  // DISTRICTS on the city maps (PLAT, PARCHMENT and over a GAZETTEER): with a style chosen, the districts of the other styles are veiled and that style's stay clear (a Gazetteer takes no tint of its own: it is veiled or clear like the district it lies in)
   const veilPoly = useRef<google.maps.Polygon | null>(null);
   useEffect(() => {
     veilPoly.current?.setMap(null); veilPoly.current = null;
     const map = mapRef.current, m = fogMetro.current;
-    if (!local || legendSkin || hold === 'all' || !map || !m || trip) return;
+    if (!local || hold === 'all' || !map || !m || trip) return;
     let off = false;
     void zonesOf(m.id, 'imperial').then((z) => {
       if (off || !mapRef.current) return;
@@ -1210,6 +1211,25 @@ export default function App() {
     });
     return () => { off = true; veilPoly.current?.setMap(null); veilPoly.current = null; };
   }, [local, legendSkin, hold, trip, fogMetro.current?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // ICONS: ALL / NONE over a Gazetteer: with the icons off, the marks that stand on a drawn neighbourhood of the traveller's own (the pre-plotted ones and the ones rendered into it) are hidden so the picture can be seen clean
+  const [iconsOff, setIconsOff] = useState(false);
+  const drawnHoods = useRef<Hood[]>([]);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!local || !map) return;
+    const apply = () => {
+      const box = mapBox.current; if (!box) return;
+      box.querySelectorAll<HTMLElement>('.em-pin[data-ll]').forEach((el) => {
+        const [la, lo] = (el.dataset.ll ?? '').split(',').map(Number);
+        const inside = iconsOff && !!hoodAt(drawnHoods.current, la, lo);
+        if (inside) { if (el.style.display !== 'none') el.style.display = 'none'; } else if (el.style.display === 'none') el.style.display = '';
+      });
+    };
+    apply();
+    const hs = [map.addListener('idle', apply), map.addListener('zoom_changed', () => window.setTimeout(apply, 60))];
+    const t = window.setInterval(apply, 1500);   // (marks are added a little after the map settles)
+    return () => { hs.forEach((h) => h.remove()); window.clearInterval(t); };
+  }, [local, iconsOff, legendSkin, scribeDone, hoodNow?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // the traveller's hearth stays on the city's own map too (when their home is within the city's view)
   const homeLocal = useRef<HtmlMarkerHandle | null>(null);
   const vacationLocal = useRef<HtmlMarkerHandle[]>([]);
@@ -1349,6 +1369,7 @@ export default function App() {
         // "Plotted by ...": a tiny fixed-size credit at the lower-left corner of each neighbourhood's picture (map markers do not grow as the map is zoomed, so it stays the same size)
         const credits = tiles.filter((x) => x.plottedBy).map((x) => { const el = document.createElement('div'); el.className = 'em-plotted'; el.textContent = 'Plotted by ' + x.plottedBy; const h = createHtmlMarker({ position: { lat: x.bounds.south, lng: x.bounds.west }, element: el, zIndex: 5 }); h.setMap(map); skinPins.current.push(h); return el; });
         const drawn = ownedHoods.filter((h) => h.dir);
+        drawnHoods.current = drawn;
         const lock = () => {
           const z = map.getZoom() ?? 0, c = map.getCenter(), inside = !!c && z >= GAZETTEER_ZOOM && !!hoodAt(drawn, c.lat(), c.lng());
           const was = tilesOn.current; tilesOn.current = inside; map.getDiv().classList.toggle('em-world-on', inside);
@@ -1373,7 +1394,7 @@ export default function App() {
     base.forEach((sp) => put(sp, false));
     setLegendSpots(base);
     if (legendSkin) for (const h of ownedAll) void legendGlimpsed(m, province, hoodKey(m.id, h)).then((list) => { if (off) return; list.forEach((sp) => put(sp, true)); setLegendSpots((prev) => [...prev, ...list]); });
-    return () => { off = true; setStreetHoles([]); lockL.forEach((l) => l.remove()); tilesOn.current = false; setAtlasLoad(null); mapRef.current?.getDiv().classList.remove('em-world-on'); skinLayer.current?.detach(); skinLayer.current = null; skinPins.current.forEach((h) => h.setMap(null)); skinPins.current = []; };
+    return () => { off = true; drawnHoods.current = []; setStreetHoles([]); lockL.forEach((l) => l.remove()); tilesOn.current = false; setAtlasLoad(null); mapRef.current?.getDiv().classList.remove('em-world-on'); skinLayer.current?.detach(); skinLayer.current = null; skinPins.current.forEach((h) => h.setMap(null)); skinPins.current = []; };
   }, [local, legendSkin, world, hoodList, legendsOwned, scribeDone]); // eslint-disable-line react-hooks/exhaustive-deps
   // "Scribing...": a neighbourhood that is owned but whose picture is still being drawn shows a small bar over its square; the map can be panned and used meanwhile, and the picture comes up by itself when it is done
   useEffect(() => {
@@ -2018,7 +2039,7 @@ export default function App() {
           <div className="em-fog-note"><span>VIEW THE GAZETTEER FOR {hoodNow ? hoodNow.name.toUpperCase() : 'THIS VILLAGE'}!</span><button type="button" className="em-btn em-legend-buy" onClick={() => { const m = fogMetro.current; if (m && hoodNow) { setLegendHood(hoodNow); setLegend(m); } }}><span>GLANCE</span></button></div>
         )}
         {ready && world && <TintLayer map={mapRef.current} world={world} look={look} styleMap={styleMap} hold={hold} />}
-        {!trip && <HoldsButton hold={hold} onHold={setHold} word={local ? 'Districts' : 'Holds'} />}
+        {!trip && <HoldsButton hold={hold} onHold={setHold} word={local ? 'Districts' : 'Holds'} icons={local && legendSkin && !!hoodNow && !!fogMetro.current && legendsOwned.has(hoodKey(fogMetro.current.id, hoodNow)) ? { off: iconsOff, onToggle: () => setIconsOff((v) => !v) } : undefined} />}
         <div className="em-vignette" aria-hidden="true" />
         {look === 'oblivion' && !trip && <TornFrame />}
 
