@@ -12,6 +12,8 @@ export const REST3: Pose3 = { yaw: 0, pitch: 0.15, roll: 0, flap: -0.85, flap2: 
 const BASE_PITCH = 0.14;
 /** The front legs are cut away: whatever hangs below this height, in front of the hind legs, is dropped. */
 const FRONT_LEG_TOP = -0.275;
+/** How far (radians) the first part of each arm is bent down from the chest. */
+const ARM_DROP = 0.6;
 const SH = { x: 0.07, y: -0.1, z: 0.23 };          // the shoulder: where the arm leaves the chest
 const NECK = { y: -0.13, z: 0.2 };                 // the neck turns here (the base of the neck)
 const HEAD = { z: 0.3, y: -0.128 };                  // the jaw hinge
@@ -168,10 +170,14 @@ export function poseDragon3(q: Pose3, time: number): void {
           const cx = ay_ * vz - az_ * vy, cy = az_ * vx - ax_ * vz, cz = ax_ * vy - ay_ * vx;
           x = side * SH.x + vx * cp + cx * sp + ax_ * dt * (1 - cp); y = SH.y + vy * cp + cy * sp + ay_ * dt * (1 - cp); z = SH.z + vz * cp + cz * sp + az_ * dt * (1 - cp);
         }
-        const th = side * (a1 * wing - droop * wing);   // (the whole wing swings as one piece from the shoulder: a2, the outer wing own beat, is never used)
-        let dx = x - side * SH.x, dy = y - (SH.y - drop); const c = Math.cos(th), s = Math.sin(th);
-        [dx, dy] = [dx * c - dy * s, dx * s + dy * c];
-        x = side * SH.x + dx; y = SH.y - drop + dy;
+        {   // the first part of the arm (from the side of the chest to the joint where the wing begins) hangs lower, like an upper arm, instead of standing up and back; the wing beats at that joint
+          const D = ARM_DROP + 0.2 * facing, axo = Math.abs(orig[i * 3]);
+          const t1 = -side * D * wing * sm(0.06, 0.17, axo), c1 = Math.cos(t1), s1 = Math.sin(t1);
+          let ex = x - side * SH.x, ey = y - SH.y; [ex, ey] = [ex * c1 - ey * s1, ex * s1 + ey * c1]; x = side * SH.x + ex; y = SH.y + ey;
+          const jx = side * (SH.x + 0.1 * Math.cos(D) + 0.12 * Math.sin(D)), jy = SH.y - drop - 0.1 * Math.sin(D) + 0.12 * Math.cos(D);   // (the joint, where the bend has put it)
+          const th = side * (a1 - droop + D * 0.9) * wing * sm(0.1, 0.17, axo), c = Math.cos(th), s = Math.sin(th);   // (the outer wing beats about the joint; it is also turned back up by the drop of the arm, so its own angle stays what it was)
+          let dx = x - jx, dy = y - jy; [dx, dy] = [dx * c - dy * s, dx * s + dy * c]; x = jx + dx; y = jy + dy;
+        }
         z -= 0.22 * stroke * wing * Math.min(1, Math.abs(x - side * SH.x) / 0.3);
       }
       // -- the tail: it swings about its base, more toward the tip; a wave runs down it
