@@ -10,6 +10,8 @@ export const REST3: Pose3 = { yaw: 0, pitch: 0.15, roll: 0, flap: -0.85, flap2: 
 // ---- where the joints are (read from plots of the model: _tools/glb-plot.mjs) ----
 /** The model stands upright: its points are turned forward about the middle by this much (radians) so that it flies level. */
 const BASE_PITCH = 0.14;
+/** The front legs are cut away: whatever hangs below this height, in front of the hind legs, is dropped. */
+const FRONT_LEG_TOP = -0.275;
 const SH = { x: 0.07, y: -0.1, z: 0.23 };          // the shoulder: where the arm leaves the chest
 const NECK = { y: -0.13, z: 0.2 };                 // the neck turns here (the base of the neck)
 const HEAD = { z: 0.3, y: -0.128 };                  // the jaw hinge
@@ -64,7 +66,17 @@ export async function loadDragon3(): Promise<void> {
       g.deleteAttribute('normal'); for (const nm of Object.keys(g.attributes)) if (!['position', 'uv'].includes(nm)) g.deleteAttribute(nm);
       g.rotateX(BASE_PITCH);
       let g2 = mergeVertices(g, 1e-5);
-      g2.computeVertexNormals(); g2 = g2.toNonIndexed(); m.geometry = g2;   // (not indexed: each triangle is its own, so the jaw can be cut along the mouth line without stretching any skin)
+      g2.computeVertexNormals(); g2 = g2.toNonIndexed();
+      { // the front legs are cut away completely: every triangle whose middle lies in the front legs' place (in front of the hind legs, under the chest) is dropped
+        const a0 = g2.attributes.position, u0 = g2.attributes.uv, n0 = g2.attributes.normal, kp: number[] = [], ku: number[] = [], kn: number[] = [];
+        for (let t = 0; t < a0.count; t += 3) {
+          let cx = 0, cy = 0, cz = 0; for (let k = 0; k < 3; k++) { cx += a0.getX(t + k) / 3; cy += a0.getY(t + k) / 3; cz += a0.getZ(t + k) / 3; }
+          if (cz > 0.05 && cz < 0.42 && Math.abs(cx) < 0.18 && (cy < FRONT_LEG_TOP || (cy < -0.225 && Math.abs(cx) > 0.09))) continue;   // (below the belly, and the arms and shoulders that stand out from the sides of the chest)
+          for (let k = 0; k < 3; k++) { kp.push(a0.getX(t + k), a0.getY(t + k), a0.getZ(t + k)); if (u0) ku.push(u0.getX(t + k), u0.getY(t + k)); if (n0) kn.push(n0.getX(t + k), n0.getY(t + k), n0.getZ(t + k)); }
+        }
+        const ng = new T.BufferGeometry(); ng.setAttribute('position', new T.Float32BufferAttribute(kp, 3)); if (u0) ng.setAttribute('uv', new T.Float32BufferAttribute(ku, 2)); if (n0) ng.setAttribute('normal', new T.Float32BufferAttribute(kn, 3)); g2 = ng;
+      }
+      m.geometry = g2;   // (not indexed: each triangle is its own, so the jaw can be cut along the mouth line without stretching any skin)
       const mat = m.material as import('three').MeshStandardMaterial; mat.side = T.DoubleSide; mat.metalness = 0.06; mat.roughness = 0.72; mat.emissive = new T.Color(0x24242a); mat.emissiveIntensity = 1; mat.color = new T.Color(0xc8c8d0);   // (a faint glow of its own, so the shaded wings are never pure black)
       { const img = mat.map?.image as (CanvasImageSource & { width: number; height: number }) | undefined;
         if (img) {
