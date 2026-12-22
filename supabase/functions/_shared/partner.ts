@@ -5,6 +5,7 @@
 import { serviceClient } from './common.ts';
 
 export const SELF = 'eldermaps' as const;
+import { sendMail, WELCOME_LINKED } from './mail.ts';
 const env = (k: string): string => Deno.env.get(k) ?? '';
 
 /** A call to the other project's partner-* function, proved by the shared secret. */
@@ -84,14 +85,7 @@ export async function pullFromPartner(userId: string, partnerUserId: string, sin
   return added;
 }
 
-/** The welcome email (needs RESEND_API_KEY and RESEND_FROM; without them nothing is sent). */
+/** The welcome email when an account is linked (styled like every ElderMaps email; needs RESEND_API_KEY and RESEND_FROM, without them nothing is sent). */
 export async function sendWelcome(to: string): Promise<boolean> {
-  const key = env('RESEND_API_KEY'), from = env('RESEND_FROM');
-  if (!key || !from) return false;
-  try {
-    const r = await fetch('https://api.resend.com/emails', { method: 'POST', headers: { Authorization: `Bearer ${key}`, 'Content-Type': 'application/json' }, body: JSON.stringify({
-      from, to, subject: 'Welcome to ElderMaps: your account is linked',
-      text: 'Welcome to ElderMaps.\n\nYour account was made from your WastelandMaps account, with the same email and the same four-digit number. The places you have already found there are marked as discovered here; their experience points are yours the first time you glimpse and clear them.\n\nYou can change your number in either game at any time.\n\nIf you did not do this, write to support@eldermaps.com.\n' }), signal: AbortSignal.timeout(10000) });
-    return r.ok;
-  } catch { return false; }
+  return sendMail(to, 'Welcome to ElderMaps: your account is linked', WELCOME_LINKED);
 }
