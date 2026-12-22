@@ -1,0 +1,36 @@
+<!doctype html><html><head><meta charset="utf-8"><title>dragon v3 test</title><style>body{margin:0;background:#1a1d22}canvas{display:block}</style></head>
+<body><canvas id="c" width="1920" height="1920"></canvas>
+<script>window.__d3flags=Object.fromEntries(new URLSearchParams(location.search));</script>
+<script type="module">
+import { loadDragon3, poseDragon3, renderDragon3, setDragon3Element, REST3, dragon3Failed } from '/src/lib/combat/dragon3dV13.ts';
+await loadDragon3(); setDragon3Element(new URLSearchParams(location.search).get('el') || undefined);
+const c = document.getElementById('c'), g = c.getContext('2d');
+if (dragon3Failed()) { g.fillStyle = '#f66'; g.font = '40px sans-serif'; g.fillText('FAILED TO LOAD', 40, 80); document.title = 'failed'; }
+else {
+  const P = (o) => ({ ...REST3, ...o });
+  const rows = [
+    ['glide (-0.85)', P({ yaw: 0.1, flap: -0.85, flap2: -0.85, scale: 0.95 })],
+    ['upstroke top (-0.3)', P({ yaw: 0.1, flap: -0.3, flap2: -0.45, scale: 0.95 })],
+    ['downstroke low (-1.8)', P({ yaw: 0.1, flap: -1.8, flap2: -1.4, scale: 0.95 })],
+    ['bite: jaw open', P({ yaw: 0.1, flap: -1.2, flap2: -1.2, neck: 0.4, thrust: 0.3, jaw: 1, scale: 1.1 })],
+    ['tail whip', P({ yaw: 2.2, flap: -0.9, flap2: -0.9, tail: 1.6, roll: 0.3, scale: 1.0 })],
+    ['rear back', P({ yaw: 0.1, pitch: -0.25, flap: -0.4, flap2: -0.4, neck: -0.35, jaw: 0.5, scale: 1.0 })],
+    ['side glide', P({ yaw: 1.5708, pitch: 0.1, flap: -0.85, flap2: -0.85, scale: 1.0 })],
+    ['swoop: legs tucked', P({ yaw: 0.1, pitch: 0.4, flap: -1.0, flap2: -1.2, neck: 0.3, jaw: 0.3, legs: 1, scale: 1.2 })],
+    ['side bite', P({ yaw: 1.5708, pitch: 0.1, flap: -1.2, flap2: -1.2, neck: 0.4, thrust: 0.3, jaw: 1, scale: 1.1 })],
+    ['hover facing you', P({ yaw: 0.05, pitch: 0.15, flap: -0.85, flap2: -0.85, scale: 0.95, legs: 0.3 })],
+    ['bite close', P({ yaw: 0.05, flap: -1.2, flap2: -1.2, neck: 0.4, thrust: 0.2, jaw: 1, scale: 1.1 })],
+    ['circling', P({ yaw: 0.9, roll: -0.4, flap: -0.85, flap2: -0.85, scale: 0.8 })],
+  ];
+  if (new URLSearchParams(location.search).has("close")) { rows.length = 0; rows.push(["head, jaw shut", P({ yaw: 1.5708, pitch: 0, flap: -0.85, flap2: -0.85, scale: 1.0 })],["head, bite open", P({ yaw: 1.5708, pitch: 0, flap: -0.85, flap2: -0.85, neck: 0.3, thrust: 0.2, jaw: 1, scale: 1.0 })],["head front, bite", P({ yaw: 0.35, pitch: 0, flap: -0.85, flap2: -0.85, neck: 0.3, thrust: 0.2, jaw: 1, scale: 1.0 })]); }
+  const cols = 3, cw = 640, ch = 640;
+  for (let i = 0; i < rows.length; i++) {
+    const [name, pose] = rows[i];
+    poseDragon3(pose, 1.0 + i * 0.3);
+    const cv = renderDragon3();
+    const x = (i % cols) * cw, y = Math.floor(i / cols) * ch;
+    g.drawImage(cv, x, y, cw, ch); g.fillStyle = "#fff"; g.font = "26px sans-serif"; g.fillText(name, x + 14, y + 34);
+  }
+  document.title = 'done';
+}
+</script></body></html>
