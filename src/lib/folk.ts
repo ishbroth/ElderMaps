@@ -20,7 +20,7 @@ type Pose = 'stand' | 'walk1' | 'walk2' | 'work';
 /** Where a building's body hides a person (see _tools/build-folk-hide.mjs): a small grey picture over the neighbourhood, white = hidden. */
 interface Hide { w: number; h: number; d: Uint8ClampedArray }
 interface Net { o: [number, number]; lat: Float64Array; lng: Float64Array; adj: number[][]; bounds: [number, number, number, number]; style: string; hide: Hide | null }
-interface Walker { net: Net; at: number; to: number; t: number; speed: number; kind: string; mode: 'walk' | 'stand' | 'work'; until: number; face: 1 | -1; phase: number }
+interface Walker { net: Net; at: number; to: number; t: number; speed: number; kind: string; mode: 'walk' | 'stand' | 'work'; until: number; face: 1 | -1; phase: number; dist: number; turn: number }
 
 const km = (aLat: number, aLng: number, bLat: number, bLng: number): number => {
   const r = Math.PI / 180, dLat = (bLat - aLat) * r, dLng = (bLng - aLng) * r;
@@ -75,7 +75,7 @@ export class FolkLayer {
     this.cv = document.createElement('canvas'); this.cv.className = 'em-folk'; this.cv.setAttribute('aria-hidden', 'true');
     this.cv.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;z-index:4;pointer-events:none';
     box.appendChild(this.cv);
-    void Promise.all(hoods.filter((h) => h.dir).map(loadNet)).then((n) => { if (!this.dead) { this.nets = n.filter((x): x is Net => !!x); this.raf = requestAnimationFrame(this.frame); } });
+    void Promise.all(hoods.filter((h) => h.dir).map(loadNet)).then((n) => { if (!this.dead) { this.nets = n.filter((x): x is Net => !!x); for (const net of this.nets) this.populate(net); this.raf = requestAnimationFrame(this.frame); } });
   }
   destroy(): void { this.dead = true; cancelAnimationFrame(this.raf); this.cv.remove(); }
 
@@ -84,23 +84,22 @@ export class FolkLayer {
     const race = Math.random() < 0.7 ? home[Math.floor(Math.random() * home.length)] : ALL_PEOPLE[Math.floor(Math.random() * ALL_PEOPLE.length)];   // (seven in ten of the district's own people, the rest a mix of all of them: the rule the cities' districts follow)
     return `${race}-${Math.random() < 0.5 ? 'f' : 'm'}`;
   }
-  private spawn(view: google.maps.LatLngBounds): void {
-    const inView = this.nets.filter((n) => view.intersects({ south: n.bounds[0], west: n.bounds[1], north: n.bounds[2], east: n.bounds[3] }));
-    if (!inView.length) return;
-    const net = inView[Math.floor(Math.random() * inView.length)];
-    for (let tries = 0; tries < 30; tries++) {
-      const i = Math.floor(Math.random() * net.lat.length);
-      if (!net.adj[i].length || !view.contains({ lat: net.lat[i], lng: net.lng[i] })) continue;
-      const to = net.adj[i][Math.floor(Math.random() * net.adj[i].length)];
-      this.folk.push({ net, at: i, to, t: Math.random(), speed: 2.4 + Math.random() * 1.4, kind: this.kindFor(net.style), mode: 'walk', until: 0, face: 1, phase: Math.random() * 10 });
-      return;
+  /** The whole population of a neighbourhood: about one person to every 90 m of its streets, set down at random places on them. */
+  private populate(net: Net): void {
+    let metres = 0; for (let i = 0; i < net.lat.length; i++) for (const j of net.adj[i]) if (j > i) metres += km(net.lat[i], net.lng[i], net.lat[j], net.lng[j]) * 1000;
+    const count = Math.max(40, Math.min(700, Math.round(metres / 90)));
+    const ids: number[] = []; for (let i = 0; i < net.lat.length; i++) if (net.adj[i].length) ids.push(i);
+    if (!ids.length) return;
+    for (let k = 0; k < count; k++) {
+      const i = ids[Math.floor(Math.random() * ids.length)], to = net.adj[i][Math.floor(Math.random() * net.adj[i].length)];
+      this.folk.push({ net, at: i, to, t: Math.random(), speed: 2.6 + Math.random() * 1.6, kind: this.kindFor(net.style), mode: 'walk', until: 0, face: 1, phase: Math.random() * 4, dist: Math.random() * 20, turn: 0 });
     }
   }
   private step(w: Walker, dt: number, now: number): void {
     const n = w.net;
     if (w.mode !== 'walk') { if (now >= w.until) w.mode = 'walk'; return; }
     const d = km(n.lat[w.at], n.lng[w.at], n.lat[w.to], n.lng[w.to]) * 1000 || 1;
-    w.t += (w.speed * dt) / d;
+    w.t += (w.speed * dt) / d; w.dist += w.speed * dt;
     if (n.lng[w.to] !== n.lng[w.at]) w.face = n.lng[w.to] > n.lng[w.at] ? 1 : -1;
     while (w.t >= 1) {
       w.t -= 1;
@@ -121,32 +120,35 @@ export class FolkLayer {
     if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
     const g = cv.getContext('2d') as CanvasRenderingContext2D;
     g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
-    if (!proj || !bounds || zoom < 15.6) return;
+    if (!proj || !bounds) return;
     const now = ms / 1000, dt = Math.min(0.1, this.last ? now - this.last : 0.016); this.last = now;
-    // how many are about: a modest crowd in view
-    const sw0 = bounds.getSouthWest(), ne0 = bounds.getNorthEast(), areaM2 = km(sw0.lat(), sw0.lng(), sw0.lat(), ne0.lng()) * km(sw0.lat(), sw0.lng(), ne0.lat(), sw0.lng()) * 1e6;
-    const want = Math.max(14, Math.min(46, Math.round(areaM2 / 1400)));   // (about one person to every 1,400 square metres of what is in view, never fewer than 14 at the closest view: a busy street, not a mob)
-    const wide = new google.maps.LatLngBounds(
-      { lat: bounds.getSouthWest().lat() - (bounds.getNorthEast().lat() - bounds.getSouthWest().lat()) * 0.4, lng: bounds.getSouthWest().lng() - (bounds.getNorthEast().lng() - bounds.getSouthWest().lng()) * 0.4 },
-      { lat: bounds.getNorthEast().lat() + (bounds.getNorthEast().lat() - bounds.getSouthWest().lat()) * 0.4, lng: bounds.getNorthEast().lng() + (bounds.getNorthEast().lng() - bounds.getSouthWest().lng()) * 0.4 });
-    for (const w of this.folk) this.step(w, dt, now);
-    this.folk = this.folk.filter((w) => wide.contains(this.at(w)));
-    for (let k = 0; k < 3 && this.folk.length < want; k++) this.spawn(bounds);
-    if (this.folk.length > want + 4) { const cc = bounds.getCenter(); this.folk.sort((a, b) => { const pa = this.at(a), pb = this.at(b); return Math.hypot(pa.lat - cc.lat(), pa.lng - cc.lng()) - Math.hypot(pb.lat - cc.lat(), pb.lng - cc.lng()); }); this.folk.length = want + 4; }   // (when too many, the ones farthest from the middle of the view go: whoever is being watched, in the middle, stays)
+    for (const w of this.folk) this.step(w, dt, now);   // (all of them walk, seen or not: so the scene is the same when you come back to it)
+    if (zoom < 15) return;
     const scale = 2 ** zoom, nw = proj.fromLatLngToPoint(new google.maps.LatLng(bounds.getNorthEast().lat(), bounds.getSouthWest().lng()));
     if (!nw) return;
     const mpp = (156543.03392 * Math.cos((bounds.getCenter().lat() * Math.PI) / 180)) / scale;
-    const hpx = Math.max(8, Math.min(150, 19 / mpp)),   // (a person is drawn about 19 m tall at the scale of the picture: a dot far out, and near the ward's size at the closest view)
-          fade = Math.max(0, Math.min(1, (zoom - 15.6) / 0.6));
-    const drawn = this.folk.map((w) => { const p = this.at(w), pt = proj.fromLatLngToPoint(new google.maps.LatLng(p.lat, p.lng)); return pt ? { w, x: (pt.x - nw.x) * scale, y: (pt.y - nw.y) * scale, vis: 1 - this.hidden(w, p) } : null; }).filter((d): d is { w: Walker; x: number; y: number; vis: number } => !!d && d.x > -40 && d.y > -80 && d.x < W + 40 && d.y < H + 80 && d.vis > 0.04);
+    const hpx = Math.max(7, Math.min(230, 30 / mpp)),   // (a person is drawn about 30 m tall at the scale of the picture: a speck far out and a figure you can make out at the closest zoom)
+          fade = Math.max(0, Math.min(1, (zoom - 15) / 0.5));
+    const sw1 = bounds.getSouthWest(), ne1 = bounds.getNorthEast(), padLat = (ne1.lat() - sw1.lat()) * 0.15, padLng = (ne1.lng() - sw1.lng()) * 0.15;
+    const inView = this.nets.filter((n) => !(n.bounds[2] < sw1.lat() - padLat || n.bounds[0] > ne1.lat() + padLat || n.bounds[3] < sw1.lng() - padLng || n.bounds[1] > ne1.lng() + padLng));
+    const drawn: { w: Walker; x: number; y: number; vis: number }[] = [];
+    for (const w of this.folk) {
+      if (!inView.includes(w.net)) continue;
+      const p = this.at(w);
+      if (p.lat < sw1.lat() - padLat || p.lat > ne1.lat() + padLat || p.lng < sw1.lng() - padLng || p.lng > ne1.lng() + padLng) continue;
+      const pt = proj.fromLatLngToPoint(new google.maps.LatLng(p.lat, p.lng)); if (!pt) continue;
+      const x = (pt.x - nw.x) * scale, y = (pt.y - nw.y) * scale, vis = 1 - this.hidden(w, p);
+      if (vis > 0.04 && x > -hpx && y > -hpx && x < W + hpx && y < H + hpx) drawn.push({ w, x, y, vis });
+    }
     drawn.sort((a, b) => a.y - b.y);
     for (const { w, x, y, vis } of drawn) {
       g.globalAlpha = fade * vis;   // (behind a building's body a person fades out, and comes back out of the other side)
-      const pose: Pose = w.mode === 'work' ? 'work' : w.mode === 'stand' ? 'stand' : (Math.floor((now + w.phase) * 3.2) % 2 ? 'walk1' : 'walk2');
+      const cyc = ((w.dist / 0.85 + w.phase) % 4 + 4) % 4;   // (one step of the stride for every 0.85 m walked)
+      const pose: Pose = w.mode === 'work' ? 'work' : w.mode === 'stand' ? 'stand' : (cyc < 1 ? 'walk1' : cyc < 2 ? 'stand' : cyc < 3 ? 'walk2' : 'stand');
       const im = sprite(w.kind, pose); if (!im) continue;
-      const wpx = hpx * (im.naturalWidth / im.naturalHeight), bob = w.mode === 'walk' ? Math.abs(Math.sin((now + w.phase) * 6.4)) * hpx * 0.02 : 0;
+      const wpx = hpx * (im.naturalWidth / im.naturalHeight), stride = (cyc % 2) * Math.PI, bob = w.mode === 'walk' ? Math.abs(Math.sin(stride / 2 + (cyc % 2) * Math.PI / 2)) * hpx * 0.035 : 0, sway = w.mode === 'walk' ? Math.sin(cyc * Math.PI / 2) * 0.035 : 0;
       g.fillStyle = 'rgba(0,0,0,0.28)'; g.beginPath(); g.ellipse(x, y, wpx * 0.32, hpx * 0.06, 0, 0, Math.PI * 2); g.fill();
-      g.save(); g.translate(x, y - bob); if (w.face < 0) g.scale(-1, 1); g.drawImage(im, -wpx / 2, -hpx, wpx, hpx); g.restore();
+      g.save(); g.translate(x, y - bob); g.rotate(sway * (w.face < 0 ? -1 : 1)); if (w.face < 0) g.scale(-1, 1); g.drawImage(im, -wpx / 2, -hpx, wpx, hpx); g.restore();
     }
     g.globalAlpha = 1;
   };

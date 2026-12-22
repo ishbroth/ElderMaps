@@ -15,10 +15,10 @@
  },
  "us-ma-boston:downtown": {
   "south": 42.351,
-  "north": 42.369,
+  "north": 42.3725,
   "west": -71.0735,
-  "east": -71.0492,
-  "note": "Boston: the North End to its waterline, the West End, downtown, to the Common and nearly Chinatown; less harbour, no Charlestown or East Boston"
+  "east": -71.0415,
+  "note": "Boston: the southern and western edges as they were; the north and east widened so that the whole of the piers and wharves on the harbour side are in the picture"
  },
  "us-oh-columbus:downtown": {
   "south": 39.95422,
