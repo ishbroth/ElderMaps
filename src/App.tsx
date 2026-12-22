@@ -1855,7 +1855,10 @@ export default function App() {
     if (!step) return;
     const next = trip.route.steps[trip.step + 1];
     const clamp = (x: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, x));
-    const TRIV = /^(continue( straight| on| onto)?|keep (straight|going)|head (out|straight)|stay (on|left|right))\b|\bstay on\b/i;   // (a 'continue on' is never said: there is no other way to go)
+    const TRIV0 = /^(continue( straight| on| onto)?|keep (straight|going)|head (out|straight)|stay (on|left|right))\b|\bstay on\b/i;   // (a 'continue on' is never said: there is no other way to go)
+    const FORK = /\bfork\b|\b(?:keep|stay|bear)\s+(?:left|right)\b/i;   // (but keeping left or right at a fork, or where a ramp splits in two, is said: it is what tells which way to go)
+    const TRIV = { test: (t: string): boolean => TRIV0.test(t) && !FORK.test(t) };
+    const exitShort = (t: string): string => { const m = /\btake the (exit|ramp)(?:\s+on the (left|right))?/i.exec(t); return m ? `Take the ${m[1].toLowerCase()}${m[2] ? ` on the ${m[2].toLowerCase()}` : ''}` : /\bexit\b/i.test(t) ? 'Take the exit' : 'Take the ramp'; };
     if (stage.current.step !== trip.step) {
       const first = stage.current.step === -1, missed = stage.current.step === trip.step - 1 && stage.current.n < 3;
       stage.current = { step: trip.step, n: 0 };
@@ -1874,6 +1877,13 @@ export default function App() {
     const last = /destination|^arrive/i.test(next.text) || trip.step + 1 >= trip.route.steps.length;   // (the end of the road is said as 'ahead', and 'arrived' only when it is)
     if (last) { if (d < near && n < 2) { stage.current.n = 2; speak(aheadLine(d)); } return; }
     if (TRIV.test(next.text)) return;
+    if (!trip.walking && /\b(exit|ramp)\b/i.test(next.text) && !FORK.test(next.text)) {
+      const reach = clamp(v * 5, 90, 200);
+      if (d < reach && n < 3) { stage.current.n = 3; speak(`${exitShort(next.text)}.`); }
+      else if (d < 305 && d > reach + 40 && n < 2) { stage.current.n = 2; speak(`In 1000 feet, ${nordify(next.text)}.`); }
+      else if (d < 805 && d > 345 && n < 1) { stage.current.n = 1; speak(`In half a mile, ${nordify(next.text)}`); }
+      return;
+    }
     if (d < near && n < 2) { stage.current.n = 3; const left = Math.max(0, d - (trip.walking ? 0 : speedRef.current) * 2.5); speak(left >= (trip.walking ? 35 : 100) ? `In ${distanceSaid(left)}, ${nordify(next.text)}.` : `${nordify(next.text)}.`); }
     else if (big && d < far && d > near + 80 && n < 1) { stage.current.n = 1; speak(`In half a mile, ${nordify(next.text)}`); }
   }, [trip]);
