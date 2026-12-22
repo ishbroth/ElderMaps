@@ -38,10 +38,10 @@ export interface RoadVoice {
 }
 export const ROAD_VOICES: RoadVoice[] = [
   { id: 'imperial', name: 'IMPERIAL', pitch: 0.98, rate: 1.1, free: true, lang: /en-GB/i, gender: 'm', blurb: 'a brisk, cheerful Cyrodiilic guide' },
-  { id: 'nord', name: 'NORD', pitch: 0.66, rate: 0.86, free: false, lang: /en-(GB|IE)/i, gender: 'm', accent: /^(nb|no|nn|sv|da|is|fi)(-|$)/i, blurb: 'a big, gruff, slow northern voice, with a Scandinavian ring where the phone has one' },
+  { id: 'nord', name: 'NORD', pitch: 0.8, rate: 0.9, free: false, lang: /en-(GB|IE|AU)/i, gender: 'm', prefer: /\b(arthur|oliver|gordon|lee|daniel)\b/i, blurb: 'a big, gruff, unhurried northern voice, with a European sound' },
   { id: 'breton', name: 'BRETON', pitch: 1.0, rate: 0.95, free: false, lang: /en-(IE|GB)/i, gender: 'f', blurb: 'a lilting, courtly voice' },
   { id: 'redguard', name: 'REDGUARD', pitch: 0.7, rate: 1.0, free: false, lang: /en-US/i, gender: 'm', prefer: /\b(reed|eddy|aaron|evan|nathan)\b/i, blurb: 'a warm, swift, rhythmic voice' },
-  { id: 'orsimer', name: 'ORSIMER', pitch: 0.45, rate: 0.66, free: false, lang: /en-US|en-ZA|en-AU/i, gender: 'm', layer: 'growl', accent: /^(ru|de|pl|cs|uk|ro|bg)(-|$)/i, blurb: 'a harsh, deep, slow, growling voice, with the rasp of a guttural tongue where the phone has one' },
+  { id: 'orsimer', name: 'ORSIMER', pitch: 0.58, rate: 0.8, free: false, lang: /en-US/i, gender: 'm', layer: 'growl', prefer: /\b(aaron|evan|nathan|reed|eddy|tom)\b/i, blurb: 'a deep, slow, growling voice' },
   { id: 'argonian', name: 'ARGONIAN', pitch: 0.28, rate: 0.7, free: false, lang: /en-US|en-ZA/i, gender: 'm', layer: 'hiss', blurb: 'a low, slow voice that hisses at the end of its words' },
   { id: 'khajiit', name: 'KHAJIIT', pitch: 0.55, rate: 0.84, free: false, lang: /en-US|en-ZA/i, gender: 'm', layer: 'purr', blurb: 'a smooth voice with a low purr now and then' },
   { id: 'bosmer', name: 'BOSMER', pitch: 1.1, rate: 1.1, free: false, lang: /en-(AU|NZ)/i, gender: 'f', blurb: 'a quick, playful forest voice' },
@@ -87,6 +87,13 @@ export function stopSpeaking(): void {
   if (voiceAvailable()) window.speechSynthesis.cancel();
 }
 
+/** The Argonian hisses on every "s" and the Khajiit purrs on every "r": the letters are drawn out in what is said (never on the screen), so "Turn left onto Main Street" is said "Turrrn..." by one and "Sssstreet" by the other. */
+function drawnOut(text: string, id: string): string {
+  if (id === 'argonian') return text.replace(/s/g, 'sss').replace(/S/g, 'Sss');
+  if (id === 'khajiit') return text.replace(/r/g, 'rrr').replace(/R/g, 'Rrr');
+  return text;
+}
+
 let lastSaid = { text: '', at: 0 };
 /** Which line is the current one: a late fallback for an earlier line must not speak over (or after) a newer one. */
 let speakGen = 0;
@@ -102,7 +109,7 @@ export function speak(raw: string, onEnd?: () => void): void {
   const rv = roadVoice();
   const mine = ++speakGen;
   synth.cancel();
-  const u = new SpeechSynthesisUtterance(text);
+  const u = new SpeechSynthesisUtterance(drawnOut(text, rv.id));
   u.pitch = rv.pitch; u.volume = 1;
   u.rate = rv.rate;
   const voice = pickVoice(rv);
@@ -117,7 +124,7 @@ export function speak(raw: string, onEnd?: () => void): void {
   window.setTimeout(() => {
     if (mine !== speakGen || ended || started || synth.speaking || synth.pending) return;
     synth.cancel();
-    const plain = new SpeechSynthesisUtterance(text);
+    const plain = new SpeechSynthesisUtterance(drawnOut(text, rv.id));
     plain.pitch = rv.pitch; plain.volume = 1; plain.rate = rv.rate; plain.lang = 'en-US';
     plain.onstart = () => { if (rv.layer && rv.layer !== 'hiss') voiceLayer(rv.layer, (text.length * 0.075) / Math.max(0.4, rv.rate), text); };
     plain.onend = done; plain.onerror = done;
