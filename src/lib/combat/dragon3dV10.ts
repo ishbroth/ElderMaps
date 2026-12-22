@@ -85,7 +85,7 @@ export async function loadDragon3(): Promise<void> {
             }
           }
         } else if (mat.map) { mat.map.colorSpace = T.SRGBColorSpace; mat.map.anisotropy = 4; } }
-      { const gp = g2.attributes.position; for (let i = 0; i < gp.count; i++) { const x = gp.getX(i), y = gp.getY(i), z = gp.getZ(i), ax = Math.abs(x); if (ax > 0.02 && ax < 0.16 && y < -0.31 && z > -0.1 && z < 0.1) { const sd = x < 0 ? -1 : 1, f = sm(-0.31, -0.36, y), k = 1 - 0.78 * f; gp.setXYZ(i, sd * 0.07 + (x - sd * 0.07) * k, y + (-0.355 - y) * f * 0.9, -0.01 + (z + 0.01) * k); } } }   // (the old flat foot tapers away to a small heel)
+      { const gp = g2.attributes.position; for (let i = 0; i < gp.count; i++) { const x = gp.getX(i), y = gp.getY(i), z = gp.getZ(i), ax = Math.abs(x); if (ax > 0.015 && ax < 0.17 && y < -0.3 && z > -0.1 && z < 0.1) { const sd = x < 0 ? -1 : 1, f = sm(-0.3, -0.335, y), k = 1 - 0.985 * f; gp.setXYZ(i, sd * 0.07 + (x - sd * 0.07) * k, y + (-0.335 - y) * f, -0.01 + (z + 0.01) * k); } } }   // (the old foot is folded away altogether: everything below the ankle is drawn up into a point, so none of it shows beside the new foot)
       const pos = g2.attributes.position, orig = Float32Array.from(pos.array as ArrayLike<number>), w = new Float32Array(pos.count * 8);
       for (let i = 0; i < pos.count; i++) { const wv = weightsOf(orig[i * 3], orig[i * 3 + 1], orig[i * 3 + 2]); for (let k = 0; k < 8; k++) w[i * 8 + k] = wv[k]; }
       // the stretched skin where the jaw opens is the inside of the mouth: black
@@ -125,7 +125,7 @@ export async function loadDragon3(): Promise<void> {
       const limb = (a0: import('three').Vector3, b0: import('three').Vector3, r0: number, r1: number, claw: boolean): void => { const a = sc(a0), b = sc(b0); r0 *= 0.85; r1 *= 0.85; const d = b.clone().sub(a), len = d.length(); const c = new T.CylinderGeometry(r1, r0, len, 7, 1, claw); c.applyQuaternion(new T.Quaternion().setFromUnitVectors(V(0, 1, 0), d.clone().normalize())); const m = a.clone().add(b).multiplyScalar(0.5); c.translate(m.x, m.y, m.z); (claw ? clawG : skinG).push(bare(c)); };
       const ball = (p0: import('three').Vector3, r: number, sx: number, sy: number, sz: number): void => { const p = sc(p0); const e = new T.SphereGeometry(r * 0.85, 8, 6); e.scale(sx, sy, sz); e.translate(p.x, p.y, p.z); skinG.push(bare(e)); };
       for (const sd of [-1, 1]) {
-        const X = (v: number): number => sd * (0.07 + v), OY = -0.355, OZ = -0.01; CC = V(sd * 0.07, OY, OZ);
+        const X = (v: number): number => sd * (0.07 + v), OY = -0.34, OZ = -0.01; CC = V(sd * 0.07, OY, OZ);
         ball(V(X(0), OY + 0.012, OZ), 0.015, 1.15, 0.8, 1.2);
         for (const ox of [-0.02, 0, 0.02]) { const fo = (ox / 0.02) * sd;
           const p0 = V(X(ox * 0.4), OY + 0.012, OZ + 0.008), p1 = V(X(ox * 0.9 + fo * 0.004 * sd), OY, OZ + 0.034), p2 = V(X(ox * 1.2 + fo * 0.007 * sd), OY - 0.014, OZ + 0.054), tip = V(X(ox * 1.4 + fo * 0.010 * sd), OY - 0.034, OZ + 0.068);
