@@ -9,6 +9,7 @@ import * as V8 from './dragon3dV8';
 import * as V9 from './dragon3dV9';
 import * as V10 from './dragon3dV10';
 import * as V11 from './dragon3dV11';
+import * as V12 from './dragon3dV12';
 import type { Pose3 } from './dragon3dV3';
 /** The simple new dragon (the eighth model) is the dragon in the game. ?dragon=4 shows the previous one (kept in localStorage 'eldermaps:dragon4'); ?dragon=8 brings the new one back. */
 const use8 = (): boolean => { try { if (/[?&]dragon=4/.test(location.search)) localStorage.setItem('eldermaps:dragon4', '1'); if (/[?&]dragon=8/.test(location.search)) localStorage.removeItem('eldermaps:dragon4'); return localStorage.getItem('eldermaps:dragon4') !== '1'; } catch { return true; } };
@@ -18,7 +19,9 @@ const use9 = (): boolean => { try { if (/[?&]dragon=9/.test(location.search)) lo
 const use10 = (): boolean => { try { if (/[?&]dragon=10/.test(location.search)) localStorage.removeItem('eldermaps:dragon10off'); else if (/[?&]dragon=/.test(location.search)) localStorage.setItem('eldermaps:dragon10off', '1'); return localStorage.getItem('eldermaps:dragon10off') !== '1'; } catch { return true; } };
 /** The sixth model (very thin, with bird-like legs and addax horns) is shown only with ?dragon=11 (kept in localStorage 'eldermaps:dragon11'); any other ?dragon= value turns it off. The fifth is the default. */
 const use11 = (): boolean => { try { if (/[?&]dragon=11/.test(location.search)) localStorage.setItem('eldermaps:dragon11', '1'); else if (/[?&]dragon=/.test(location.search)) localStorage.removeItem('eldermaps:dragon11'); return localStorage.getItem('eldermaps:dragon11') === '1'; } catch { return false; } };
-const DM = () => (use11() ? V11 : use10() ? V10 : use9() ? V9 : use8() ? V8 : V3);
+/** The seventh model (made from one plain request: a fearsome dragon like Skyrim's) is the default. ?dragon=10 (or any other ?dragon= value) turns it off and brings back the fifth (or the one asked for); ?dragon=12 turns it on again. */
+const use12 = (): boolean => { try { if (/[?&]dragon=12/.test(location.search)) localStorage.removeItem('eldermaps:dragon12off'); else if (/[?&]dragon=/.test(location.search)) localStorage.setItem('eldermaps:dragon12off', '1'); return localStorage.getItem('eldermaps:dragon12off') !== '1'; } catch { return true; } };
+const DM = () => (use12() ? V12 : use11() ? V11 : use10() ? V10 : use9() ? V9 : use8() ? V8 : V3);
 import { drawCloseBreath, drawDragon, drawJet } from './dragonDraw';
 
 export const DRAGON_3D = true;
