@@ -1035,7 +1035,8 @@ function drawHands(ctx: CanvasRenderingContext2D, g: Game, art: CombatAssets, W0
       sx *= 1 - 0.22 * Math.max(0, 1 - Math.abs(st.v - 0.5) / 0.35);   // (the turn: the hand narrows as it changes over)
     }
     // two weapons: each arm comes in from its own side and turns toward the foe (the right one tipped a little to the left, the left one the same turned the other way, mirrored), at rest, charging and striking
-    if (pair && !spell && !bothInPicture) rot += -0.8;
+    // (a one-handed picture whose forearm is bent to come up from the bottom of the screen needs only a small turn toward the middle, like the magic hand's: the old big turn laid that arm over sideways)
+    if (pair && !spell && !bothInPicture) rot += s.weapon.cls === 'onehand' && ARMS[s.weapon.art] ? -0.1 : -0.8;
     ctx.save();
     // lower on the screen: the forearms rise from the bottom edge, with the hand and weapon in the lower part of the picture
     if (pair && !bothInPicture) dx *= 0.5;   // (with two hands up they swing less far toward the middle, so they stay well apart in a fight)
