@@ -15,8 +15,9 @@
   "note": "Honolulu: sea to the south and south-west, decided by the side of the coastline (a point on the south edge is only a starting guess)"
  },
  "us-ma-boston:downtown": {
-  "seeds": "42.3705,-71.0420;42.3660,-71.0420;42.3620,-71.0420;42.3580,-71.0420;42.3700,-71.0500",
-  "seaMode": "side",
-  "note": "Boston (wider cell): the harbour is the north-east, and the piers and wharves run out into it"
+  "seeds": "auto",
+  "seaMode": "auto",
+  "coastW": 7,
+  "note": "Boston (wider cell): the harbour is the north-east; the sea points are found from the coastline (open water well off every shore), the piers and wharves run out into it"
  }
 }

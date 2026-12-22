@@ -39,7 +39,33 @@ if (process.env.CLOSE_WEST) {
 let sea = new Uint8Array(mw * mh);
 const stack = [];
 // (several sea points may be given in the lat place, as  lat,lng;lat,lng  : a narrow island has water on both sides)
-const seeds = String(seaLat).includes(';') || String(seaLat).includes(',') ? String(seaLat).split(';').map((p) => p.split(',').map(Number)) : [[Number(seaLat), Number(seaLng)]];
+// (seaLat = 'auto': the sea points are found from the coastline itself. OpenStreetMap draws a coastline with the land on its left, so a point a little to the RIGHT of the line, every so often along it, is in the water. Any number of them, all over the picture, so a harbour of piers and inlets is flooded from every side and nothing depends on one lucky point.)
+function autoSeeds() {
+  const out = [], STEP = Number(process.env.SEED_STEP || 80), OFF = Number(process.env.SEED_OFF || 110), cl = Math.cos((((south + north) / 2) * Math.PI) / 180);
+  for (const w of ways) {
+    if (w.tags?.natural !== 'coastline' || w.synthetic || w.shoreproxy) continue;
+    let acc = STEP / 2;
+    for (let i = 0; i + 1 < w.geometry.length; i++) {
+      const a = w.geometry[i], b = w.geometry[i + 1], dx = (b.lon - a.lon) * cl * 111320, dy = (b.lat - a.lat) * 111320, len = Math.hypot(dx, dy); if (len < 1) continue;
+      for (; acc <= len; acc += STEP) {
+        const t = acc / len, mx = a.lon + (b.lon - a.lon) * t, my = a.lat + (b.lat - a.lat) * t;   // the right of the line's direction (east, north) is (dy, -dx)
+        const la = my + ((-dx / len) * OFF) / 111320, ln = mx + ((dy / len) * OFF) / (111320 * cl);
+        if (la > south && la < north && ln > west && ln < east) out.push([la, ln]);
+      }
+      acc -= len;
+    }
+  }
+  const side = sideSea(), mpp = (40075016.686 * cl) / WORLD * K, R = Math.max(2, Math.round(Number(process.env.SEED_CLEAR || 60) / mpp)), keep = [];
+  for (const [la, ln] of out) {
+    const sx = Math.round((wx(ln) - x0) / K), sy = Math.round((wy(la) - y0) / K); if (sx < 0 || sy < 0 || sx >= mw || sy >= mh) continue;
+    if (side && !side[sy * mw + sx]) continue;
+    let near = false; for (let yy = Math.max(0, sy - R); yy <= Math.min(mh - 1, sy + R) && !near; yy += 2) for (let xx = Math.max(0, sx - R); xx <= Math.min(mw - 1, sx + R); xx += 2) if (coast[yy * mw + xx] > 100) { near = true; break; }
+    if (!near) keep.push([la, ln]);
+  }
+  console.log('sea points found from the coastline:', out.length, 'in open water:', keep.length);
+  return keep;
+}
+const seeds = String(seaLat) === 'auto' ? autoSeeds() : String(seaLat).includes(';') || String(seaLat).includes(',') ? String(seaLat).split(';').map((p) => p.split(',').map(Number)) : [[Number(seaLat), Number(seaLng)]];
 for (const [la, ln] of seeds) {
   const sx = Math.round((wx(ln) - x0) / K), sy = Math.round((wy(la) - y0) / K);
   if (process.env.DEBUG_MASK) console.log('seed', la, ln, '->', sx, sy, 'of', mw, mh);
@@ -93,7 +119,12 @@ function sideSea() {
   return out;
 }
 const mode = process.env.SEA_MODE || 'flood';
-if (mode === 'side' || (mode === 'auto' && (share > Number(process.env.MAX_SEA || 0.8) || share < 0.003))) {
+// (sea points found from the coastline: the flood leaks through gaps in the line into the land, and the side method cuts wedges out of it at those same gaps; each is wrong in a different place, so the sea is only what BOTH agree on)
+if (String(seaLat) === 'auto') {
+  const alt = sideSea();
+  if (alt) { for (let i = 0; i < sea.length; i++) if (!alt[i]) sea[i] = 0; n = 0; for (const v of sea) n += v; share = n / sea.length; console.log('sea share where the flood and the side of the coastline agree', share.toFixed(2)); }
+}
+if (String(seaLat) !== 'auto' && (mode === 'side' || (mode === 'auto' && (share > Number(process.env.MAX_SEA || 0.8) || share < 0.003)))) {
   const alt = sideSea();
   // SEA_COLOUR=1 (used on a PAINTING): where the coastline has gaps the side method cuts wedges out of the city, so the sea is kept only where the painting itself shows water (blue), grown a little
   if (alt && process.env.SEA_COLOUR) {

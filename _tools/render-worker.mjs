@@ -89,13 +89,14 @@ function unpackHoods(j) {
   });
 }
 // the water seeds for a shore cell come from the coastline itself (SEA_MODE=auto: the side of the coastline decides when the flood from seeds fails), so a middle point is enough
-const seedsFor = (S, W, N, E) => `${((S + N) / 2).toFixed(5)},${((W + E) / 2).toFixed(5)}`;
+// (the sea points are found by atlas-shore.mjs itself from the coastline: 'auto' = points in open water well off every shore, on the sea side of the line, all along it; the flood from them and the side of the coastline must agree)
+const seedsFor = () => 'auto';
 
 /** One try at one cell. Returns { ok, fails, note }. */
 function tryCell(dir, h, attempt, notes, refs = {}) {
   const [S, W, N, E] = [h.south, h.west, h.north, h.east], style = h.style ?? 'imperial', P = (n) => path.join(BK, `${dir}-${n}`);
   for (const f of ['ai.png', 'final.png', 'guide.png', 'guide-shore.png', 'pier-guide.png', 'guide.png.coast.json', 'guide.png.piers.json', 'ai.png.coast.json']) fs.rmSync(P(f), { force: true });
-  const sEnv = { SEA_MODE: 'auto', MAX_SEA: '0.8' };
+  const sEnv = { SEA_MODE: 'auto', MAX_SEA: '0.8', COAST_W: '7' };
   let pk = false;
   for (let t = 0; t < 3 && !pk; t++) {
     const r = run(['_tools/build-world-pack.mjs', dir, String(S - 0.0025), String(W - 0.0025), String(N + 0.0025), String(E + 0.0025)]);
@@ -104,7 +105,7 @@ function tryCell(dir, h, attempt, notes, refs = {}) {
   }
   if (!pk) return { ok: false, fails: 99, note: 'no shapes' };
   if (!run(['_tools/atlas-paint.mjs', P('guide.png'), dir, String(S), String(W), String(N), String(E), '18']).ok) return { ok: false, fails: 99, note: 'no guide' };
-  const seeds = seedsFor(S, W, N, E);
+  const seeds = seedsFor();
   // a cell with no coastline in it keeps the plain guide (atlas-shore finds no coast and the cut is skipped)
   const hasCoast = (() => { try { return JSON.parse(fs.readFileSync(P('guide.png.coast.json'), 'utf8')).elements?.some((e) => e.tags?.natural === 'coastline' || e.tags?.natural === 'water' || e.tags?.waterway); } catch { return false; } })();
   let aiGuide = P('guide.png'), shore = false;
@@ -119,6 +120,11 @@ function tryCell(dir, h, attempt, notes, refs = {}) {
     if (fs.existsSync(P('guide.png.coast.json'))) fs.copyFileSync(P('guide.png.coast.json'), P('ai.png.coast.json'));
     if (!run(['_tools/atlas-shore.mjs', P('ai.png'), String(S), String(W), String(N), String(E), '18', seeds, '0', P('final.png')], { ...sEnv, SEA_COLOUR: '1' }).ok) return { ok: false, fails: 99, note: 'final cut failed' };
     run(['_tools/atlas-piers.mjs', 'unwater', P('final.png'), P('guide.png'), String(S), String(W), String(N), String(E)]);
+    try {   // piers and wharves that run past the edge of the cell are cut off: they sink into the water over the last 60 m before that edge
+      const pj = JSON.parse(fs.readFileSync(P('guide.png.piers.json'), 'utf8')), cut = new Set();
+      for (const e of pj.elements ?? []) if (e.tags?.man_made === 'pier') for (const g of e.geometry ?? []) { if (g.lat > N) cut.add('N'); if (g.lat < S) cut.add('S'); if (g.lon > E) cut.add('E'); if (g.lon < W) cut.add('W'); }
+      for (const edge of cut) run(['_tools/atlas-piers.mjs', 'sink', P('final.png'), P('guide.png'), String(S), String(W), String(N), String(E), edge, '60']);
+    } catch { /* (no pier list: nothing to sink) */ }
   } else fs.copyFileSync(P('ai.png'), P('final.png'));
   { const sh = run(['_tools/ship-shrink.mjs', P('final.png'), P('guide.png'), String(S), String(W), String(N), String(E), P('final-shrunk.png')]); if (sh.ok && fs.existsSync(P('final-shrunk.png'))) { fs.copyFileSync(P('final-shrunk.png'), P('final.png')); fs.rmSync(P('final-shrunk.png'), { force: true }); } }
   const refDirs = [path.join(ROOT, '_tools', 'style-refs'), path.join(ROOT, '_data', 'style-refs')], ref = refDirs.map((d) => path.join(d, `${style}.json`)).find((f) => fs.existsSync(f)) ?? path.join(refDirs[0], `${style}.json`), refArg = fs.existsSync(ref) ? ref : (refDirs.map((d) => path.join(d, '_sd-v7.json')).find((f) => fs.existsSync(f)) ?? path.join(refDirs[0], '_sd-v7.json'));
