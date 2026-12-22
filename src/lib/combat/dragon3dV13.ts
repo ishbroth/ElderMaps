@@ -12,8 +12,6 @@ export const REST3: Pose3 = { yaw: 0, pitch: 0.15, roll: 0, flap: -0.85, flap2: 
 const BASE_PITCH = 0.14;
 /** The front legs are cut away: whatever hangs below this height, in front of the hind legs, is dropped. */
 const FRONT_LEG_TOP = -0.275;
-/** How far (radians) the first part of each arm is bent down from the chest. */
-const ARM_DROP = 0.6;
 const SH = { x: 0.07, y: -0.1, z: 0.23 };          // the shoulder: where the arm leaves the chest
 const NECK = { y: -0.13, z: 0.2 };                 // the neck turns here (the base of the neck)
 const HEAD = { z: 0.3, y: -0.128 };                  // the jaw hinge
@@ -68,6 +66,27 @@ export async function loadDragon3(): Promise<void> {
       g.deleteAttribute('normal'); for (const nm of Object.keys(g.attributes)) if (!['position', 'uv'].includes(nm)) g.deleteAttribute(nm);
       g.rotateX(BASE_PITCH);
       let g2 = mergeVertices(g, 1e-5);
+      {   // the stumps where the front arms were are pressed flat against the body (never the wings), and the hind legs and thighs are smoothed (their angular knees and thighs); seams in the picture are welded for this, so nothing tears apart
+        const P = g2.attributes.position, I = g2.index ? (g2.index.array as ArrayLike<number>) : null;
+        if (I) {
+          const key = (v: number): string => Math.round(P.getX(v) * 1e4) + ',' + Math.round(P.getY(v) * 1e4) + ',' + Math.round(P.getZ(v) * 1e4), gid = new Map<string, number>(), grp = new Int32Array(P.count), gx: number[] = [], gy: number[] = [], gz: number[] = [], members: number[][] = [];
+          for (let v = 0; v < P.count; v++) { const k = key(v); let g = gid.get(k); if (g === undefined) { g = gx.length; gid.set(k, g); gx.push(P.getX(v)); gy.push(P.getY(v)); gz.push(P.getZ(v)); members.push([]); } grp[v] = g; members[g].push(v); }
+          const nb: Set<number>[] = gx.map(() => new Set<number>());
+          for (let t = 0; t < I.length; t += 3) for (let k = 0; k < 3; k++) { const a = grp[I[t + k]], b = grp[I[t + (k + 1) % 3]]; if (a !== b) { nb[a].add(b); nb[b].add(a); } }
+          const mode = new Uint8Array(gx.length);   // 1: flatten the stump, 2: smooth
+          for (let g = 0; g < gx.length; g++) {
+            const x = gx[g], y = gy[g], z = gz[g], w = weightsOf(x, y, z);
+            if (w[0] < 0.01 && w[5] < 0.01 && z > 0.05 && z < 0.4 && y > -0.3 && y < -0.1 && Math.abs(x) > 0.09) { gx[g] = Math.sign(x) * 0.09; }
+            if (z > -0.2 && z < 0.04 && y < -0.2 && Math.abs(x) < 0.18 && w[0] < 0.01) mode[g] = 2;
+          }
+          for (let it = 0; it < 6; it++) {
+            const nx = gx.slice(), ny = gy.slice(), nz = gz.slice();
+            for (let g = 0; g < gx.length; g++) if (mode[g] === 2 && nb[g].size) { let sx = 0, sy = 0, sz = 0; for (const u of nb[g]) { sx += gx[u]; sy += gy[u]; sz += gz[u]; } const n = nb[g].size; nx[g] = gx[g] + (sx / n - gx[g]) * 0.5; ny[g] = gy[g] + (sy / n - gy[g]) * 0.5; nz[g] = gz[g] + (sz / n - gz[g]) * 0.5; }
+            for (let g = 0; g < gx.length; g++) { gx[g] = nx[g]; gy[g] = ny[g]; gz[g] = nz[g]; }
+          }
+          for (let g = 0; g < gx.length; g++) for (const v of members[g]) P.setXYZ(v, gx[g], gy[g], gz[g]);
+        }
+      }
       g2.computeVertexNormals(); g2 = g2.toNonIndexed();
       { // the front legs are cut away completely: every triangle whose middle lies in the front legs' place (in front of the hind legs, under the chest) is dropped
         const a0 = g2.attributes.position, u0 = g2.attributes.uv, n0 = g2.attributes.normal, kp: number[] = [], ku: number[] = [], kn: number[] = [];
@@ -142,13 +161,13 @@ export async function loadDragon3(): Promise<void> {
 /** The game's flap number (about -1.8 for the lowest downstroke to -0.3 for the highest upstroke; -0.85 is the outstretched glide) as the angle the whole wing is turned from the model's raised rest, kept in a real range:
  *  the downstroke ends a little below level, the upstroke stops well short of the back. */
 /** The model's wings stand about 45 degrees above level when it is made; this turns each whole wing about the shoulder: the glide is a little above level, the downstroke below it, the upstroke high. */
-export const wingAngle = (flap: number): number => Math.max(-1.2, Math.min(0.05, -0.55 + (flap + 0.85) * 0.74));
+export const wingAngle = (flap: number): number => Math.max(-1.25, Math.min(0.1, -0.62 + (flap + 0.85) * 0.74));
 
 /** Bends the rest pose into the pose. */
 export function poseDragon3(q: Pose3, time: number): void {
   const p = parts; if (!p) return;
   const a1 = wingAngle(q.flap);   // (the whole wing turns by this one angle from the shoulder: there is no second beat at the elbow)
-  const glide = -0.55, stroke = a1 - glide;                       // (how far from the glide the wing is: the down and up strokes)
+  const glide = -0.62, stroke = a1 - glide;                       // (how far from the glide the wing is: the down and up strokes)
   const tuck = Math.max(0, Math.min(1, q.legs));
   const facing = Math.cos(q.yaw) ** 2;                    // (1 facing the viewer, 0 side-on)
   const nkEff = (q.neck || 0) < 0 ? (q.neck || 0) * (1 - 0.8 * facing) : (q.neck || 0) * (1 - 0.45 * facing);   // (facing you, the head stays level so the snout does not rise over the eyes: the mouth opens instead)
@@ -163,21 +182,10 @@ export function poseDragon3(q: Pose3, time: number): void {
       const side = x >= 0 ? 1 : -1;
       // -- the wings: the whole wing turned about the shoulder (tip up for a positive angle), the outer wing turned further by the beat it lags; the tip comes forward on the downstroke and goes back on the upstroke
       if (wing > 0.001) {
-        { const ax = Math.abs(x); x = side * (SH.x + (ax - SH.x) * (1 + (stretch - 1) * wing)); y -= drop * wing; }
-        if (facing > 0.01) {   // (facing you the wing is turned about its own arm, from the shoulder to the tip, until the membrane faces the viewer: held up like an angel's)
-          const PHI = side * Number(((globalThis as unknown as { __d3flags?: Record<string, string> }).__d3flags ?? {}).phi ?? -1.1) * facing * wing, ux = side * 0.4, uy = 0.48, uz = 0.12, ul = Math.hypot(ux, uy, uz), ax_ = ux / ul, ay_ = uy / ul, az_ = uz / ul;
-          const vx = x - side * SH.x, vy = y - SH.y, vz = z - SH.z, cp = Math.cos(PHI), sp = Math.sin(PHI), dt = ax_ * vx + ay_ * vy + az_ * vz;
-          const cx = ay_ * vz - az_ * vy, cy = az_ * vx - ax_ * vz, cz = ax_ * vy - ay_ * vx;
-          x = side * SH.x + vx * cp + cx * sp + ax_ * dt * (1 - cp); y = SH.y + vy * cp + cy * sp + ay_ * dt * (1 - cp); z = SH.z + vz * cp + cz * sp + az_ * dt * (1 - cp);
-        }
-        {   // the first part of the arm (from the side of the chest to the joint where the wing begins) hangs lower, like an upper arm, instead of standing up and back; the wing beats at that joint
-          const D = ARM_DROP + 0.2 * facing, axo = Math.abs(orig[i * 3]);
-          const t1 = -side * D * wing * sm(0.06, 0.17, axo), c1 = Math.cos(t1), s1 = Math.sin(t1);
-          let ex = x - side * SH.x, ey = y - SH.y; [ex, ey] = [ex * c1 - ey * s1, ex * s1 + ey * c1]; x = side * SH.x + ex; y = SH.y + ey;
-          const jx = side * (SH.x + 0.1 * Math.cos(D) + 0.12 * Math.sin(D)), jy = SH.y - drop - 0.1 * Math.sin(D) + 0.12 * Math.cos(D);   // (the joint, where the bend has put it)
-          const th = side * (a1 - droop + D * 0.9) * wing * sm(0.1, 0.17, axo), c = Math.cos(th), s = Math.sin(th);   // (the outer wing beats about the joint; it is also turned back up by the drop of the arm, so its own angle stays what it was)
-          let dx = x - jx, dy = y - jy; [dx, dy] = [dx * c - dy * s, dx * s + dy * c]; x = jx + dx; y = jy + dy;
-        }
+        const th = side * (a1 * wing - droop * wing);   // (the whole wing swings as one piece from the shoulder, exactly as the fifth dragon's did)
+        let dx = x - side * SH.x, dy = y - (SH.y - drop); const c = Math.cos(th), s = Math.sin(th);
+        [dx, dy] = [dx * c - dy * s, dx * s + dy * c];
+        x = side * SH.x + dx; y = SH.y - drop + dy;
         z -= 0.22 * stroke * wing * Math.min(1, Math.abs(x - side * SH.x) / 0.3);
       }
       // -- the tail: it swings about its base, more toward the tip; a wave runs down it
