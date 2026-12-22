@@ -143,7 +143,6 @@ export class FolkLayer {
     drawn.sort((a, b) => a.y - b.y);
     for (const { w, x, y, vis } of drawn) {
       g.globalAlpha = fade * vis;   // (behind a building's body a person fades out, and comes back out of the other side)
-      const cyc = ((w.dist / 0.85 + w.phase) % 4 + 4) % 4;   // (one step of the stride for every 0.85 m walked)
       const pose: Pose = w.mode === 'work' ? 'work' : 'stand';   // (they glide: the legs are not moved, the whole figure is)
       const im = sprite(w.kind, pose); if (!im) continue;
       const wpx = hpx * (im.naturalWidth / im.naturalHeight), bob = w.mode === 'walk' ? (0.5 + 0.5 * Math.sin(w.dist * 1.1 + w.phase * 2)) * hpx * 0.014 : 0, sway = w.mode === 'walk' ? Math.sin(w.dist * 0.55 + w.phase) * 0.018 : 0;
