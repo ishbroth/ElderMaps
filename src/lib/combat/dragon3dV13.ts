@@ -10,7 +10,7 @@ export const REST3: Pose3 = { yaw: 0, pitch: 0.15, roll: 0, flap: -0.85, flap2: 
 // ---- where the joints are (read from plots of the model: _tools/glb-plot.mjs) ----
 /** The model stands upright: its points are turned forward about the middle by this much (radians) so that it flies level. */
 const BASE_PITCH = 0.14;
-const SH = { x: 0.1, y: -0.13, z: 0.18 };          // the shoulder: where the arm leaves the chest
+const SH = { x: 0.07, y: -0.1, z: 0.23 };          // the shoulder: where the arm leaves the chest
 const NECK = { y: -0.13, z: 0.2 };                 // the neck turns here (the base of the neck)
 const HEAD = { z: 0.3, y: -0.128 };                  // the jaw hinge
 const TAILBASE = { z: -0.15, y: -0.2 };            // where the tail leaves the body
@@ -28,7 +28,7 @@ export const dragon3Failed = (): boolean => failed;
 function weightsOf(x: number, y: number, z: number): number[] {
   const ax = Math.abs(x);
   const leg = (1 - sm(0.12, 0.16, ax)) * sm(-0.285, -0.325, y) * sm(-0.3, -0.22, z) * (1 - sm(0.28, 0.34, z));
-  const wing = (1 - leg) * sm(0.09, 0.14, ax) * sm(-0.19, -0.15, y);
+  const wing = (1 - leg) * sm(0.05, 0.1, ax) * sm(-0.2, -0.14, y) * (1 - sm(0.3, 0.35, z));
   const neck = (1 - leg) * (1 - wing) * sm(0.17, 0.27, z);
   const tail = (1 - leg) * (1 - wing) * sm(-0.1, -0.18, z);
   const jaw = sm(mouthY(z) + 0.004, mouthY(z) - 0.004, y) * (1 - sm(mouthY(z) - 0.05, mouthY(z) - 0.066, y)) * sm(HEAD.z + 0.03, HEAD.z + 0.07, z);
@@ -181,13 +181,13 @@ export function poseDragon3(q: Pose3, time: number): void {
       }
       // -- the legs: they hang from the hip and swing a little with the body; with the tuck they fold up under the belly: the thigh comes back and up, the shin folds forward at the knee, the foot curls
       if (hip > 0.001) {
-        const swing = 0.35 * q.thrust + 0.4 * q.pitch - 0.25 * stroke + 0.05 * Math.sin(time * 3 + side);
-        let dy = y - HIP.y, dz = z - HIP.z;
-        if (knee > 0.001) { const ky = KNEE.y - HIP.y, sy = dy - ky, sz = dz, tk = (0.25 + 1.7 * tuck) * knee; dy = ky + sy * Math.cos(tk) - sz * Math.sin(tk); dz = sy * Math.sin(tk) + sz * Math.cos(tk); }
-        if (ank > 0.001) { const ay = ANKLE.y - HIP.y, sy = dy - ay, sz = dz, ta = -(0.15 + 0.55 * tuck) * ank; dy = ay + sy * Math.cos(ta) - sz * Math.sin(ta); dz = sy * Math.sin(ta) + sz * Math.cos(ta); }
-        const th = -swing * 0.5 + 0.4 * tuck;   // (positive: the foot goes back and up)
+        const swing = 0.35 * q.thrust + 0.4 * q.pitch - 0.25 * stroke + 0.05 * Math.sin(time * 3 + side), hipZ = orig[i * 3 + 2] > 0.05 ? 0.2 : HIP.z;
+        let dy = y - HIP.y, dz = z - hipZ;
+        if (knee > 0.001) { const ky = KNEE.y - HIP.y, sy = dy - ky, sz = dz, tk = (0.2 + 0.9 * tuck) * knee; dy = ky + sy * Math.cos(tk) - sz * Math.sin(tk); dz = sy * Math.sin(tk) + sz * Math.cos(tk); }
+        if (ank > 0.001) { const ay = ANKLE.y - HIP.y, sy = dy - ay, sz = dz, ta = -(0.1 + 0.3 * tuck) * ank; dy = ay + sy * Math.cos(ta) - sz * Math.sin(ta); dz = sy * Math.sin(ta) + sz * Math.cos(ta); }
+        const th = -swing * 0.4 + 0.25 * tuck;   // (positive: the foot goes back and up)
         const ny = dy * Math.cos(th) - dz * Math.sin(th) * -1, nz = dz * Math.cos(th) + dy * Math.sin(th);
-        y = HIP.y + ny; z = HIP.z + nz; x += side * 0.01 * hip * Math.sin(time * 2.6 + side * 1.1) + side * 0.018 * tuck * hip;
+        y = HIP.y + ny; z = hipZ + nz; x += side * 0.01 * hip * Math.sin(time * 2.6 + side * 1.1) + side * 0.018 * tuck * hip;
       }
       // -- the body heaves a little with each beat
       y += 0.015 * stroke * (1 - wing) * sm(-0.3, 0.2, z) * (1 - hip);
@@ -204,9 +204,9 @@ export function renderDragon3(): HTMLCanvasElement | null { if (!parts) return n
 export function mouthDragon3(): [number, number] {
   const p = parts; if (!p) return [0.5, 0.5];
   let best: [number, number, number] | null = null, bz = -1e9;
-  for (const { m } of p.meshes) { const pa = m.geometry.attributes.position; for (let i = 0; i < pa.count; i += 2) { const z = pa.getZ(i); if (z > bz && Math.abs(pa.getX(i)) < 0.06 && pa.getY(i) > -0.1) { bz = z; } } }
+  for (const { m } of p.meshes) { const pa = m.geometry.attributes.position; for (let i = 0; i < pa.count; i += 2) { const z = pa.getZ(i); if (z > bz && Math.abs(pa.getX(i)) < 0.06 && pa.getY(i) > -0.5) { bz = z; } } }
   let lowY = 9;
-  for (const { m } of p.meshes) { const pa = m.geometry.attributes.position; for (let i = 0; i < pa.count; i += 2) { const z = pa.getZ(i), y = pa.getY(i); if (z > bz - 0.05 && z < bz + 0.001 && Math.abs(pa.getX(i)) < 0.05 && y > -0.1 && y < lowY) { lowY = y; best = [pa.getX(i), y, z]; } } }
+  for (const { m } of p.meshes) { const pa = m.geometry.attributes.position; for (let i = 0; i < pa.count; i += 2) { const z = pa.getZ(i), y = pa.getY(i); if (z > bz - 0.05 && z < bz + 0.001 && Math.abs(pa.getX(i)) < 0.05 && y > -0.5 && y < lowY) { lowY = y; best = [pa.getX(i), y, z]; } } }
   if (!best) return [0.5, 0.5];
   const v = new p.T.Vector3(best[0], best[1], best[2]); p.root.updateMatrixWorld(true); p.model.updateMatrixWorld(true);
   const w = p.model.localToWorld(v); w.project(p.camera);
