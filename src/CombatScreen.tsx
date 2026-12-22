@@ -328,7 +328,7 @@ export default function CombatScreen({ enchants, held = '', title, imageUrl, pla
             </div>
           )}
           {fleeAsk && !g.downed && (
-            <div className="em-combat-over em-combat-ask" role="alertdialog" aria-label="Flee?"><h2>FLEE, ARE YOU SURE?</h2><p>Your Guildkin may mock your cowardice.</p>
+            <div className="em-combat-over em-combat-ask" role="alertdialog" aria-label="Flee?"><h2>FLEE, ARE YOU SURE?</h2><p>Your guildkin may mock your cowardice.</p>
               <button type="button" className="em-btn" onClick={flee}>YES, FLEE</button>
               <button type="button" className="em-btn em-btn-ghost" onClick={stay}>RETURN TO BATTLE</button></div>
           )}
