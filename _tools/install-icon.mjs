@@ -8,7 +8,7 @@ const flat = (img) => img.flatten({ background: '#1a1210' }).removeAlpha();
 // the full picture, square
 const full = await sharp(src).resize(1024, 1024, { fit: 'cover' }).png().toBuffer();
 // the arrow close up for the tiny sizes: the arrow lies about x 270..755, y 250..785 in the 1024 picture
-const crop = await sharp(full).extract({ left: 232, top: 232, width: 560, height: 560 }).png().toBuffer();
+const crop = await sharp(full).extract({ left: 170, top: 190, width: 690, height: 690 }).png().toBuffer();
 
 await flat(sharp(full)).toFile('ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png');
 await flat(sharp(full).resize(512, 512)).png().toFile('public/icon-512.png');
