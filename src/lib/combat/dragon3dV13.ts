@@ -172,7 +172,7 @@ export function poseDragon3(q: Pose3, time: number): void {
   const facing = Math.cos(q.yaw) ** 2;                    // (1 facing the viewer, 0 side-on)
   const nkEff = (q.neck || 0) < 0 ? (q.neck || 0) * (1 - 0.8 * facing) : (q.neck || 0) * (1 - 0.45 * facing);   // (facing you, the head stays level so the snout does not rise over the eyes: the mouth opens instead)
   const droop = 0;   // (facing you the arm of each wing, from the shoulder to the bend, sits lower: a '/-' and not a '/')
-  const drop = 0, stretch = 1;   // (facing you: the shoulder and the whole wing sit lower on the chest, and the wings reach further out, as the swept-back wing is seen end-on)
+  const drop = 0;   // (facing you: the shoulder and the whole wing sit lower on the chest, and the wings reach further out, as the swept-back wing is seen end-on)
   for (const { m, orig, w } of p.meshes) {
     if (m.userData.mouth) m.visible = q.jaw > 0.2;   // (the black hollow and the tongue show only when the mouth is open)
     const pa = m.geometry.attributes.position;
