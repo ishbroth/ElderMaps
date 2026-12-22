@@ -19,8 +19,9 @@ const sm = (a: number, b: number, v: number): number => { const t = Math.min(1, 
 const mouthY = (z: number): number => 0.06 - 0.1 * (z - 0.34);   // (the line of the mouth along the head, seen from the side: its tip at z 0.5)
 interface Parts { T: THREE; renderer: import('three').WebGLRenderer; scene: import('three').Scene; camera: import('three').PerspectiveCamera; root: import('three').Group; model: import('three').Object3D; base: number; meshes: { m: import('three').Mesh; orig: Float32Array; w: Float32Array }[]; SIZE: number }
 let parts: Parts | null = null, loading = false, failed = false;
-/** Everything below this height (about the ankle), under the legs, is the model's own foot: it is replaced. */
-const FOOT_TOP = -0.298;
+/** The inner (big) toe of each foot: below this height and between the middle line and this distance from it. */
+const INNER_TOE_TOP = -0.335, INNER_TOE_EDGE = 0.056, FOOT_LOW = -0.335;
+const clawSpots: number[][] = [];
 const EYE = { x: 0.047, y: 0.081, z: 0.433, r: 0.0066 };
 let eyeMats: import('three').MeshBasicMaterial[] = [];
 let skin: { mat: import('three').MeshStandardMaterial; base: HTMLCanvasElement } | null = null, skinElement = '';
@@ -69,14 +70,27 @@ export async function loadDragon3(): Promise<void> {
       g.rotateX(BASE_PITCH);
       let g2 = mergeVertices(g, 1e-5);
       g2.computeVertexNormals(); g2 = g2.toNonIndexed();
-      { // the feet below the ankle are dropped (new ones are built below)
+      { // the big toe on the inside of each foot is dropped
         const a0 = g2.attributes.position, u0 = g2.attributes.uv, n0 = g2.attributes.normal, kp: number[] = [], ku: number[] = [], kn: number[] = [];
         for (let t = 0; t < a0.count; t += 3) {
           let cx = 0, cy = 0, cz = 0; for (let k = 0; k < 3; k++) { cx += a0.getX(t + k) / 3; cy += a0.getY(t + k) / 3; cz += a0.getZ(t + k) / 3; }
-          if (cy < FOOT_TOP && Math.abs(cx) > 0.015 && cz > -0.2 && cz < 0.1) continue;
+          const ax = Math.abs(cx);
+          if (cy < INNER_TOE_TOP && ax > 0.015 && ax < INNER_TOE_EDGE && cz > -0.2 && cz < 0.1) continue;
           for (let k = 0; k < 3; k++) { kp.push(a0.getX(t + k), a0.getY(t + k), a0.getZ(t + k)); if (u0) ku.push(u0.getX(t + k), u0.getY(t + k)); if (n0) kn.push(n0.getX(t + k), n0.getY(t + k), n0.getZ(t + k)); }
         }
         const ng = new T.BufferGeometry(); ng.setAttribute('position', new T.Float32BufferAttribute(kp, 3)); if (u0) ng.setAttribute('uv', new T.Float32BufferAttribute(ku, 2)); if (n0) ng.setAttribute('normal', new T.Float32BufferAttribute(kn, 3)); g2 = ng;
+      }
+      { // the tips of the toes that are left (the lowest, foremost points of each third of the foot): a small dark claw is set on each
+        const pp = g2.attributes.position;
+        for (const sd of [-1, 1]) {
+          const idx: number[] = []; let x0 = 9, x1 = -9;
+          for (let v = 0; v < pp.count; v++) { const x = pp.getX(v) * sd; if (x > INNER_TOE_EDGE && pp.getY(v) < FOOT_LOW && pp.getZ(v) > -0.2 && pp.getZ(v) < 0.1) { idx.push(v); x0 = Math.min(x0, x); x1 = Math.max(x1, x); } }
+          for (let b = 0; b < 3; b++) {
+            let best = -1, bs = -1e9;
+            for (const v of idx) { const bin = Math.min(2, Math.floor(((pp.getX(v) * sd - x0) / Math.max(1e-6, x1 - x0)) * 3)); if (bin !== b) continue; const sc = -pp.getY(v) + 0.7 * pp.getZ(v); if (sc > bs) { bs = sc; best = v; } }
+            if (best >= 0) clawSpots.push([pp.getX(best), pp.getY(best), pp.getZ(best)]);
+          }
+        }
       }
       m.geometry = g2;   // (not indexed: each triangle is its own, so the jaw can be cut along the mouth line without stretching any skin)
       const mat = m.material as import('three').MeshStandardMaterial; mat.side = T.DoubleSide; mat.metalness = 0.06; mat.roughness = 0.72; mat.emissive = new T.Color(0x24242a); mat.emissiveIntensity = 1; mat.color = new T.Color(0xeeeef2);   // (a faint glow of its own, so the shaded wings are never pure black)
@@ -156,30 +170,19 @@ export async function loadDragon3(): Promise<void> {
         meshes.push({ m: em, orig: eo, w: ew });
       }
     }
-    { // the feet: a heel, and three toes that taper to a point, each with a medium dark claw (no big toe on the inside)
-      const V = (x: number, y: number, z: number) => new T.Vector3(x, y, z);
-      const skinG: import('three').BufferGeometry[] = [], clawG: import('three').BufferGeometry[] = [];
-      const bare = (geo: import('three').BufferGeometry): import('three').BufferGeometry => { geo.deleteAttribute('normal'); geo.deleteAttribute('uv'); return geo.index ? geo.toNonIndexed() : geo; };
-      const limb = (a: import('three').Vector3, b: import('three').Vector3, r0: number, r1: number, claw: boolean): void => { const d = b.clone().sub(a), len = d.length(); const c = new T.CylinderGeometry(r1, r0, len, 8, 1, claw); c.applyQuaternion(new T.Quaternion().setFromUnitVectors(V(0, 1, 0), d.clone().normalize())); const mid = a.clone().add(b).multiplyScalar(0.5); c.translate(mid.x, mid.y, mid.z); (claw ? clawG : skinG).push(bare(c)); };
-      const ball = (p: import('three').Vector3, r: number, sx: number, sy: number, sz: number): void => { const e = new T.SphereGeometry(r, 10, 8); e.scale(sx, sy, sz); e.translate(p.x, p.y, p.z); skinG.push(bare(e)); };
-      for (const sd of [-1, 1]) {
-        const X = sd * 0.072, Y = -0.292, Z = -0.064;
-        ball(V(X, Y - 0.006, Z), 0.0135, 1.05, 0.9, 1.1);   // the heel, where the shin ends
-        for (const o of [-1, 0, 1]) {   // three toes, spread a little (the middle one longest)
-          const long = o === 0 ? 1 : 0.88, p0 = V(X + o * 0.005, Y - 0.012, Z), p1 = V(X + o * 0.02, Y - 0.036, Z + 0.04 * long), p2 = V(X + o * 0.032, Y - 0.058, Z + 0.082 * long);
-          const dir = p2.clone().sub(p1).normalize(), tip = p2.clone().add(dir.clone().multiplyScalar(0.015));
-          limb(p0, p1, 0.0118, 0.0092, false); ball(p1, 0.0092, 1, 1, 1); limb(p1, p2, 0.0092, 0.005, false);   // (tapering)
-          limb(p2, tip.add(V(0, -0.005, 0)), 0.0054, 0.0004, true);   // the claw, medium, dark
-        }
-      }
-      for (const [list, color, rough] of [[skinG, 0x213a37, 0.86], [clawG, 0x2b241d, 0.55]] as [import('three').BufferGeometry[], number, number][]) {
-        const mg0 = mergeGeometries(list, false); if (!mg0) continue; const mg = mergeVertices(mg0, 1e-4); mg.computeVertexNormals();
-        const fm = new T.Mesh(mg, new T.MeshStandardMaterial({ color, roughness: rough, metalness: 0.04 })); fm.frustumCulled = false; gltf.scene.add(fm);
+    { // small dark claws on the toes (not white): a short horn-coloured cone at the tip of each, pointing on down and forward
+      const cl: import('three').BufferGeometry[] = [];
+      for (const [x, y, z] of clawSpots) { const c = new T.ConeGeometry(0.0046, 0.015, 8, 1); c.translate(0, -0.0075, 0); c.rotateX(-Math.PI / 2 + 0.55); c.translate(x, y + 0.009, z - 0.004); c.deleteAttribute('uv'); cl.push(c.index ? c.toNonIndexed() : c); }
+      const mg0 = cl.length ? mergeGeometries(cl, false) : null;
+      if (mg0) {
+        const mg = mergeVertices(mg0, 1e-4); mg.computeVertexNormals();
+        const fm = new T.Mesh(mg, new T.MeshStandardMaterial({ color: 0x3a3128, roughness: 0.55, metalness: 0.04 })); fm.frustumCulled = false; gltf.scene.add(fm);
         const fp = mg.attributes.position, fo = Float32Array.from(fp.array as ArrayLike<number>), fw = new Float32Array(fp.count * 8);
         for (let i = 0; i < fp.count; i++) { const wv = weightsOf(fo[i * 3], fo[i * 3 + 1], fo[i * 3 + 2]); for (let k = 0; k < 8; k++) fw[i * 8 + k] = wv[k]; }
         meshes.push({ m: fm, orig: fo, w: fw });
       }
     }
+    clawSpots.length = 0;
     const box = new T.Box3().setFromObject(gltf.scene), sz = box.getSize(new T.Vector3());
     const base = 2.2 / Math.max(sz.x, sz.y, sz.z); root.scale.setScalar(base); root.add(gltf.scene);
     parts = { T, renderer, scene, camera, root, model: gltf.scene, base, meshes, SIZE };
