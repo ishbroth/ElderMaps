@@ -107,30 +107,64 @@ export async function loadDragon3(): Promise<void> {
             { const id = tg.getImageData(0, 0, tw, tw), d = id.data; for (let k = 0; k < d.length; k += 4) { const r = d[k], gg = d[k + 1], b = d[k + 2], l = (r + gg + b) / 3, sat = Math.max(r, gg, b) - Math.min(r, gg, b); const pale = Math.max(0, Math.min(1, (l - 175) / 40)) * Math.max(0, 1 - sat / 60); if (pale > 0) { d[k] = r + (l * 0.62 - r) * pale; d[k + 1] = gg + (l * 0.52 - gg) * pale; d[k + 2] = b + (l * 0.4 - b) * pale; } } tg.putImageData(id, 0, 0); }
             tg.globalCompositeOperation = 'lighten'; tg.fillStyle = '#26262a'; tg.fillRect(0, 0, tw, tw);   // (nothing blacker than a dark charcoal: the membranes were pits of black)
             tg.globalCompositeOperation = 'soft-light'; tg.fillStyle = 'rgba(88,84,86,0.25)'; tg.fillRect(0, 0, tw, tw); tg.globalCompositeOperation = 'source-over';
-            { // scales: every scale drawn singly, in staggered rows, each with its own tint, a lighter crown and a dark lower rim (the wings' copper membrane, which has none, is left)
-              const id2 = tg.getImageData(0, 0, tw, tw), d2 = id2.data, cw = (20 * tw) / 2048, ch = (14 * tw) / 2048;
-              const hash = (a: number, b: number): number => { const x = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return x - Math.floor(x); };
-              const ell = (x: number, y: number, rx: number, ry: number): void => { tg.beginPath(); tg.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); tg.fill(); };
-              for (let row = 0; row * ch < tw + ch; row++) for (let col = -1; col * cw < tw + cw; col++) {
-                const cx = col * cw + (row % 2 ? cw / 2 : 0), cy = row * ch, px = Math.max(0, Math.min(tw - 1, Math.round(cx))), py = Math.max(0, Math.min(tw - 1, Math.round(cy))), o = (py * tw + px) * 4;
-                const r = d2[o], g = d2[o + 1], b = d2[o + 2];
-                if (r > g * 1.12 && r > b * 1.25) continue;
-                const h = hash(row, col);
-                tg.fillStyle = 'rgba(0,0,0,0.34)'; ell(cx + 0.8, cy + 2.6, cw * 0.56, ch * 0.7);   // (the dark lower rim: the next row of scales overlaps it)
-                tg.fillStyle = h > 0.5 ? `rgba(40,150,125,${(0.03 + 0.06 * h).toFixed(3)})` : `rgba(0,25,20,${(0.05 + 0.1 * (1 - h)).toFixed(3)})`; ell(cx, cy, cw * 0.5, ch * 0.62);   // (its own tint)
-                tg.fillStyle = 'rgba(255,255,255,0.075)'; ell(cx - 1, cy - 2.4, cw * 0.3, ch * 0.26);   // (the lighter crown)
+            { // per vertex: how fine the scales are (1 on the body and the arms, up to 3.4 on the face: they shrink gradually up the neck), and whether the point is the wings' smooth membrane (copper in the picture)
+              const id2 = tg.getImageData(0, 0, tw, tw), d2 = id2.data, gp2 = g2.attributes.position, gu2 = g2.attributes.uv, nv2 = gp2.count, kArr = new Float32Array(nv2), memArr = new Float32Array(nv2);
+              const isSkin = (px: number, py: number): boolean => { const o = (Math.max(0, Math.min(tw - 1, py)) * tw + Math.max(0, Math.min(tw - 1, px))) * 4, r = d2[o], g = d2[o + 1], b = d2[o + 2]; return !(r > g * 1.12 && r > b * 1.25); };
+              for (let v = 0; v < nv2; v++) {
+                const wv = weightsOf(gp2.getX(v), gp2.getY(v), gp2.getZ(v));
+                kArr[v] = 1 + 2.4 * sm(0.2, 0.4, gp2.getZ(v)) * (1 - Math.min(1, wv[0] * 3));
+                if (gu2) memArr[v] = isSkin(Math.round(gu2.getX(v) * (tw - 1)), Math.round(gu2.getY(v) * (tw - 1))) ? 0 : 1;
               }
+              g2.setAttribute('scaleK', new T.Float32BufferAttribute(kArr, 1)); g2.setAttribute('membrane', new T.Float32BufferAttribute(memArr, 1));
+              // the scale factor laid out over the picture (a small map of it), to size each scale drawn
+              const KM = 512, km = new Float32Array(KM * KM).fill(1);
+              if (gu2) for (let t = 0; t + 2 < nv2; t += 3) {
+                const ux = [0, 1, 2].map((q) => gu2.getX(t + q) * (KM - 1)), uy = [0, 1, 2].map((q) => gu2.getY(t + q) * (KM - 1)), kk = [kArr[t], kArr[t + 1], kArr[t + 2]];
+                const x0 = Math.max(0, Math.floor(Math.min(...ux))), x1 = Math.min(KM - 1, Math.ceil(Math.max(...ux))), y0 = Math.max(0, Math.floor(Math.min(...uy))), y1 = Math.min(KM - 1, Math.ceil(Math.max(...uy)));
+                const den = (uy[1] - uy[2]) * (ux[0] - ux[2]) + (ux[2] - ux[1]) * (uy[0] - uy[2]); if (Math.abs(den) < 1e-9) continue;
+                for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+                  const l0 = ((uy[1] - uy[2]) * (x - ux[2]) + (ux[2] - ux[1]) * (y - uy[2])) / den, l1 = ((uy[2] - uy[0]) * (x - ux[2]) + (ux[0] - ux[2]) * (y - uy[2])) / den, l2 = 1 - l0 - l1;
+                  if (l0 >= -0.05 && l1 >= -0.05 && l2 >= -0.05) km[y * KM + x] = l0 * kk[0] + l1 * kk[1] + l2 * kk[2];
+                }
+              }
+              const hash = (a: number, b: number, c: number): number => { const x = Math.sin(a * 127.1 + b * 311.7 + c * 74.7) * 43758.5453; return x - Math.floor(x); };
+              const ell = (x: number, y: number, rx: number, ry: number): void => { tg.beginPath(); tg.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); tg.fill(); };
+              // three sizes of scale are laid over the skin; each shows only where the scale factor is near its own, so the scales grow finer by degrees
+              for (let pass = 0; pass < 3; pass++) {
+                const cw = ((20 * tw) / 2048) / (pass + 1), ch = ((14 * tw) / 2048) / (pass + 1);
+                for (let row = 0; row * ch < tw + ch; row++) for (let col = -1; col * cw < tw + cw; col++) {
+                  const cx = col * cw + (row % 2 ? cw / 2 : 0), cy = row * ch, px = Math.max(0, Math.min(tw - 1, Math.round(cx))), py = Math.max(0, Math.min(tw - 1, Math.round(cy)));
+                  const k = Math.min(3, km[Math.min(KM - 1, Math.round((cy / tw) * (KM - 1))) * KM + Math.min(KM - 1, Math.round((cx / tw) * (KM - 1)))]), wgt = Math.max(0, 1 - Math.abs(k - (pass + 1)));
+                  if (wgt < 0.05 || !isSkin(px, py)) continue;
+                  const h = hash(row, col, pass);
+                  tg.globalAlpha = wgt;
+                  tg.fillStyle = 'rgba(0,0,0,0.36)'; ell(cx + 0.4, cy + ch * 0.5, cw * 0.58, ch * 0.62);   // (the dark edge under the scale: the next row overlaps it)
+                  tg.fillStyle = h > 0.5 ? `rgba(40,150,125,${(0.03 + 0.06 * h).toFixed(3)})` : `rgba(0,25,20,${(0.04 + 0.08 * (1 - h)).toFixed(3)})`; ell(cx, cy, cw * 0.52, ch * 0.6);   // (its own tint)
+                  tg.fillStyle = 'rgba(255,255,255,0.05)'; ell(cx, cy + ch * 0.3, cw * 0.36, ch * 0.14);   // (the free edge catches a little light)
+                }
+              }
+              tg.globalAlpha = 1;
             }
                         const tex = new T.CanvasTexture(cvt); tex.flipY = false; tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 4; tex.wrapS = tex.wrapT = T.RepeatWrapping; mat.map = tex;
             const S2 = 256, sc = document.createElement('canvas'); sc.width = S2; sc.height = S2; const g3 = sc.getContext('2d');
             if (g3) {
-              g3.fillStyle = '#707070'; g3.fillRect(0, 0, S2, S2);
-              const R = 22, stepX = 32, stepY = 24;
-              for (let row = -1; row <= S2 / stepY + 1; row++) for (let col = -1; col <= S2 / stepX + 1; col++) {
-                const cx = col * stepX + (row % 2 ? stepX / 2 : 0), cy = row * stepY;
-                for (const [ox, oy] of [[0, 0], [S2, 0], [-S2, 0], [0, S2], [0, -S2]]) { const gr = g3.createRadialGradient(cx + ox, cy + oy - 4, 2, cx + ox, cy + oy, R); gr.addColorStop(0, '#d8d8d8'); gr.addColorStop(0.6, '#b0b0b0'); gr.addColorStop(1, '#4a4a4a'); g3.fillStyle = gr; g3.beginPath(); g3.arc(cx + ox, cy + oy, R, 0, Math.PI * 2); g3.fill(); }
+              g3.fillStyle = '#585858'; g3.fillRect(0, 0, S2, S2);
+              const cwb = 32, chb = 22;
+              for (let row = Math.ceil(S2 / chb) + 1; row >= -1; row--) for (let col = -1; col <= S2 / cwb + 1; col++) {   // (drawn from the bottom row up: each row's free edge lies over the top of the row below it)
+                const cx = col * cwb + (row % 2 ? cwb / 2 : 0), cy = row * chb;
+                for (const [ox, oy] of [[0, 0], [S2, 0], [-S2, 0], [0, S2], [0, -S2]]) {
+                  const x = cx + ox, y = cy + oy, gr = g3.createLinearGradient(0, y - chb, 0, y + chb * 0.95);
+                  gr.addColorStop(0, '#505050'); gr.addColorStop(0.72, '#b0b0b0'); gr.addColorStop(1, '#d4d4d4');
+                  g3.fillStyle = gr; g3.beginPath(); g3.ellipse(x, y, cwb * 0.6, chb * 0.95, 0, 0, Math.PI * 2); g3.fill();
+                  g3.strokeStyle = '#303030'; g3.lineWidth = 2; g3.beginPath(); g3.ellipse(x, y, cwb * 0.6, chb * 0.95, 0, 0.06 * Math.PI, 0.94 * Math.PI); g3.stroke();   // (the dark line under the free edge)
+                }
               }
-              const st = new T.CanvasTexture(sc); st.wrapS = st.wrapT = T.RepeatWrapping; st.repeat.set(13, 13); st.anisotropy = 4; mat.bumpMap = st; mat.bumpScale = 3;
+                            const st = new T.CanvasTexture(sc); st.wrapS = st.wrapT = T.RepeatWrapping; st.repeat.set(13, 13); st.anisotropy = 4; mat.bumpMap = st; mat.bumpScale = 1.5;
+              // the relief is made finer by the vertex's scale factor, and is left off the wings' membrane (smooth skin)
+              mat.onBeforeCompile = (sh) => {
+                sh.vertexShader = 'attribute float scaleK;\nattribute float membrane;\nvarying float vMem;\n' + sh.vertexShader.replace('#include <uv_vertex>', T.ShaderChunk.uv_vertex.replace('vec3( BUMPMAP_UV, 1 )', 'vec3( BUMPMAP_UV * scaleK, 1 )') + '\nvMem = membrane;');
+                sh.fragmentShader = 'varying float vMem;\n' + sh.fragmentShader.replace('#include <bumpmap_pars_fragment>', T.ShaderChunk.bumpmap_pars_fragment.replace(/bumpScale \*/g, 'bumpScale * (1.0 - vMem) *'));
+              };
             }
           }
         } else if (mat.map) { mat.map.colorSpace = T.SRGBColorSpace; mat.map.anisotropy = 4; } }
