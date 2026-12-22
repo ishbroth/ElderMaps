@@ -20,9 +20,9 @@ const mouthY = (z: number): number => 0.06 - 0.1 * (z - 0.34);   // (the line of
 interface Parts { T: THREE; renderer: import('three').WebGLRenderer; scene: import('three').Scene; camera: import('three').PerspectiveCamera; root: import('three').Group; model: import('three').Object3D; base: number; meshes: { m: import('three').Mesh; orig: Float32Array; w: Float32Array }[]; SIZE: number }
 let parts: Parts | null = null, loading = false, failed = false;
 /** The inner (big) toe of each foot: below this height and between the middle line and this distance from it. */
-const INNER_TOE_TOP = -0.335, INNER_TOE_EDGE = 0.056, FOOT_LOW = -0.335;
+const INNER_TOE_TOP = -0.318, INNER_TOE_EDGE = 0.064, FOOT_LOW = -0.33;
 const clawSpots: number[][] = [];
-const EYE = { x: 0.047, y: 0.081, z: 0.433, r: 0.0066 };
+const EYE = { x: 0.043, y: 0.081, z: 0.433, r: 0.0052 };
 let eyeMats: import('three').MeshBasicMaterial[] = [];
 let skin: { mat: import('three').MeshStandardMaterial; base: HTMLCanvasElement } | null = null, skinElement = '';
 const SIZE = 896;
@@ -80,43 +80,48 @@ export async function loadDragon3(): Promise<void> {
         }
         const ng = new T.BufferGeometry(); ng.setAttribute('position', new T.Float32BufferAttribute(kp, 3)); if (u0) ng.setAttribute('uv', new T.Float32BufferAttribute(ku, 2)); if (n0) ng.setAttribute('normal', new T.Float32BufferAttribute(kn, 3)); g2 = ng;
       }
-      { // the tips of the toes that are left (the lowest, foremost points of each third of the foot): a small dark claw is set on each
+      { // what is left at the cut is pressed flush to the foot's side
+        const pf = g2.attributes.position;
+        for (let v = 0; v < pf.count; v++) { const x = pf.getX(v), ax = Math.abs(x); if (pf.getY(v) < INNER_TOE_TOP && ax > 0.015 && ax < INNER_TOE_EDGE && pf.getZ(v) > -0.2 && pf.getZ(v) < 0.1) pf.setX(v, Math.sign(x) * INNER_TOE_EDGE); }
+      }
+      { // the tips of the toes that are left: the lowest, foremost points, at least 2 cm apart (three to a foot): a small dark claw is set on each
         const pp = g2.attributes.position;
         for (const sd of [-1, 1]) {
-          const idx: number[] = []; let x0 = 9, x1 = -9;
-          for (let v = 0; v < pp.count; v++) { const x = pp.getX(v) * sd; if (x > INNER_TOE_EDGE && pp.getY(v) < FOOT_LOW && pp.getZ(v) > -0.2 && pp.getZ(v) < 0.1) { idx.push(v); x0 = Math.min(x0, x); x1 = Math.max(x1, x); } }
-          for (let b = 0; b < 3; b++) {
-            let best = -1, bs = -1e9;
-            for (const v of idx) { const bin = Math.min(2, Math.floor(((pp.getX(v) * sd - x0) / Math.max(1e-6, x1 - x0)) * 3)); if (bin !== b) continue; const sc = -pp.getY(v) + 0.7 * pp.getZ(v); if (sc > bs) { bs = sc; best = v; } }
-            if (best >= 0) clawSpots.push([pp.getX(best), pp.getY(best), pp.getZ(best)]);
-          }
+          const cand: number[] = [];
+          for (let v = 0; v < pp.count; v++) { if (pp.getX(v) * sd > INNER_TOE_EDGE - 0.004 && pp.getY(v) < FOOT_LOW && pp.getZ(v) > -0.2 && pp.getZ(v) < 0.1) cand.push(v); }
+          const score = (v: number): number => -pp.getY(v) + 0.7 * pp.getZ(v);
+          cand.sort((a, b) => score(b) - score(a));
+          const picked: number[] = [];
+          for (const v of cand) { if (picked.length >= 3) break; if (picked.every((u) => Math.hypot(pp.getX(u) - pp.getX(v), pp.getZ(u) - pp.getZ(v)) > 0.022)) picked.push(v); }
+          for (const v of picked) clawSpots.push([pp.getX(v), pp.getY(v), pp.getZ(v)]);
         }
       }
-      m.geometry = g2;   // (not indexed: each triangle is its own, so the jaw can be cut along the mouth line without stretching any skin)
+            m.geometry = g2;   // (not indexed: each triangle is its own, so the jaw can be cut along the mouth line without stretching any skin)
       const mat = m.material as import('three').MeshStandardMaterial; mat.side = T.DoubleSide; mat.metalness = 0.06; mat.roughness = 0.72; mat.emissive = new T.Color(0x24242a); mat.emissiveIntensity = 1; mat.color = new T.Color(0xeeeef2);   // (a faint glow of its own, so the shaded wings are never pure black)
       { const img = mat.map?.image as (CanvasImageSource & { width: number; height: number }) | undefined;
         if (img) {
           const tw = Math.min(2048, img.width), cvt = document.createElement('canvas'); cvt.width = tw; cvt.height = tw; const tg = cvt.getContext('2d');
           if (tg) {
-            tg.filter = 'blur(0.3px) brightness(1.02) contrast(1.14) saturate(1.2)'; tg.drawImage(img, 0, 0, tw, tw); tg.filter = 'none';
+            tg.filter = 'blur(0.3px) brightness(0.98) contrast(1.16) saturate(1.18)'; tg.drawImage(img, 0, 0, tw, tw); tg.filter = 'none';
             // every pale, colourless patch of the picture (the horns, the spikes, the claws) becomes a dark muddy bone: nothing on the dragon is white
             { const id = tg.getImageData(0, 0, tw, tw), d = id.data; for (let k = 0; k < d.length; k += 4) { const r = d[k], gg = d[k + 1], b = d[k + 2], l = (r + gg + b) / 3, sat = Math.max(r, gg, b) - Math.min(r, gg, b); const pale = Math.max(0, Math.min(1, (l - 175) / 40)) * Math.max(0, 1 - sat / 60); if (pale > 0) { d[k] = r + (l * 0.62 - r) * pale; d[k + 1] = gg + (l * 0.52 - gg) * pale; d[k + 2] = b + (l * 0.4 - b) * pale; } } tg.putImageData(id, 0, 0); }
             tg.globalCompositeOperation = 'lighten'; tg.fillStyle = '#26262a'; tg.fillRect(0, 0, tw, tw);   // (nothing blacker than a dark charcoal: the membranes were pits of black)
             tg.globalCompositeOperation = 'soft-light'; tg.fillStyle = 'rgba(88,84,86,0.25)'; tg.fillRect(0, 0, tw, tw); tg.globalCompositeOperation = 'source-over';
-            { // scales: rows of small overlapping scales, each darker along its lower edge and lighter at its crown, laid over the whole skin
-              const sc2 = document.createElement('canvas'); sc2.width = 48; sc2.height = 40; const s2 = sc2.getContext('2d');
-              if (s2) {
-                s2.fillStyle = '#d8d8d8'; s2.fillRect(0, 0, 48, 40);
-                for (let row = -1; row < 3; row++) for (let col = -1; col < 3; col++) {
-                  const cx = col * 24 + (row % 2 ? 12 : 0), cy = row * 14 + 9;
-                  const gr = s2.createRadialGradient(cx, cy - 3, 1, cx, cy, 13); gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.7, '#d2d2d2'); gr.addColorStop(1, '#6a6a6a');
-                  s2.fillStyle = gr; s2.beginPath(); s2.arc(cx, cy, 12.5, 0, Math.PI * 2); s2.fill();
-                }
-                const pat = tg.createPattern(sc2, 'repeat');
-                if (pat) { tg.save(); tg.globalAlpha = 0.62; tg.globalCompositeOperation = 'multiply'; tg.scale(0.62, 0.62); tg.fillStyle = pat; tg.fillRect(0, 0, tw / 0.62, tw / 0.62); tg.restore(); }
+            { // scales: every scale drawn singly, in staggered rows, each with its own tint, a lighter crown and a dark lower rim (the wings' copper membrane, which has none, is left)
+              const id2 = tg.getImageData(0, 0, tw, tw), d2 = id2.data, cw = (20 * tw) / 2048, ch = (14 * tw) / 2048;
+              const hash = (a: number, b: number): number => { const x = Math.sin(a * 127.1 + b * 311.7) * 43758.5453; return x - Math.floor(x); };
+              const ell = (x: number, y: number, rx: number, ry: number): void => { tg.beginPath(); tg.ellipse(x, y, rx, ry, 0, 0, Math.PI * 2); tg.fill(); };
+              for (let row = 0; row * ch < tw + ch; row++) for (let col = -1; col * cw < tw + cw; col++) {
+                const cx = col * cw + (row % 2 ? cw / 2 : 0), cy = row * ch, px = Math.max(0, Math.min(tw - 1, Math.round(cx))), py = Math.max(0, Math.min(tw - 1, Math.round(cy))), o = (py * tw + px) * 4;
+                const r = d2[o], g = d2[o + 1], b = d2[o + 2];
+                if (r > g * 1.12 && r > b * 1.25) continue;
+                const h = hash(row, col);
+                tg.fillStyle = 'rgba(0,0,0,0.34)'; ell(cx + 0.8, cy + 2.6, cw * 0.56, ch * 0.7);   // (the dark lower rim: the next row of scales overlaps it)
+                tg.fillStyle = h > 0.5 ? `rgba(40,150,125,${(0.03 + 0.06 * h).toFixed(3)})` : `rgba(0,25,20,${(0.05 + 0.1 * (1 - h)).toFixed(3)})`; ell(cx, cy, cw * 0.5, ch * 0.62);   // (its own tint)
+                tg.fillStyle = 'rgba(255,255,255,0.075)'; ell(cx - 1, cy - 2.4, cw * 0.3, ch * 0.26);   // (the lighter crown)
               }
             }
-            const tex = new T.CanvasTexture(cvt); tex.flipY = false; tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 4; tex.wrapS = tex.wrapT = T.RepeatWrapping; mat.map = tex;
+                        const tex = new T.CanvasTexture(cvt); tex.flipY = false; tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 4; tex.wrapS = tex.wrapT = T.RepeatWrapping; mat.map = tex;
             const S2 = 256, sc = document.createElement('canvas'); sc.width = S2; sc.height = S2; const g3 = sc.getContext('2d');
             if (g3) {
               g3.fillStyle = '#707070'; g3.fillRect(0, 0, S2, S2);
@@ -125,7 +130,7 @@ export async function loadDragon3(): Promise<void> {
                 const cx = col * stepX + (row % 2 ? stepX / 2 : 0), cy = row * stepY;
                 for (const [ox, oy] of [[0, 0], [S2, 0], [-S2, 0], [0, S2], [0, -S2]]) { const gr = g3.createRadialGradient(cx + ox, cy + oy - 4, 2, cx + ox, cy + oy, R); gr.addColorStop(0, '#d8d8d8'); gr.addColorStop(0.6, '#b0b0b0'); gr.addColorStop(1, '#4a4a4a'); g3.fillStyle = gr; g3.beginPath(); g3.arc(cx + ox, cy + oy, R, 0, Math.PI * 2); g3.fill(); }
               }
-              const st = new T.CanvasTexture(sc); st.wrapS = st.wrapT = T.RepeatWrapping; st.repeat.set(46, 46); st.anisotropy = 4; mat.bumpMap = st; mat.bumpScale = 2.2;
+              const st = new T.CanvasTexture(sc); st.wrapS = st.wrapT = T.RepeatWrapping; st.repeat.set(13, 13); st.anisotropy = 4; mat.bumpMap = st; mat.bumpScale = 3;
             }
           }
         } else if (mat.map) { mat.map.colorSpace = T.SRGBColorSpace; mat.map.anisotropy = 4; } }
@@ -162,8 +167,15 @@ export async function loadDragon3(): Promise<void> {
     { // the eyes: two small glowing spheres in the head (they ride the neck and head with the rest)
       eyeMats = [];
       for (const sd of [-1, 1]) {
-        const e = new T.SphereGeometry(EYE.r, 12, 8); e.translate(sd * EYE.x, EYE.y, EYE.z); e.deleteAttribute('uv'); const ee = e.index ? e.toNonIndexed() : e;
-        const mt = new T.MeshBasicMaterial({ color: 0xa8280f }); eyeMats.push(mt);
+        const e = new T.SphereGeometry(1, 12, 8); e.scale(EYE.r * 0.7, EYE.r * 0.42, EYE.r * 1.0); e.rotateZ(sd * 0.32); e.translate(sd * EYE.x, EYE.y, EYE.z); e.deleteAttribute('uv'); const ee = e.index ? e.toNonIndexed() : e;   // (a narrow, slanted eye, set down into the head)
+        { // the brow: a scowling ridge of scaly skin over the eye, covering its upper part
+          const br = new T.SphereGeometry(1, 12, 6); br.scale(0.0082, 0.0032, 0.0075); br.rotateZ(sd * 0.34); br.translate(sd * (EYE.x + 0.0012), EYE.y + 0.0042, EYE.z - 0.0012); br.deleteAttribute('uv');
+          const brm = new T.Mesh(br.index ? br.toNonIndexed() : br, new T.MeshStandardMaterial({ color: 0x172a27, roughness: 0.9, metalness: 0.03 })); brm.frustumCulled = false; (brm.geometry as import('three').BufferGeometry).computeVertexNormals(); gltf.scene.add(brm);
+          const bp = brm.geometry.attributes.position, bo = Float32Array.from(bp.array as ArrayLike<number>), bw = new Float32Array(bp.count * 8);
+          for (let i = 0; i < bp.count; i++) { const wv = weightsOf(bo[i * 3], bo[i * 3 + 1], bo[i * 3 + 2]); for (let k = 0; k < 8; k++) bw[i * 8 + k] = wv[k]; bw[i * 8 + 4] = 0; }
+          meshes.push({ m: brm, orig: bo, w: bw });
+        }
+        const mt = new T.MeshBasicMaterial({ color: 0x7a1d0b }); eyeMats.push(mt);
         const em = new T.Mesh(ee, mt); em.frustumCulled = false; gltf.scene.add(em);
         const ep = ee.attributes.position, eo = Float32Array.from(ep.array as ArrayLike<number>), ew = new Float32Array(ep.count * 8);
         for (let i = 0; i < ep.count; i++) { const wv = weightsOf(eo[i * 3], eo[i * 3 + 1], eo[i * 3 + 2]); for (let k = 0; k < 8; k++) ew[i * 8 + k] = wv[k]; ew[i * 8 + 4] = 0; }
@@ -295,7 +307,7 @@ function makeCracks(T: THREE): import('three').CanvasTexture {
 }
 /** Which dragon this is: 'frost', 'fire', 'shock' (anything else: the plain dark one). Cheap to call every frame. */
 export function setDragon3Element(_el: string | undefined): void {
-  { const col = _el === 'ice' || _el === 'frost' ? 0x3f86b8 : _el === 'shock' ? 0xc9d3d8 : 0xa8280f; for (const mt of eyeMats) mt.color.setHex(col); }   // (red for fire, blue for frost, white for shock)
+  { const col = _el === 'ice' || _el === 'frost' ? 0x2c5a82 : _el === 'shock' ? 0x9aa6ab : 0x7a1d0b; for (const mt of eyeMats) mt.color.setHex(col); }   // (red for fire, blue for frost, white for shock)
   const p = parts; if (!p || !skin) return;
   const key = '';   // (no element skins for now: the one plain dragon)
   if (key === skinElement) return;
