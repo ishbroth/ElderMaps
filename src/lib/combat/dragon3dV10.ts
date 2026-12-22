@@ -25,11 +25,11 @@ export const dragon3Failed = (): boolean => failed;
 /** Per-vertex weights of the rig, from where each vertex lies in the rest pose: [wing, wingOuter, neck, tail, jaw, hip, knee, ankle]. */
 function weightsOf(x: number, y: number, z: number): number[] {
   const ax = Math.abs(x);
-  const leg = (1 - sm(0.12, 0.17, ax)) * sm(-0.1, -0.03, z) * (1 - sm(0.17, 0.25, z)) * sm(-0.14, -0.2, y);
+  const leg = sm(0.032, 0.052, ax) * (1 - sm(0.12, 0.17, ax)) * sm(-0.1, -0.03, z) * (1 - sm(0.17, 0.25, z)) * sm(-0.14, -0.2, y);   // (off the centre line only: the centre is the belly and the tail's base)
   const wing = (1 - leg) * sm(0.075, 0.13, ax) * sm(-0.14, -0.03, y);
   const neck = (1 - leg) * (1 - wing) * sm(0.14, 0.26, z) * sm(-0.14, -0.06, y);
   const tail = (1 - leg) * (1 - wing) * sm(-0.08, -0.18, z);
-  const jaw = sm(mouthY(z) + 0.01, mouthY(z) - 0.012, y) * (1 - sm(mouthY(z) - 0.045, mouthY(z) - 0.075, y)) * sm(HEAD.z + 0.02, HEAD.z + 0.08, z);
+  const jaw = sm(mouthY(z) + 0.004, mouthY(z) - 0.004, y) * (1 - sm(mouthY(z) - 0.05, mouthY(z) - 0.066, y)) * sm(HEAD.z + 0.05, HEAD.z + 0.09, z);   // (a clean slab: the lower jaw only, with a narrow change at its edge so little skin is stretched)
   return [wing, 0, neck, tail, jaw, leg, leg * sm(KNEE.y + 0.04, KNEE.y - 0.04, y), leg * sm(ANKLE.y + 0.03, ANKLE.y - 0.03, y)];
 
 }
@@ -52,7 +52,7 @@ export async function loadDragon3(): Promise<void> {
     const rim = new T.DirectionalLight(0x9fb4ff, 1.0); rim.position.set(3, 1, -2); scene.add(rim);
     const root = new T.Group(); scene.add(root);
     const gltf = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}combat/dragon3d/dragon10.glb`);
-    const meshes: Parts['meshes'] = [], outlined: [import('three').Mesh, import('three').BufferGeometry][] = [];
+    const meshes: Parts['meshes'] = [];
     const box0 = new T.Box3().setFromObject(gltf.scene), c0 = box0.getCenter(new T.Vector3());
     gltf.scene.position.sub(c0);   // (centred first: the joints above are read from the centred model)
     gltf.scene.updateMatrixWorld(true);
@@ -62,14 +62,16 @@ export async function loadDragon3(): Promise<void> {
       g.deleteAttribute('normal'); for (const nm of Object.keys(g.attributes)) if (!['position', 'uv'].includes(nm)) g.deleteAttribute(nm);
       const g2 = mergeVertices(g, 1e-5);
       g2.computeVertexNormals(); m.geometry = g2;
-      const mat = m.material as import('three').MeshStandardMaterial; mat.side = T.DoubleSide; mat.metalness = 0.1; mat.roughness = 0.62; mat.emissive = new T.Color(0x16161a); mat.emissiveIntensity = 1; mat.color = new T.Color(0xa6a6b2);   // (a faint glow of its own, so the shaded wings are never pure black)
+      const mat = m.material as import('three').MeshStandardMaterial; mat.side = T.DoubleSide; mat.metalness = 0.06; mat.roughness = 0.72; mat.emissive = new T.Color(0x16161a); mat.emissiveIntensity = 1; mat.color = new T.Color(0xa6a6b2);   // (a faint glow of its own, so the shaded wings are never pure black)
       { const img = mat.map?.image as (CanvasImageSource & { width: number; height: number }) | undefined;
         if (img) {
           const tw = Math.min(2048, img.width), cvt = document.createElement('canvas'); cvt.width = tw; cvt.height = tw; const tg = cvt.getContext('2d');
           if (tg) {
-            tg.filter = 'blur(0.8px) brightness(1.12) contrast(1.08) saturate(0.6)'; tg.drawImage(img, 0, 0, tw, tw); tg.filter = 'none';
-            tg.globalCompositeOperation = 'lighten'; tg.fillStyle = '#3a3836'; tg.fillRect(0, 0, tw, tw);   // (no part of the skin or the wings is blacker than a dark charcoal: the membranes were pits of black)
-            tg.globalCompositeOperation = 'soft-light'; tg.fillStyle = 'rgba(96,88,84,0.2)'; tg.fillRect(0, 0, tw, tw); tg.globalCompositeOperation = 'source-over';
+            tg.filter = 'blur(0.6px) brightness(0.95) contrast(1.18) saturate(0.45)'; tg.drawImage(img, 0, 0, tw, tw); tg.filter = 'none';
+            // every pale, colourless patch of the picture (the horns, the spikes, the claws) becomes a dark muddy bone: nothing on the dragon is white
+            { const id = tg.getImageData(0, 0, tw, tw), d = id.data; for (let k = 0; k < d.length; k += 4) { const r = d[k], gg = d[k + 1], b = d[k + 2], l = (r + gg + b) / 3, sat = Math.max(r, gg, b) - Math.min(r, gg, b); const pale = Math.max(0, Math.min(1, (l - 105) / 45)) * Math.max(0, 1 - sat / 60); if (pale > 0) { d[k] = r + (l * 0.62 - r) * pale; d[k + 1] = gg + (l * 0.52 - gg) * pale; d[k + 2] = b + (l * 0.4 - b) * pale; } } tg.putImageData(id, 0, 0); }
+            tg.globalCompositeOperation = 'lighten'; tg.fillStyle = '#26262a'; tg.fillRect(0, 0, tw, tw);   // (nothing blacker than a dark charcoal: the membranes were pits of black)
+            tg.globalCompositeOperation = 'soft-light'; tg.fillStyle = 'rgba(88,84,86,0.25)'; tg.fillRect(0, 0, tw, tw); tg.globalCompositeOperation = 'source-over';
             const tex = new T.CanvasTexture(cvt); tex.flipY = false; tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 4; tex.wrapS = tex.wrapT = T.RepeatWrapping; mat.map = tex;
             const S2 = 256, sc = document.createElement('canvas'); sc.width = S2; sc.height = S2; const g3 = sc.getContext('2d');
             if (g3) {
@@ -79,16 +81,16 @@ export async function loadDragon3(): Promise<void> {
                 const cx = col * stepX + (row % 2 ? stepX / 2 : 0), cy = row * stepY;
                 for (const [ox, oy] of [[0, 0], [S2, 0], [-S2, 0], [0, S2], [0, -S2]]) { const gr = g3.createRadialGradient(cx + ox, cy + oy - 4, 2, cx + ox, cy + oy, R); gr.addColorStop(0, '#d8d8d8'); gr.addColorStop(0.6, '#b0b0b0'); gr.addColorStop(1, '#4a4a4a'); g3.fillStyle = gr; g3.beginPath(); g3.arc(cx + ox, cy + oy, R, 0, Math.PI * 2); g3.fill(); }
               }
-              const st = new T.CanvasTexture(sc); st.wrapS = st.wrapT = T.RepeatWrapping; st.repeat.set(34, 34); st.anisotropy = 4; mat.bumpMap = st; mat.bumpScale = 0.45;
+              const st = new T.CanvasTexture(sc); st.wrapS = st.wrapT = T.RepeatWrapping; st.repeat.set(46, 46); st.anisotropy = 4; mat.bumpMap = st; mat.bumpScale = 1.1;
             }
           }
         } else if (mat.map) { mat.map.colorSpace = T.SRGBColorSpace; mat.map.anisotropy = 4; } }
+      { const gp = g2.attributes.position; for (let i = 0; i < gp.count; i++) { const x = gp.getX(i), y = gp.getY(i), z = gp.getZ(i), ax = Math.abs(x); if (ax > 0.02 && ax < 0.16 && y < -0.31 && z > -0.1 && z < 0.1) { const sd = x < 0 ? -1 : 1, f = sm(-0.31, -0.36, y), k = 1 - 0.78 * f; gp.setXYZ(i, sd * 0.07 + (x - sd * 0.07) * k, y + (-0.355 - y) * f * 0.9, -0.01 + (z + 0.01) * k); } } }   // (the old flat foot tapers away to a small heel)
       const pos = g2.attributes.position, orig = Float32Array.from(pos.array as ArrayLike<number>), w = new Float32Array(pos.count * 8);
       for (let i = 0; i < pos.count; i++) { const wv = weightsOf(orig[i * 3], orig[i * 3 + 1], orig[i * 3 + 2]); for (let k = 0; k < 8; k++) w[i * 8 + k] = wv[k]; }
       // the stretched skin where the jaw opens is the inside of the mouth: black
       { const col = new Float32Array(pos.count * 3).fill(1); for (let i = 0; i < pos.count; i++) { const jw = w[i * 8 + 4], f = Math.min(1, 4 * jw * (1 - jw) * 2.2); if (f > 0) { const c = 1 - 0.985 * f; col[i * 3] = c; col[i * 3 + 1] = c; col[i * 3 + 2] = c; } } g2.setAttribute('color', new T.BufferAttribute(col, 3)); mat.vertexColors = true; }
       skin ??= { mat, base: document.createElement('canvas') };
-      if (!((globalThis as unknown as { __d3flags?: Record<string, string> }).__d3flags ?? {}).nooutline) outlined.push([m, g2]);
       meshes.push({ m, orig, w });
     });
     gltf.scene.position.set(0, 0, 0);   // (the centring is already in the vertices)
@@ -97,6 +99,15 @@ export async function loadDragon3(): Promise<void> {
       const cone = (x: number, y: number, z: number, h: number, r: number, rx: number): void => { const c = new T.ConeGeometry(r, h, 6, 1); c.translate(0, h / 2, 0); c.rotateX(rx); c.translate(x, y, z); c.deleteAttribute('normal'); c.deleteAttribute('uv'); cones.push(c.index ? c.toNonIndexed() : c); };
       for (let k = 0; k < 9; k++) { const z = 0.4 + k * 0.012, y = mouthY(z) + 0.003, hw = Math.max(0.005, 0.02 - (z - 0.4) * 0.12), t = 1 - k / 14, r1 = 0.6 + 0.4 * Math.abs(Math.sin(k * 12.9898)), r2 = 0.6 + 0.4 * Math.abs(Math.sin(k * 7.233 + 1));
         for (const sd of [-1, 1]) { cone(sd * hw, y + 0.006, z, (0.014 * t + 0.005) * r1, 0.0018, Math.PI); cone(sd * hw, y - 0.006, z + 0.004, (0.011 * t + 0.004) * r2, 0.0016, 0); } }
+      // the inside of the mouth: a black hollow between the jaws, and a tongue on the lower jaw (they hide inside the head until the jaw opens)
+      const dark = (geo: import('three').BufferGeometry): import('three').BufferGeometry => { geo.deleteAttribute('normal'); geo.deleteAttribute('uv'); return geo.index ? geo.toNonIndexed() : geo; };
+      for (const [mk, col] of [[(() => { const e = new T.SphereGeometry(1, 12, 8); e.scale(0.013, 0.007, 0.045); e.translate(0, mouthY(0.42) - 0.001, 0.42); return dark(e); })(), 0x000000], [(() => { const e = new T.SphereGeometry(1, 10, 6); e.scale(0.007, 0.003, 0.04); e.translate(0, mouthY(0.42) - 0.008, 0.42); return dark(e); })(), 0x5a1c20]] as [import('three').BufferGeometry, number][]) {
+        mk.computeVertexNormals();
+        const hm = new T.Mesh(mk, new T.MeshBasicMaterial({ color: col })); hm.frustumCulled = false; gltf.scene.add(hm);
+        const hp = mk.attributes.position, ho = Float32Array.from(hp.array as ArrayLike<number>), hw = new Float32Array(hp.count * 8);
+        for (let i = 0; i < hp.count; i++) { const wv = weightsOf(ho[i * 3], ho[i * 3 + 1], ho[i * 3 + 2]); for (let k = 0; k < 8; k++) hw[i * 8 + k] = wv[k]; if (col !== 0) hw[i * 8 + 4] = 1; }
+        meshes.push({ m: hm, orig: ho, w: hw });
+      }
       const merged = mergeGeometries(cones, false);
       if (merged) {
         merged.computeVertexNormals();
@@ -105,7 +116,30 @@ export async function loadDragon3(): Promise<void> {
         for (let i = 0; i < tp.count; i++) { const wv = weightsOf(to[i * 3], to[i * 3 + 1], to[i * 3 + 2]); for (let k = 0; k < 8; k++) tw[i * 8 + k] = wv[k]; }
         meshes.push({ m: tm, orig: to, w: tw });
       } }
-    for (const [m, g2] of outlined) for (const [grow, op, col] of [[0.0018, 0.4, 0x120a08]] as [number, number, number][]) { const mt = new T.MeshBasicMaterial({ color: col, side: T.BackSide, transparent: true, opacity: op, depthWrite: false }); mt.onBeforeCompile = (sh) => { sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed += normalize(normal) * ' + grow.toFixed(4) + ';'); }; const o = new T.Mesh(g2, mt); o.frustumCulled = false; m.add(o); }
+    if (!(((globalThis as unknown as { __d3flags?: Record<string, string> }).__d3flags) ?? {}).nofeet) { // the clawed feet
+      const V = (x: number, y: number, z: number) => new T.Vector3(x, y, z);
+      const skinG: import('three').BufferGeometry[] = [], clawG: import('three').BufferGeometry[] = [];
+      const bare = (geo: import('three').BufferGeometry): import('three').BufferGeometry => { geo.deleteAttribute('normal'); geo.deleteAttribute('uv'); return geo.index ? geo.toNonIndexed() : geo; };
+      let CC = V(0, 0, 0); const FS = 0.6;   // (the whole foot, about its heel, at 0.6: the first one was a size too big)
+      const sc = (p: import('three').Vector3): import('three').Vector3 => CC.clone().add(p.clone().sub(CC).multiplyScalar(FS));
+      const limb = (a0: import('three').Vector3, b0: import('three').Vector3, r0: number, r1: number, claw: boolean): void => { const a = sc(a0), b = sc(b0); r0 *= 0.85; r1 *= 0.85; const d = b.clone().sub(a), len = d.length(); const c = new T.CylinderGeometry(r1, r0, len, 7, 1, claw); c.applyQuaternion(new T.Quaternion().setFromUnitVectors(V(0, 1, 0), d.clone().normalize())); const m = a.clone().add(b).multiplyScalar(0.5); c.translate(m.x, m.y, m.z); (claw ? clawG : skinG).push(bare(c)); };
+      const ball = (p0: import('three').Vector3, r: number, sx: number, sy: number, sz: number): void => { const p = sc(p0); const e = new T.SphereGeometry(r * 0.85, 8, 6); e.scale(sx, sy, sz); e.translate(p.x, p.y, p.z); skinG.push(bare(e)); };
+      for (const sd of [-1, 1]) {
+        const X = (v: number): number => sd * (0.07 + v), OY = -0.355, OZ = -0.01; CC = V(sd * 0.07, OY, OZ);
+        ball(V(X(0), OY + 0.012, OZ), 0.015, 1.15, 0.8, 1.2);
+        for (const ox of [-0.02, 0, 0.02]) { const fo = (ox / 0.02) * sd;
+          const p0 = V(X(ox * 0.4), OY + 0.012, OZ + 0.008), p1 = V(X(ox * 0.9 + fo * 0.004 * sd), OY, OZ + 0.034), p2 = V(X(ox * 1.2 + fo * 0.007 * sd), OY - 0.014, OZ + 0.054), tip = V(X(ox * 1.4 + fo * 0.010 * sd), OY - 0.034, OZ + 0.068);
+          limb(p0, p1, 0.0105, 0.009, false); ball(p1, 0.009, 1, 1, 1); limb(p1, p2, 0.009, 0.0075, false); ball(p2, 0.0075, 1, 1, 1); limb(p2, tip, 0.007, 0.0004, true); }
+        { const p0 = V(X(0), OY + 0.012, OZ - 0.004), p1 = V(X(0), OY + 0.002, OZ - 0.026), tip = V(X(0), OY - 0.016, OZ - 0.04); limb(p0, p1, 0.0085, 0.007, false); ball(p1, 0.007, 1, 1, 1); limb(p1, tip, 0.006, 0.0004, true); }
+      }
+      for (const [list, color, rough] of [[skinG, 0x2e2d30, 0.78], [clawG, 0x2a241c, 0.55]] as [import('three').BufferGeometry[], number, number][]) {
+        const mg = mergeGeometries(list, false); if (!mg) continue; mg.computeVertexNormals();
+        const fm = new T.Mesh(mg, new T.MeshStandardMaterial({ color, roughness: rough, metalness: 0.04 })); fm.frustumCulled = false; gltf.scene.add(fm);
+        const fp = mg.attributes.position, fo2 = Float32Array.from(fp.array as ArrayLike<number>), fw = new Float32Array(fp.count * 8);
+        for (let i = 0; i < fp.count; i++) { const wv = weightsOf(fo2[i * 3], fo2[i * 3 + 1], fo2[i * 3 + 2]); for (let k = 0; k < 8; k++) fw[i * 8 + k] = wv[k]; }
+        meshes.push({ m: fm, orig: fo2, w: fw });
+      }
+    }
     const box = new T.Box3().setFromObject(gltf.scene), sz = box.getSize(new T.Vector3());
     const base = 2.2 / Math.max(sz.x, sz.y, sz.z); root.scale.setScalar(base); root.add(gltf.scene);
     parts = { T, renderer, scene, camera, root, model: gltf.scene, base, meshes, SIZE };
@@ -161,7 +195,7 @@ export function poseDragon3(q: Pose3, time: number): void {
       }
       // -- the jaw: the lower jaw swings down about the hinge (the head has already been moved, so the hinge is where the neck put it)
       if (q.jaw > 0.001 && jaw > 0.001) {
-        const th = q.jaw * jaw * (0.55 + 0.45 * facing); let hz = HEAD.z, hy2 = HEAD.y;
+        const th = q.jaw * jaw * (0.17 + 0.04 * facing); let hz = HEAD.z, hy2 = HEAD.y;
         if (q.neck || q.thrust) { const t0 = nkEff * sm(0.14, 0.26, HEAD.z); const dy0 = HEAD.y - NECK.y, dz0 = HEAD.z - NECK.z; hy2 = NECK.y + dy0 * Math.cos(t0) - dz0 * Math.sin(t0); hz = NECK.z + dy0 * Math.sin(t0) + dz0 * Math.cos(t0) + q.thrust * 0.6 * sm(0.14, 0.26, HEAD.z); }
         const dy = y - hy2, dz = z - hz; y = hy2 + dy * Math.cos(th) - dz * Math.sin(th); z = hz + dy * Math.sin(th) + dz * Math.cos(th);   // (the lower jaw swings DOWN about the hinge: it was turned the other way, up through the snout, which read as the snout rising over the eyes)
       }
