@@ -21,6 +21,8 @@ const sm = (a: number, b: number, v: number): number => { const t = Math.min(1, 
 const mouthY = (z: number): number => -0.135 - 0.5 * (z - 0.314);   // (the line of the mouth along the snout, seen from the side: its tip at z 0.47)
 interface Parts { T: THREE; renderer: import('three').WebGLRenderer; scene: import('three').Scene; camera: import('three').PerspectiveCamera; root: import('three').Group; model: import('three').Object3D; base: number; meshes: { m: import('three').Mesh; orig: Float32Array; w: Float32Array }[]; SIZE: number }
 let parts: Parts | null = null, loading = false, failed = false;
+const EYE = { x: 0.03, y: -0.124, z: 0.388, r: 0.0085 };
+let eyeMats: import('three').MeshBasicMaterial[] = [];
 let skin: { mat: import('three').MeshStandardMaterial; base: HTMLCanvasElement } | null = null, skinElement = '';
 const SIZE = 896;
 export const dragon3Ready = (): boolean => !!parts;
@@ -108,6 +110,19 @@ export async function loadDragon3(): Promise<void> {
             { const id = tg.getImageData(0, 0, tw, tw), d = id.data; for (let k = 0; k < d.length; k += 4) { const r = d[k], gg = d[k + 1], b = d[k + 2], l = (r + gg + b) / 3, sat = Math.max(r, gg, b) - Math.min(r, gg, b); const pale = Math.max(0, Math.min(1, (l - 175) / 40)) * Math.max(0, 1 - sat / 60); if (pale > 0) { d[k] = r + (l * 0.62 - r) * pale; d[k + 1] = gg + (l * 0.52 - gg) * pale; d[k + 2] = b + (l * 0.4 - b) * pale; } } tg.putImageData(id, 0, 0); }
             tg.globalCompositeOperation = 'lighten'; tg.fillStyle = '#26262a'; tg.fillRect(0, 0, tw, tw);   // (nothing blacker than a dark charcoal: the membranes were pits of black)
             tg.globalCompositeOperation = 'soft-light'; tg.fillStyle = 'rgba(88,84,86,0.25)'; tg.fillRect(0, 0, tw, tw); tg.globalCompositeOperation = 'source-over';
+            { // scales: rows of small overlapping scales, each darker along its lower edge and lighter at its crown, laid over the whole skin
+              const sc2 = document.createElement('canvas'); sc2.width = 48; sc2.height = 40; const s2 = sc2.getContext('2d');
+              if (s2) {
+                s2.fillStyle = '#d8d8d8'; s2.fillRect(0, 0, 48, 40);
+                for (let row = -1; row < 3; row++) for (let col = -1; col < 3; col++) {
+                  const cx = col * 24 + (row % 2 ? 12 : 0), cy = row * 14 + 9;
+                  const gr = s2.createRadialGradient(cx, cy - 3, 1, cx, cy, 13); gr.addColorStop(0, '#ffffff'); gr.addColorStop(0.7, '#d2d2d2'); gr.addColorStop(1, '#6a6a6a');
+                  s2.fillStyle = gr; s2.beginPath(); s2.arc(cx, cy, 12.5, 0, Math.PI * 2); s2.fill();
+                }
+                const pat = tg.createPattern(sc2, 'repeat');
+                if (pat) { tg.save(); tg.globalCompositeOperation = 'multiply'; tg.scale(0.9, 0.9); tg.fillStyle = pat; tg.fillRect(0, 0, tw / 0.9, tw / 0.9); tg.restore(); }
+              }
+            }
             const tex = new T.CanvasTexture(cvt); tex.flipY = false; tex.colorSpace = T.SRGBColorSpace; tex.anisotropy = 4; tex.wrapS = tex.wrapT = T.RepeatWrapping; mat.map = tex;
             const S2 = 256, sc = document.createElement('canvas'); sc.width = S2; sc.height = S2; const g3 = sc.getContext('2d');
             if (g3) {
@@ -117,10 +132,16 @@ export async function loadDragon3(): Promise<void> {
                 const cx = col * stepX + (row % 2 ? stepX / 2 : 0), cy = row * stepY;
                 for (const [ox, oy] of [[0, 0], [S2, 0], [-S2, 0], [0, S2], [0, -S2]]) { const gr = g3.createRadialGradient(cx + ox, cy + oy - 4, 2, cx + ox, cy + oy, R); gr.addColorStop(0, '#d8d8d8'); gr.addColorStop(0.6, '#b0b0b0'); gr.addColorStop(1, '#4a4a4a'); g3.fillStyle = gr; g3.beginPath(); g3.arc(cx + ox, cy + oy, R, 0, Math.PI * 2); g3.fill(); }
               }
-              const st = new T.CanvasTexture(sc); st.wrapS = st.wrapT = T.RepeatWrapping; st.repeat.set(46, 46); st.anisotropy = 4; mat.bumpMap = st; mat.bumpScale = 1.1;
+              const st = new T.CanvasTexture(sc); st.wrapS = st.wrapT = T.RepeatWrapping; st.repeat.set(46, 46); st.anisotropy = 4; mat.bumpMap = st; mat.bumpScale = 2.1;
             }
           }
         } else if (mat.map) { mat.map.colorSpace = T.SRGBColorSpace; mat.map.anisotropy = 4; } }
+      { const pp = g2.attributes.position, nn = g2.attributes.normal, cols = new Float32Array(pp.count * 3);
+        for (let v = 0; v < pp.count; v++) {
+          const wv = weightsOf(pp.getX(v), pp.getY(v), pp.getZ(v)), ny = nn ? nn.getY(v) : 0, body = 1 - Math.min(1, wv[0] * 3), under = body * sm(0.1, -0.55, ny), over = body * sm(-0.1, 0.5, ny);
+          cols[v * 3] = 0.9 + 0.85 * under - 0.3 * over; cols[v * 3 + 1] = 0.9 + 0.6 * under - 0.22 * over; cols[v * 3 + 2] = 0.9 + 0.2 * under - 0.3 * over;
+        }
+        g2.setAttribute('color', new T.Float32BufferAttribute(cols, 3)); mat.vertexColors = true; }
       const pos = g2.attributes.position, orig = Float32Array.from(pos.array as ArrayLike<number>), w = new Float32Array(pos.count * 8);
       for (let i = 0; i < pos.count; i++) { const wv = weightsOf(orig[i * 3], orig[i * 3 + 1], orig[i * 3 + 2]); for (let k = 0; k < 8; k++) w[i * 8 + k] = wv[k]; }
       // the lower jaw: every triangle whose middle lies in the thin slab under the mouth line belongs to the jaw whole (and every other one not at all): nothing is stretched between them
@@ -151,6 +172,17 @@ export async function loadDragon3(): Promise<void> {
         for (let i = 0; i < tp.count; i++) { const wv = weightsOf(to[i * 3], to[i * 3 + 1], to[i * 3 + 2]); for (let k = 0; k < 8; k++) tw[i * 8 + k] = wv[k]; }
         meshes.push({ m: tm, orig: to, w: tw });
       } }
+    { // the eyes: two small glowing spheres in the head (they ride the neck and head with the rest)
+      eyeMats = [];
+      for (const sd of [-1, 1]) {
+        const e = new T.SphereGeometry(EYE.r, 12, 8); e.translate(sd * EYE.x, EYE.y, EYE.z); e.deleteAttribute('uv'); const ee = e.index ? e.toNonIndexed() : e;
+        const mt = new T.MeshBasicMaterial({ color: 0xff2a10, toneMapped: false }); eyeMats.push(mt);
+        const em = new T.Mesh(ee, mt); em.frustumCulled = false; gltf.scene.add(em);
+        const ep = ee.attributes.position, eo = Float32Array.from(ep.array as ArrayLike<number>), ew = new Float32Array(ep.count * 8);
+        for (let i = 0; i < ep.count; i++) { const wv = weightsOf(eo[i * 3], eo[i * 3 + 1], eo[i * 3 + 2]); for (let k = 0; k < 8; k++) ew[i * 8 + k] = wv[k]; ew[i * 8 + 4] = 0; }
+        meshes.push({ m: em, orig: eo, w: ew });
+      }
+    }
     const box = new T.Box3().setFromObject(gltf.scene), sz = box.getSize(new T.Vector3());
     const base = 2.2 / Math.max(sz.x, sz.y, sz.z); root.scale.setScalar(base); root.add(gltf.scene);
     parts = { T, renderer, scene, camera, root, model: gltf.scene, base, meshes, SIZE };
@@ -263,6 +295,7 @@ function makeCracks(T: THREE): import('three').CanvasTexture {
 }
 /** Which dragon this is: 'frost', 'fire', 'shock' (anything else: the plain dark one). Cheap to call every frame. */
 export function setDragon3Element(_el: string | undefined): void {
+  { const col = _el === 'ice' || _el === 'frost' ? 0x58beff : _el === 'shock' ? 0xffffff : 0xff2a10; for (const mt of eyeMats) mt.color.setHex(col); }   // (red for fire, blue for frost, white for shock)
   const p = parts; if (!p || !skin) return;
   const key = '';   // (no element skins for now: the one plain dragon)
   if (key === skinElement) return;
