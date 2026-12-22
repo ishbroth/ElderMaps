@@ -14,12 +14,12 @@ const SH = { x: 0.08, y: -0.06, z: 0.195 };          // the shoulder: where the 
 const NECK = { y: -0.075, z: 0.25 };                 // the neck turns here (the base of the neck)
 const HEAD = { z: 0.34, y: 0.06 };                  // the jaw hinge
 const TAILBASE = { z: -0.12, y: -0.16 };            // where the tail leaves the body
-const HIP = { x: 0.07, y: -0.25, z: -0.065 }, KNEE = { y: -0.31 }, ANKLE = { y: -0.345 };
+const HIP = { x: 0.07, y: -0.285, z: -0.065 }, KNEE = { y: -0.325 }, ANKLE = { y: -0.35 };
 const sm = (a: number, b: number, v: number): number => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 const mouthY = (z: number): number => 0.06 - 0.1 * (z - 0.34);   // (the line of the mouth along the head, seen from the side: its tip at z 0.5)
 interface Parts { T: THREE; renderer: import('three').WebGLRenderer; scene: import('three').Scene; camera: import('three').PerspectiveCamera; root: import('three').Group; model: import('three').Object3D; base: number; meshes: { m: import('three').Mesh; orig: Float32Array; w: Float32Array }[]; SIZE: number }
 let parts: Parts | null = null, loading = false, failed = false;
-const EYE = { x: 0.042, y: 0.094, z: 0.402, r: 0.0062 };
+const EYE = { x: 0.047, y: 0.074, z: 0.417, r: 0.0066 };
 let eyeMats: import('three').MeshBasicMaterial[] = [];
 let skin: { mat: import('three').MeshStandardMaterial; base: HTMLCanvasElement } | null = null, skinElement = '';
 const SIZE = 896;
@@ -29,7 +29,7 @@ export const dragon3Failed = (): boolean => failed;
 /** Per-vertex weights of the rig, from where each vertex lies in the rest pose: [wing, wingOuter, neck, tail, jaw, hip, knee, ankle]. */
 function weightsOf(x: number, y: number, z: number): number[] {
   const ax = Math.abs(x);
-  const leg = (1 - sm(0.13, 0.17, ax)) * sm(-0.25, -0.29, y) * sm(-0.22, -0.16, z) * (1 - sm(0.04, 0.1, z));
+  const leg = sm(0.04, 0.06, ax) * (1 - sm(0.13, 0.17, ax)) * sm(-0.285, -0.32, y) * sm(-0.22, -0.16, z) * (1 - sm(0.04, 0.1, z));
   const wing = (1 - leg) * sm(0.08, 0.13, ax) * sm(-0.12, -0.08, y) * (1 - sm(0.3, 0.35, z));
   const neck = (1 - leg) * (1 - wing) * sm(0.2, 0.3, z);
   const tail = (1 - leg) * (1 - wing) * sm(-0.08, -0.16, z);
