@@ -87,12 +87,12 @@ export class FolkLayer {
   /** The whole population of a neighbourhood: about one person to every 90 m of its streets, set down at random places on them. */
   private populate(net: Net): void {
     let metres = 0; for (let i = 0; i < net.lat.length; i++) for (const j of net.adj[i]) if (j > i) metres += km(net.lat[i], net.lng[i], net.lat[j], net.lng[j]) * 1000;
-    const count = Math.max(40, Math.min(700, Math.round(metres / 90)));
+    const count = Math.max(14, Math.min(190, Math.round(metres / 260)));
     const ids: number[] = []; for (let i = 0; i < net.lat.length; i++) if (net.adj[i].length) ids.push(i);
     if (!ids.length) return;
     for (let k = 0; k < count; k++) {
       const i = ids[Math.floor(Math.random() * ids.length)], to = net.adj[i][Math.floor(Math.random() * net.adj[i].length)];
-      this.folk.push({ net, at: i, to, t: Math.random(), speed: 2.6 + Math.random() * 1.6, kind: this.kindFor(net.style), mode: 'walk', until: 0, face: 1, phase: Math.random() * 4, dist: Math.random() * 20, turn: 0 });
+      this.folk.push({ net, at: i, to, t: Math.random(), speed: 3.1 + Math.random() * 1.7, kind: this.kindFor(net.style), mode: 'walk', until: 0, face: 1, phase: Math.random() * 4, dist: Math.random() * 20, turn: 0 });
     }
   }
   private step(w: Walker, dt: number, now: number): void {
@@ -144,9 +144,9 @@ export class FolkLayer {
     for (const { w, x, y, vis } of drawn) {
       g.globalAlpha = fade * vis;   // (behind a building's body a person fades out, and comes back out of the other side)
       const cyc = ((w.dist / 0.85 + w.phase) % 4 + 4) % 4;   // (one step of the stride for every 0.85 m walked)
-      const pose: Pose = w.mode === 'work' ? 'work' : w.mode === 'stand' ? 'stand' : (cyc < 1 ? 'walk1' : cyc < 2 ? 'stand' : cyc < 3 ? 'walk2' : 'stand');
+      const pose: Pose = w.mode === 'work' ? 'work' : 'stand';   // (they glide: the legs are not moved, the whole figure is)
       const im = sprite(w.kind, pose); if (!im) continue;
-      const wpx = hpx * (im.naturalWidth / im.naturalHeight), stride = (cyc % 2) * Math.PI, bob = w.mode === 'walk' ? Math.abs(Math.sin(stride / 2 + (cyc % 2) * Math.PI / 2)) * hpx * 0.035 : 0, sway = w.mode === 'walk' ? Math.sin(cyc * Math.PI / 2) * 0.035 : 0;
+      const wpx = hpx * (im.naturalWidth / im.naturalHeight), bob = w.mode === 'walk' ? (0.5 + 0.5 * Math.sin(w.dist * 1.1 + w.phase * 2)) * hpx * 0.014 : 0, sway = w.mode === 'walk' ? Math.sin(w.dist * 0.55 + w.phase) * 0.018 : 0;
       g.fillStyle = 'rgba(0,0,0,0.28)'; g.beginPath(); g.ellipse(x, y, wpx * 0.32, hpx * 0.06, 0, 0, Math.PI * 2); g.fill();
       g.save(); g.translate(x, y - bob); g.rotate(sway * (w.face < 0 ? -1 : 1)); if (w.face < 0) g.scale(-1, 1); g.drawImage(im, -wpx / 2, -hpx, wpx, hpx); g.restore();
     }
