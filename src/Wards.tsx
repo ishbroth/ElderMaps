@@ -20,6 +20,8 @@ interface Sim { id: number; level: number; x: number; y: number; path: Pt[]; fac
 const USE: Record<string, { pose: Pose; hold: [number, number] }> = {
   couch: { pose: 'sit', hold: [8, 14] }, armchair: { pose: 'sit', hold: [8, 14] }, seating: { pose: 'sit', hold: [10, 18] }, desk: { pose: 'sit', hold: [8, 14] }, table: { pose: 'sit', hold: [7, 12] }, bar: { pose: 'sit', hold: [6, 11] },
   bed: { pose: 'lie', hold: [12, 22] },
+  pooltable: { pose: 'work', hold: [9, 16] }, pinball: { pose: 'work', hold: [8, 15] }, dartboard: { pose: 'work', hold: [6, 12] }, game: { pose: 'work', hold: [8, 15] }, punchbowl: { pose: 'work', hold: [3, 6] }, snackbar: { pose: 'work', hold: [4, 8] },
+  ironingboard: { pose: 'work', hold: [6, 10] }, dryer: { pose: 'work', hold: [4, 7] }, fishtank: { pose: 'stand', hold: [3, 7] }, entertainment: { pose: 'stand', hold: [4, 8] }, weaponrack: { pose: 'work', hold: [4, 8] }, armorstand: { pose: 'work', hold: [4, 8] },
   stove: { pose: 'work', hold: [6, 10] }, sinkcabinets: { pose: 'work', hold: [5, 9] }, craftingtable: { pose: 'work', hold: [7, 12] }, toolchest: { pose: 'work', hold: [5, 9] }, easel: { pose: 'work', hold: [7, 12] },
   piano: { pose: 'work', hold: [7, 13] }, harp: { pose: 'work', hold: [7, 13] }, drums: { pose: 'work', hold: [7, 12] }, guitar: { pose: 'work', hold: [7, 12] }, instrument: { pose: 'work', hold: [7, 12] },
   bookshelf: { pose: 'work', hold: [4, 8] }, tv: { pose: 'stand', hold: [4, 8] }, washer: { pose: 'work', hold: [4, 7] }, fridge: { pose: 'work', hold: [2, 4] }, plant: { pose: 'work', hold: [3, 6] },

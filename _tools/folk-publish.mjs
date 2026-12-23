@@ -1,0 +1,45 @@
+// The walkers' two files for a drawn neighbourhood, built and put beside its picture in the bucket: folk.json (the streets they walk) and hide.png (where buildings hide them).
+// Both are made with the neighbourhood's own bounds from the bucket's list, the same bounds the game lays them over.
+//   node _tools/folk-publish.mjs <dir> [dir ...]      node _tools/folk-publish.mjs --all   (every drawn neighbourhood)
+// Needs VITE_SUPABASE_URL (or the project's address below) and SUPABASE_SERVICE_KEY, from the environment or .env.local.
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawnSync } from 'node:child_process';
+const ROOT = path.resolve(import.meta.dirname, '..'), OUT = path.join(ROOT, '_data', 'folk');
+const file = path.join(ROOT, '.env.local'), env = fs.existsSync(file) ? Object.fromEntries(fs.readFileSync(file, 'utf8').split(/\r?\n/).filter((l) => l.includes('=') && !l.startsWith('#')).map((l) => [l.slice(0, l.indexOf('=')).trim(), l.slice(l.indexOf('=') + 1).trim()])) : {};
+const URL_ = process.env.VITE_SUPABASE_URL || env.VITE_SUPABASE_URL || 'https://spzkqfjdbzdbjemolhlx.supabase.co', KEY = process.env.SUPABASE_SERVICE_KEY || env.SUPABASE_SERVICE_KEY;
+if (!KEY) { console.log('no SUPABASE_SERVICE_KEY'); process.exit(1); }
+const auth = { apikey: KEY, ...(KEY.startsWith('sb_') ? {} : { Authorization: `Bearer ${KEY}` }) };
+const list = async (prefix) => (await fetch(`${URL_}/storage/v1/object/list/gazetteer`, { method: 'POST', headers: { ...auth, 'Content-Type': 'application/json' }, body: JSON.stringify({ prefix, limit: 1000 }) })).json();
+const put = async (name, body, type) => { const r = await fetch(`${URL_}/storage/v1/object/gazetteer/${name}`, { method: 'POST', headers: { ...auth, 'Content-Type': type, 'x-upsert': 'true' }, body }); if (!r.ok) throw new Error(`upload ${name}: ${r.status}`); };
+const U = 1e5, slug = (t) => t.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'hood';
+const unpack = (j) => (j?.v !== 2 ? j?.hoods ?? [] : j.h.map((r) => { const s = (j.o[0] + r[1]) / U, w = (j.o[1] + r[2]) / U; return { id: r[7] || slug(r[0]), south: +s.toFixed(5), west: +w.toFixed(5), north: +(s + r[3] / U).toFixed(5), east: +(w + r[4] / U).toFixed(5), dir: r[6] }; }));
+const metros = (await list('hoods')).map((f) => f.name.replace(/\.json$/, ''));
+const hoodOf = async (dir) => {
+  for (const m of metros.filter((x) => dir.startsWith(x + '-')).sort((a, b) => b.length - a.length)) {
+    const r = await fetch(`${URL_}/storage/v1/object/public/gazetteer/hoods/${m}.json?t=${Date.now()}`); if (!r.ok) continue;
+    const all = unpack(await r.json()), h = all.find((x) => x.dir === dir) ?? all.find((x) => `${m}-${x.id}` === dir); if (h) return h;
+  }
+  return null;
+};
+const run = (args) => { const r = spawnSync(process.execPath, args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 26 }); return r.status === 0; };
+let dirs = process.argv.slice(2);
+if (dirs[0] === '--all') dirs = (await list('')).filter((x) => !x.id && !['hoods', 'status', 'borders'].includes(x.name)).map((x) => x.name);
+let failed = 0;
+fs.mkdirSync(OUT, { recursive: true });
+for (const dir of dirs) {
+  try {
+    if (!(await list(dir)).some((f) => f.name === 'meta.json')) { console.log(dir, 'skipped: no picture'); continue; }
+    const h = await hoodOf(dir); if (!h) throw new Error('not in the neighbourhood lists');
+    const pack = path.join(ROOT, '_data', 'world-packs', dir + '.json');
+    if (!fs.existsSync(pack) && !run(['_tools/build-world-pack.mjs', dir, String(h.south - 0.0025), String(h.west - 0.0025), String(h.north + 0.0025), String(h.east + 0.0025)])) throw new Error('no shapes');
+    const json = path.join(OUT, dir + '.json');
+    if (!run(['_tools/build-folk-paths.mjs', dir]) || !fs.existsSync(json)) throw new Error('paths failed');
+    const j = JSON.parse(fs.readFileSync(json, 'utf8')); j.bounds = [h.south, h.west, h.north, h.east]; fs.writeFileSync(json, JSON.stringify(j));
+    if (!run(['_tools/build-folk-hide.mjs', dir])) throw new Error('hiding picture failed');
+    await put(`${dir}/folk.json`, fs.readFileSync(json), 'application/json');
+    await put(`${dir}/hide.png`, fs.readFileSync(path.join(OUT, dir + '-hide.png')), 'image/png');
+    console.log(dir, 'published');
+  } catch (e) { failed++; console.log(dir, 'FAILED', String(e.message ?? e).slice(0, 120)); }
+}
+process.exit(failed ? 1 : 0);

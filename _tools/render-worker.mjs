@@ -162,7 +162,7 @@ async function work(job) {
     console.log(`${dir}: try ${a}`);
     const r = tryCell(dir, h, a, notes, refs); last = r.note;
     if (r.ok) {
-      try { await publish(dir, h, job); await patch(job.id, { status: 'done', last_note: `ok on try ${a}` }); console.log(`${dir}: done`); return; }
+      try { await publish(dir, h, job); { const fk = run(['_tools/folk-publish.mjs', dir]); console.log(`${dir}: walkers ${fk.ok ? 'ready' : 'files failed'}`); } await patch(job.id, { status: 'done', last_note: `ok on try ${a}` }); console.log(`${dir}: done`); return; }
       catch (e) { last = String(e.message ?? e); console.log(`${dir}: publish failed ${last}`); }
     } else console.log(`${dir}: try ${a} failed: ${r.note}`);
   }

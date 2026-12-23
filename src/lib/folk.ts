@@ -128,7 +128,7 @@ export class FolkLayer {
     const scale = 2 ** zoom, nw = proj.fromLatLngToPoint(new google.maps.LatLng(bounds.getNorthEast().lat(), bounds.getSouthWest().lng()));
     if (!nw) return;
     const mpp = (156543.03392 * Math.cos((bounds.getCenter().lat() * Math.PI) / 180)) / scale;
-    const hpx = Math.max(3.5, Math.min(115, 15 / mpp)),   // (a person is drawn about 30 m tall at the scale of the picture: a speck far out and a figure you can make out at the closest zoom)
+    const hpx = Math.max(3.85, Math.min(126.5, 16.5 / mpp)),   // (a person is drawn about 33 m tall at the scale of the picture: a speck far out and a figure you can make out at the closest zoom)
           fade = Math.max(0, Math.min(1, (zoom - 15) / 0.5));
     const sw1 = bounds.getSouthWest(), ne1 = bounds.getNorthEast(), padLat = (ne1.lat() - sw1.lat()) * 0.15, padLng = (ne1.lng() - sw1.lng()) * 0.15;
     const inView = this.nets.filter((n) => !(n.bounds[2] < sw1.lat() - padLat || n.bounds[0] > ne1.lat() + padLat || n.bounds[3] < sw1.lng() - padLng || n.bounds[1] > ne1.lng() + padLng));
@@ -147,7 +147,7 @@ export class FolkLayer {
       const idle = w.mode !== 'walk';
       const pose: Pose = w.mode === 'work' ? ((Math.floor(now * 1.4 + w.phase) % 3 === 0) ? 'stand' : 'work') : idle ? ((Math.floor(now * 0.8 + w.phase) % 3 === 0) ? 'work' : 'stand') : 'stand';   // (walking, they glide: the legs are not moved, the whole figure is; stopped, they turn between standing and working, as in talk or trade)
       const im = sprite(w.kind, pose); if (!im) continue;
-      const wpx = hpx * (im.naturalWidth / im.naturalHeight), bob = w.mode === 'walk' ? (0.5 + 0.5 * Math.sin(w.dist * 1.1 + w.phase * 2)) * hpx * 0.014 : Math.abs(Math.sin(now * 3 + w.phase)) * hpx * 0.02, sway = w.mode === 'walk' ? Math.sin(w.dist * 0.55 + w.phase) * 0.018 : Math.sin(now * 2.2 + w.phase) * 0.035, ox = idle ? Math.sin(w.phase * 7.3) * hpx * 0.45 : 0;   // (people who stop at the same place stand side by side, and gesture a little)
+      const wpx = hpx * (im.naturalWidth / im.naturalHeight), bob = w.mode === 'walk' ? (0.5 + 0.5 * Math.sin(w.dist * 1.1 + w.phase * 2)) * hpx * 0.014 : Math.abs(Math.sin(now * 3 + w.phase)) * hpx * 0.02, sway = w.mode === 'walk' ? Math.sin(w.dist * 0.55 + w.phase) * 0.018 : Math.sin(now * 2.2 + w.phase) * 0.035, ox = idle ? Math.sin(w.phase * 7.3) * hpx * 0.16 : 0;   // (people who stop at the same place stand side by side, and gesture a little)
       g.fillStyle = 'rgba(0,0,0,0.28)'; g.beginPath(); g.ellipse(x, y, wpx * 0.32, hpx * 0.06, 0, 0, Math.PI * 2); g.fill();
       g.save(); g.translate(x + ox, y - bob); g.rotate(sway * (w.face < 0 ? -1 : 1)); if (w.face < 0) g.scale(-1, 1); g.drawImage(im, -wpx / 2, -hpx, wpx, hpx); g.restore();
     }
