@@ -14,6 +14,7 @@ import * as V13 from './dragon3dV13';
 import * as V14 from './dragon3dV14';
 import * as V15 from './dragon3dV15';
 import * as V16 from './dragon3dV16';
+import * as V17 from './dragon3dV17';
 import type { Pose3 } from './dragon3dV3';
 /** The simple new dragon (the eighth model) is the dragon in the game. ?dragon=4 shows the previous one (kept in localStorage 'eldermaps:dragon4'); ?dragon=8 brings the new one back. */
 const use8 = (): boolean => { try { if (/[?&]dragon=4/.test(location.search)) localStorage.setItem('eldermaps:dragon4', '1'); if (/[?&]dragon=8/.test(location.search)) localStorage.removeItem('eldermaps:dragon4'); return localStorage.getItem('eldermaps:dragon4') !== '1'; } catch { return true; } };
@@ -33,7 +34,9 @@ const use14 = (): boolean => { try { if (/[?&]dragon=14/.test(location.search)) 
 const use15 = (): boolean => { try { if (/[?&]dragon=15/.test(location.search)) localStorage.removeItem('eldermaps:dragon15off'); else if (/[?&]dragon=/.test(location.search)) localStorage.setItem('eldermaps:dragon15off', '1'); return localStorage.getItem('eldermaps:dragon15off') !== '1'; } catch { return true; } };
 /** The eleventh model (the charcoal Nordic dragon; its wings beat from the shoulder) is the default. ?dragon=15 (or any other ?dragon= value) turns it off and brings back the tenth (or the one asked for); ?dragon=16 turns it on again. */
 const use16 = (): boolean => { try { if (/[?&]dragon=16/.test(location.search)) localStorage.removeItem('eldermaps:dragon16off'); else if (/[?&]dragon=/.test(location.search)) localStorage.setItem('eldermaps:dragon16off', '1'); return localStorage.getItem('eldermaps:dragon16off') !== '1'; } catch { return true; } };
-const DM = () => (use16() ? V16 : use15() ? V15 : use14() ? V14 : use13() ? V13 : use12() ? V12 : use11() ? V11 : use10() ? V10 : use9() ? V9 : use8() ? V8 : V3);
+/** The twelfth model (long and lean, heavy feet, rears up to attack) is the default. ?dragon=16 (or any other ?dragon= value) turns it off; ?dragon=17 turns it on again. */
+const use17 = (): boolean => { try { if (/[?&]dragon=17/.test(location.search)) localStorage.removeItem('eldermaps:dragon17off'); else if (/[?&]dragon=/.test(location.search)) localStorage.setItem('eldermaps:dragon17off', '1'); return localStorage.getItem('eldermaps:dragon17off') !== '1'; } catch { return true; } };
+const DM = () => (use17() ? V17 : use16() ? V16 : use15() ? V15 : use14() ? V14 : use13() ? V13 : use12() ? V12 : use11() ? V11 : use10() ? V10 : use9() ? V9 : use8() ? V8 : V3);
 import { drawCloseBreath, drawDragon, drawJet } from './dragonDraw';
 
 export const DRAGON_3D = true;
@@ -372,6 +375,7 @@ function draw3dNew(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, W: number, 
   for (const f of ['pitch', 'roll', 'flap', 'tail', 'neck', 'thrust', 'headYaw', 'scale', 'legs'] as const) cur[f] += (w2[f] - cur[f]) * Math.min(1, dt * (f === 'flap' ? 14 : want.rate));
   cur.straight += (w2.straight - cur.straight) * Math.min(1, dt * 2.5);
   cur.jaw += (w2.jaw - cur.jaw) * Math.min(1, dt * 18);
+  { const c = cur as { rear?: number }, want2 = hover && s.atk !== 'tail' ? (s.atk === 'bite' ? 0.75 : 1) : 0; c.rear = (c.rear ?? 0) + (want2 - (c.rear ?? 0)) * Math.min(1, dt * 3.5); }   // (hovering in attack position he rears up; only the twelfth model reads this)
   if (import.meta.env.DEV) { const f = (window as unknown as { __d3dForce?: Partial<Pose3> }).__d3dForce; if (f) Object.assign(cur, f); }
   DM().poseDragon3(cur, time);
   const cv = DM().renderDragon3(); if (!cv) return false;
