@@ -5,7 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import sharp from 'sharp';
-const ROOT = path.resolve(import.meta.dirname, '..'), IN = path.join(ROOT, '_data', 'rider2'), OUT = path.join(ROOT, 'public', 'rider');
+const ROOT = path.resolve(import.meta.dirname, '..'), IN = path.join(ROOT, '_data', process.env.RIDER_IN || 'rider2'), OUT = path.join(ROOT, 'public', 'rider');
 const keyed = async (file) => {
   const { data, info } = await sharp(file).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   for (let p = 0; p < data.length; p += 4) {
