@@ -13,6 +13,7 @@ import * as V12 from './dragon3dV12';
 import * as V13 from './dragon3dV13';
 import * as V14 from './dragon3dV14';
 import * as V15 from './dragon3dV15';
+import * as V16 from './dragon3dV16';
 import type { Pose3 } from './dragon3dV3';
 /** The simple new dragon (the eighth model) is the dragon in the game. ?dragon=4 shows the previous one (kept in localStorage 'eldermaps:dragon4'); ?dragon=8 brings the new one back. */
 const use8 = (): boolean => { try { if (/[?&]dragon=4/.test(location.search)) localStorage.setItem('eldermaps:dragon4', '1'); if (/[?&]dragon=8/.test(location.search)) localStorage.removeItem('eldermaps:dragon4'); return localStorage.getItem('eldermaps:dragon4') !== '1'; } catch { return true; } };
@@ -30,7 +31,9 @@ const use13 = (): boolean => { try { if (/[?&]dragon=13/.test(location.search)) 
 const use14 = (): boolean => { try { if (/[?&]dragon=14/.test(location.search)) localStorage.removeItem('eldermaps:dragon14off'); else if (/[?&]dragon=/.test(location.search)) localStorage.setItem('eldermaps:dragon14off', '1'); return localStorage.getItem('eldermaps:dragon14off') !== '1'; } catch { return true; } };
 /** The tenth model (smooth and sleek, human-like thighs and a dog-like lower leg, no front limbs, deep-set eyes) is the default. ?dragon=14 (or any other ?dragon= value) turns it off and brings back the ninth (or the one asked for); ?dragon=15 turns it on again. */
 const use15 = (): boolean => { try { if (/[?&]dragon=15/.test(location.search)) localStorage.removeItem('eldermaps:dragon15off'); else if (/[?&]dragon=/.test(location.search)) localStorage.setItem('eldermaps:dragon15off', '1'); return localStorage.getItem('eldermaps:dragon15off') !== '1'; } catch { return true; } };
-const DM = () => (use15() ? V15 : use14() ? V14 : use13() ? V13 : use12() ? V12 : use11() ? V11 : use10() ? V10 : use9() ? V9 : use8() ? V8 : V3);
+/** The eleventh model (the charcoal Nordic dragon; its wings beat from the shoulder) is the default. ?dragon=15 (or any other ?dragon= value) turns it off and brings back the tenth (or the one asked for); ?dragon=16 turns it on again. */
+const use16 = (): boolean => { try { if (/[?&]dragon=16/.test(location.search)) localStorage.removeItem('eldermaps:dragon16off'); else if (/[?&]dragon=/.test(location.search)) localStorage.setItem('eldermaps:dragon16off', '1'); return localStorage.getItem('eldermaps:dragon16off') !== '1'; } catch { return true; } };
+const DM = () => (use16() ? V16 : use15() ? V15 : use14() ? V14 : use13() ? V13 : use12() ? V12 : use11() ? V11 : use10() ? V10 : use9() ? V9 : use8() ? V8 : V3);
 import { drawCloseBreath, drawDragon, drawJet } from './dragonDraw';
 
 export const DRAGON_3D = true;
