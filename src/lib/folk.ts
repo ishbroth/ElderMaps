@@ -92,7 +92,7 @@ export class FolkLayer {
     if (!ids.length) return;
     for (let k = 0; k < count; k++) {
       const i = ids[Math.floor(Math.random() * ids.length)], to = net.adj[i][Math.floor(Math.random() * net.adj[i].length)];
-      this.folk.push({ net, at: i, to, t: Math.random(), speed: 3.1 + Math.random() * 1.7, kind: this.kindFor(net.style), mode: 'walk', until: 0, face: 1, phase: Math.random() * 4, dist: Math.random() * 20, turn: 0 });
+      this.folk.push({ net, at: i, to, t: Math.random(), speed: 4.6 + Math.random() * 2.2, kind: this.kindFor(net.style), mode: 'walk', until: 0, face: 1, phase: Math.random() * 4, dist: Math.random() * 20, turn: 0 });
     }
   }
   private step(w: Walker, dt: number, now: number): void {
@@ -107,9 +107,10 @@ export class FolkLayer {
       const next = opts.length ? opts[Math.floor(Math.random() * opts.length)] : w.at;
       w.at = here; w.to = next;
       // now and then: a word with someone, or a look at a stall or a doorway
-      const roll = Math.random();
-      if (roll < 0.07) { w.mode = 'stand'; w.until = now + 3 + Math.random() * 7; w.t = 0; return; }
-      if (roll < 0.12) { w.mode = 'work'; w.until = now + 5 + Math.random() * 8; w.t = 0; return; }
+      const roll = Math.random(), meet = (((here + 1) * 2654435761) >>> 0) % 7 === 0;   // (about one crossing in seven is a meeting place, by a stall or a doorway: people stop there for a good while, and gather)
+      if (meet && roll < 0.75) { w.mode = Math.random() < 0.5 ? 'stand' : 'work'; w.until = now + 8 + Math.random() * 12; w.t = 0; return; }
+      if (roll < 0.1) { w.mode = 'stand'; w.until = now + 4 + Math.random() * 7; w.t = 0; return; }
+      if (roll < 0.18) { w.mode = 'work'; w.until = now + 6 + Math.random() * 9; w.t = 0; return; }
     }
   }
   private frame = (ms: number): void => {
@@ -127,7 +128,7 @@ export class FolkLayer {
     const scale = 2 ** zoom, nw = proj.fromLatLngToPoint(new google.maps.LatLng(bounds.getNorthEast().lat(), bounds.getSouthWest().lng()));
     if (!nw) return;
     const mpp = (156543.03392 * Math.cos((bounds.getCenter().lat() * Math.PI) / 180)) / scale;
-    const hpx = Math.max(7, Math.min(230, 30 / mpp)),   // (a person is drawn about 30 m tall at the scale of the picture: a speck far out and a figure you can make out at the closest zoom)
+    const hpx = Math.max(3.5, Math.min(115, 15 / mpp)),   // (a person is drawn about 30 m tall at the scale of the picture: a speck far out and a figure you can make out at the closest zoom)
           fade = Math.max(0, Math.min(1, (zoom - 15) / 0.5));
     const sw1 = bounds.getSouthWest(), ne1 = bounds.getNorthEast(), padLat = (ne1.lat() - sw1.lat()) * 0.15, padLng = (ne1.lng() - sw1.lng()) * 0.15;
     const inView = this.nets.filter((n) => !(n.bounds[2] < sw1.lat() - padLat || n.bounds[0] > ne1.lat() + padLat || n.bounds[3] < sw1.lng() - padLng || n.bounds[1] > ne1.lng() + padLng));
@@ -143,11 +144,12 @@ export class FolkLayer {
     drawn.sort((a, b) => a.y - b.y);
     for (const { w, x, y, vis } of drawn) {
       g.globalAlpha = fade * vis;   // (behind a building's body a person fades out, and comes back out of the other side)
-      const pose: Pose = w.mode === 'work' ? 'work' : 'stand';   // (they glide: the legs are not moved, the whole figure is)
+      const idle = w.mode !== 'walk';
+      const pose: Pose = w.mode === 'work' ? ((Math.floor(now * 1.4 + w.phase) % 3 === 0) ? 'stand' : 'work') : idle ? ((Math.floor(now * 0.8 + w.phase) % 3 === 0) ? 'work' : 'stand') : 'stand';   // (walking, they glide: the legs are not moved, the whole figure is; stopped, they turn between standing and working, as in talk or trade)
       const im = sprite(w.kind, pose); if (!im) continue;
-      const wpx = hpx * (im.naturalWidth / im.naturalHeight), bob = w.mode === 'walk' ? (0.5 + 0.5 * Math.sin(w.dist * 1.1 + w.phase * 2)) * hpx * 0.014 : 0, sway = w.mode === 'walk' ? Math.sin(w.dist * 0.55 + w.phase) * 0.018 : 0;
+      const wpx = hpx * (im.naturalWidth / im.naturalHeight), bob = w.mode === 'walk' ? (0.5 + 0.5 * Math.sin(w.dist * 1.1 + w.phase * 2)) * hpx * 0.014 : Math.abs(Math.sin(now * 3 + w.phase)) * hpx * 0.02, sway = w.mode === 'walk' ? Math.sin(w.dist * 0.55 + w.phase) * 0.018 : Math.sin(now * 2.2 + w.phase) * 0.035, ox = idle ? Math.sin(w.phase * 7.3) * hpx * 0.45 : 0;   // (people who stop at the same place stand side by side, and gesture a little)
       g.fillStyle = 'rgba(0,0,0,0.28)'; g.beginPath(); g.ellipse(x, y, wpx * 0.32, hpx * 0.06, 0, 0, Math.PI * 2); g.fill();
-      g.save(); g.translate(x, y - bob); g.rotate(sway * (w.face < 0 ? -1 : 1)); if (w.face < 0) g.scale(-1, 1); g.drawImage(im, -wpx / 2, -hpx, wpx, hpx); g.restore();
+      g.save(); g.translate(x + ox, y - bob); g.rotate(sway * (w.face < 0 ? -1 : 1)); if (w.face < 0) g.scale(-1, 1); g.drawImage(im, -wpx / 2, -hpx, wpx, hpx); g.restore();
     }
     g.globalAlpha = 1;
   };

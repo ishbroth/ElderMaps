@@ -1229,9 +1229,12 @@ export default function App() {
       });
     };
     apply();
-    const hs = [map.addListener('idle', apply), map.addListener('zoom_changed', () => window.setTimeout(apply, 60))];
+    let raf = 0; const sched = (): void => { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; apply(); }); };
+    const hs = [map.addListener('idle', apply), map.addListener('zoom_changed', () => window.setTimeout(apply, 60)), map.addListener('bounds_changed', sched), map.addListener('center_changed', sched)];
+    const mo = new MutationObserver(sched);   // (a mark the map draws anew while panning is hidden the moment it appears, so it never shows, or sticks, for a second or two)
+    if (mapBox.current) mo.observe(mapBox.current, { childList: true, subtree: true });
     const t = window.setInterval(apply, 1500);   // (marks are added a little after the map settles)
-    return () => { hs.forEach((h) => h.remove()); window.clearInterval(t); };
+    return () => { hs.forEach((h) => h.remove()); mo.disconnect(); if (raf) cancelAnimationFrame(raf); window.clearInterval(t); };
   }, [local, iconsOff, legendSkin, scribeDone, hoodNow?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   // THE LITTLE FOLK: while a Gazetteer picture is showing, small people of the district's own peoples walk its streets (lib/folk.ts); nothing runs when it is not showing
   useEffect(() => {

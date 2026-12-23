@@ -10,7 +10,7 @@ const BASE = `${import.meta.env.BASE_URL}atlas/`;
 export const gazetteerStore = import.meta.env.VITE_SUPABASE_URL ? `${import.meta.env.VITE_SUPABASE_URL}/storage/v1/object/public/gazetteer/` : `${import.meta.env.BASE_URL}atlas/tiles/`;
 const STORE = import.meta.env.VITE_SUPABASE_URL ? `${import.meta.env.VITE_SUPABASE_URL}/storage/v1/object/public/gazetteer/` : `${BASE}tiles/`;
 /** The city-map level (counting the first one the city map opens at as 1) at which a neighbourhood's picture shows and the map is held north-up: the second. */
-export const GAZETTEER_ZOOM = 13;   // (the picture shows from the very first level the large map brings you down to)
+export const GAZETTEER_ZOOM = 14;   // (the picture shows from the second level the large map brings you down to: the farthest level, 13, no longer shows it)
 /** Changes whenever pictures or lists in the bucket are replaced under the same names (a phone or the CDN would keep showing the old ones for an hour or more otherwise). */
 const ART_V = '20261221c';
 
