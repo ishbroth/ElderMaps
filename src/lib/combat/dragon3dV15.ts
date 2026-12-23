@@ -14,7 +14,7 @@ const SH = { x: 0.07, y: 0.0, z: 0.17 };          // the shoulder: where the arm
 const NECK = { y: -0.03, z: 0.2 };                 // the neck turns here (the base of the neck)
 const HEAD = { z: 0.32, y: 0.165 };                  // the jaw hinge
 const TAILBASE = { z: -0.03, y: -0.2 };            // where the tail leaves the body
-const HIP = { x: 0.07, y: -0.26, z: 0.19 }, KNEE = { y: -0.335, z: 0.07 }, ANKLE = { y: -0.405, z: 0.115 };
+const HIP = { x: 0.07, y: -0.26, z: 0.19 }, KNEE = { y: -0.318, z: 0.094 }, ANKLE = { y: -0.358, z: 0.13 };
 /** The legs are made this much shorter than the model's own (they dangle at a natural length). */
 const LEG_SHRINK = 0.2;
 const sm = (a: number, b: number, v: number): number => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
@@ -31,12 +31,12 @@ export const dragon3Failed = (): boolean => failed;
 /** Per-vertex weights of the rig, from where each vertex lies in the rest pose: [wing, wingOuter, neck, tail, jaw, hip, knee, ankle]. */
 function weightsOf(x: number, y: number, z: number): number[] {
   const ax = Math.abs(x);
-  const leg = sm(0.035, 0.055, ax) * (1 - sm(0.12, 0.16, ax)) * sm(-0.255, -0.29, y) * sm(0.0, 0.05, z) * (1 - sm(0.26, 0.31, z));
+  const leg = Math.max(sm(0.035, 0.055, ax), sm(-0.3, -0.34, y)) * (1 - sm(0.12, 0.16, ax)) * sm(-0.255, -0.29, y) * sm(0.0, 0.05, z) * (1 - sm(0.26, 0.31, z));
   const wing = (1 - leg) * sm(0.07, 0.12, ax) * sm(-0.07, -0.02, y) * (1 - sm(0.3, 0.35, z));
   const neck = (1 - leg) * (1 - wing) * sm(-0.06, 0.03, y) * sm(0.12, 0.19, z);
   const tail = (1 - leg) * (1 - wing) * sm(0.0, -0.08, z);
   const jaw = sm(mouthY(z) + 0.004, mouthY(z) - 0.004, y) * (1 - sm(mouthY(z) - 0.03, mouthY(z) - 0.045, y)) * sm(HEAD.z + 0.03, HEAD.z + 0.07, z);
-  return [wing, 0, neck, tail, jaw, leg, leg * sm(KNEE.y + 0.04, KNEE.y - 0.04, y), leg * sm(ANKLE.y + 0.04, ANKLE.y - 0.04, y)];
+  return [wing, 0, neck, tail, jaw, leg, leg * sm(KNEE.y + 0.03, KNEE.y - 0.03, y), leg * sm(ANKLE.y + 0.012, ANKLE.y - 0.012, y)];
 
 }
 
