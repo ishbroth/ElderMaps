@@ -19,6 +19,8 @@ const sm = (a: number, b: number, v: number): number => { const t = Math.min(1, 
 const mouthY = (z: number): number => 0.06 - 0.1 * (z - 0.34);   // (the line of the mouth along the head, seen from the side: its tip at z 0.5)
 interface Parts { T: THREE; renderer: import('three').WebGLRenderer; scene: import('three').Scene; camera: import('three').PerspectiveCamera; root: import('three').Group; model: import('three').Object3D; base: number; meshes: { m: import('three').Mesh; orig: Float32Array; w: Float32Array }[]; SIZE: number }
 let parts: Parts | null = null, loading = false, failed = false;
+/** The fourth toe of each foot: lower than this height and between the middle line and this distance from it (the cluster of the other three starts at about 0.06). */
+const FOURTH_TOE_TOP = -0.312, FOURTH_TOE_EDGE = 0.056;
 const EYE = { x: 0.043, y: 0.081, z: 0.433, r: 0.0052 };
 let eyeMats: import('three').MeshBasicMaterial[] = [];
 let skin: { mat: import('three').MeshStandardMaterial; base: HTMLCanvasElement } | null = null, skinElement = '';
@@ -67,7 +69,16 @@ export async function loadDragon3(): Promise<void> {
       g.rotateX(BASE_PITCH);
       let g2 = mergeVertices(g, 1e-5);
       g2.computeVertexNormals(); g2 = g2.toNonIndexed();
-            m.geometry = g2;   // (not indexed: each triangle is its own, so the jaw can be cut along the mouth line without stretching any skin)
+            { // the fourth toe, on the inside of each foot
+        const a0 = g2.attributes.position, u0 = g2.attributes.uv, n0 = g2.attributes.normal, kp: number[] = [], ku: number[] = [], kn: number[] = [];
+        const inToe = (v: number): boolean => { const ax = Math.abs(a0.getX(v)); return ax > 0.015 && ax < FOURTH_TOE_EDGE && a0.getY(v) < FOURTH_TOE_TOP && a0.getZ(v) > -0.2 && a0.getZ(v) < 0.1; };
+        for (let t = 0; t < a0.count; t += 3) {
+          if (inToe(t) || inToe(t + 1) || inToe(t + 2)) continue;
+          for (let k = 0; k < 3; k++) { kp.push(a0.getX(t + k), a0.getY(t + k), a0.getZ(t + k)); if (u0) ku.push(u0.getX(t + k), u0.getY(t + k)); if (n0) kn.push(n0.getX(t + k), n0.getY(t + k), n0.getZ(t + k)); }
+        }
+        const ng = new T.BufferGeometry(); ng.setAttribute('position', new T.Float32BufferAttribute(kp, 3)); if (u0) ng.setAttribute('uv', new T.Float32BufferAttribute(ku, 2)); if (n0) ng.setAttribute('normal', new T.Float32BufferAttribute(kn, 3)); g2 = ng;
+      }
+      m.geometry = g2;   // (not indexed: each triangle is its own, so the jaw can be cut along the mouth line without stretching any skin)
       const mat = m.material as import('three').MeshStandardMaterial; mat.side = T.DoubleSide; mat.metalness = 0.06; mat.roughness = 0.72; mat.emissive = new T.Color(0x24242a); mat.emissiveIntensity = 1; mat.color = new T.Color(0xeeeef2);   // (a faint glow of its own, so the shaded wings are never pure black)
       { const img = mat.map?.image as (CanvasImageSource & { width: number; height: number }) | undefined;
         if (img) {
