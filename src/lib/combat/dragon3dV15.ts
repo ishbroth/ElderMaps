@@ -21,6 +21,8 @@ const sm = (a: number, b: number, v: number): number => { const t = Math.min(1, 
 const mouthY = (z: number): number => 0.118 + 0.3 * (0.46 - z);   // (the line of the mouth along the head, seen from the side: its tip at z 0.46)
 interface Parts { T: THREE; renderer: import('three').WebGLRenderer; scene: import('three').Scene; camera: import('three').PerspectiveCamera; root: import('three').Group; model: import('three').Object3D; base: number; meshes: { m: import('three').Mesh; orig: Float32Array; w: Float32Array }[]; SIZE: number }
 let parts: Parts | null = null, loading = false, failed = false;
+/** The tips of the toes (where the little claws are set), found as the model is loaded. */
+const clawSpots: number[][] = [];
 const EYE = { x: 0.03, y: 0.172, z: 0.395, r: 0.0052 };
 let eyeMats: import('three').MeshBasicMaterial[] = [];
 let skin: { mat: import('three').MeshStandardMaterial; base: HTMLCanvasElement } | null = null, skinElement = '';
@@ -161,6 +163,26 @@ export async function loadDragon3(): Promise<void> {
         }
         for (let g = 0; g < gx.length; g++) for (const v of members[g]) fp.setXYZ(v, gx[g], gy[g], gz[g]);
       }
+      { // the toe tips: for each foot, the three lowest points that are well apart from each other (one to a toe); a small claw is set on each
+        const tp = g2.attributes.position;
+        for (const sd of [-1, 1]) {
+          const cand: number[] = []; for (let v = 0; v < tp.count; v++) { const x = tp.getX(v); if (x * sd > 0.012 && x * sd < 0.16 && tp.getY(v) < ANKLE.y - 0.025 && tp.getZ(v) > 0.0 && tp.getZ(v) < 0.3) cand.push(v); }
+          const score = (v: number): number => -tp.getY(v) + 0.5 * tp.getZ(v);
+          cand.sort((a, b) => score(b) - score(a));
+          const picked: number[] = [];
+          for (const v of cand) { if (picked.length >= 3) break; if (picked.every((u) => Math.hypot(tp.getX(u) - tp.getX(v), tp.getZ(u) - tp.getZ(v)) > 0.016)) picked.push(v); }
+          for (const v of picked) clawSpots.push([tp.getX(v), tp.getY(v), tp.getZ(v)]);
+        }
+      }
+      { // the thin stray rod the model came with, floating above his head (a black rectangle in the air): every triangle up there, on the middle line, is dropped
+        const names = Object.keys(g2.attributes), src = g2.attributes.position, keep: number[] = [];
+        for (let t = 0; t + 2 < src.count; t += 3) { let hi = true; for (let k = 0; k < 3; k++) if (!(src.getY(t + k) > 0.4 && Math.abs(src.getX(t + k)) < 0.06 && src.getZ(t + k) > 0.2)) hi = false; if (!hi) keep.push(t, t + 1, t + 2); }
+        if (keep.length < src.count) {
+          const ng = new T.BufferGeometry();
+          for (const nm of names) { const at = g2.attributes[nm], isz = at.itemSize, arr = new Float32Array(keep.length * isz); keep.forEach((v, q) => { for (let c = 0; c < isz; c++) arr[q * isz + c] = (at as import('three').BufferAttribute).array[v * isz + c]; }); ng.setAttribute(nm, new T.BufferAttribute(arr, isz)); }
+          g2 = ng; m.geometry = g2;
+        }
+      }
       const pos = g2.attributes.position, orig = Float32Array.from(pos.array as ArrayLike<number>), w = new Float32Array(pos.count * 8);
       for (let i = 0; i < pos.count; i++) { const wv = weightsOf(orig[i * 3], orig[i * 3 + 1], orig[i * 3 + 2]); for (let k = 0; k < 8; k++) w[i * 8 + k] = wv[k]; }
       // the lower jaw: every triangle whose middle lies in the thin slab under the mouth line belongs to the jaw whole (and every other one not at all): nothing is stretched between them
@@ -207,6 +229,19 @@ export async function loadDragon3(): Promise<void> {
         const ep = ee.attributes.position, eo = Float32Array.from(ep.array as ArrayLike<number>), ew = new Float32Array(ep.count * 8);
         for (let i = 0; i < ep.count; i++) { const wv = weightsOf(eo[i * 3], eo[i * 3 + 1], eo[i * 3 + 2]); for (let k = 0; k < 8; k++) ew[i * 8 + k] = wv[k]; ew[i * 8 + 4] = 0; }
         meshes.push({ m: em, orig: eo, w: ew });
+      }
+    }
+    { // small dark claws, one on each toe tip, pointing on down and a little forward (not white)
+      const cl: import('three').BufferGeometry[] = [], dir = new T.Vector3(0, -0.72, 0.69).normalize();
+      for (const [x, y, z] of clawSpots) { const c = new T.ConeGeometry(0.0054, 0.0185, 8, 1); c.translate(0, 0.00925, 0); c.applyQuaternion(new T.Quaternion().setFromUnitVectors(new T.Vector3(0, 1, 0), dir)); c.translate(x - dir.x * 0.003, y - dir.y * 0.003, z - dir.z * 0.003); c.deleteAttribute('uv'); cl.push(c.index ? c.toNonIndexed() : c); }
+      clawSpots.length = 0;
+      const mg0 = cl.length ? mergeGeometries(cl, false) : null;
+      if (mg0) {
+        const mg = mergeVertices(mg0, 1e-4); mg.computeVertexNormals();
+        const fm = new T.Mesh(mg, new T.MeshStandardMaterial({ color: 0x5a4a3a, roughness: 0.5, metalness: 0.04 })); fm.frustumCulled = false; gltf.scene.add(fm);
+        const fp = mg.attributes.position, fo = Float32Array.from(fp.array as ArrayLike<number>), fw = new Float32Array(fp.count * 8);
+        for (let i = 0; i < fp.count; i++) { const wv = weightsOf(fo[i * 3], fo[i * 3 + 1], fo[i * 3 + 2]); for (let k = 0; k < 8; k++) fw[i * 8 + k] = wv[k]; }
+        meshes.push({ m: fm, orig: fo, w: fw });
       }
     }
     const box = new T.Box3().setFromObject(gltf.scene), sz = box.getSize(new T.Vector3());
