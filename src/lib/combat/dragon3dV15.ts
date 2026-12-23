@@ -11,7 +11,7 @@ export const REST3: Pose3 = { yaw: 0, pitch: 0.15, roll: 0, flap: -0.85, flap2: 
 /** The model stands upright: its points are turned forward about the middle by this much (radians) so that it flies level. */
 const BASE_PITCH = 0.0;
 const SH = { x: 0.07, y: 0.0, z: 0.17 };          // the shoulder: where the arm leaves the chest
-const NECK = { y: -0.03, z: 0.2 };                 // the neck turns here (the base of the neck)
+const NECK = { y: -0.085, z: 0.2 };                 // the neck turns here (the base of the neck)
 const HEAD = { z: 0.32, y: 0.165 };                  // the jaw hinge
 const TAILBASE = { z: -0.03, y: -0.2 };            // where the tail leaves the body
 const HIP = { x: 0.07, y: -0.26, z: 0.19 }, KNEE = { y: -0.318, z: 0.094 }, ANKLE = { y: -0.358, z: 0.13 };
@@ -33,7 +33,7 @@ function weightsOf(x: number, y: number, z: number): number[] {
   const ax = Math.abs(x);
   const leg = Math.max(sm(0.035, 0.055, ax), sm(-0.3, -0.34, y)) * (1 - sm(0.12, 0.16, ax)) * sm(-0.255, -0.29, y) * sm(0.0, 0.05, z) * (1 - sm(0.26, 0.31, z));
   const wing = (1 - leg) * sm(0.07, 0.12, ax) * sm(-0.07, -0.02, y) * (1 - sm(0.3, 0.35, z));
-  const neck = (1 - leg) * (1 - wing) * sm(-0.06, 0.03, y) * sm(0.12, 0.19, z);
+  const neck = (1 - leg) * (1 - wing) * sm(-0.13, 0.06, y) * sm(0.08, 0.19, z);
   const tail = (1 - leg) * (1 - wing) * sm(0.0, -0.08, z);
   const jaw = sm(mouthY(z) + 0.004, mouthY(z) - 0.004, y) * (1 - sm(mouthY(z) - 0.03, mouthY(z) - 0.045, y)) * sm(HEAD.z + 0.03, HEAD.z + 0.07, z);
   return [wing, 0, neck, tail, jaw, leg, leg * sm(KNEE.y + 0.03, KNEE.y - 0.03, y), leg * sm(ANKLE.y + 0.012, ANKLE.y - 0.012, y)];
@@ -142,6 +142,25 @@ export async function loadDragon3(): Promise<void> {
           }
         } else if (mat.map) { mat.map.colorSpace = T.SRGBColorSpace; mat.map.anisotropy = 4; } }
       { const lp = g2.attributes.position; for (let v = 0; v < lp.count; v++) { const wl = weightsOf(lp.getX(v), lp.getY(v), lp.getZ(v))[5]; if (wl > 0.001) { const k = 1 - LEG_SHRINK * wl, sx = Math.sign(lp.getX(v)) * HIP.x; lp.setXYZ(v, sx + (lp.getX(v) - sx) * k, HIP.y + (lp.getY(v) - HIP.y) * k, HIP.z + (lp.getZ(v) - HIP.z) * k); } } }   // (shorter legs)
+      { // the feet are made shorter (the toes especially) and the jagged tips of the toes are smoothed (from the front, a toe's tip was a cluster of little points that read as a split toe)
+        const fp = g2.attributes.position, isFoot = (x: number, y: number, z: number): boolean => Math.abs(x) > 0.012 && Math.abs(x) < 0.16 && z > 0.0 && z < 0.3 && y < ANKLE.y + 0.02;
+        for (let v = 0; v < fp.count; v++) {
+          const x = fp.getX(v), y = fp.getY(v), z = fp.getZ(v); if (!isFoot(x, y, z)) continue;
+          const t = sm(ANKLE.y + 0.01, ANKLE.y - 0.04, y), sd = Math.sign(x), cx = sd * (HIP.x - 0.005);
+          fp.setXYZ(v, x + ((cx + (x - cx) * 0.86) - x) * t, y + ((ANKLE.y + (y - ANKLE.y) * 0.68) - y) * t, z + ((ANKLE.z + (z - ANKLE.z) * 0.76) - z) * t);
+        }
+        const key = (v: number): string => Math.round(fp.getX(v) * 1e4) + ',' + Math.round(fp.getY(v) * 1e4) + ',' + Math.round(fp.getZ(v) * 1e4), gid = new Map<string, number>(), grp = new Int32Array(fp.count), gx: number[] = [], gy: number[] = [], gz: number[] = [], members: number[][] = [];
+        for (let v = 0; v < fp.count; v++) { const k = key(v); let g = gid.get(k); if (g === undefined) { g = gx.length; gid.set(k, g); gx.push(fp.getX(v)); gy.push(fp.getY(v)); gz.push(fp.getZ(v)); members.push([]); } grp[v] = g; members[g].push(v); }
+        const nb: Set<number>[] = gx.map(() => new Set<number>());
+        for (let t = 0; t + 2 < fp.count; t += 3) for (let k = 0; k < 3; k++) { const a = grp[t + k], b = grp[t + (k + 1) % 3]; if (a !== b) { nb[a].add(b); nb[b].add(a); } }
+        const toe = gx.map((x, g) => isFoot(x, gy[g], gz[g]) && gy[g] < ANKLE.y - 0.012 ? 1 : 0);
+        for (let it = 0; it < 4; it++) {
+          const nx = gx.slice(), ny = gy.slice(), nz = gz.slice();
+          for (let g = 0; g < gx.length; g++) if (toe[g] && nb[g].size) { let sx = 0, sy = 0, sz = 0; for (const u of nb[g]) { sx += gx[u]; sy += gy[u]; sz += gz[u]; } const n = nb[g].size; nx[g] = gx[g] + (sx / n - gx[g]) * 0.55; ny[g] = gy[g] + (sy / n - gy[g]) * 0.55; nz[g] = gz[g] + (sz / n - gz[g]) * 0.55; }
+          for (let g = 0; g < gx.length; g++) { gx[g] = nx[g]; gy[g] = ny[g]; gz[g] = nz[g]; }
+        }
+        for (let g = 0; g < gx.length; g++) for (const v of members[g]) fp.setXYZ(v, gx[g], gy[g], gz[g]);
+      }
       const pos = g2.attributes.position, orig = Float32Array.from(pos.array as ArrayLike<number>), w = new Float32Array(pos.count * 8);
       for (let i = 0; i < pos.count; i++) { const wv = weightsOf(orig[i * 3], orig[i * 3 + 1], orig[i * 3 + 2]); for (let k = 0; k < 8; k++) w[i * 8 + k] = wv[k]; }
       // the lower jaw: every triangle whose middle lies in the thin slab under the mouth line belongs to the jaw whole (and every other one not at all): nothing is stretched between them
@@ -269,13 +288,11 @@ export function renderDragon3(): HTMLCanvasElement | null { if (!parts) return n
 export function mouthDragon3(): [number, number] {
   const p = parts; if (!p) return [0.5, 0.5];
   let best: [number, number, number] | null = null, bz = -1e9;
-  for (const { m } of p.meshes) { const pa = m.geometry.attributes.position; for (let i = 0; i < pa.count; i += 2) { const z = pa.getZ(i); if (z > bz && Math.abs(pa.getX(i)) < 0.06 && pa.getY(i) > -0.5) { bz = z; } } }
-  let lowY = 9;
-  for (const { m } of p.meshes) { const pa = m.geometry.attributes.position; for (let i = 0; i < pa.count; i += 2) { const z = pa.getZ(i), y = pa.getY(i); if (z > bz - 0.05 && z < bz + 0.001 && Math.abs(pa.getX(i)) < 0.05 && y > -0.5 && y < lowY) { lowY = y; best = [pa.getX(i), y, z]; } } }
+  for (const { m, w } of p.meshes) { const pa = m.geometry.attributes.position; for (let k = 0; k < pa.count; k++) { if (w[k * 8 + 4] > 0.5 && Math.abs(pa.getX(k)) < 0.06) { const z = pa.getZ(k); if (z > bz) { bz = z; best = [pa.getX(k), pa.getY(k), z]; } } } }
   if (!best) return [0.5, 0.5];
-  const v = new p.T.Vector3(best[0], best[1], best[2]); p.root.updateMatrixWorld(true); p.model.updateMatrixWorld(true);
-  const w = p.model.localToWorld(v); w.project(p.camera);
-  return [w.x * 0.5 + 0.5, -w.y * 0.5 + 0.5];
+  const v = new p.T.Vector3(best[0], best[1] + 0.006, best[2]); p.root.updateMatrixWorld(true); p.model.updateMatrixWorld(true);
+  const wv = p.model.localToWorld(v); wv.project(p.camera);
+  return [wv.x * 0.5 + 0.5, -wv.y * 0.5 + 0.5];
 }
 
 // ---- the three element dragons: the same dark, scaled dragon, with a very slight tinge of colour and thin glowing cracks in the scales and skin (frost: blue; fire: red); the shock dragon is white ----
