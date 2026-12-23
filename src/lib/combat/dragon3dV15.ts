@@ -10,7 +10,7 @@ export const REST3: Pose3 = { yaw: 0, pitch: 0.15, roll: 0, flap: -0.85, flap2: 
 // ---- where the joints are (read from plots of the model: _tools/glb-plot.mjs) ----
 /** The model stands upright: its points are turned forward about the middle by this much (radians) so that it flies level. */
 const BASE_PITCH = 0.0;
-const SH = { x: 0.07, y: 0.0, z: 0.17 };          // the shoulder: where the arm leaves the chest
+const SH = { x: 0.062, y: -0.01, z: 0.17 };          // the shoulder: where the arm leaves the chest
 const NECK = { y: -0.085, z: 0.2 };                 // the neck turns here (the base of the neck)
 const HEAD = { z: 0.32, y: 0.165 };                  // the jaw hinge
 const TAILBASE = { z: -0.03, y: -0.2 };            // where the tail leaves the body
@@ -34,7 +34,7 @@ export const dragon3Failed = (): boolean => failed;
 function weightsOf(x: number, y: number, z: number): number[] {
   const ax = Math.abs(x);
   const leg = Math.max(sm(0.035, 0.055, ax), sm(-0.3, -0.34, y)) * (1 - sm(0.12, 0.16, ax)) * sm(-0.255, -0.29, y) * sm(0.0, 0.05, z) * (1 - sm(0.26, 0.31, z));
-  const wing = (1 - leg) * sm(0.07, 0.12, ax) * sm(-0.07, -0.02, y) * (1 - sm(0.3, 0.35, z));
+  const wing = (1 - leg) * sm(0.062, 0.105, ax) * sm(-0.075, -0.03, y) * (1 - sm(0.3, 0.35, z)) * (1 - sm(0.2, 0.26, z) * 0.0) * (1 - (1 - sm(0.085, 0.13, ax)) * sm(0.05, 0.11, y));   // (the head, its horns and its crest, up on either side of the neck, are not the wing)
   const neck = (1 - leg) * (1 - wing) * sm(-0.13, 0.06, y) * sm(0.08, 0.19, z);
   const tail = (1 - leg) * (1 - wing) * sm(0.0, -0.08, z);
   const jaw = sm(mouthY(z) + 0.004, mouthY(z) - 0.004, y) * (1 - sm(mouthY(z) - 0.03, mouthY(z) - 0.045, y)) * sm(HEAD.z + 0.03, HEAD.z + 0.07, z);
@@ -144,6 +144,17 @@ export async function loadDragon3(): Promise<void> {
           }
         } else if (mat.map) { mat.map.colorSpace = T.SRGBColorSpace; mat.map.anisotropy = 4; } }
       { const lp = g2.attributes.position; for (let v = 0; v < lp.count; v++) { const wl = weightsOf(lp.getX(v), lp.getY(v), lp.getZ(v))[5]; if (wl > 0.001) { const k = 1 - LEG_SHRINK * wl, sx = Math.sign(lp.getX(v)) * HIP.x; lp.setXYZ(v, sx + (lp.getX(v) - sx) * k, HIP.y + (lp.getY(v) - HIP.y) * k, HIP.z + (lp.getZ(v) - HIP.z) * k); } } }   // (shorter legs)
+      { // the lower leg (between the knee and the foot) is widened, most from the side
+        const wp = g2.attributes.position;
+        for (let v = 0; v < wp.count; v++) {
+          const x = wp.getX(v), y = wp.getY(v), z = wp.getZ(v), ax = Math.abs(x);
+          if (ax < 0.012 || ax > 0.16 || z < 0.0 || z > 0.3) continue;
+          const t = (y - (KNEE.y + 0.03)) / (ANKLE.y - 0.0 - (KNEE.y + 0.03)); if (t < -0.2 || t > 1.2) continue;
+          const bump = Math.sin(Math.PI * Math.min(1, Math.max(0, (t + 0.2) / 1.4))), kz = 1 + 0.75 * bump, kx = 1 + 0.35 * bump;
+          const cz = KNEE.z + (ANKLE.z - KNEE.z) * Math.min(1, Math.max(0, t)), cx = Math.sign(x) * (HIP.x - 0.005);
+          wp.setXYZ(v, cx + (x - cx) * kx, y, cz + (z - cz) * kz);
+        }
+      }
       { // the feet are made shorter (the toes especially) and the jagged tips of the toes are smoothed (from the front, a toe's tip was a cluster of little points that read as a split toe)
         const fp = g2.attributes.position, isFoot = (x: number, y: number, z: number): boolean => Math.abs(x) > 0.012 && Math.abs(x) < 0.16 && z > 0.0 && z < 0.3 && y < ANKLE.y + 0.02;
         for (let v = 0; v < fp.count; v++) {
@@ -301,6 +312,7 @@ export function poseDragon3(q: Pose3, time: number): void {
       // -- the legs: they hang from the hip and swing a little with the body; with the tuck they fold up under the belly: the thigh comes back and up, the shin folds forward at the knee, the foot curls
       if (hip > 0.001) {
         const swing = 0.35 * q.thrust + 0.4 * q.pitch - 0.25 * stroke + 0.05 * Math.sin(time * 3 + side), hipZ = HIP.z;
+        if (ank > 0.001) { const fk = 1 - 0.5 * tuck, a = ank; y += (ANKLE.y + (y - ANKLE.y) * fk - y) * a; z += (ANKLE.z + (z - ANKLE.z) * fk - z) * a; }   // (a foot half as long while he flies his circle)
         let dy = y - HIP.y, dz = z - hipZ;
         if (knee > 0.001) { const ky = KNEE.y - HIP.y, kz = KNEE.z - hipZ, sy = dy - ky, sz = dz - kz, tk = (0.2 + 1.35 * tuck) * knee; dy = ky + sy * Math.cos(tk) - sz * Math.sin(tk); dz = kz + sy * Math.sin(tk) + sz * Math.cos(tk); }
         if (ank > 0.001) { const ay = ANKLE.y - HIP.y, az = ANKLE.z - hipZ, sy = dy - ay, sz = dz - az, ta = -(0.04 + 0.1 * tuck) * ank; dy = ay + sy * Math.cos(ta) - sz * Math.sin(ta); dz = az + sy * Math.sin(ta) + sz * Math.cos(ta); }
