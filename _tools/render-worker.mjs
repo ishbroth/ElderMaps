@@ -20,7 +20,7 @@ const H = { apikey: KEY, ...AUTH, 'Content-Type': 'application/json' };
 const rpc = async (fn, body) => { const r = await fetch(`${URL_}/rest/v1/rpc/${fn}`, { method: 'POST', headers: H, body: JSON.stringify(body ?? {}) }); if (!r.ok) throw new Error(`${fn}: ${r.status} ${await r.text()}`); const t = await r.text(); return t ? JSON.parse(t) : null; };
 const patch = (id, body) => fetch(`${URL_}/rest/v1/render_jobs?id=eq.${id}`, { method: 'PATCH', headers: H, body: JSON.stringify({ ...body, updated_at: new Date().toISOString() }) });
 const put = async (key, buf, type) => { const r = await fetch(`${URL_}/storage/v1/object/gazetteer/${key}`, { method: 'POST', headers: { apikey: KEY, ...AUTH, 'Content-Type': type, 'x-upsert': 'true', 'cache-control': 'max-age=3600' }, body: buf }); if (!r.ok) throw new Error(`upload ${key}: ${r.status} ${await r.text()}`); };
-const run = (args, env = {}) => { const r = spawnSync('node', args, { cwd: ROOT, env: { ...process.env, ...env }, encoding: 'utf8', maxBuffer: 1 << 28 }); return { ok: r.status === 0, out: ((r.stdout ?? '') + (r.stderr ?? '')).trim() }; };
+const run = (args, env = {}) => { const r = spawnSync('node', args, { cwd: ROOT, env: { ...process.env, ...env }, encoding: 'utf8', maxBuffer: 1 << 28 }); return { ok: r.status === 0, status: r.status, out: ((r.stdout ?? '') + (r.stderr ?? '')).trim() }; };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function hoodOf(metro, hoodId) {
@@ -127,14 +127,14 @@ function tryCell(dir, h, attempt, notes, refs = {}) {
     const f = path.join(ROOT, '_data', 'world-packs', dir + '.json');
     if (r.ok && fs.existsSync(f)) { const j = JSON.parse(fs.readFileSync(f, 'utf8')); if (j.bldg.length + j.roads.length >= 40) pk = true; else fs.rmSync(f, { force: true }); }
   }
-  if (!pk) return { ok: false, fails: 99, note: 'no shapes' };
+  if (!pk) return { ok: false, busy: true, fails: 99, note: 'no shapes' };   // (nearly always the map servers turning requests away)
   if (!run(['_tools/atlas-paint.mjs', P('guide.png'), dir, String(S), String(W), String(N), String(E), '18']).ok) return { ok: false, fails: 99, note: 'no guide' };
   const seeds = seedsFor();
   // THE SHORE: atlas-shore.mjs fetches the coastline (into <guide>.coast.json) and cuts the sea out of the guide, so it always runs first; asking for that file before it had run
   // found no coast anywhere, and coastal neighbourhoods were painted without their water. A cell with no coastline in it keeps the plain guide.
   let aiGuide = P('guide.png'), shore = false;
   const cut = run(['_tools/atlas-shore.mjs', P('guide.png'), String(S), String(W), String(N), String(E), '18', seeds, '0', P('guide-shore.png')], sEnv);
-  if (!cut.ok) return { ok: false, fails: 99, note: 'sea cut: ' + cut.out.split('\n').slice(-1)[0] };   // (nothing painted: the sea is wrong, or the coastline could not be fetched)
+  if (!cut.ok) return { ok: false, busy: cut.status !== 2, fails: 99, note: 'sea cut: ' + cut.out.split('\n').slice(-1)[0] };   // (nothing painted: the sea is wrong, or the coastline could not be fetched)
   const hasCoast = JSON.parse(fs.readFileSync(P('guide.png.coast.json'), 'utf8')).elements?.some((e) => e.tags?.natural === 'coastline' || e.tags?.natural === 'water' || e.tags?.waterway);
   if (hasCoast) {
     console.log(' ', cut.out.split('\n').filter((l) => l.startsWith('sea share')).join('; '));
@@ -142,7 +142,7 @@ function tryCell(dir, h, attempt, notes, refs = {}) {
     if (run(['_tools/atlas-piers.mjs', 'ring', P('guide.png'), String(S), String(W), String(N), String(E)]).ok) { const pa = run(['_tools/atlas-pier-art.mjs', 'prep', dir, String(S), String(W), String(N), String(E)], { SEEDS: seeds, ...sEnv }); if (pa.ok && fs.existsSync(P('pier-guide.png'))) aiGuide = P('pier-guide.png'); }
   }
   const ai = run(['_tools/atlas-ai-whole.mjs', aiGuide, P('ai.png'), style, '4K'], { BG: '#86bfcb', NOTE: notes[dir] ?? '', ...refs, ...(shore ? {} : { NOSHIPS: '1' }) });
-  if (!ai.ok || !fs.existsSync(P('ai.png'))) return { ok: false, fails: 99, note: 'painting failed' };
+  if (!ai.ok || !fs.existsSync(P('ai.png'))) return { ok: false, busy: ai.status === 75, fails: 99, note: ai.status === 75 ? 'painting service busy' : 'painting failed' };
   // the streets must be where the guide has them (see layout-check.mjs); a picture that fails is painted again
   const lay = run(['_tools/layout-check.mjs', aiGuide, P('ai.png')]); console.log(' ', lay.out.split('\n').slice(-1)[0]);
   if (!lay.ok) return { ok: false, fails: 50, note: 'streets do not match the map' };
@@ -188,6 +188,20 @@ async function gatherSpots(dir) {
     else console.log(`${dir}: no gathering places`, String(sp.stderr ?? sp.error ?? '').slice(-160));
   } catch (e) { console.log(`${dir}: gathering places failed`, String(e.message ?? e).slice(0, 100)); }
 }
+const WAITS = [1, 3, 8], BACKS = 8;   // (minutes to wait while a service is busy; how many times an order may go back in the queue before it is given up)
+/** Puts an order back in the queue after trouble that is not its own. False once it has been put back too often. */
+async function putBack(job, why) {
+  const n = Number(/^busy (\d+)/.exec(job.last_note ?? '')?.[1] ?? 0) + 1;
+  if (n > BACKS) return false;
+  await patch(job.id, { status: 'queued', last_note: `busy ${n}: ${why}`.slice(0, 300) });
+  console.log(`${job.metro}-${job.hood_id}: back in the queue (${why})`);
+  return true;
+}
+/** An order left 'working' by a run that died (no word for 45 minutes) goes back in the queue. */
+async function rescue() {
+  const before = new Date(Date.now() - 45 * 60000).toISOString();
+  await fetch(`${URL_}/rest/v1/render_jobs?status=eq.working&updated_at=lt.${before}`, { method: 'PATCH', headers: H, body: JSON.stringify({ status: 'queued', updated_at: new Date().toISOString() }) }).catch(() => undefined);
+}
 async function work(job) {
   const dir = `${job.metro}-${job.hood_id}`, notes = fs.existsSync(path.join(ROOT, '_tools', 'gazetteer-notes.json')) ? JSON.parse(fs.readFileSync(path.join(ROOT, '_tools', 'gazetteer-notes.json'), 'utf8')) : {};
   const h = await hoodOf(job.metro, job.hood_id);
@@ -199,7 +213,12 @@ async function work(job) {
     await patch(job.id, { attempt: a });
     await put(`status/${dir}.json`, JSON.stringify({ attempt: a }), 'application/json');
     console.log(`${dir}: try ${a}`);
-    const r = tryCell(dir, h, a, notes, refs); last = r.note;
+    // a busy service is not a failed painting: wait and ask again, and if it stays busy put the order back in the queue for a later run
+    let r = tryCell(dir, h, a, notes, refs);
+    for (let w = 0; r.busy && w < WAITS.length; w++) { console.log(`${dir}: ${r.note}, waiting ${WAITS[w]} min`); await sleep(WAITS[w] * 60000); await patch(job.id, { attempt: a }); r = tryCell(dir, h, a, notes, refs); }
+    last = r.note;
+    if (r.busy && await putBack(job, r.note)) return 'busy';
+    if (r.busy) break;
     if (r.ok) {
       try { await publish(dir, h, job); { const fk = run(['_tools/folk-publish.mjs', dir]); console.log(`${dir}: walkers ${fk.ok ? 'ready' : 'files failed'}`); } await patch(job.id, { status: 'done', last_note: `ok on try ${a}` }); console.log(`${dir}: done`); await gatherSpots(dir); return; }
       catch (e) { last = String(e.message ?? e); console.log(`${dir}: publish failed ${last}`); }
@@ -217,11 +236,24 @@ if (process.argv.includes('--refs')) { const [m, hid] = process.argv.slice(proce
 if (process.argv.includes('--try')) { const [m, hid] = process.argv.slice(process.argv.indexOf('--try') + 1); const hh = await hoodOf(m, hid); if (!hh) { console.log('no such neighbourhood'); process.exit(1); } const dir = `${m}-${hid}`, notes = fs.existsSync(path.join(ROOT, '_tools', 'gazetteer-notes.json')) ? JSON.parse(fs.readFileSync(path.join(ROOT, '_tools', 'gazetteer-notes.json'), 'utf8')) : {}; const refs = await referencesFor({ metro: m }, hh, dir, hh.style ?? 'imperial'); console.log('references', JSON.stringify(refs)); const r = tryCell(dir, hh, 1, notes, refs); console.log('result', JSON.stringify(r)); process.exit(0); }
 // node _tools/render-worker.mjs --publish <metro> <hood id>: put up the picture already in _data/atlas-bake/<dir>-final.png (from a --try that was looked over), with its walkers and gathering places; nothing is painted
 if (process.argv.includes('--publish')) { const [m, hid] = process.argv.slice(process.argv.indexOf('--publish') + 1); const h = await hoodOf(m, hid), dir = `${m}-${hid}`; if (!h || !fs.existsSync(path.join(BK, dir + '-final.png'))) { console.log('no such neighbourhood or picture'); process.exit(1); } await publish(dir, h, { metro: m }); const fk = run(['_tools/folk-publish.mjs', dir]); console.log('published', dir, 'walkers', fk.ok ? 'ready' : 'failed ' + fk.out.slice(-200)); await gatherSpots(dir); process.exit(0); }
-const once = process.argv.includes('--once');
+// --drain (the live renderer): paint order after order until none is waiting. No new order is taken after 4 1/2 hours (the run would be cut off); --once paints one.
+const once = process.argv.includes('--once'), drain = process.argv.includes('--drain'), started = Date.now();
+if (drain) await rescue();
 for (;;) {
+  if (drain && Date.now() - started > 270 * 60000) break;
   let job = null;
   try { job = await rpc('claim_render_job'); } catch (e) { console.error(String(e.message ?? e)); }
-  if (job?.id) { try { await work(job); } catch (e) { console.error('job failed', String(e.message ?? e)); await patch(job.id, { status: 'needs_look', last_note: String(e.message ?? e).slice(0, 300) }).catch(() => undefined); } if (once) break; continue; }
-  if (once) break;
+  if (job?.id) {
+    let res;
+    try { res = await work(job); }
+    catch (e) {   // (most often the network: back in the queue, and only after many such does it count as failed)
+      const why = String(e.message ?? e); console.error('job failed', why);
+      if (await putBack(job, why).catch(() => false)) res = 'busy';
+      else { await patch(job.id, { status: 'needs_look', last_note: why.slice(0, 300) }).catch(() => undefined); if (job.requested_by) await rpc('refund_gazetteer', { p_user: job.requested_by, p_unlock_key: job.unlock_key }).then((x) => (x === 'refunded' ? patch(job.id, { status: 'refunded' }) : null)).catch(() => undefined); }
+    }
+    if (once || (drain && res === 'busy')) break;
+    continue;
+  }
+  if (once || drain) break;
   await sleep(20000);
 }

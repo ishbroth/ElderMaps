@@ -96,8 +96,14 @@ const creepText = creep.length ? ` NEIGHBOURS CREEPING IN (the one exception to 
 // (a very dense cell was sometimes handed back almost as the guide, only a few buildings painted)
 const wholeText = ' REPAINT ALL OF IT: every building, roof, road and tree from corner to corner is painted in the new style, the densest blocks of small houses as fully as the rest. No part of your picture may still look like the flat plain guide with its bright red-tiled and pale grey box houses.';
 const parts = [{ text: prompt + thinText + extraText + joinText + waterText + (process.env.NOSHIPS ? noShips : noWater + SHIP_SCALE) + ' ' + DETAIL + ' ' + (process.env.NOSHIPS ? '' : PIERS_SHIPS + SHIP_SCALE) + roofText + marketText + districtText + creepText + wholeText }, { inlineData: { mimeType: 'image/png', data: guide.toString('base64') } }, ...refs.map((d) => ({ inlineData: { mimeType: 'image/png', data: d } })), ...extraRef, ...neighParts];
-const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${KEY}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ contents: [{ parts }], generationConfig: { responseModalities: ['IMAGE'], imageConfig: { aspectRatio: aspectOut, imageSize: size } } }) });
-const j = await r.json(), img = j.candidates?.[0]?.content?.parts?.find((p) => p.inlineData);
+// (exit 75: Google is busy, over its rate limit or unreachable. Nothing is wrong with the neighbourhood, so the worker waits and asks again instead of counting it as a failed painting)
+let r, j;
+try {
+  r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${KEY}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ contents: [{ parts }], generationConfig: { responseModalities: ['IMAGE'], imageConfig: { aspectRatio: aspectOut, imageSize: size } } }) });
+  if (r.status === 429 || r.status >= 500) { console.log('busy', r.status, (await r.text()).slice(0, 300)); process.exit(75); }
+  j = await r.json();
+} catch (e) { console.log('busy', String(e.message ?? e).slice(0, 200)); process.exit(75); }
+const img = j.candidates?.[0]?.content?.parts?.find((p) => p.inlineData);
 if (!img) { console.log('no image', JSON.stringify(j).slice(0, 300)); process.exit(1); }
 const raw = Buffer.from(img.inlineData.data, 'base64'), m2 = await sharp(raw).metadata();
 console.log('got', m2.width, 'x', m2.height);

@@ -1,5 +1,6 @@
 # The Gazetteer renderer for players: draws the neighbourhoods people have bought that have no picture yet (see _tools/render-worker.mjs).
-# It wakes every 5 minutes (GitHub may run it later when it is busy), takes ONE queued purchase, draws it (up to 3 tries, each checked), uploads it, and stops.
+# A purchase starts it at once (supabase/functions/town-legend); a timer catches anything left over (GitHub runs timers hours late when it is busy).
+# Six painters run side by side, and each takes order after order (up to 3 tries each, each checked and uploaded) until none is waiting.
 # Needs two secrets in the repository's settings (Settings > Secrets and variables > Actions): SUPABASE_SERVICE_KEY and GEMINI_API_KEY. Without them it stops at once and spends nothing.
 name: Gazetteer renderer
 on:
@@ -8,47 +9,74 @@ on:
   workflow_dispatch: {}
   repository_dispatch:
     types: [render-queue]
-concurrency:
-  group: gazetteer-renderer
-  cancel-in-progress: false
+  push:   # (a change to the renderer also works through whatever is waiting)
+    branches: [main]
+    paths: ['.github/workflows/render-worker.yml', '_tools/render-worker.mjs']
+permissions:
+  contents: read
+  actions: write   # (to start a fresh run when this one's time is up and orders are still waiting)
 jobs:
   render:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      matrix:
+        painter: [1, 2, 3, 4, 5, 6]   # (GitHub allows 20 at once on a public repository; Google's rate limit is the other ceiling)
+    # one of each painter at a time: a run started while it is busy waits its turn
+    concurrency:
+      group: gazetteer-renderer-${{ matrix.painter }}
+      cancel-in-progress: false
+    env:
+      SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
     steps:
-      - name: Keys present?
-        run: |
-          if [ -z "$SUPABASE_SERVICE_KEY" ] || [ -z "$GEMINI_API_KEY" ]; then echo "The two secrets are not set: nothing to do."; echo "go=no" >> "$GITHUB_OUTPUT"; else echo "go=yes" >> "$GITHUB_OUTPUT"; fi
-        id: keys
+      - name: Is anything waiting?
+        id: queue
         env:
-          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          if [ -z "$SUPABASE_SERVICE_KEY" ] || [ -z "$GEMINI_API_KEY" ]; then echo "The two secrets are not set: nothing to do."; echo "go=no" >> "$GITHUB_OUTPUT"; exit 0; fi
+          hdr=(-H "apikey: $SUPABASE_SERVICE_KEY")
+          case "$SUPABASE_SERVICE_KEY" in sb_*) ;; *) hdr+=(-H "Authorization: Bearer $SUPABASE_SERVICE_KEY") ;; esac   # (a new secret key goes in apikey only)
+          old=$(date -u -d '45 minutes ago' +%Y-%m-%dT%H:%M:%SZ)   # (an order left 'working' by a run that died counts as waiting)
+          n=$(curl -s "https://spzkqfjdbzdbjemolhlx.supabase.co/rest/v1/render_jobs?or=(status.eq.queued,and(status.eq.working,updated_at.lt.$old))&select=id&limit=50" "${hdr[@]}" | grep -o '"id"' | wc -l)
+          echo "orders waiting: $n"
+          # (every free painter starts: one that finds nothing left to claim just stops)
+          if [ "$n" -ge 1 ]; then echo "go=yes" >> "$GITHUB_OUTPUT"; else echo "go=no" >> "$GITHUB_OUTPUT"; fi
       - uses: actions/checkout@v4
-        if: steps.keys.outputs.go == 'yes'
+        if: steps.queue.outputs.go == 'yes'
       - uses: actions/setup-node@v4
-        if: steps.keys.outputs.go == 'yes'
+        if: steps.queue.outputs.go == 'yes'
         with:
           node-version: 22
           cache: npm
       - name: Install
-        if: steps.keys.outputs.go == 'yes'
+        if: steps.queue.outputs.go == 'yes'
         run: npm ci --ignore-scripts && npm rebuild sharp
-      - name: Is anything waiting?
-        id: queue
-        if: steps.keys.outputs.go == 'yes'
+      - name: Paint until none is waiting
+        if: steps.queue.outputs.go == 'yes'
         env:
-          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
-        run: |
-          hdr=(-H "apikey: $SUPABASE_SERVICE_KEY")
-          case "$SUPABASE_SERVICE_KEY" in sb_*) ;; *) hdr+=(-H "Authorization: Bearer $SUPABASE_SERVICE_KEY") ;; esac   # (a new secret key goes in apikey only)
-          n=$(curl -s "https://spzkqfjdbzdbjemolhlx.supabase.co/rest/v1/render_jobs?status=eq.queued&select=id&limit=1" "${hdr[@]}" | grep -c '"id"' || true)
-          echo "queued=$n" >> "$GITHUB_OUTPUT"; echo "queued jobs found: $n"
-      - name: Render one
-        if: steps.keys.outputs.go == 'yes' && steps.queue.outputs.queued != '0'
-        env:
-          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           CHROME_PATH: /usr/bin/google-chrome
         run: |
           printf 'GEMINI_API_KEY=%s\n' "$GEMINI_API_KEY" > .env.local
-          node _tools/render-worker.mjs --once
+          node _tools/render-worker.mjs --drain
+  # a run that reached its time limit with orders still waiting starts the next one itself
+  again:
+    needs: render
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Orders left after a long run?
+        env:
+          SUPABASE_SERVICE_KEY: ${{ secrets.SUPABASE_SERVICE_KEY }}
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          [ -n "$SUPABASE_SERVICE_KEY" ] || exit 0
+          hdr=(-H "apikey: $SUPABASE_SERVICE_KEY")
+          case "$SUPABASE_SERVICE_KEY" in sb_*) ;; *) hdr+=(-H "Authorization: Bearer $SUPABASE_SERVICE_KEY") ;; esac
+          began=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .run_started_at)
+          mins=$(( ($(date +%s) - $(date -d "$began" +%s)) / 60 ))
+          n=$(curl -s "https://spzkqfjdbzdbjemolhlx.supabase.co/rest/v1/render_jobs?status=eq.queued&select=id&limit=1" "${hdr[@]}" | grep -c '"id"' || true)
+          echo "ran $mins minutes, waiting: $n"
+          if [ "$mins" -ge 265 ] && [ "$n" != "0" ]; then gh workflow run render-worker.yml --repo "$GITHUB_REPOSITORY" --ref main; fi

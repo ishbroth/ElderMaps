@@ -8,8 +8,15 @@ const key = process.env.GEMINI_API_KEY || env.match(/^GEMINI_API_KEY=(.*)$/m)[1]
 const [guide, painted] = process.argv.slice(2);
 const part = async (f) => ({ inlineData: { mimeType: 'image/jpeg', data: (await sharp(f).flatten({ background: '#86bfcb' }).resize(1600, 1600, { fit: 'fill' }).jpeg({ quality: 88 }).toBuffer()).toString('base64') } });
 const prompt = 'Picture 1 is a top-down street map GUIDE. Picture 2 is meant to be a repainting of exactly that map in a fantasy style: buildings change their look, but every road must stay in the same place with the same direction and curve. Compare them region by region in a 4 by 4 grid: in each cell, are the main roads of the guide (especially diagonal and curving roads, highways and large open areas) in the same place and at the same angle in the painting? Judge only the layout, never style or colour. A cell that is still unpainted (looks just like the guide) counts as NOT matching. Answer as JSON only: {"cells":[16 booleans, row by row from the top left],"note":"one short sentence"}';
-const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${key}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ contents: [{ parts: [{ text: prompt }, await part(guide), await part(painted)] }], generationConfig: { responseMimeType: 'application/json', temperature: 0 } }) });
-const j = await r.json(), text = j.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('');
+// (when many pictures are being drawn at once the service can be busy: ask a few times before giving up)
+let j, text;
+for (let t = 0; t < 5 && !text; t++) {
+  if (t) await new Promise((res) => setTimeout(res, 15000 * t));
+  try {
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${key}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ contents: [{ parts: [{ text: prompt }, await part(guide), await part(painted)] }], generationConfig: { responseMimeType: 'application/json', temperature: 0 } }) });
+    j = await r.json(); text = j.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('');
+  } catch (e) { j = { error: String(e.message ?? e) }; }
+}
 if (!text) { console.log('LAYOUT unknown', JSON.stringify(j).slice(0, 200)); process.exit(0); }   // (no answer: the picture is not failed for it)
 const a = JSON.parse(text), pct = Math.round((a.cells.filter(Boolean).length / a.cells.length) * 100);
 console.log('LAYOUT', pct, a.note);
