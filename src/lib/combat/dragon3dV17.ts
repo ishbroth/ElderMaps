@@ -14,12 +14,15 @@ const LEVEL = 0.42, REARED = -0.62;                      // the whole body's tip
 const UP = { y: Math.sin(0.72), z: Math.cos(0.72) };     // the line of the spine (upright when reared): the wings sweep round it
 const sm = (a: number, b: number, v: number): number => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 const mouthY = (z: number): number => 0.183 + (z - 0.4) * 0.04;   // the line of the mouth, seen from the side
+// where the parted lips end: behind this the cheek stays whole and stretches, so the jaw is plainly joined to the skull
+const CORNER = 0.44, hinged = (z: number): number => sm(0.402, CORNER, z);
 /** [wing, neck, tail, jaw, leg] for a point of the rest pose. */
 function weightsOf(x: number, y: number, z: number): number[] {
   const ax = Math.abs(x);
   const foot = y < -0.16 && z > 0.07 && ax < 0.14;   // (the whole foot goes with the leg, the inner toes too)
   const leg = foot ? 1 : sm(-0.03, -0.075, y) * sm(0.018, 0.034, ax) * (1 - sm(0.11, 0.14, ax)) * sm(0.04, 0.075, z) * (1 - sm(0.26, 0.3, z));
-  const wing = (1 - leg) * sm(0.045, 0.082, ax) * Math.max(sm(-0.055, -0.015, y), sm(0.11, 0.14, ax));
+  const trap = sm(0.072, 0.096, y) * (1 - sm(0.072, 0.1, ax)) * sm(0.15, 0.18, z);   // (the muscle from the back up to the neck, between neck and shoulder: it does not beat with the wing)
+  const wing = (1 - leg) * (1 - trap) * sm(0.045, 0.082, ax) * Math.max(sm(-0.055, -0.015, y), sm(0.11, 0.14, ax));
   const along = ((y - NECK.y) * 0.16 + (z - NECK.z) * 0.17) / (0.16 * 0.16 + 0.17 * 0.17);
   const neck = (1 - wing) * (1 - leg) * sm(0.0, 0.055, y) * sm(0.19, 0.23, z) * sm(0.0, 0.75, along);
   const tail = (1 - wing) * (1 - leg) * sm(TAILZ + 0.02, TAILZ - 0.09, z);
@@ -40,7 +43,7 @@ function oneArm(x: number, y: number, z: number): [number, number, number] {
   return [x, y + (ym - yo) * reach, z + (zm - (zr + (zf - zr) * f)) * reach];
 }
 /** Whether a point (as reshaped) is on the joined arm itself: it wears scales, however thin the two old arms read where they cross. */
-const onArm = (x: number, y: number, z: number): number => { const ax = Math.abs(x); if (ax < 0.05 || ax > 0.2) return 0; const zm = (along(ax, [0.165, 0.165, 0.16, 0.15, 0.14, 0.155, 0.18]) + along(ax, [0.235, 0.235, 0.24, 0.24, 0.24, 0.235, 0.22])) / 2; return (1 - sm(0.024, 0.036, Math.abs(z - zm))) * (1 - sm(0.028, 0.042, Math.abs(y - 0.07 - (ax - 0.06) * 0.72))); };
+const onArm = (x: number, y: number, z: number): number => { const ax = Math.abs(x); if (ax < 0.07 || ax > 0.2) return 0; const zm = (along(ax, [0.165, 0.165, 0.16, 0.15, 0.14, 0.155, 0.18]) + along(ax, [0.235, 0.235, 0.24, 0.24, 0.24, 0.235, 0.22])) / 2; return (1 - sm(0.024, 0.036, Math.abs(z - zm))) * (1 - sm(0.028, 0.042, Math.abs(y - 0.07 - (ax - 0.06) * 0.72))); };
 interface Parts { T: THREE; renderer: import('three').WebGLRenderer; scene: import('three').Scene; camera: import('three').PerspectiveCamera; root: import('three').Group; model: import('three').Object3D; base: number; meshes: { m: import('three').Mesh; orig: Float32Array; w: Float32Array }[]; SIZE: number }
 let parts: Parts | null = null, loading = false, failed = false;
 let eyeMat: import('three').MeshBasicMaterial | null = null;
@@ -94,11 +97,23 @@ export async function loadDragon3(): Promise<void> {
       if (was[4] > 0) p.setXYZ(i, cx + (x - cx) * k, HIP.y + (y - HIP.y) * k, HIP.z + (z - HIP.z) * k);
     }
     for (let i = 0; i < p.count; i++) { const [x, y, z] = oneArm(p.getX(i), p.getY(i), p.getZ(i)); p.setXYZ(i, x, y, z); }
+    // and that muscle is a little less bulky
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = (1 - sm(0.07, 0.095, Math.abs(x))) * sm(0.16, 0.19, z) * (1 - sm(0.29, 0.32, z)) * sm(0.012, 0.028, Math.abs(x));
+      if (k > 0 && y > 0.085) p.setXYZ(i, x * (1 - 0.07 * k * sm(0.085, 0.105, y)), y - (y - 0.085) * 0.34 * k, z);
+    }
+    smoothChest(p, legW);
     const mat = bm.material as import('three').MeshStandardMaterial; mat.side = T.DoubleSide; mat.flatShading = false; mat.metalness = 0.06; mat.roughness = 0.72; mat.emissive = new T.Color(0x14151a);
     add(bm);
     { const { w } = meshes[0]; for (let i = 0; i < p.count; i++) w[i * 5 + 4] = legW[i * 5 + 4]; }
-    // the jaw is cut whole, triangle by triangle
-    { const { orig, w } = meshes[0]; for (let t = 0; t < p.count; t += 3) { let x = 0, y = 0, z = 0; for (let k = 0; k < 3; k++) { x += orig[(t + k) * 3] / 3; y += orig[(t + k) * 3 + 1] / 3; z += orig[(t + k) * 3 + 2] / 3; } const j = weightsOf(x, y, z)[3]; for (let k = 0; k < 3; k++) w[(t + k) * 5 + 3] = j; } }
+    // ahead of the corner of the mouth the jaw is cut whole, triangle by triangle; behind it each point moves only partly, and the skin stretches unbroken
+    { const { orig, w } = meshes[0]; for (let t = 0; t < p.count; t += 3) { let x = 0, y = 0, z = 0; for (let k = 0; k < 3; k++) { x += orig[(t + k) * 3] / 3; y += orig[(t + k) * 3 + 1] / 3; z += orig[(t + k) * 3 + 2] / 3; }
+      const whole = weightsOf(x, y, z)[3];
+      for (let k = 0; k < 3; k++) {
+        const i = (t + k) * 3, px = Math.abs(orig[i]), py = orig[i + 1], pz = orig[i + 2], line = mouthY(pz);
+        w[(t + k) * 5 + 3] = z > CORNER ? whole : hinged(pz) * (1 - sm(line - 0.004, line + 0.004, py)) * sm(line - 0.068, line - 0.052, py) * (1 - sm(0.04, 0.052, px));
+      }
+    } }
     { const { orig, w } = meshes[0], ids = new Map<string, number>(), weld = new Int32Array(p.count);   // (the jaw and the head are not welded to each other, so the mouth keeps its edge)
       for (let i = 0; i < p.count; i++) { const key = `${orig[i * 3].toFixed(5)},${orig[i * 3 + 1].toFixed(5)},${orig[i * 3 + 2].toFixed(5)},${w[i * 5 + 3]}`; let id = ids.get(key); if (id === undefined) { id = ids.size; ids.set(key, id); } weld[i] = id; }
       bm.userData.weld = weld; }
@@ -117,22 +132,12 @@ export async function loadDragon3(): Promise<void> {
       const hm = new T.Mesh(tube.toNonIndexed(), hornMat); gltf.scene.add(hm); add(hm);
       { const { w } = meshes[meshes.length - 1]; for (let v = 0; v < w.length; v += 5) { w[v] = 0; w[v + 1] = 1; w[v + 2] = 0; w[v + 3] = 0; w[v + 4] = 0; } }   // (rigid with the head)
     }
-    // inside the mouth: a dark hollow, a tongue and two rows of teeth above and below (they show only when the jaws part)
-    { const inside = (geo: import('three').BufferGeometry, mat: import('three').Material, lower: number): void => {
-        const m = new T.Mesh(geo.index ? geo.toNonIndexed() : geo, mat); m.userData.mouth = true; gltf.scene.add(m); add(m);
-        const { w } = meshes[meshes.length - 1]; for (let i = 0; i < w.length; i += 5) { w[i] = 0; w[i + 2] = 0; w[i + 3] = lower; w[i + 4] = 0; }
-      };
-      const blob = (rx: number, ry: number, rz: number, y: number): import('three').BufferGeometry => { const e = new T.SphereGeometry(1, 12, 8); e.scale(rx, ry, rz); e.translate(0, y, 0.445); return e; };
-      inside(blob(0.017, 0.005, 0.045, mouthY(0.445) + 0.002), new T.MeshBasicMaterial({ color: 0x1a0406 }), 0);
-      inside(blob(0.013, 0.004, 0.04, mouthY(0.445) - 0.006), new T.MeshStandardMaterial({ color: 0x8a2a30, roughness: 0.6 }), 1);
-      const bone = new T.MeshStandardMaterial({ color: 0xcfc3a6, roughness: 0.5, emissive: 0x2a261c });
-      for (let k = 0; k < 6; k++) for (const sd of [-1, 1]) for (const low of [0, 1]) {
-        const z = 0.42 + k * 0.012 + low * 0.005, h = (k === 4 ? 0.02 : 0.012) * (low ? 0.85 : 1), c = new T.ConeGeometry(0.0028, h, 6);
-        if (!low) c.rotateX(Math.PI);
-        c.translate(sd * Math.max(0.007, 0.024 - k * 0.0032), mouthY(z) + (low ? -1 : 1) * (0.004 - h / 2), z);
-        inside(c, bone, low);
-      }
-    }
+    // inside the mouth: wet flesh (painted maps), a long ridged tongue, gums and two uneven rows of curved teeth (they show only when the jaws part)
+    await buildMouth(T, (geo, mat, lower) => {
+      const by = typeof lower === 'function' ? lower : () => lower;
+      const m = new T.Mesh(geo.index ? geo.toNonIndexed() : geo, mat); m.userData.mouth = true; gltf.scene.add(m); add(m);
+      const { w } = meshes[meshes.length - 1]; for (let i = 0; i < w.length; i += 5) { w[i] = 0; w[i + 2] = 0; w[i + 3] = by(m.geometry, i / 5) * hinged(m.geometry.attributes.position.getZ(i / 5)); w[i + 4] = 0; }
+    });
     { const thick = thickness(meshes[0].orig);   // the hide: scales, plates and bare wing skin, on everything that wears the body's own material
       meshes.forEach(({ m, orig, w }, i) => { if (m.material !== mat) return; hideAttributes(T, m.geometry, orig, w, i === 0 ? thick : null); const zn = m.geometry.attributes.zone; for (let k = 0; k < zn.count; k++) zn.setX(k, zn.getX(k) * (1 - onArm(orig[k * 3], orig[k * 3 + 1], orig[k * 3 + 2]))); });
       wearHide(mat, await loadHide(T, renderer)); }
@@ -141,6 +146,70 @@ export async function loadDragon3(): Promise<void> {
     parts = { T, renderer, scene, camera, root, model: gltf.scene, base, meshes, SIZE };
   } catch (e) { failed = true; if (import.meta.env.DEV) console.error('dragon17', e); }
   loading = false;
+}
+
+/** The underside of the ribcage is evened out, so the chest is one curve with only a hint of its plates (the sculpt had three sharp lumps). Corners at one spot move together. */
+function smoothChest(p: import('three').BufferAttribute | import('three').InterleavedBufferAttribute, legW: Float32Array): void {
+  const legs = new Map<number, number>();
+  const ids = new Map<string, number>(), at = new Int32Array(p.count), pts: number[] = [], near: Set<number>[] = [];
+  for (let i = 0; i < p.count; i++) { const key = `${p.getX(i).toFixed(4)},${p.getY(i).toFixed(4)},${p.getZ(i).toFixed(4)}`; let id = ids.get(key); if (id === undefined) { id = ids.size; ids.set(key, id); pts.push(p.getX(i), p.getY(i), p.getZ(i)); near.push(new Set()); } at[i] = id; legs.set(id, legW[i * 5 + 4]); }
+  for (let t = 0; t + 2 < p.count; t += 3) for (let k = 0; k < 3; k++) { const a = at[t + k], b = at[t + ((k + 1) % 3)]; if (a !== b) { near[a].add(b); near[b].add(a); } }
+  const weight = near.map((_, i) => { const x = Math.abs(pts[i * 3]), y = pts[i * 3 + 1], z = pts[i * 3 + 2], s = 0.66 * y + 0.75 * z, d = -0.75 * y + 0.66 * z;   // (s: along the spine; d: out toward the belly)
+    return (1 - sm(0.055, 0.085, x)) * sm(-0.01, 0.03, s) * (1 - sm(0.27, 0.32, s)) * sm(0.07, 0.12, d) * (1 - Math.min(1, 4 * (legs.get(i) ?? 0))); });   // (the thighs are left as they are)
+  let v = Float32Array.from(pts);
+  for (let pass = 0; pass < 24; pass++) { const to = Float32Array.from(v); near.forEach((n, i) => { if (!weight[i] || !n.size) return; for (let k = 0; k < 3; k++) { let sum = 0; for (const j of n) sum += v[j * 3 + k]; to[i * 3 + k] = v[i * 3 + k] + 0.6 * weight[i] * (sum / n.size - v[i * 3 + k]); } }); v = to; }
+  for (let i = 0; i < p.count; i++) { const j = at[i] * 3; p.setXYZ(i, pts[j] + (v[j] - pts[j]) * 0.85, pts[j + 1] + (v[j + 1] - pts[j + 1]) * 0.85, pts[j + 2] + (v[j + 2] - pts[j + 2]) * 0.85); }
+}
+
+type Geo = import('three').BufferGeometry;
+/** The inside of the mouth. `put` adds a part; lower = 1 goes with the jaw, 0 stays with the skull. */
+async function buildMouth(T: THREE, put: (geo: Geo, mat: import('three').Material, lower: number | ((g: Geo, i: number) => number)) => void): Promise<void> {
+  const loader = new T.TextureLoader(), map = async (n: string) => { const t = await loader.loadAsync(`${import.meta.env.BASE_URL}combat/dragon3d/mouth-${n}.webp`); t.colorSpace = T.SRGBColorSpace; t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = 8; return t; };
+  const [fleshMap, tongueMap, toothMap] = await Promise.all(['flesh', 'tongue', 'tooth'].map(map));
+  const flesh = new T.MeshStandardMaterial({ map: fleshMap, color: 0x5c4444, bumpMap: fleshMap, bumpScale: 1.6, roughness: 0.52, side: T.DoubleSide, emissive: 0x000000 });
+  const tongue = new T.MeshStandardMaterial({ map: tongueMap, color: 0x6f5557, bumpMap: tongueMap, bumpScale: 2.2, roughness: 0.55, emissive: 0x020000 });
+  const gum = new T.MeshStandardMaterial({ map: fleshMap, color: 0x3c2628, bumpMap: fleshMap, bumpScale: 1.0, roughness: 0.55 });
+  const bone = new T.MeshStandardMaterial({ map: toothMap, color: 0xb4b4b2, bumpMap: toothMap, bumpScale: 1.0, roughness: 0.42, vertexColors: true, emissive: 0x0c0b09 });
+  const V3 = (x: number, y: number, z: number) => new T.Vector3(x, y, z);
+  // a soft shape run along a line, its width and thickness given along the way, with an optional groove down the middle of its top
+  const run = (pts: import('three').Vector3[], wide: (t: number) => number, deep: (t: number) => number, groove: number, rings = 20, sides = 14): Geo => {
+    const path = new T.CatmullRomCurve3(pts), pos: number[] = [], uv: number[] = [], idx: number[] = [], c = new T.Vector3();
+    for (let r = 0; r <= rings; r++) { const t = r / rings; path.getPoint(t, c);
+      for (let q = 0; q <= sides; q++) { const a = (q / sides) * Math.PI * 2, x = Math.cos(a), y = Math.sin(a), dip = y > 0 ? groove * Math.max(0, 1 - Math.abs(x) * 3.5) : 0; pos.push(c.x + x * wide(t), c.y + (y - dip) * deep(t), c.z); uv.push(q / sides * 2, t * 2.2); } }
+    for (let r = 0; r < rings; r++) for (let q = 0; q < sides; q++) { const a = r * (sides + 1) + q, b = a + sides + 1; idx.push(a, a + 1, b, b, a + 1, b + 1); }
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return g;
+  };
+  const floor = (z: number, dy: number) => V3(0, mouthY(z) + dy, z);
+  put(run([floor(0.422, 0.004), floor(0.44, 0.0055), floor(0.465, 0.004), floor(0.49, 0.002)], (t) => 0.0155 * (1 - 0.66 * t), () => 0.0022, 0), flesh, 0);                    // the roof of the mouth
+  put(run([floor(0.422, -0.006), floor(0.44, -0.0095), floor(0.465, -0.009), floor(0.49, -0.005)], (t) => 0.0155 * (1 - 0.66 * t), () => 0.0028, 0), flesh, 1);              // its floor
+  put(run([floor(0.42, -0.008), floor(0.434, -0.002), floor(0.452, -0.004), floor(0.47, -0.005), floor(0.483, -0.002)], (t) => 0.0105 * Math.sqrt(Math.max(0.04, 1 - t * t * t)) * (1 - 0.3 * t), (t) => 0.006 * (1 - 0.6 * t), 0.55), tongue, 1);
+  // the back of the throat and the skin of the cheeks: from the upper jaw to the lower, so nothing is seen through the open mouth
+  const skin = (pts: [number, number][]): Geo => {
+    const pos: number[] = [], uv: number[] = [], idx: number[] = [], rows = 6;
+    for (let r = 0; r <= rows; r++) for (const [x, z] of pts) { const u = r / rows; pos.push(x, mouthY(z) - 0.006 + 0.0115 * u, z); uv.push(x * 40 + z * 30, u * 1.5); }
+    for (let r = 0; r < rows; r++) for (let q = 0; q + 1 < pts.length; q++) { const a = r * pts.length + q, b = a + pts.length; idx.push(a, a + 1, b, b, a + 1, b + 1); }
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return g;
+  };
+  const stretch = (g: Geo, i: number): number => 1 - Math.min(1, Math.max(0, (g.attributes.position.getY(i) - mouthY(g.attributes.position.getZ(i)) + 0.006) / 0.0115));
+  put(skin([[-0.011, 0.436], [-0.011, 0.424], [-0.007, 0.417], [0, 0.415], [0.007, 0.417], [0.011, 0.424], [0.011, 0.436]]), flesh, stretch);
+  const teeth: Geo[][] = [[], []];
+  for (const sd of [-1, 1]) for (const low of [0, 1]) {
+    const gx = (z: number) => sd * Math.max(0.006, 0.0245 - (z - 0.42) * 0.27);
+    put(run([0.441, 0.45, 0.463, 0.48, 0.492].map((z) => V3(gx(z), mouthY(z) + (low ? -0.005 : 0.0045), z)), () => 0.0036, () => 0.0028, 0, 14, 8), gum, low);
+    for (let k = 2; k < 9; k++) {
+      const z = 0.414 + k * 0.0093 + low * 0.0045, fang = k === 6 ? 2 : k === 7 ? 1.45 : 1, jitter = 0.82 + 0.36 * Math.abs(Math.sin(k * 7.3 + sd * 2.1 + low * 4));
+      const h = 0.0095 * fang * jitter * (low ? 0.85 : 1), rad = 0.0021 * Math.sqrt(fang) * (0.9 + 0.2 * jitter), c = new T.ConeGeometry(rad, h, 9, 6);
+      const pa = c.attributes.position, col: number[] = [];
+      for (let v = 0; v < pa.count; v++) { const u = pa.getY(v) / h + 0.5; pa.setZ(v, pa.getZ(v) - h * 0.34 * u * u); pa.setX(v, pa.getX(v) * 0.82); const stain = 0.3 + 0.7 * sm(0.05, 0.75, u); col.push(stain, stain * (0.92 + 0.08 * u), stain * (0.84 + 0.16 * u)); }   // (curved back toward the throat, flattened, brown at the root)
+      c.setAttribute('color', new T.Float32BufferAttribute(col, 3));
+      if (!low) c.rotateZ(Math.PI);
+      c.rotateZ((low ? -1 : 1) * sd * 0.14); c.computeVertexNormals();
+      c.translate(gx(z), mouthY(z) + (low ? -1 : 1) * (0.0042 - h / 2), z);
+      teeth[low].push(c.toNonIndexed());
+    }
+  }
+  const { mergeGeometries } = await import('three/examples/jsm/utils/BufferGeometryUtils.js');
+  for (const low of [0, 1]) put(mergeGeometries(teeth[low]) as Geo, bone, low);
 }
 
 /** The game's flap number (about -1.8 lowest downstroke, -0.85 glide, -0.3 highest upstroke) as the turn of the whole wing from the model's raised rest. */
@@ -153,7 +222,7 @@ export function poseDragon3(q: Pose3, time: number): void {
   const nk = (q.neck || 0) * (1 - ((q.neck || 0) < 0 ? 0.8 : 0.45) * facing) * (1 - 0.6 * rear) + 0.75 * rear;   // (reared, the head comes forward and looks at you)
   const sweep = 0.3 + 0.72 * Math.sin(time * 4.6);        // (reared: how far forward the wings are, at you and back again)
   for (const { m, orig, w } of p.meshes) {
-    if (m.userData.mouth) m.visible = q.jaw > 0.15;
+    if (m.userData.mouth) { m.visible = q.jaw > 0.15; if (!m.visible) continue; }   // (shut: nothing of the mouth is worked out)
     const pa = m.geometry.attributes.position;
     for (let i = 0; i < pa.count; i++) {
       let x = orig[i * 3], y = orig[i * 3 + 1], z = orig[i * 3 + 2];

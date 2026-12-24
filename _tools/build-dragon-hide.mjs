@@ -23,3 +23,5 @@ for (const name of ['back', 'flank', 'face', 'belly', 'web']) {
   await sharp({ create: { width: N, height: N, channels: 3, background: '#000' } }).composite([{ input: png }]).png().toBuffer().then(async (one) => sharp({ create: { width: N * 2, height: N * 2, channels: 3, background: '#000' } }).composite([0, 1, 2, 3].map((i) => ({ input: one, left: (i % 2) * N, top: (i >> 1) * N }))).png().toBuffer()).then((t) => sharp(t).resize(800, 800).png().toFile(`_data/hide/tiled-${name}.png`));
   console.log(name, 'cut to', W, 'x', H);
 }
+// the mouth's maps keep their colour, only made smaller (they are seen small and never repeat enough to show a seam)
+for (const name of ['flesh', 'tongue', 'tooth']) { await sharp(`_data/hide/${name}.png`).resize(512, 512).modulate({ saturation: name === "tooth" ? 0.4 : 0.5, brightness: name === "tooth" ? 1 : 0.85 }).linear(1.15, -12).webp({ quality: 86 }).toFile(`public/combat/dragon3d/mouth-${name}.webp`); console.log('mouth', name); }

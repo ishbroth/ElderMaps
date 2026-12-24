@@ -7,7 +7,7 @@ const sm = (a: number, b: number, v: number): number => { const t = Math.min(1, 
 function thickness(pos: ArrayLike<number>): (x: number, y: number, z: number, nx: number, ny: number, nz: number) => number {
   const C = 0.01, cells = new Map<string, number[]>(), memo = new Map<string, number>();
   for (let t = 0; t + 8 < pos.length; t += 9) {
-    if (Math.abs(pos[t]) < 0.05) continue;
+    if (Math.abs(pos[t]) < 0.03) continue;
     const x0 = Math.min(pos[t], pos[t + 3], pos[t + 6]), x1 = Math.max(pos[t], pos[t + 3], pos[t + 6]), z0 = Math.min(pos[t + 2], pos[t + 5], pos[t + 8]), z1 = Math.max(pos[t + 2], pos[t + 5], pos[t + 8]);
     for (let i = Math.floor(x0 / C); i <= Math.floor(x1 / C); i++) for (let k = Math.floor(z0 / C); k <= Math.floor(z1 / C); k++) { const key = `${i},${k}`; let l = cells.get(key); if (!l) cells.set(key, (l = [])); l.push(t); }
   }
@@ -27,6 +27,9 @@ function thickness(pos: ArrayLike<number>): (x: number, y: number, z: number, nx
   };
 }
 
+/** How thick a web may be and still be bare skin: thicker close to the body, where the membrane is rooted, so it runs right down to the flank. */
+const nearRoot = (x: number): number => 0.024 - 0.0145 * sm(0.062, 0.095, Math.abs(x));
+
 /** Gives a mesh that wears the hide what the shader needs to know of each point. `bare` marks a web that is all membrane. */
 export function hideAttributes(T: THREE, geo: import('three').BufferGeometry, orig: Float32Array, w: Float32Array, thick: ReturnType<typeof thickness> | null): void {
   const n = orig.length / 3, zone = new Float32Array(n * 3), rn = new Float32Array(n * 3), sum = new Map<string, number[]>(), key = (i: number): string => `${orig[i * 3].toFixed(4)},${orig[i * 3 + 1].toFixed(4)},${orig[i * 3 + 2].toFixed(4)}`;
@@ -38,14 +41,14 @@ export function hideAttributes(T: THREE, geo: import('three').BufferGeometry, or
   for (let i = 0; i < n; i++) {
     const s = sum.get(key(i)) ?? [0, 1, 0], len = Math.hypot(s[0], s[1], s[2]) || 1; rn.set([s[0] / len, s[1] / len, s[2] / len], i * 3);
     const x = orig[i * 3], y = orig[i * 3 + 1], z = orig[i * 3 + 2], wing = w[i * 5];
-    zone[i * 3] = !thick ? 1 : wing > 0.01 && Math.abs(x) > 0.065 ? wing * sm(0.065, 0.09, Math.abs(x)) * (1 - sm(0.0085, 0.014, thick(x, y, z, rn[i * 3], rn[i * 3 + 1], rn[i * 3 + 2]))) : 0;
+    zone[i * 3] = !thick ? 1 : wing > 0.01 && Math.abs(x) > 0.04 ? sm(0.02, 0.25, wing) * sm(0.042, 0.056, Math.abs(x)) * (1 - sm(nearRoot(x), nearRoot(x) + 0.007, thick(x, y, z, rn[i * 3], rn[i * 3 + 1], rn[i * 3 + 2]))) : 0;
     zone[i * 3 + 1] = w[i * 5 + 4]; zone[i * 3 + 2] = wing;
   }
   if (thick) {
     const ids = new Map<string, number>(), at = new Int32Array(n); for (let i = 0; i < n; i++) { const k = key(i); let id = ids.get(k); if (id === undefined) { id = ids.size; ids.set(k, id); } at[i] = id; }
     let v = new Float32Array(ids.size); for (let i = 0; i < n; i++) v[at[i]] = zone[i * 3];
     for (let pass = 0; pass < 4; pass++) { const to = new Float32Array(ids.size), c = new Float32Array(ids.size); for (let t = 0; t + 2 < n; t += 3) for (let k = 0; k < 3; k++) { const m = (v[at[t]] + v[at[t + 1]] + v[at[t + 2]]) / 3; to[at[t + k]] += m; c[at[t + k]]++; } for (let i = 0; i < to.length; i++) to[i] = c[i] ? to[i] / c[i] : 0; v = to; }
-    for (let i = 0; i < n; i++) if (Math.abs(orig[i * 3]) > 0.065) zone[i * 3] = Math.min(1, v[at[i]] * 1.35);
+    for (let i = 0; i < n; i++) if (Math.abs(orig[i * 3]) > 0.045) zone[i * 3] = Math.min(1, v[at[i]] * 1.35);
   }
   geo.setAttribute('rest', new T.BufferAttribute(Float32Array.from(orig), 3)); geo.setAttribute('restN', new T.BufferAttribute(rn, 3)); geo.setAttribute('zone', new T.BufferAttribute(zone, 3));
 }
@@ -55,10 +58,15 @@ const PATTERN = /* glsl */ `
 varying vec3 vRest; varying vec3 vRestN; varying vec3 vZone;
 uniform sampler2D hideBack; uniform sampler2D hideFlank; uniform sampler2D hideFace; uniform sampler2D hideBelly; uniform sampler2D hideWeb;
 float vnoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); vec4 h = fract(sin(vec4(dot(i, vec2(41.7, 289.3)), dot(i + vec2(1.0, 0.0), vec2(41.7, 289.3)), dot(i + vec2(0.0, 1.0), vec2(41.7, 289.3)), dot(i + vec2(1.0, 1.0), vec2(41.7, 289.3)))) * 43758.5453); return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y); }
-// one map at one size, laid on from three sides; "along" runs toward the head, so the scales' points lie back toward the tail
+// one map at one size, laid on from the sides that face it; "along" runs toward the head, so the scales' points lie back toward the tail. (Only the sides that count are read, and only
+// the maps a point actually wears: this runs for every dot of him, every frame, on a phone.)
+vec3 dpx, dpy;
 float hideAt(sampler2D map, float tile, vec3 w, float leg) {
-  float along = mix(vRest.z, -vRest.y, leg);
-  return texture2D(map, vec2(vRest.y + leg * vRest.z, along) / tile, -0.6).r * w.x + texture2D(map, vec2(vRest.x, along) / tile, -0.6).r * w.y + texture2D(map, vec2(vRest.x, vRest.y) / tile, -0.6).r * w.z;
+  float along = mix(vRest.z, -vRest.y, leg), ax = mix(dpx.z, -dpx.y, leg), ay = mix(dpy.z, -dpy.y, leg), sum = 0.0, total = 0.0;
+  if (w.x > 0.12) { sum += w.x * textureGrad(map, vec2(vRest.y + leg * vRest.z, along) / tile, vec2(dpx.y + leg * dpx.z, ax) / tile, vec2(dpy.y + leg * dpy.z, ay) / tile).r; total += w.x; }
+  if (w.y > 0.12) { sum += w.y * textureGrad(map, vec2(vRest.x, along) / tile, vec2(dpx.x, ax) / tile, vec2(dpy.x, ay) / tile).r; total += w.y; }
+  if (w.z > 0.12) { sum += w.z * textureGrad(map, vRest.xy / tile, dpx.xy / tile, dpy.xy / tile).r; total += w.z; }
+  return sum / max(total, 0.001);
 }
 `;
 
@@ -69,14 +77,23 @@ const COLOUR = /* glsl */ `
   float nearHead = smoothstep(0.2, 0.3, vRest.z) * smoothstep(0.07, 0.13, vRest.y) * (1.0 - wing);
   float face = smoothstep(0.31, 0.4, vRest.z) * smoothstep(0.13, 0.17, vRest.y);
   float belly = smoothstep(-0.25, -0.65, nr.y) * smoothstep(0.07, 0.042, abs(vRest.x)) * (1.0 - leg) * (1.0 - wing) * (1.0 - face);
-  float h = hideAt(hideFlank, 0.25, wt, leg);                                                                          // layered scales over the flanks
-  h = mix(h, hideAt(hideFlank, 0.165, wt, leg), clamp(max(leg, wing) + smoothstep(-0.2, -0.45, vRest.z), 0.0, 1.0));   // smaller on the limbs and the far tail
-  h = mix(h, hideAt(hideFlank, 0.135, wt, 0.0), nearHead);                                                             // smaller again up the neck
+  dpx = dFdx(vRest) * 0.66; dpy = dFdy(vRest) * 0.66;   // (read a little sharper than the screen dot, so the scale edges stay crisp)
   float spine = smoothstep(0.25, 0.7, nr.y) * smoothstep(0.075, 0.04, abs(vRest.x)) * (1.0 - leg) * (1.0 - wing) * (1.0 - face);
-  h = mix(h, texture2D(hideBack, vec2(vRest.x, vRest.z) / 0.15 + vec2(0.5, 0.0), -0.6).r, spine);                     // the ridged armour along the spine
-  h = mix(h, hideAt(hideFace, 0.075, wt, 0.0), face);                                                             // and fine on the face
-  h = mix(h, texture2D(hideBelly, vec2(vRest.x, vRest.z + 0.35 * vRest.y + vRest.x * vRest.x * 7.0) / 0.17).r, belly);
-  float web = texture2D(hideWeb, vRest.xz / 0.16).r;
+  float small = clamp(max(leg, wing) + smoothstep(-0.2, -0.45, vRest.z), 0.0, 1.0);
+  // how much of each this point wears: belly plates, spine ridge, face, neck, then the flank scales in two sizes
+  float kBelly = belly, kSpine = spine * (1.0 - kBelly), kFace = face * (1.0 - kBelly - kSpine), left = max(0.0, 1.0 - kBelly - kSpine - kFace);
+  float kNeck = left * nearHead, kSmall = (left - kNeck) * small, kBig = left - kNeck - kSmall;
+  float h = 0.5, web = 0.5;
+  if (membrane < 0.98) {
+    h = 0.0;
+    if (kBig > 0.02) h += kBig * hideAt(hideFlank, 0.25, wt, leg);
+    if (kSmall > 0.02) h += kSmall * hideAt(hideFlank, 0.165, wt, leg);      // smaller on the limbs and the far tail
+    if (kNeck > 0.02) h += kNeck * hideAt(hideFlank, 0.135, wt, 0.0);        // smaller again up the neck
+    if (kFace > 0.02) h += kFace * hideAt(hideFace, 0.075, wt, 0.0);         // and fine on the face
+    if (kSpine > 0.02) h += kSpine * textureGrad(hideBack, vec2(vRest.x, vRest.z) / 0.15 + vec2(0.5, 0.0), dpx.xz / 0.15, dpy.xz / 0.15).r;   // the ridged armour along the spine
+    if (kBelly > 0.02) h += kBelly * textureGrad(hideBelly, vec2(vRest.x, vRest.z + 0.35 * vRest.y + vRest.x * vRest.x * 7.0) / 0.17, dpx.xz / 0.17, dpy.xz / 0.17).r;
+  }
+  if (membrane > 0.02) web = textureGrad(hideWeb, vRest.xz / 0.16, dpx.xz / 0.16, dpy.xz / 0.16).r;
   float lum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
   vec3 hide = mix(diffuseColor.rgb, vec3(lum) * vec3(0.93, 0.96, 1.06), 0.82) * 0.66 + vec3(0.004, 0.005, 0.008);
   hide = mix(hide, vec3(lum) * vec3(1.35, 1.2, 1.0) + vec3(0.035, 0.03, 0.024), belly);
@@ -101,7 +118,7 @@ const BUMP = /* glsl */ `
 
 /** The painted maps the hide is made of. */
 export async function loadHide(T: THREE, renderer: import('three').WebGLRenderer): Promise<Record<string, { value: import('three').Texture }>> {
-  const loader = new T.TextureLoader(), one = async (n: string) => { const t = await loader.loadAsync(`${import.meta.env.BASE_URL}combat/dragon3d/hide-${n}.webp`); t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = renderer.capabilities.getMaxAnisotropy(); return { value: t }; };
+  const loader = new T.TextureLoader(), one = async (n: string) => { const t = await loader.loadAsync(`${import.meta.env.BASE_URL}combat/dragon3d/hide-${n}.webp`); t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = Math.min(8, renderer.capabilities.getMaxAnisotropy()); return { value: t }; };
   const [hideBack, hideFlank, hideFace, hideBelly, hideWeb] = await Promise.all(['back', 'flank', 'face', 'belly', 'web'].map(one));
   return { hideBack, hideFlank, hideFace, hideBelly, hideWeb };
 }
