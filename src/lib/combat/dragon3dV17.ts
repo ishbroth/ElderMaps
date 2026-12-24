@@ -1,7 +1,7 @@
 // The TWELFTH dragon: long, lean and charcoal, with a long bladed tail and heavy three-toed feet (public/combat/dragon3d/dragon17.glb, from _tools/gen-nord-dragon-*.mjs, concept 4), rigged here.
 // Each wing moves from ONE pivot, the shoulder. In flight it beats up and down; reared up to attack (pose.rear = 1) the body stands upright, belly to the viewer, and the wings beat forward and back AT the viewer.
 // Model units: x across, y up, z forward (head at +z). The model is sculpted chest-up, so it is tipped forward for level flight.
-import { hideAttributes, loadHide, thickness, wearHide } from './dragonSkin17';
+import { hideAttributes, loadHide, thickness, wearHide, wingPlan, TINTS } from './dragonSkin17';
 type THREE = typeof import('three');
 export interface Pose3 { yaw: number; pitch: number; roll: number; flap: number; flap2: number; tail: number; neck: number; thrust: number; headYaw: number; scale: number; jaw: number; legs: number; straight: number; rear?: number }
 export const REST3: Pose3 = { yaw: 0, pitch: 0.15, roll: 0, flap: -0.85, flap2: -0.85, tail: 0, neck: 0, thrust: 0, headYaw: 0, scale: 0.8, jaw: 0, legs: 0, straight: 0 };
@@ -47,6 +47,9 @@ const onArm = (x: number, y: number, z: number): number => { const ax = Math.abs
 interface Parts { T: THREE; renderer: import('three').WebGLRenderer; scene: import('three').Scene; camera: import('three').PerspectiveCamera; root: import('three').Group; model: import('three').Object3D; base: number; meshes: { m: import('three').Mesh; orig: Float32Array; w: Float32Array }[]; SIZE: number }
 let parts: Parts | null = null, loading = false, failed = false;
 let eyeMat: import('three').MeshBasicMaterial | null = null;
+let hornMaterial: import('three').MeshStandardMaterial | null = null;
+// the colouring now worn (shared by the shader, so it changes without building anything again), and which of the four heads
+const look = { head: 0, hide: null as null | Record<'hideMix' | 'hideTint' | 'hideGain' | 'hideLift' | 'skinTint', { value: any }> };
 const SIZE = 896;
 export const dragon3Ready = (): boolean => !!parts;
 export const dragon3Failed = (): boolean => failed;
@@ -136,9 +139,11 @@ export async function loadDragon3(): Promise<void> {
       const path = new T.QuadraticBezierCurve3(new T.Vector3(sd * 0.02, 0.232, 0.383), new T.Vector3(sd * 0.034, 0.263, 0.345), new T.Vector3(sd * 0.041, 0.277, 0.303));
       const tube = new T.TubeGeometry(path, 16, 0.0095, 8, false), tp = tube.attributes.position, c = new T.Vector3();
       for (let r = 0; r <= 16; r++) { path.getPointAt(r / 16, c); const k = 1 - 0.93 * (r / 16); for (let q = 0; q <= 8; q++) { const v = r * 9 + q; tp.setXYZ(v, c.x + (tp.getX(v) - c.x) * k, c.y + (tp.getY(v) - c.y) * k, c.z + (tp.getZ(v) - c.z) * k); } }
-      const hm = new T.Mesh(tube.toNonIndexed(), hornMat); gltf.scene.add(hm); add(hm);
+      const hm = new T.Mesh(tube.toNonIndexed(), hornMat); hm.userData.heads = [0, 2]; gltf.scene.add(hm); add(hm);
       { const { w } = meshes[meshes.length - 1]; for (let v = 0; v < w.length; v += 5) { w[v] = 0; w[v + 1] = 1; w[v + 2] = 0; w[v + 3] = 0; w[v + 4] = 0; } }   // (rigid with the head)
     }
+    hornMaterial = hornMat;
+    addHeads(T, bm, hornMat, (m) => { gltf.scene.add(m); add(m); const { w } = meshes[meshes.length - 1]; for (let v = 0; v < w.length; v += 5) { w[v] = 0; w[v + 1] = 1; w[v + 2] = 0; w[v + 3] = 0; w[v + 4] = 0; } });
     // inside the mouth: wet flesh (painted maps), a long ridged tongue, gums and two uneven rows of curved teeth (they show only when the jaws part)
     await buildMouth(T, (geo, mat, lower) => {
       const by = typeof lower === 'function' ? lower : () => lower;
@@ -147,7 +152,8 @@ export async function loadDragon3(): Promise<void> {
     });
     { const thick = thickness(meshes[0].orig);   // the hide: scales, plates and bare wing skin, on everything that wears the body's own material
       meshes.forEach(({ m, orig, w }, i) => { if (m.material !== mat) return; hideAttributes(T, m.geometry, orig, w, i === 0 ? thick : null); const zn = m.geometry.attributes.zone; for (let k = 0; k < zn.count; k++) zn.setX(k, zn.getX(k) * (1 - onArm(orig[k * 3], orig[k * 3 + 1], orig[k * 3 + 2]))); });
-      wearHide(mat, await loadHide(T, renderer)); }
+      const tint = TINTS.shock; look.hide = { hideMix: { value: tint.hideMix }, hideTint: { value: new T.Vector3(...tint.hideTint) }, hideGain: { value: tint.hideGain }, hideLift: { value: tint.hideLift }, skinTint: { value: new T.Vector3(...tint.skinTint) } };
+      wearHide(mat, { ...(await loadHide(T, renderer)), ...look.hide, wingFront: { value: wingPlan(T, meshes[0].m.geometry) } }); }
     const box = new T.Box3().setFromObject(gltf.scene), sz = box.getSize(new T.Vector3());
     const base = 2.2 / Math.max(sz.x, sz.y, sz.z); root.scale.setScalar(base); root.add(gltf.scene);
     parts = { T, renderer, scene, camera, root, model: gltf.scene, base, meshes, SIZE };
@@ -180,6 +186,41 @@ function taperNape(p: import('three').BufferAttribute | import('three').Interlea
   for (let pass = 0; pass < 40; pass++) { const to = Float32Array.from(v); near.forEach((n, i) => { if (!span[i] || !n.size) return; for (let k = 0; k < 3; k++) { let sum = 0; for (const j of n) sum += v[j * 3 + k]; to[i * 3 + k] = v[i * 3 + k] + 0.6 * span[i] * (sum / n.size - v[i * 3 + k]); } }); v = to; }
   for (let i = 0; i < p.count; i++) { const j = at[i] * 3, s = 0.66 * pts[j + 1] + 0.75 * pts[j + 2], cut = 0.9 * Math.min(1, Math.max(0, (s - 0.24) / (0.39 - 0.24)));
     p.setXYZ(i, pts[j] + (v[j] - pts[j]) * cut, pts[j + 1] + (v[j + 1] - pts[j + 1]) * cut, pts[j + 2] + (v[j + 2] - pts[j + 2]) * cut); }
+}
+
+/** THE OTHER THREE HEADS (head 0 is the pair of swept horns above). 1: addax horns, long, twisted and ringed. 2: the swept horns, with a few small ones stepping down each side of the face to the jaw.
+ *  3: no great horns, only the small ones, from one cheek over the top of the skull to the other. */
+function addHeads(T: THREE, skull: import('three').Mesh, mat: import('three').Material, put: (m: import('three').Mesh) => void): void {
+  const V3 = (x: number, y: number, z: number) => new T.Vector3(x, y, z), ray = new T.Raycaster();
+  // a horn run along a line, tapering to a point; `ridge` rings it
+  const horn = (path: import('three').Curve<import('three').Vector3>, thick: number, rings: number, ridge: number, heads: number[]): void => {
+    const tube = new T.TubeGeometry(path, rings, thick, 9, false), tp = tube.attributes.position, c = V3(0, 0, 0);
+    for (let r = 0; r <= rings; r++) { const u = r / rings; path.getPointAt(u, c); const k = (1 - 0.93 * u ** 1.15) * (1 + ridge * Math.max(0, Math.sin(u * 95)) * (1 - sm(0.62, 0.8, u)));
+      for (let q = 0; q <= 9; q++) { const v = r * 10 + q; tp.setXYZ(v, c.x + (tp.getX(v) - c.x) * k, c.y + (tp.getY(v) - c.y) * k, c.z + (tp.getZ(v) - c.z) * k); } }
+    const geo = tube.toNonIndexed(); geo.computeVertexNormals();
+    const m = new T.Mesh(geo, mat); m.userData.heads = heads; put(m);
+  };
+  for (const sd of [-1, 1]) {
+    // addax: swept up and back, winding round its own line, two turns, each horn the mirror of the other
+    const spine = new T.CatmullRomCurve3([V3(sd * 0.02, 0.231, 0.383), V3(sd * 0.033, 0.262, 0.352), V3(sd * 0.045, 0.28, 0.31), V3(sd * 0.055, 0.304, 0.276), V3(sd * 0.066, 0.335, 0.252)]);
+    const twisted = Array.from({ length: 49 }, (_, i) => { const u = i / 48, c = spine.getPointAt(u), t = spine.getTangentAt(u), a = V3(sd, 0, 0).addScaledVector(t, -t.x * sd).normalize(), b = V3(0, 0, 0).crossVectors(t, a), turn = u * Math.PI * 4.4, out = 0.0085 * Math.sin(Math.PI * Math.min(1, u * 1.15)) ** 0.8;
+      return c.addScaledVector(a, out * Math.cos(turn)).addScaledVector(b, sd * out * Math.sin(turn)); });
+    horn(new T.CatmullRomCurve3(twisted), 0.0082, 120, 0.2, [1]);
+  }
+  // a small horn set in the skin: found by looking at the skull from outside, pointing back and out of it, curving up a little
+  const small = (from: import('three').Vector3, toward: import('three').Vector3, long: number, heads: number[]): void => {
+    ray.set(from, toward.clone().sub(from).normalize()); const hit = ray.intersectObject(skull, false)[0]; if (!hit) return;
+    const out = hit.point.clone().sub(toward).normalize(), dir = out.clone().multiplyScalar(0.75).add(V3(0, 0.12, -0.85)).normalize(), base = hit.point.clone().addScaledVector(out, -0.0035);
+    horn(new T.QuadraticBezierCurve3(base, base.clone().addScaledVector(dir, long * 0.55), base.clone().addScaledVector(dir, long).add(V3(0, long * 0.22, 0))), long * 0.16, 14, 0, heads);
+  };
+  for (const sd of [-1, 1]) {
+    // down each side of the face, from by the great horns to the jaw, each smaller than the one above: [height, along, length]
+    for (const [y, z, long] of [[0.229, 0.366, 0.034], [0.214, 0.362, 0.028], [0.2, 0.367, 0.022], [0.188, 0.378, 0.016]]) small(V3(sd * 0.3, y, z), V3(0, y, z), long, [2, 3]);
+    // over the top of the skull (the head with no great horns): the largest at the corners, where those stood
+    small(V3(sd * 0.17, 0.42, 0.372), V3(sd * 0.012, 0.21, 0.372), 0.044, [3]);
+    small(V3(sd * 0.07, 0.45, 0.368), V3(sd * 0.008, 0.21, 0.368), 0.033, [3]);
+  }
+  small(V3(0, 0.5, 0.365), V3(0, 0.21, 0.365), 0.027, [3]);
 }
 
 type Geo = import('three').BufferGeometry;
@@ -243,6 +284,7 @@ export function poseDragon3(q: Pose3, time: number): void {
   const nk = (q.neck || 0) * (1 - ((q.neck || 0) < 0 ? 0.8 : 0.45) * facing) * (1 - 0.6 * rear) + 0.75 * rear;   // (reared, the head comes forward and looks at you)
   const sweep = 0.3 + 0.72 * Math.sin(time * 4.6);        // (reared: how far forward the wings are, at you and back again)
   for (const { m, orig, w } of p.meshes) {
+    if (m.userData.heads) { m.visible = (m.userData.heads as number[]).includes(look.head); if (!m.visible) continue; }
     if (m.userData.mouth) { m.visible = q.jaw > 0.15; if (!m.visible) continue; }   // (shut: nothing of the mouth is worked out)
     const pa = m.geometry.attributes.position;
     for (let i = 0; i < pa.count; i++) {
@@ -319,4 +361,10 @@ export function mouthDragon3(): [number, number] {
   return [v.x * 0.5 + 0.5, -v.y * 0.5 + 0.5];
 }
 /** The element shows in the eyes only, for now (the rust and bone colourings are to come). */
-export function setDragon3Element(el: string | undefined): void { eyeMat?.color.setHex(el === 'ice' || el === 'frost' ? 0x4aa8ff : el === 'shock' ? 0xe8f0ff : 0xd8651a); }
+export function setDragon3Look(element: string | undefined, head = 0): void {
+  const kind = element === 'ice' || element === 'frost' ? 'frost' : element === 'fire' ? 'fire' : 'shock', tint = TINTS[kind];
+  look.head = ((head % 4) + 4) % 4;
+  eyeMat?.color.setHex(kind === 'frost' ? 0x3fa2ff : kind === 'fire' ? 0xff2410 : 0xfff1b4);
+  hornMaterial?.color.setHex(kind === 'frost' ? 0x8b8a80 : kind === 'fire' ? 0x4e3a30 : 0x5d5142);
+  if (look.hide) { look.hide.hideMix.value = tint.hideMix; look.hide.hideTint.value.set(...tint.hideTint); look.hide.hideGain.value = tint.hideGain; look.hide.hideLift.value = tint.hideLift; look.hide.skinTint.value.set(...tint.skinTint); }
+}

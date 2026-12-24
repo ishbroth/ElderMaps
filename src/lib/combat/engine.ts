@@ -92,7 +92,7 @@ export interface Enemy {
     /** The angle round the circle it flies (kept going through a swoop, a hover and a retreat so it rejoins the circle where it would be), and where a swoop or retreat started from. */
     ph?: number; u0?: number; p0?: number; dv?: number;
     /** The circle's other motions: how near it comes round (a slow wave), the way it turns, how fast it turns now and the seconds until it changes direction. */
-    dp?: number; dir?: number; vel?: number; dirT?: number;
+    dp?: number; dir?: number; vel?: number; dirT?: number; /** On the way back to the ring: how far along, where from, and which way he is heading. */ tau?: number; v0?: number; heading?: number; /** Which of the four heads he wears (dragon3dV17). */ head?: number;
   };
 }
 
@@ -568,7 +568,7 @@ export class Game {
   private spawn(type: EnemyType, boss: boolean) {
     if (type.id === 'dragon') {   // (a dragon always comes by air, sky in the picture or not)
       const v = Math.max(0.12, Math.min(0.5, (this.dragonSky?.v ?? 0.6) * 0.5));
-      this.enemies.push({ id: this.nextId++, type, boss: true, u0: 0.5, v0: v, toU: 0.5, u: 0.5, v, p: 0.12, travel: 1, hp: Math.max(40, Math.round(type.hp * 1.4 * DRAGON_HEALTH * this.strength * this.dragonEase)), maxHp: Math.max(40, Math.round(type.hp * 1.4 * DRAGON_HEALTH * this.strength * this.dragonEase)), state: 'walking', t: 0, hurt: 0, phase: 0, exit: 1, chill: 0, gait: 0, lift: 0, hold: HOLD, run: 0, sky: { mode: 'circle', t: 0, next: 7 + this.random() * 4.5, baseV: v, hit: 0, attacking: false, bite: 0, element: ((r: number) => (r < 1 / 3 ? 'fire' : r < 2 / 3 ? 'ice' : 'shock'))(this.random()) as 'fire' | 'ice' | 'shock', owed: true } });
+      this.enemies.push({ id: this.nextId++, type, boss: true, u0: 0.5, v0: v, toU: 0.5, u: 0.5, v, p: 0.12, travel: 1, hp: Math.max(40, Math.round(type.hp * 1.4 * DRAGON_HEALTH * this.strength * this.dragonEase)), maxHp: Math.max(40, Math.round(type.hp * 1.4 * DRAGON_HEALTH * this.strength * this.dragonEase)), state: 'walking', t: 0, hurt: 0, phase: 0, exit: 1, chill: 0, gait: 0, lift: 0, hold: HOLD, run: 0, sky: { mode: 'circle', t: 0, next: 7 + this.random() * 4.5, baseV: v, hit: 0, attacking: false, bite: 0, element: ((r: number) => (r < 1 / 3 ? 'fire' : r < 2 / 3 ? 'ice' : 'shock'))(this.random()) as 'fire' | 'ice' | 'shock', head: Math.floor(this.random() * 4), owed: true } });
       return;
     }
     const pts = this.spawns.points;
@@ -602,7 +602,7 @@ export class Game {
     // it comes round nearer and then farther on a slow, uneven wave (so magic can reach it now and then, before it attacks), and turns about now and then
     const depth = (dp: number, ph = 0) => Math.max(0.1, Math.min(0.54, 0.3 + 0.2 * Math.cos(ph) + 0.035 * Math.sin(dp) + 0.02 * Math.sin(2.3 * dp + 1)));
     const ring = (ph: number, dp: number) => { const p = depth(dp, ph), line = Math.max(0, (p - 0.12) / 0.74); return { u: 0.5 + amp * Math.sin(ph) * (1 - 0.25 * line), v: s.baseV + (0.84 - s.baseV) * line * 0.9 + 0.03 * Math.cos(ph), p }; };
-    if (s.mode !== 'hover') {
+    if (s.mode !== 'hover' && s.mode !== 'retreat') {
       const want = (s.dir ?? 1) * (0.5 + 0.22 * (0.5 + 0.5 * Math.sin(s.t * 0.37)));
       s.vel = (s.vel ?? 0.4) + (want - (s.vel ?? 0.4)) * Math.min(1, dt * 0.9);
       s.ph += s.vel * dt * (s.far ? 0.18 : 1); s.dp += dt * 0.31;   // (it all but stops on its path while it breathes)
@@ -647,18 +647,23 @@ export class Game {
       s.attacking = !!s.atk; s.bite = s.atk === 'bite' ? Math.min(1, (s.atkT ?? 0) / 1.2) : 0;
       // it leaves when it has had its few attacks (never half way through one)
       // (it joins the ring going AWAY from you, round the back, as it is flying away: going the other way it would join facing you and then have to turn right round)
-      if (!s.atk && s.t >= 8.5) { s.mode = 'retreat'; s.t = 0; s.attacking = false; s.bite = 0; s.u0 = e.u; s.p0 = e.p; { const left = e.u < 0.5; s.dir = left ? -1 : 1; s.ph = left ? -1.3 : 1.3; s.vel = 0.4 * s.dir; } }
+      if (!s.atk && s.t >= 8.5) { s.mode = 'retreat'; s.t = 0; s.attacking = false; s.bite = 0; s.u0 = e.u; s.p0 = e.p; { s.dir = e.u < 0.5 ? -1 : 1; s.ph = (Math.PI / 2) * s.dir; s.vel = 0.5 * s.dir; s.tau = 0; s.v0 = e.v; s.heading = 2.1 * s.dir; } }
     } else {
-      // it climbs away along a curve that ends on the ring, at the point of the ring it would be at: the same path, so there is nothing to jump when it joins the circle
-      const r = ring(s.ph, s.dp);
-      // with each beat of its wings it surges upward and between beats it hangs: a few powerful flaps carry it back up
-      const surge = 0.6 + 0.7 * Math.max(0, Math.sin(s.t * Math.PI * 2 * 0.95 - 0.6));   // (a steady, rowing climb: not a vacuum)
-      e.p = Math.max(r.p, e.p - (dt / 6.5) * surge);
-      const prog = Math.min(1, Math.max(0, ((s.p0 ?? 0.86) - e.p) / Math.max(0.01, (s.p0 ?? 0.86) - r.p)));
-      const q = prog * prog * (3 - 2 * prog);
-      const vLine = s.baseV + (0.84 - s.baseV) * ((e.p - 0.12) / 0.74);
-      e.v = lerpN(vLine, r.v, q * q); e.u = lerpN(s.u0 ?? 0.5, r.u, q);
-      if (e.p <= r.p + 0.002) { s.mode = 'circle'; s.t = 0; s.next = 9 + this.random() * 5; s.owed = true; }
+      // it climbs away along one curve that ends at the side of the ring ALREADY GOING the way the ring goes there (away, round the back), and is turned the way it is moving all along the curve:
+      // so it joins the circle facing the way it will fly, with nothing to spin round
+      s.dp += dt * 0.31;
+      const dir = s.dir ?? 1, end = ring(s.ph, s.dp), next = ring(s.ph + 0.01 * dir, s.dp);
+      // with each beat of its wings it surges forward: a few powerful flaps carry it back up
+      s.tau = Math.min(1, (s.tau ?? 0) + (dt / 4) * (0.6 + 0.7 * Math.max(0, Math.sin(s.t * Math.PI * 2 * 0.95 - 0.6))));
+      const t = s.tau, m = 1 - t;
+      const bez = (a: number, b: number, c: number, d: number): number => m * m * m * a + 3 * m * m * t * b + 3 * m * t * t * c + t * t * t * d;
+      const slope = (a: number, b: number, c: number, d: number): number => 3 * (m * m * (b - a) + 2 * m * t * (c - b) + t * t * (d - c));
+      const U = [s.u0 ?? 0.5, 0.5 + dir * amp * 0.75, end.u - (next.u - end.u) * 80, end.u] as const, P = [s.p0 ?? 0.86, (s.p0 ?? 0.86) - 0.14, end.p - (next.p - end.p) * 80, end.p] as const;
+      e.u = bez(...U); e.p = bez(...P);
+      const q = t * t * (3 - 2 * t), vLine = s.baseV + (0.84 - s.baseV) * ((e.p - 0.12) / 0.74);
+      e.v = lerpN(vLine, end.v, q * q) + ((s.v0 ?? 0.84) - (s.baseV + (0.84 - s.baseV) * (((s.p0 ?? 0.86) - 0.12) / 0.74))) * (1 - q);
+      s.heading = Math.atan2(slope(...U) / amp, slope(...P) / 0.2);
+      if (s.tau >= 1) { s.mode = 'circle'; s.t = 0; s.next = 9 + this.random() * 5; s.owed = true; s.vel = 0.5 * dir; }
     }
   }
 

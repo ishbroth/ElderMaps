@@ -309,9 +309,9 @@ function targetPose(e: Enemy, _g: Game, t: number): { pose: Pose; rate: number; 
       q.scale = 0.95 + 0.12 * wind + 0.22 * snap * (1 - back); rate = 16;
     }
   } else {
-    // away and up, back to the ring (it is turned toward the way it will go as it joins)
-    const k = Math.min(1, s.t / 2.5);
-    q.yaw = lerpAngle(0.1, ringYaw, ease(k)); q.pitch = lerp(-0.1, 0.18, ease(k)); q.roll = lerp(0, -0.4 * d, ease(k)) + 0.5 * Math.sign(Math.sin(0.1 - ringYaw) || 1) * Math.sin(Math.PI * k); q.scale = 0.8; q.flap = -0.8 + 0.6 * beat; rate = 4;
+    // away and up, back to the ring: turned the way it is moving (engine.ts works out the heading along its curve)
+    const k = Math.min(1, s.t / 2.5), heading = s.heading ?? ringYaw;
+    q.yaw = lerpAngle(0.1, heading, ease(s.t / 0.9)); q.pitch = lerp(-0.1, 0.18, ease(k)); q.roll = lerp(0, -0.4 * d, ease(k)) + 0.5 * Math.sign(Math.sin(0.1 - heading) || 1) * Math.sin(Math.PI * k); q.scale = 0.8; q.flap = -0.8 + 0.6 * beat; rate = 4;
   }
   return { pose: q, rate, lift };
 }
@@ -360,7 +360,7 @@ function draw3dNew(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, W: number, 
   if (!e.sky) return false;
   if (!DM().dragon3Ready()) { void DM().loadDragon3(); return false; }
   const s = e.sky, t = time + e.id * 1.37, want = targetPose(e, g, t);
-  DM().setDragon3Element(s.element);   // (frost: blue cracks, fire: red cracks, shock: white)
+  if (use17()) V17.setDragon3Look(s.element, s.head); else (DM() as typeof V3).setDragon3Element(s.element);   // (fire: reddish with red eyes, frost: pale with blue eyes, shock: charcoal with pale yellow eyes; and one of the four heads)
   const at = s.atkT ?? 0, hover = s.mode === 'hover';
   const jawWant = hover && s.atk === 'bite' ? Math.sin(Math.PI * Math.min(1, at / ATTACK.bite.total)) ** 0.6 : hover && s.atk === 'breath' ? seg(at / ATTACK.breath.total, 0.24, 0.34) * (1 - seg(at / ATTACK.breath.total, 0.85, 1)) : 0;
   const farOpen = s.far && !(e as { noJet?: boolean }).noJet ? seg(s.far.t, 0.45, 0.7) * (1 - seg(s.far.t, 2.35, 2.8)) : 0;   // (the jaw open while he breathes from afar)

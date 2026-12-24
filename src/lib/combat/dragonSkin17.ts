@@ -54,6 +54,32 @@ export function hideAttributes(T: THREE, geo: import('three').BufferGeometry, or
 }
 export { thickness };
 
+/** THE TWO FACES OF A WING MATCH: what the front (the belly side) wears, scaled or bare, is drawn into a plan of the wing, and both faces read it from there. */
+export function wingPlan(T: THREE, geo: import('three').BufferGeometry): import('three').DataTexture {
+  const W = 512, H = 256, data = new Uint8Array(W * H * 4), rest = geo.attributes.rest.array, rn = geo.attributes.restN.array, zone = geo.attributes.zone.array;
+  const gx = (x: number): number => ((x - PLAN.x0) / PLAN.w) * W, gz = (z: number): number => ((z - PLAN.z0) / PLAN.h) * H;
+  for (let t = 0; t + 2 < rest.length / 3; t += 3) {
+    if ((rn[t * 3 + 1] + rn[t * 3 + 4] + rn[t * 3 + 7]) / 3 > -0.2 || (zone[t * 3 + 2] + zone[t * 3 + 5] + zone[t * 3 + 8]) / 3 < 0.5) continue;   // (only the front face of the wings)
+    const x = [0, 1, 2].map((k) => gx(rest[(t + k) * 3])), y = [0, 1, 2].map((k) => gz(rest[(t + k) * 3 + 2])), v = [0, 1, 2].map((k) => zone[(t + k) * 3]);
+    const det = (y[1] - y[2]) * (x[0] - x[2]) + (x[2] - x[1]) * (y[0] - y[2]); if (Math.abs(det) < 1e-9) continue;
+    for (let j = Math.max(0, Math.floor(Math.min(...y))); j <= Math.min(H - 1, Math.ceil(Math.max(...y))); j++) for (let i = Math.max(0, Math.floor(Math.min(...x))); i <= Math.min(W - 1, Math.ceil(Math.max(...x))); i++) {
+      const a = ((y[1] - y[2]) * (i + 0.5 - x[2]) + (x[2] - x[1]) * (j + 0.5 - y[2])) / det, b = ((y[2] - y[0]) * (i + 0.5 - x[2]) + (x[0] - x[2]) * (j + 0.5 - y[2])) / det, c = 1 - a - b;
+      if (a < -0.02 || b < -0.02 || c < -0.02) continue;
+      const o = (j * W + i) * 4; data[o] = Math.round(255 * Math.max(0, Math.min(1, a * v[0] + b * v[1] + c * v[2]))); data[o + 1] = 255; data[o + 3] = 255;
+    }
+  }
+  const tex = new T.DataTexture(data, W, H, T.RGBAFormat); tex.magFilter = tex.minFilter = T.LinearFilter; tex.needsUpdate = true;
+  return tex;
+}
+const PLAN = { x0: -0.52, w: 1.04, z0: -0.27, h: 0.58 };
+
+/** The three colourings, over the same scales: how far the hide is turned, to what, and how light. 0 = the charcoal of the shock dragon (as painted). */
+export const TINTS = {
+  shock: { hideMix: 0, hideTint: [1, 1, 1], hideGain: 1, hideLift: 0, skinTint: [1, 1, 1] },
+  fire: { hideMix: 0.85, hideTint: [1.75, 0.6, 0.42], hideGain: 1.25, hideLift: 0.004, skinTint: [1.28, 0.78, 0.66] },
+  frost: { hideMix: 0.85, hideTint: [0.93, 1.0, 1.08], hideGain: 2.7, hideLift: 0.055, skinTint: [1.12, 1.3, 1.45] },
+};
+
 /** WING FINGERS. The model's finger bones stop part of the way down the wing; each is carried on, thinning, through the membrane to its lower edge: scaled like the bone above it, and raised. Each line is
  *  [x, z] on the right wing seen from above, starting inside the model's own stub (the left wing mirrors it). To take them out again, set FINGER_BONES to false. */
 const FINGER_BONES = true;
@@ -81,6 +107,7 @@ float fingerBones(vec2 q) {
   float b = 0.0;
 ${BONES}  return b;
 }
+uniform sampler2D wingFront; uniform float hideMix; uniform vec3 hideTint; uniform float hideGain; uniform float hideLift; uniform vec3 skinTint;
 uniform sampler2D hideBack; uniform sampler2D hideFlank; uniform sampler2D hideFace; uniform sampler2D hideBelly; uniform sampler2D hideWeb;
 float vnoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); vec4 h = fract(sin(vec4(dot(i, vec2(41.7, 289.3)), dot(i + vec2(1.0, 0.0), vec2(41.7, 289.3)), dot(i + vec2(0.0, 1.0), vec2(41.7, 289.3)), dot(i + vec2(1.0, 1.0), vec2(41.7, 289.3)))) * 43758.5453); return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y); }
 // one map at one size, laid on from the sides that face it; "along" runs toward the head, so the scales' points lie back toward the tail. (Only the sides that count are read, and only
@@ -98,7 +125,11 @@ float hideAt(sampler2D map, float tile, vec3 w, float leg) {
 const COLOUR = /* glsl */ `
 #include <map_fragment>
   vec3 nr = normalize(vRestN), wt = pow(abs(nr), vec3(6.0)); wt /= wt.x + wt.y + wt.z;
-  float membrane = smoothstep(0.25, 0.75, vZone.x), leg = vZone.y, wing = vZone.z;
+  float leg = vZone.y, wing = vZone.z, zoneX = vZone.x;
+  float onWing = smoothstep(0.5, 0.85, wing) * smoothstep(0.055, 0.085, abs(vRest.x));
+  { vec4 front = texture2D(wingFront, (vRest.xz - vec2(${PLAN.x0.toFixed(3)}, ${PLAN.z0.toFixed(3)})) / vec2(${PLAN.w.toFixed(3)}, ${PLAN.h.toFixed(3)}));
+    if (front.g > 0.5) zoneX = mix(zoneX, front.r / front.g, onWing); }
+  float membrane = smoothstep(0.25, 0.75, zoneX);
   float nearHead = smoothstep(0.2, 0.3, vRest.z) * smoothstep(0.07, 0.13, vRest.y) * (1.0 - wing);
   float face = smoothstep(0.31, 0.4, vRest.z) * smoothstep(0.13, 0.17, vRest.y);
   float belly = smoothstep(-0.25, -0.65, nr.y) * smoothstep(0.07, 0.042, abs(vRest.x)) * (1.0 - leg) * (1.0 - wing) * (1.0 - face);
@@ -130,7 +161,10 @@ const COLOUR = /* glsl */ `
   hide = mix(hide, hide * vec3(1.16, 0.98, 0.84), smoothstep(0.55, 0.8, vnoise(vRest.zy * 55.0 + 7.0)) * 0.7);        // (a little brown worn into the charcoal here and there)
   float vein = abs(sin(vRest.x * 95.0 + sin(vRest.z * 70.0) * 1.8)) * abs(sin(vRest.z * 120.0 + sin(vRest.x * 55.0) * 2.0));
   vec3 skin = vec3(0.135, 0.108, 0.098) * (0.75 + lum * 3.2) * (0.82 + 0.24 * smoothstep(0.0, 0.22, vein)) * (0.45 + 1.1 * web);
-  diffuseColor.rgb = mix(hide, skin, membrane);
+  // the wing's scaled parts are one tone on both faces, and the whole of him takes his colouring
+  hide = mix(hide, hide * clamp(0.075 / max(lum, 0.02), 0.4, 2.0), onWing);
+  hide = mix(hide, (vec3(dot(hide, vec3(0.299, 0.587, 0.114))) * hideGain + hideLift * (0.3 + h)) * hideTint, hideMix);
+  diffuseColor.rgb = mix(hide, skin * skinTint, membrane);
   float relief = mix((h - 0.5) * mix(mix(0.0105, 0.007, max(leg, wing)), 0.0024, face), (web - 0.5) * 0.0016, membrane) + bone * 0.0032;
 `;
 
@@ -151,7 +185,7 @@ export async function loadHide(T: THREE, renderer: import('three').WebGLRenderer
   return { hideBack, hideFlank, hideFace, hideBelly, hideWeb };
 }
 
-export function wearHide(mat: import('three').MeshStandardMaterial, maps: Record<string, { value: import('three').Texture }>): void {
+export function wearHide(mat: import('three').MeshStandardMaterial, maps: Record<string, { value: unknown }>): void {
   mat.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, maps);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 rest; attribute vec3 restN; attribute vec3 zone; varying vec3 vRest; varying vec3 vRestN; varying vec3 vZone;').replace('#include <begin_vertex>', '#include <begin_vertex>\n  vRest = rest; vRestN = restN; vZone = zone;');
