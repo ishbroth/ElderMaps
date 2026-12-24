@@ -4,6 +4,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { balanceFile } from './balance-hoods.mjs';
 const ROOT = path.resolve(import.meta.dirname, '..'), IN = path.join(ROOT, '_data', 'hoods2'), OUT = path.join(ROOT, '_data', 'hoods-pack'); fs.mkdirSync(OUT, { recursive: true });
 const args = process.argv.slice(2), since = Number((args.find((a) => a.startsWith('--since=')) ?? '--since=0').slice(8)), only = args.filter((a) => !a.startsWith('--'));
 const slugOf = (s) => s.toLowerCase().normalize('NFKD').replace(/[̀-ͯ]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'hood';
@@ -27,6 +28,7 @@ for (const f of fs.readdirSync(IN)) {
   if (only.length && !only.includes(id)) continue;
   const p = path.join(IN, f), st = fs.statSync(p); if (st.mtimeMs <= since) continue;
   const hoods = JSON.parse(fs.readFileSync(p, 'utf8')).hoods.map(({ shift, fit, ...h }) => h);
+  balanceFile({ hoods }, f.replace(/\.json$/, ''));   // (the district rule: at least 60% home style)
   const packed = pack(hoods), back = unpack(packed);
   const same = back.length === hoods.length && hoods.every((h, i) => ['id', 'name', 'south', 'west', 'north', 'east', 'dir', 'style'].every((k) => (h[k] ?? undefined) === (back[i][k] ?? undefined)));
   if (!same) { bad++; console.log('MISMATCH', id); continue; }
