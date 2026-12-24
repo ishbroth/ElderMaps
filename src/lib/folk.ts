@@ -20,9 +20,14 @@ type Pose = 'stand' | 'walk1' | 'walk2' | 'work';
 
 /** Where a building's body hides a person (see _tools/build-folk-hide.mjs): a small grey picture over the neighbourhood, white = hidden. */
 interface Hide { w: number; h: number; d: Uint8ClampedArray }
-interface Net { o: [number, number]; lat: Float64Array; lng: Float64Array; adj: number[][]; bounds: [number, number, number, number]; style: string; hide: Hide | null }
+interface Net { o: [number, number]; lat: Float64Array; lng: Float64Array; adj: number[][]; bounds: [number, number, number, number]; name: string; style: string; hide: Hide | null }
 interface Walker { net: Net; at: number; to: number; t: number; speed: number; kind: string; mode: 'walk' | 'stand' | 'work'; until: number; face: 1 | -1; phase: number; dist: number; turn: number }
 
+/** How much fuller or emptier a neighbourhood's streets are, by the kind of place: a downtown or a dense urban quarter, a suburb, or the thin edge of town (told apart by name, then by how many km of street lie in a square km). */
+const crowdFor = (name: string, metres: number, [s, w, n, e]: [number, number, number, number]): number => {
+  const km2 = (n - s) * 111.32 * (e - w) * 111.32 * Math.cos((((s + n) / 2) * Math.PI) / 180), dense = metres / 1000 / (km2 || 1);
+  return /downtown|midtown|financial|times.square|french.quarter/i.test(name) || dense >= 28 ? 1.5 : dense >= 8 ? 1.1 : 0.9;
+};
 const km = (aLat: number, aLng: number, bLat: number, bLng: number): number => {
   const r = Math.PI / 180, dLat = (bLat - aLat) * r, dLng = (bLng - aLng) * r;
   return 12742 * Math.asin(Math.sqrt(Math.sin(dLat / 2) ** 2 + Math.cos(aLat * r) * Math.cos(bLat * r) * Math.sin(dLng / 2) ** 2));
@@ -49,7 +54,7 @@ async function loadNet(h: Hood): Promise<Net | null> {
     }
     let hide: Hide | null = null;
     try { const hr = await fetch(`${gazetteerStore}${h.dir}/hide.png`); if (hr.ok) { const bmp = await createImageBitmap(await hr.blob()); const cv = document.createElement('canvas'); cv.width = bmp.width; cv.height = bmp.height; const cx = cv.getContext('2d', { willReadFrequently: true }); if (cx) { cx.drawImage(bmp, 0, 0); const px = cx.getImageData(0, 0, bmp.width, bmp.height).data, d = new Uint8ClampedArray(bmp.width * bmp.height); for (let i = 0; i < d.length; i++) d[i] = px[i * 4]; hide = { w: bmp.width, h: bmp.height, d }; } } } catch { /* a neighbourhood without the file shows everyone all the time */ }
-    return { o: j.o, lat: Float64Array.from(lat), lng: Float64Array.from(lng), adj, bounds: [h.south, h.west, h.north, h.east], style: h.style ?? 'imperial', hide };
+    return { o: j.o, lat: Float64Array.from(lat), lng: Float64Array.from(lng), adj, bounds: [h.south, h.west, h.north, h.east], name: `${h.name} ${h.dir}`, style: h.style ?? 'imperial', hide };
   } catch { return null; }
 }
 
@@ -85,10 +90,10 @@ export class FolkLayer {
     const race = Math.random() < 0.7 ? home[Math.floor(Math.random() * home.length)] : ALL_PEOPLE[Math.floor(Math.random() * ALL_PEOPLE.length)];   // (seven in ten of the district's own people, the rest a mix of all of them: the rule the cities' districts follow)
     return `${race}-${Math.random() < 0.5 ? 'f' : 'm'}`;
   }
-  /** The whole population of a neighbourhood: about one person to every 90 m of its streets, set down at random places on them. */
+  /** The whole population of a neighbourhood, set down at random places on its streets: more of them the longer its streets are (within limits), and more again downtown. */
   private populate(net: Net): void {
     let metres = 0; for (let i = 0; i < net.lat.length; i++) for (const j of net.adj[i]) if (j > i) metres += km(net.lat[i], net.lng[i], net.lat[j], net.lng[j]) * 1000;
-    const count = Math.max(14, Math.min(190, Math.round(metres / 260)));
+    const count = Math.round(Math.max(14, Math.min(190, metres / 260)) * crowdFor(net.name, metres, net.bounds));
     const ids: number[] = []; for (let i = 0; i < net.lat.length; i++) if (net.adj[i].length) ids.push(i);
     if (!ids.length) return;
     for (let k = 0; k < count; k++) {
