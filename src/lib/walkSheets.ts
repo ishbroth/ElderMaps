@@ -44,8 +44,8 @@ export const WALK_SHEETS: Record<string, { n: number; w: number; h: number; cycl
     "cycle": 0.55
   },
   "gilded-m": {
-    "n": 18,
-    "w": 100,
+    "n": 32,
+    "w": 112,
     "h": 200,
     "cycle": 0.55
   },
@@ -97,11 +97,29 @@ export const WALK_SHEETS: Record<string, { n: number; w: number; h: number; cycl
     "h": 200,
     "cycle": 0.55
   },
+  "sunblade-f": {
+    "n": 30,
+    "w": 112,
+    "h": 200,
+    "cycle": 0.61
+  },
   "sunblade-m": {
     "n": 38,
     "w": 110,
     "h": 200,
     "cycle": 0.62
+  },
+  "tuskborn-f": {
+    "n": 34,
+    "w": 110,
+    "h": 200,
+    "cycle": 0.6
+  },
+  "tuskborn-m": {
+    "n": 26,
+    "w": 104,
+    "h": 200,
+    "cycle": 0.61
   }
 };
 

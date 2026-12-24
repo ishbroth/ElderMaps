@@ -61,16 +61,33 @@ async function referencesFor(job, h, dir, style) {
     const all = await hoodsOfMetro(job.metro), me = centre(h), cs = Math.cos((me.lat * Math.PI) / 180);
     const painted = all.filter((x) => x.dir && x.dir !== dir).map((x) => { const c = centre(x); return { x, c, d: Math.hypot((c.lat - me.lat) * 111.32, (c.lng - me.lng) * 111.32 * cs) }; }).sort((a, b) => a.d - b.d);
     const size = Math.max((h.north - h.south) * 111.32, (h.east - h.west) * 111.32 * cs);
+    // A DISTRICT OF ANOTHER PEOPLE takes in a little of the city's own (the people of the territory, as its downtown is built), creeping over from the sides that face them, and a little of any
+    // other people's district it borders (which takes in a little of this one in turn), so that districts run into one another. A downtown, and every district of the city's own people, stays wholly its own.
+    const home = all.find((x) => x.id === 'downtown')?.style;
+    if (home && h.id !== 'downtown' && home !== style) {
+      const side = (x) => { const c = centre(x), dLat = (c.lat - me.lat) * 111.32, dLng = (c.lng - me.lng) * 111.32 * cs; return { d: Math.hypot(dLat, dLng), at: Math.abs(dLat) > Math.abs(dLng) ? (dLat > 0 ? 'north' : 'south') : (dLng > 0 ? 'east' : 'west') }; };
+      const creep = new Map([[home, new Set()]]);
+      for (const x of all) {
+        const s = x.style ?? 'imperial';
+        if (x.id === h.id || s === style) continue;
+        const { d, at } = side(x);
+        if (d >= size * (s === home ? 1.6 : 1.2)) continue;   // (the city's own may creep in at a corner; another people only over a shared border)
+        if (!creep.has(s)) creep.set(s, new Set());
+        creep.get(s).add(at);
+      }
+      if (!creep.get(home).size) creep.get(home).add(side(all.find((x) => x.id === 'downtown')).at);   // (none touches: the side toward downtown)
+      env.CREEP = [...creep].map(([s, at]) => s + ':' + [...at].join('+')).join(',');   // the city's own first
+    }
     const neigh = [];
     for (const p of painted.filter((q) => q.d < size * 1.6).slice(0, 3)) {
       const f = await refPicture(p.x.dir); if (!f) continue;
       const dLat = (p.c.lat - me.lat) * 111.32, dLng = (p.c.lng - me.lng) * 111.32 * cs;
-      neigh.push(`${f}|${Math.abs(dLat) > Math.abs(dLng) ? (dLat > 0 ? 'north' : 'south') : (dLng > 0 ? 'east' : 'west')}`);
+      neigh.push(`${f}|${Math.abs(dLat) > Math.abs(dLng) ? (dLat > 0 ? 'north' : 'south') : (dLng > 0 ? 'east' : 'west')}|${(p.x.style ?? 'imperial') === style ? 'same' : 'other'}`);
     }
     if (neigh.length) env.NEIGHBOURS = neigh.join(',');
     const refs = [];
     const near = painted[0] && !neigh.length ? await refPicture(painted[0].x.dir) : null;   // (a city's own painting, even if it does not touch)
-    if (near) refs.push(near);
+    if (near) { refs.push(near); if ((painted[0].x.style ?? 'imperial') !== style) env.EXTRA_OTHER = '1'; }   // (the city goes on, another people's district)
     const ex = EXEMPLAR[style]; if (ex && ex !== dir) { const f = await refPicture(ex); if (f) refs.push(f); }
     if (refs.length) env.EXTRA_REF = refs.slice(0, 2).join(',');
   } catch (e) { console.log('  references skipped', String(e.message ?? e).slice(0, 80)); }

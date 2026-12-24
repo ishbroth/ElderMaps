@@ -1221,12 +1221,29 @@ export default function App() {
     const map = mapRef.current, m = fogMetro.current;
     if (!local || hold === 'all' || !map || !m || trip) return;
     let off = false;
-    void zonesOf(m.id, 'imperial').then((z) => {
+    // by the city's squares (the Gazetteer neighbourhoods), each of which is wholly one people's: the same squares that are painted and sold
+    void Promise.all([zonesOf(m.id, 'imperial'), hoodsOf(m.id)]).then(([z, hoods]) => {
       if (off || !mapRef.current) return;
-      const ring = (lat: number, lng: number, r: number, rev: boolean): google.maps.LatLngLiteral[] => { const out: google.maps.LatLngLiteral[] = []; for (let i = 0; i < 48; i++) { const a2 = (i / 48) * Math.PI * 2 * (rev ? -1 : 1); out.push({ lat: lat + (r * Math.sin(a2)) / 111320, lng: lng + (r * Math.cos(a2)) / (111320 * Math.cos((lat * Math.PI) / 180)) }); } return out; };
-      const R = (m.radiusKm + 8) * 1000, paths: google.maps.LatLngLiteral[][] = [];
-      if (z.home === hold) { for (const c of z.circles) if (c.style !== hold) paths.push(ring(c.lat, c.lng, c.r, false)); }
-      else { paths.push([{ lat: m.lat + R / 111320, lng: m.lng - R / (111320 * Math.cos((m.lat * Math.PI) / 180)) }, { lat: m.lat + R / 111320, lng: m.lng + R / (111320 * Math.cos((m.lat * Math.PI) / 180)) }, { lat: m.lat - R / 111320, lng: m.lng + R / (111320 * Math.cos((m.lat * Math.PI) / 180)) }, { lat: m.lat - R / 111320, lng: m.lng - R / (111320 * Math.cos((m.lat * Math.PI) / 180)) }]); for (const c of z.circles) if (c.style === hold) paths.push(ring(c.lat, c.lng, c.r, true)); }
+      // a square with soft, rounded corners (holes run the other way round from the outer ring). A corner is rounded only where the shape really turns there: two squares of one people side by side stay joined.
+      const square = (h: Hood): google.maps.LatLngLiteral[] => {
+        const ry = (h.north - h.south) * 0.22, rx = (h.east - h.west) * 0.22, out: google.maps.LatLngLiteral[] = [];
+        const kin = (lat: number, lng: number): boolean => hoods.some((o) => o !== h && o.style === h.style && lat > o.south && lat < o.north && lng > o.west && lng < o.east);
+        const midLat = (h.north + h.south) / 2, midLng = (h.west + h.east) / 2, dLat = (h.north - h.south) * 0.6, dLng = (h.east - h.west) * 0.6;
+        // north-west, south-west, south-east, north-east: for each, which way it lies and the arc (in quarter turns) that rounds it
+        for (const [sy, sx, from] of [[1, -1, 1], [-1, -1, 2], [-1, 1, 3], [1, 1, 0]] as const) {
+          const cLat = sy > 0 ? h.north : h.south, cLng = sx > 0 ? h.east : h.west;
+          if (kin(midLat + sy * dLat, midLng + sx * (dLng * 0.5)) || kin(midLat + sy * (dLat * 0.5), midLng + sx * dLng)) { out.push({ lat: cLat, lng: cLng }); continue; }
+          for (let i = 0; i <= 6; i++) { const t = ((from + i / 6) * Math.PI) / 2; out.push({ lat: cLat - sy * ry + Math.sin(t) * ry, lng: cLng - sx * rx + Math.cos(t) * rx }); }
+        }
+        return out;
+      };
+      const paths: google.maps.LatLngLiteral[][] = [];
+      if (z.home === hold) { for (const h of hoods) if (h.style && h.style !== hold) paths.push(square(h)); }   // (the open land round the city is the home people's)
+      else {
+        const R = (m.radiusKm + 8) * 1000, dLat = R / 111320, dLng = R / (111320 * Math.cos((m.lat * Math.PI) / 180));
+        paths.push([{ lat: m.lat + dLat, lng: m.lng - dLng }, { lat: m.lat + dLat, lng: m.lng + dLng }, { lat: m.lat - dLat, lng: m.lng + dLng }, { lat: m.lat - dLat, lng: m.lng - dLng }]);
+        for (const h of hoods) if (h.style === hold) paths.push(square(h));
+      }
       if (!paths.length) return;
       veilPoly.current = new google.maps.Polygon({ map: mapRef.current, paths, fillColor: '#06080c', fillOpacity: 0.5, strokeWeight: 0, clickable: false, zIndex: 1 });
     });
@@ -1260,7 +1277,7 @@ export default function App() {
   useEffect(() => {
     const map = mapRef.current, box = mapBox.current;
     if (!local || !legendSkin || !gazShowing || !map || !box || !drawnHoods.current.length) return;
-    const layer = new FolkLayer(map, box, drawnHoods.current);
+    const layer = new FolkLayer(map, box, drawnHoods.current, fogMetro.current?.id ?? null);
     return () => layer.destroy();
   }, [local, legendSkin, gazShowing, scribeDone]); // eslint-disable-line react-hooks/exhaustive-deps
   // the traveller's hearth stays on the city's own map too (when their home is within the city's view)

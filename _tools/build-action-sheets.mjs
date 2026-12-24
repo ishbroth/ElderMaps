@@ -49,7 +49,7 @@ const png = (f) => sharp(f, { raw: { width: S, height: S, channels: 4 } });
 
 async function walk(who, frames) {
   let best = { d: 1e9 };
-  for (let P = 17; P <= 40; P++) for (let s = 12; s + P + 1 < frames.length; s++) { const d = diff(frames[s], frames[s + P]) + diff(frames[s + 1], frames[s + P + 1]); if (d < best.d) best = { d, s, P }; }
+  for (let P = Number(process.env.MINP || 22); P <= 44; P++) for (let s = 12; s + P + 1 < frames.length; s++) { const d = diff(frames[s], frames[s + P]) + diff(frames[s + 1], frames[s + P + 1]); if (d < best.d) best = { d, s, P }; }
   const cyc = frames.slice(best.s, best.s + best.P);
   let t = S, b = 0, sx = 0, n = 0; for (const f of cyc) for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) if (f[(y * S + x) * 4 + 3] > 140) { t = Math.min(t, y); b = Math.max(b, y); sx += x; n++; }
   const out = LOOPS + who; fs.rmSync(out, { recursive: true, force: true }); fs.mkdirSync(out, { recursive: true });

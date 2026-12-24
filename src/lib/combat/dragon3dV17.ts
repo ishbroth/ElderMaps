@@ -109,6 +109,7 @@ export async function loadDragon3(): Promise<void> {
       if (y > top) p.setY(i, y - (y - top) * 0.88 * k);
     }
     smoothChest(p, legW);
+    taperNape(p);
     const mat = bm.material as import('three').MeshStandardMaterial; mat.side = T.DoubleSide; mat.flatShading = false; mat.metalness = 0.06; mat.roughness = 0.72; mat.emissive = new T.Color(0x14151a);
     add(bm);
     { const { w } = meshes[0]; for (let i = 0; i < p.count; i++) w[i * 5 + 4] = legW[i * 5 + 4]; }
@@ -124,7 +125,7 @@ export async function loadDragon3(): Promise<void> {
       for (let i = 0; i < p.count; i++) { const key = `${orig[i * 3].toFixed(5)},${orig[i * 3 + 1].toFixed(5)},${orig[i * 3 + 2].toFixed(5)},${w[i * 5 + 3]}`; let id = ids.get(key); if (id === undefined) { id = ids.size; ids.set(key, id); } weld[i] = id; }
       bm.userData.weld = weld; }
     eyeMat = new T.MeshBasicMaterial({ color: 0xd8651a });
-    const browMat = new T.MeshStandardMaterial({ color: 0x29242a, roughness: 0.85, metalness: 0.04 }), hornMat = new T.MeshStandardMaterial({ color: 0xb59d78, roughness: 0.55, metalness: 0.03 });
+    const browMat = new T.MeshStandardMaterial({ color: 0x29242a, roughness: 0.85, metalness: 0.04 }), hornMat = new T.MeshStandardMaterial({ color: 0x5d5142, roughness: 0.86, metalness: 0.02 });
     for (const sd of [-1, 1]) {   // (each eye is set where a ray from the side first meets the skull, sunk a little into it, with a brow ridge over it)
       const hit = new T.Raycaster(new T.Vector3(sd * 0.5, 0.221, 0.386), new T.Vector3(-sd, 0, 0)).intersectObject(bm, false)[0], ex = hit ? Math.abs(hit.point.x) : 0.032;
       const part = (rx: number, ry: number, rz: number, x: number, y: number, z: number, mat: import('three').Material): void => { const g2 = new T.SphereGeometry(1, 12, 8); g2.scale(rx, ry, rz); g2.rotateX(-0.2); g2.translate(sd * x, y, z); const m = new T.Mesh(g2.toNonIndexed(), mat); gltf.scene.add(m); add(m); };
@@ -165,6 +166,20 @@ function smoothChest(p: import('three').BufferAttribute | import('three').Interl
   let v = Float32Array.from(pts);
   for (let pass = 0; pass < 24; pass++) { const to = Float32Array.from(v); near.forEach((n, i) => { if (!weight[i] || !n.size) return; for (let k = 0; k < 3; k++) { let sum = 0; for (const j of n) sum += v[j * 3 + k]; to[i * 3 + k] = v[i * 3 + k] + 0.6 * weight[i] * (sum / n.size - v[i * 3 + k]); } }); v = to; }
   for (let i = 0; i < p.count; i++) { const j = at[i] * 3; p.setXYZ(i, pts[j] + (v[j] - pts[j]) * 0.85, pts[j + 1] + (v[j + 1] - pts[j + 1]) * 0.85, pts[j + 2] + (v[j + 2] - pts[j + 2]) * 0.85); }
+}
+
+/** The row of spikes up the back of the neck steps down from the shoulders to a very small one at the back of the skull: each corner is drawn part of the way to the same surface smoothed flat, more the higher up it is. */
+function taperNape(p: import('three').BufferAttribute | import('three').InterleavedBufferAttribute): void {
+  const ids = new Map<string, number>(), at = new Int32Array(p.count), pts: number[] = [], near: Set<number>[] = [];
+  for (let i = 0; i < p.count; i++) { const key = `${p.getX(i).toFixed(4)},${p.getY(i).toFixed(4)},${p.getZ(i).toFixed(4)}`; let id = ids.get(key); if (id === undefined) { id = ids.size; ids.set(key, id); pts.push(p.getX(i), p.getY(i), p.getZ(i)); near.push(new Set()); } at[i] = id; }
+  for (let t = 0; t + 2 < p.count; t += 3) for (let k = 0; k < 3; k++) { const a = at[t + k], b = at[t + ((k + 1) % 3)]; if (a !== b) { near[a].add(b); near[b].add(a); } }
+  const span = near.map((_, i) => { const x = Math.abs(pts[i * 3]), y = pts[i * 3 + 1], z = pts[i * 3 + 2], s = 0.66 * y + 0.75 * z, h = 0.75 * y - 0.66 * z;   // (s: along the spine; h: out of the back)
+    const centre = -0.135 + (s - 0.214) * 0.2;                                                                                                               // (the middle of the neck)
+    return (1 - sm(0.045, 0.065, x)) * sm(0.225, 0.255, s) * (1 - sm(0.43, 0.455, s)) * sm(centre + 0.03, centre + 0.055, h); });
+  let v = Float32Array.from(pts);
+  for (let pass = 0; pass < 40; pass++) { const to = Float32Array.from(v); near.forEach((n, i) => { if (!span[i] || !n.size) return; for (let k = 0; k < 3; k++) { let sum = 0; for (const j of n) sum += v[j * 3 + k]; to[i * 3 + k] = v[i * 3 + k] + 0.6 * span[i] * (sum / n.size - v[i * 3 + k]); } }); v = to; }
+  for (let i = 0; i < p.count; i++) { const j = at[i] * 3, s = 0.66 * pts[j + 1] + 0.75 * pts[j + 2], cut = 0.9 * Math.min(1, Math.max(0, (s - 0.24) / (0.39 - 0.24)));
+    p.setXYZ(i, pts[j] + (v[j] - pts[j]) * cut, pts[j + 1] + (v[j + 1] - pts[j + 1]) * cut, pts[j + 2] + (v[j + 2] - pts[j + 2]) * cut); }
 }
 
 type Geo = import('three').BufferGeometry;
@@ -260,6 +275,9 @@ export function poseDragon3(q: Pose3, time: number): void {
         const hy = (q.headYaw || 0) * neck; if (hy) { const nx = x * Math.cos(hy) + (z - NECK.z) * Math.sin(hy); z = NECK.z - x * Math.sin(hy) + (z - NECK.z) * Math.cos(hy); x = nx; }
       }
       if (leg > 0.001) {   // the legs hang low; they draw up only a little in a swoop
+        // in flight and circling the legs and feet are a tenth smaller, about the hip; reared to attack (rear 0.75 for a bite, 1 for fire) they are full size
+        const small = 1 - 0.1 * Math.min(1, leg) * (1 - Math.min(1, rear / 0.75)), cx = side * HIP.x;
+        x = cx + (x - cx) * small; y = HIP.y + (y - HIP.y) * small; z = HIP.z + (z - HIP.z) * small;
         const th = (-0.22 * (1 - rear) + 0.3 * rear + 0.35 * tuck + 0.07 * stroke * (1 - rear) + 0.04 * Math.sin(time * 3 + side)) * leg, dy = y - HIP.y, dz = z - HIP.z;
         y = HIP.y + dy * Math.cos(th) - dz * Math.sin(th); z = HIP.z + dy * Math.sin(th) + dz * Math.cos(th);
       }

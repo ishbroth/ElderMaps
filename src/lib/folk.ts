@@ -1,5 +1,5 @@
 // The little folk of a Gazetteer: while a neighbourhood's picture is showing and the map is close in, a few dozen small people of the district's own peoples walk its real streets, stop to stand and talk,
-// walk their rounds between the stalls, fountains, washing places and benches of the painting (gazetteer/<dir>/spots.json, made by _tools/find-spots.mjs), stop there to work or sit, and go on. They are the wards of the building game (public/wards: the same painted figures, shrunk), drawn on one canvas laid over the map: nothing is added to the map's own
+// walk their rounds between the city's plotted places (the shops, taverns, markets and landmarks that carry icons: data/hoodplaces and data/cityquests) and the stalls, fountains, washing places and benches of the painting (gazetteer/<dir>/spots.json, made by _tools/find-spots.mjs), stop there to work or sit, and go on. They are the wards of the building game (public/wards: the same painted figures, shrunk), drawn on one canvas laid over the map: nothing is added to the map's own
 // objects, and nothing runs when the picture is not showing.
 //
 // Where they may walk: the streets and footways of the neighbourhood (a small file kept beside its picture in the bucket, gazetteer/<dir>/folk.json, made by _tools/build-folk-paths.mjs).
@@ -19,12 +19,33 @@ const PEOPLE: Record<string, string[]> = {
 const ALL_PEOPLE = ['aurelian', 'frostkin', 'highmarcher', 'sunblade', 'maned', 'scalekin', 'emberkin', 'gilded', 'greenkin', 'tuskborn'];   // (the other 30% of any crowd: every people of the realm)
 type Pose = 'stand' | 'work' | 'sit';
 /** A place people go to: what is there (-1: a meeting crossing with nothing painted), where it is, the street corner nearest it, and how many are at it now. */
-interface Spot { kind: number; lat: number; lng: number; node: number; here: number }
-const SPOT_KINDS = ['stall', 'cart', 'fountain', 'well', 'washing', 'bench'];
+interface Spot { kind: number; lat: number; lng: number; node: number; here: number; crossing?: boolean; /** where the thing itself is (they stop short of it where a building is in the way) */ toLat: number; toLng: number; plotted: boolean }
+const SPOT_KINDS = ['stall', 'cart', 'fountain', 'well', 'washing', 'bench', 'door'];
+/** A place of the city that carries an icon on the map. */
+interface Plotted { lat: number; lng: number; cat?: string }
+const lists = new Map<string, Promise<Plotted[]>>();
+const plottedOf = (metro: string): Promise<Plotted[]> => {
+  let p = lists.get(metro);
+  if (!p) {
+    const get = (f: string): Promise<Plotted[]> => fetch(`${BASE}data/${f}/${metro}.json`).then((r) => (r.ok ? r.json() : null)).then((d: { places?: Plotted[]; quests?: Plotted[] } | null) => d?.places ?? d?.quests ?? []).catch(() => []);
+    p = Promise.all([get('hoodplaces'), get('cityquests')]).then(([a, b]) => [...a, ...b]); lists.set(metro, p);
+  }
+  return p;
+};
+/** How far toward a place one can step from a street corner before a building is in the way. */
+function clearToward(from: [number, number], to: [number, number], hide: Hide | null, [s, w, n, e]: [number, number, number, number]): [number, number] {
+  let last = from;
+  for (let k = 1; k <= 12; k++) {
+    const at: [number, number] = [from[0] + ((to[0] - from[0]) * k) / 12, from[1] + ((to[1] - from[1]) * k) / 12];
+    if (hide) { const x = Math.floor(((at[1] - w) / (e - w)) * hide.w), y = Math.floor(((n - at[0]) / (n - s)) * hide.h); if (x >= 0 && y >= 0 && x < hide.w && y < hide.h && hide.d[y * hide.w + x] >= 140) break; }
+    last = at;
+  }
+  return last;
+}
 
 /** Where a building's body hides a person (see _tools/build-folk-hide.mjs): a small grey picture over the neighbourhood, white = hidden. */
 interface Hide { w: number; h: number; d: Uint8ClampedArray }
-interface Net { o: [number, number]; lat: Float64Array; lng: Float64Array; adj: number[][]; bounds: [number, number, number, number]; name: string; style: string; hide: Hide | null; spots: Spot[] }
+interface Net { o: [number, number]; lat: Float64Array; lng: Float64Array; adj: number[][]; bounds: [number, number, number, number]; name: string; style: string; hide: Hide | null; spots: Spot[]; /** how many walk here (_tools/crowd.mjs), where it has been measured */ crowd?: number }
 interface Walker {
   net: Net; at: number; to: number; t: number; speed: number; kind: string; face: 1 | -1; phase: number; dist: number;
   /** walking the streets; stepping off to a place; there; stepping back; or stopped in the street */
@@ -34,21 +55,30 @@ interface Walker {
   round: Spot[]; leg: number; way: number[]; spot: Spot | null; to2: { lat: number; lng: number } | null;
 }
 
-/** How much fuller or emptier a neighbourhood's streets are, by the kind of place: a downtown or a dense urban quarter, a suburb, or the thin edge of town (told apart by name, then by how many km of street lie in a square km). */
-const crowdFor = (name: string, metres: number, [s, w, n, e]: [number, number, number, number]): number => {
-  const km2 = (n - s) * 111.32 * (e - w) * 111.32 * Math.cos((((s + n) / 2) * Math.PI) / 180), dense = metres / 1000 / (km2 || 1);
-  return /downtown|midtown|financial|times.square|french.quarter/i.test(name) || dense >= 28 ? 1.5 : dense >= 8 ? 1.1 : 0.9;
-};
 const km = (aLat: number, aLng: number, bLat: number, bLng: number): number => {
   const r = Math.PI / 180, dLat = (bLat - aLat) * r, dLng = (bLng - aLng) * r;
   return 12742 * Math.asin(Math.sqrt(Math.sin(dLat / 2) ** 2 + Math.cos(aLat * r) * Math.cos(bLat * r) * Math.sin(dLng / 2) ** 2));
 };
 
-async function loadNet(h: Hood): Promise<Net | null> {
+/** The fifteen to twenty-five places of a neighbourhood: its icons and the painting's stalls, markets and fountains turn and turn about, then squares and quaysides, then (only if still short) street crossings.
+ *  The same ones every visit, and none on top of another. */
+function choose(all: Spot[]): Spot[] {
+  const mix = (q: Spot): number => Math.abs(Math.sin(q.toLat * 9131.7 + q.toLng * 7717.3));
+  const by = (list: Spot[]): Spot[] => list.sort((a, b) => mix(a) - mix(b));
+  const icons = by(all.filter((q) => q.plotted)), painted = by(all.filter((q) => !q.plotted && q.kind >= 0)), open = by(all.filter((q) => !q.plotted && q.kind === -1 && !q.crossing)), crossings = by(all.filter((q) => q.crossing));
+  const first: Spot[] = [];
+  for (let i = 0; i < Math.max(icons.length, painted.length); i++) { if (icons[i]) first.push(icons[i]); if (painted[i]) first.push(painted[i]); }
+  const out: Spot[] = [];
+  const take = (list: Spot[], upTo: number): void => { for (const q of list) { if (out.length >= upTo) return; if (!out.some((o) => km(o.toLat, o.toLng, q.toLat, q.toLng) < 0.035)) out.push(q); } };
+  take(first, 25); take(open, 25); take(crossings, 15);
+  return out;
+}
+
+async function loadNet(h: Hood, metro: string | null): Promise<Net | null> {
   try {
     const r = await fetch(`${gazetteerStore}${h.dir}/folk.json`);
     if (!r.ok) return null;
-    const j = (await r.json()) as { o: [number, number]; roads: number[][] };
+    const j = (await r.json()) as { o: [number, number]; roads: number[][]; crowd?: number };
     const keyOf = new Map<string, number>(), lat: number[] = [], lng: number[] = [], adj: number[][] = [];
     const node = (x: number, y: number): number => {
       const k = `${Math.round(x / 3)}:${Math.round(y / 3)}`; let i = keyOf.get(k);
@@ -65,18 +95,23 @@ async function loadNet(h: Hood): Promise<Net | null> {
     }
     let hide: Hide | null = null;
     try { const hr = await fetch(`${gazetteerStore}${h.dir}/hide.png`); if (hr.ok) { const bmp = await createImageBitmap(await hr.blob()); const cv = document.createElement('canvas'); cv.width = bmp.width; cv.height = bmp.height; const cx = cv.getContext('2d', { willReadFrequently: true }); if (cx) { cx.drawImage(bmp, 0, 0); const px = cx.getImageData(0, 0, bmp.width, bmp.height).data, d = new Uint8ClampedArray(bmp.width * bmp.height); for (let i = 0; i < d.length; i++) d[i] = px[i * 4]; hide = { w: bmp.width, h: bmp.height, d }; } } } catch { /* a neighbourhood without the file shows everyone all the time */ }
-    // the places painted there, each tied to the nearest street corner (within 45 m), and a scattering of the crossings where people meet
+    // the places people go: the plotted ones and the painted ones, each tied to the nearest street corner, and a scattering of the crossings where people meet
     const spots: Spot[] = [];
+    const bounds: [number, number, number, number] = [h.south, h.west, h.north, h.east];
+    const add = (a: number, b: number, kind: number, reach: number, plotted: boolean): void => {
+      let best = -1, near = reach;
+      for (let i = 0; i < lat.length; i++) { if (!adj[i].length || Math.abs(lat[i] - a) > 0.0008 || Math.abs(lng[i] - b) > 0.0011) continue; const d = km(a, b, lat[i], lng[i]) * 1000; if (d < near) { near = d; best = i; } }
+      if (best < 0) return;
+      const [sa, so] = clearToward([lat[best], lng[best]], [a, b], hide, bounds);
+      spots.push({ kind, lat: sa, lng: so, toLat: a, toLng: b, node: best, here: 0, plotted });
+    };
+    if (metro) for (const q of await plottedOf(metro)) if (q.lat >= h.south && q.lat <= h.north && q.lng >= h.west && q.lng <= h.east) add(q.lat, q.lng, q.cat === 'market' ? 0 : 6, 70, true);
     try {
       const sr = await fetch(`${gazetteerStore}${h.dir}/spots.json`);
-      if (sr.ok) for (const [a, b, kind] of ((await sr.json()) as { spots: [number, number, number][] }).spots) {
-        let best = -1, near = 45;
-        for (let i = 0; i < lat.length; i++) { if (!adj[i].length || Math.abs(lat[i] - a) > 0.0005 || Math.abs(lng[i] - b) > 0.0007) continue; const d = km(a, b, lat[i], lng[i]) * 1000; if (d < near) { near = d; best = i; } }
-        if (best >= 0) spots.push({ kind, lat: a, lng: b, node: best, here: 0 });
-      }
+      if (sr.ok) for (const [a, b, kind] of ((await sr.json()) as { spots: [number, number, number][] }).spots) add(a, b, kind, 45, false);
     } catch { /* a neighbourhood without the list: people meet at crossings */ }
-    for (let i = 0; i < lat.length; i++) if (adj[i].length > 2 && (((i + 1) * 2654435761) >>> 0) % 23 === 0) spots.push({ kind: -1, lat: lat[i], lng: lng[i], node: i, here: 0 });
-    return { o: j.o, lat: Float64Array.from(lat), lng: Float64Array.from(lng), adj, spots, bounds: [h.south, h.west, h.north, h.east], name: `${h.name} ${h.dir}`, style: h.style ?? 'imperial', hide };
+    for (let i = 0; i < lat.length; i++) if (adj[i].length > 2 && (((i + 1) * 2654435761) >>> 0) % 23 === 0) spots.push({ crossing: true, kind: -1, lat: lat[i], lng: lng[i], toLat: lat[i], toLng: lng[i], node: i, here: 0, plotted: false });
+    return { o: j.o, lat: Float64Array.from(lat), lng: Float64Array.from(lng), adj, crowd: j.crowd, spots: choose(spots), bounds, name: `${h.name} ${h.dir}`, style: h.style ?? 'imperial', hide };
   } catch { return null; }
 }
 
@@ -116,12 +151,12 @@ export class FolkLayer {
   private dead = false;
   private map: google.maps.Map;
   private box: HTMLElement;
-  constructor(map: google.maps.Map, box: HTMLElement, hoods: Hood[]) {
+  constructor(map: google.maps.Map, box: HTMLElement, hoods: Hood[], metro: string | null = null) {
     this.map = map; this.box = box;
     this.cv = document.createElement('canvas'); this.cv.className = 'em-folk'; this.cv.setAttribute('aria-hidden', 'true');
     this.cv.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;z-index:4;pointer-events:none';
     box.appendChild(this.cv);
-    void Promise.all(hoods.filter((h) => h.dir).map(loadNet)).then((n) => { if (!this.dead) { this.nets = n.filter((x): x is Net => !!x); for (const net of this.nets) this.populate(net); this.raf = requestAnimationFrame(this.frame); } });
+    void Promise.all(hoods.filter((h) => h.dir).map((h) => loadNet(h, metro))).then((n) => { if (!this.dead) { this.nets = n.filter((x): x is Net => !!x); for (const net of this.nets) this.populate(net); this.raf = requestAnimationFrame(this.frame); } });
   }
   destroy(): void { this.dead = true; cancelAnimationFrame(this.raf); this.cv.remove(); }
 
@@ -133,7 +168,7 @@ export class FolkLayer {
   /** The whole population of a neighbourhood, set down at random places on its streets: more of them the longer its streets are (within limits), and more again downtown. */
   private populate(net: Net): void {
     let metres = 0; for (let i = 0; i < net.lat.length; i++) for (const j of net.adj[i]) if (j > i) metres += km(net.lat[i], net.lng[i], net.lat[j], net.lng[j]) * 1000;
-    const count = Math.round(Math.max(14, Math.min(190, metres / 260)) * crowdFor(net.name, metres, net.bounds));
+    const count = net.crowd ?? Math.round(Math.max(25, Math.min(150, metres / 500)));   // (a neighbourhood not yet measured goes by the length of its streets)
     const ids: number[] = []; for (let i = 0; i < net.lat.length; i++) if (net.adj[i].length) ids.push(i);
     if (!ids.length) return;
     for (let k = 0; k < count; k++) {
@@ -144,6 +179,8 @@ export class FolkLayer {
         const first = painted.length && Math.random() < 0.8 ? painted[Math.floor(Math.random() * painted.length)] : net.spots[Math.floor(Math.random() * net.spots.length)];
         const near = net.spots.filter((q) => q !== first && km(q.lat, q.lng, first.lat, first.lng) < 0.45)
           .map((q) => ({ q, k: Math.random() * (q.kind >= 0 ? 0.5 : 1) })).sort((a, b) => a.k - b.k).slice(0, 3 + Math.floor(Math.random() * 3)).map((e) => e.q);
+        // (every round takes in a place with an icon, where there is one in reach)
+        if (!first.plotted && !near.some((q) => q.plotted)) { const icons = net.spots.filter((q) => q.plotted && km(q.lat, q.lng, first.lat, first.lng) < 0.6); if (icons.length) near.splice(Math.floor(Math.random() * (near.length + 1)), 0, icons[Math.floor(Math.random() * icons.length)]); }
         if (near.length) round = [first, ...near];
       }
       const i = round.length ? round[0].node : ids[Math.floor(Math.random() * ids.length)], to = net.adj[i][Math.floor(Math.random() * net.adj[i].length)];
@@ -170,10 +207,10 @@ export class FolkLayer {
   private arrive(w: Walker, q: Spot, now: number): void {
     if (q.here >= 4) { w.spot = null; return; }
     q.here++;
-    const bench = SPOT_KINDS[q.kind] === 'bench', a = Math.random() * Math.PI * 2;
+    const bench = SPOT_KINDS[q.kind] === 'bench', door = SPOT_KINDS[q.kind] === 'door', a = Math.random() * Math.PI * 2;
     if (q.kind < 0) { this.stop(w, 'there', Math.random() < 0.55 ? 'work' : null, 6 + Math.random() * 12, now); w.to2 = null; w.prop = Math.random() < 0.08 ? 'balloon' : null; return; }
     // beside it, a few paces off and to the near side; on it, for a bench
-    const off = bench ? 0 : 5 + Math.random() * 5, dy = -Math.abs(Math.sin(a)) * off * 0.6, dx = Math.cos(a) * off;
+    const off = bench ? 0 : door ? 2 + Math.random() * 4 : 5 + Math.random() * 5, dy = -Math.abs(Math.sin(a)) * off * 0.6, dx = Math.cos(a) * off;
     w.to2 = { lat: q.lat + dy / 111320, lng: q.lng + dx / (111320 * Math.cos((q.lat * Math.PI) / 180)) };
     w.mode = 'approach'; w.t = 0;
   }
@@ -194,9 +231,9 @@ export class FolkLayer {
       if (dir > 0 && w.t >= 1) {
         w.t = 1;
         const kind = SPOT_KINDS[w.spot?.kind ?? 0], bench = kind === 'bench';
-        if (w.spot) w.face = w.spot.lng >= q.lng ? 1 : -1;
-        this.stop(w, 'there', bench ? 'sit' : 'work', 8 + Math.random() * 14, now);
-        w.prop = bench ? null : kind === 'washing' ? 'cloth' : kind === 'fountain' || kind === 'well' ? 'bucket' : Math.random() < 0.12 ? 'balloon' : 'goods';
+        if (w.spot) w.face = w.spot.toLng >= q.lng ? 1 : -1;
+        this.stop(w, 'there', bench ? 'sit' : kind === 'door' && Math.random() < 0.5 ? null : 'work', 8 + Math.random() * 14, now);
+        w.prop = bench || kind === 'door' ? null : kind === 'washing' ? 'cloth' : kind === 'fountain' || kind === 'well' ? 'bucket' : Math.random() < 0.12 ? 'balloon' : 'goods';
       } else if (dir < 0 && w.t <= 0) { w.mode = 'walk'; w.to2 = null; w.spot = null; w.t = 1; }
       return;
     }

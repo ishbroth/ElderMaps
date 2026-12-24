@@ -5,6 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { crowdOf } from './crowd.mjs';
 const ROOT = path.resolve(import.meta.dirname, '..'), OUT = path.join(ROOT, '_data', 'folk');
 const file = path.join(ROOT, '.env.local'), env = fs.existsSync(file) ? Object.fromEntries(fs.readFileSync(file, 'utf8').split(/\r?\n/).filter((l) => l.includes('=') && !l.startsWith('#')).map((l) => [l.slice(0, l.indexOf('=')).trim(), l.slice(l.indexOf('=') + 1).trim()])) : {};
 const URL_ = process.env.VITE_SUPABASE_URL || env.VITE_SUPABASE_URL || 'https://spzkqfjdbzdbjemolhlx.supabase.co', KEY = process.env.SUPABASE_SERVICE_KEY || env.SUPABASE_SERVICE_KEY;
@@ -30,19 +31,25 @@ fs.mkdirSync(OUT, { recursive: true });
 // routes traced by hand along a painting's own paths (the painting does not follow the real streets): not rebuilt from the map (see trace-new-orleans.mjs)
 const TRACED = ['us-la-new-orleans-french-quarter'];
 for (const dir of dirs) {
-  if (TRACED.includes(dir)) { console.log(dir, 'skipped: routes traced by hand'); continue; }
   try {
+    if (TRACED.includes(dir)) {   // (its routes stay as traced: only the size of its crowd is set)
+      const h = await hoodOf(dir), r = await fetch(`${URL_}/storage/v1/object/public/gazetteer/${dir}/folk.json?t=${Date.now()}`), pack = path.join(ROOT, '_data', 'world-packs', dir + '.json');
+      if (!h || !r.ok) throw new Error('no routes');
+      if (!fs.existsSync(pack) && !run(['_tools/build-world-pack.mjs', dir, String(h.south - 0.0025), String(h.west - 0.0025), String(h.north + 0.0025), String(h.east + 0.0025)])) throw new Error('no shapes');
+      const j = await r.json(); j.crowd = (await crowdOf(dir, [h.south, h.west, h.north, h.east])).crowd;
+      await put(`${dir}/folk.json`, JSON.stringify(j), 'application/json'); console.log(dir, 'crowd', j.crowd, '(routes traced by hand kept)'); continue;
+    }
     if (!(await list(dir)).some((f) => f.name === 'meta.json')) { console.log(dir, 'skipped: no picture'); continue; }
     const h = await hoodOf(dir); if (!h) throw new Error('not in the neighbourhood lists');
     const pack = path.join(ROOT, '_data', 'world-packs', dir + '.json');
     if (!fs.existsSync(pack) && !run(['_tools/build-world-pack.mjs', dir, String(h.south - 0.0025), String(h.west - 0.0025), String(h.north + 0.0025), String(h.east + 0.0025)])) throw new Error('no shapes');
     const json = path.join(OUT, dir + '.json');
     if (!run(['_tools/build-folk-paths.mjs', dir]) || !fs.existsSync(json)) throw new Error('paths failed');
-    const j = JSON.parse(fs.readFileSync(json, 'utf8')); j.bounds = [h.south, h.west, h.north, h.east]; fs.writeFileSync(json, JSON.stringify(j));
+    const j = JSON.parse(fs.readFileSync(json, 'utf8')); j.bounds = [h.south, h.west, h.north, h.east]; j.crowd = (await crowdOf(dir, j.bounds)).crowd; fs.writeFileSync(json, JSON.stringify(j));
     if (!run(['_tools/build-folk-hide.mjs', dir])) throw new Error('hiding picture failed');
     await put(`${dir}/folk.json`, fs.readFileSync(json), 'application/json');
     await put(`${dir}/hide.png`, fs.readFileSync(path.join(OUT, dir + '-hide.png')), 'image/png');
-    console.log(dir, 'published');
+    console.log(dir, 'published, crowd', j.crowd);
   } catch (e) { failed++; console.log(dir, 'FAILED', String(e.message ?? e).slice(0, 120)); }
 }
 process.exit(failed ? 1 : 0);
