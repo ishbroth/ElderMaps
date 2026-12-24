@@ -6,6 +6,7 @@
 
 import type { Hood } from './atlasTiles';
 import { gazetteerStore } from './atlasTiles';
+import { WALK_SHEETS, walkStrip } from './walkSheets';
 
 const BASE = import.meta.env.BASE_URL;
 const UNIT = 1e5;
@@ -145,7 +146,14 @@ export class FolkLayer {
     for (const { w, x, y, vis } of drawn) {
       g.globalAlpha = fade * vis;   // (behind a building's body a person fades out, and comes back out of the other side)
       const idle = w.mode !== 'walk';
-      const pose: Pose = w.mode === 'work' ? ((Math.floor(now * 1.4 + w.phase) % 3 === 0) ? 'stand' : 'work') : idle ? ((Math.floor(now * 0.8 + w.phase) % 3 === 0) ? 'work' : 'stand') : 'stand';   // (walking, they glide: the legs are not moved, the whole figure is; stopped, they turn between standing and working, as in talk or trade)
+      const pose: Pose = w.mode === 'work' ? ((Math.floor(now * 1.4 + w.phase) % 3 === 0) ? 'stand' : 'work') : idle ? ((Math.floor(now * 0.8 + w.phase) % 3 === 0) ? 'work' : 'stand') : 'stand';   // (a people with no walking strip yet glide: the legs are not moved, the whole figure is; stopped, they turn between standing and working, as in talk or trade)
+      const strip = idle ? null : walkStrip(w.kind);
+      if (strip) {   // (a real walk: the frame follows the ground covered, so the feet hold the road instead of gliding over it)
+        const s = WALK_SHEETS[w.kind], f = Math.floor((w.dist / (s.cycle * hpx * mpp) + w.phase / 4) * s.n) % s.n, fw = hpx * (s.w / s.h);
+        g.fillStyle = 'rgba(0,0,0,0.28)'; g.beginPath(); g.ellipse(x, y, hpx * 0.14, hpx * 0.06, 0, 0, Math.PI * 2); g.fill();
+        g.save(); g.translate(x, y); if (w.face < 0) g.scale(-1, 1); g.drawImage(strip, f * s.w, 0, s.w, s.h, -fw / 2, -hpx, fw, hpx); g.restore();
+        continue;
+      }
       const im = sprite(w.kind, pose); if (!im) continue;
       const wpx = hpx * (im.naturalWidth / im.naturalHeight), bob = w.mode === 'walk' ? (0.5 + 0.5 * Math.sin(w.dist * 1.1 + w.phase * 2)) * hpx * 0.014 : Math.abs(Math.sin(now * 3 + w.phase)) * hpx * 0.02, sway = w.mode === 'walk' ? Math.sin(w.dist * 0.55 + w.phase) * 0.018 : Math.sin(now * 2.2 + w.phase) * 0.035, ox = idle ? Math.sin(w.phase * 7.3) * hpx * 0.16 : 0;   // (people who stop at the same place stand side by side, and gesture a little)
       g.fillStyle = 'rgba(0,0,0,0.28)'; g.beginPath(); g.ellipse(x, y, wpx * 0.32, hpx * 0.06, 0, 0, Math.PI * 2); g.fill();

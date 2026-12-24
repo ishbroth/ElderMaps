@@ -7,6 +7,7 @@ import { CHARACTER_TYPES } from './lib/account';
 import { SETTLER_NAME_MAX, WARD_RACES, cleanSettlerName, openCell, roomAt, type Settler, type VaultHome, type VaultRoom } from './lib/house';
 import { CELL, roomRect, type Rect } from './lib/houseLayout';
 import { wardNameFor } from './lib/names';
+import { WALK_SHEETS, walkStrip } from './lib/walkSheets';
 
 const BASE = import.meta.env.BASE_URL;
 const DIRS: [number, number][] = [[-1, 0], [1, 0], [0, -1], [0, 1]];
@@ -14,7 +15,7 @@ const DIRS: [number, number][] = [[-1, 0], [1, 0], [0, -1], [0, 1]];
 interface Pt { x: number; y: number }
 type Pose = 'stand' | 'walk' | 'sit' | 'lie' | 'work';
 interface Box { x: number; y: number; w: number; d: number }
-interface Sim { id: number; level: number; x: number; y: number; path: Pt[]; face: 1 | -1; pose: Pose; until: number; phase: number; cur: { pose: Pose; x: number; y: number; face: 1 | -1; hold: number; from: Pt } | null; seat: string | null }
+interface Sim { id: number; level: number; x: number; y: number; path: Pt[]; face: 1 | -1; pose: Pose; until: number; phase: number; cur: { pose: Pose; x: number; y: number; face: 1 | -1; hold: number; from: Pt } | null; seat: string | null; gait: number; last: [number, number] | null }
 
 /** What a piece of furniture is for: sitting, lying, or standing at it to work. */
 const USE: Record<string, { pose: Pose; hold: [number, number] }> = {
@@ -206,7 +207,7 @@ const STAND_HEIGHT = 50;
 /** The wards moving about the level shown (drawn in the same layer as the rooms, moved by the page's own clock, never by React). */
 export function WardLayer({ vault, level, has, boxesOf, toPx }: { vault: VaultHome; level: number; has: (lv: number, c: number, r: number) => boolean; boxesOf: (room: VaultRoom) => { id: string; box: Box }[]; toPx: (x: number, y: number) => [number, number] }) {
   const sims = useRef<Sim[]>([]);
-  const imgs = useRef(new Map<number, HTMLImageElement>());
+  const imgs = useRef(new Map<number, HTMLDivElement>());
   const ctxRef = useRef<Ctx>({ vault, has, boxesOf });
   ctxRef.current = { vault, has, boxesOf };
   const toPxRef = useRef(toPx); toPxRef.current = toPx;
@@ -227,7 +228,7 @@ export function WardLayer({ vault, level, has, boxesOf, toPx }: { vault: VaultHo
       const rooms = vault.rooms.filter((r) => r.level === lv && r.type !== 'stairs' && r.type !== 'hallway');
       const room = rooms.length ? rooms[w.id % rooms.length] : vault.rooms[0];
       const p = room ? freePoint(ctxRef.current, room) : { x: 0, y: 0 };
-      sims.current.push({ id: w.id, level: room ? room.level : 0, x: p.x, y: p.y, path: [], face: 1, pose: 'stand', until: performance.now() + 500 + Math.random() * 1500, phase: Math.random() * 6, cur: null, seat: null });
+      sims.current.push({ id: w.id, level: room ? room.level : 0, x: p.x, y: p.y, path: [], face: 1, pose: 'stand', until: performance.now() + 500 + Math.random() * 1500, phase: Math.random() * 6, cur: null, seat: null, gait: Math.random(), last: null });
     }
   }, [wards.map((w) => w.id).join(','), vault.rooms.length]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -246,13 +247,21 @@ export function WardLayer({ vault, level, has, boxesOf, toPx }: { vault: VaultHo
         const el = imgs.current.get(s.id), w = wards.find((q) => q.id === s.id);
         if (!el || !w) continue;
         const k = spriteKey(w), set = m?.[k];
-        const pose = s.pose === 'walk' ? (Math.sin(s.phase) > 0 ? 'walk1' : 'walk2') : s.pose;
-        const dim = set?.[pose] ?? set?.stand;
-        const url = `${BASE}wards/${k}-${pose}.webp`;
-        if (el.dataset.src !== url) { el.dataset.src = url; el.src = url; }
-        if (!dim || !set) { el.style.display = 'none'; continue; }
-        const scale = STAND_HEIGHT / set.stand.h, wpx = dim.w * scale, hpx = dim.h * scale;
+        if (!set?.stand) { el.style.display = 'none'; continue; }
+        const scale = STAND_HEIGHT / set.stand.h;
         const [px, py] = toPxRef.current(s.x, s.y);
+        // the walking strip turns with the ground covered on the screen (a jump is the view moving, not the ward)
+        const moved = s.last ? Math.hypot(px - s.last[0], py - s.last[1]) : 0;
+        s.last = [px, py];
+        const sheet = s.pose === 'walk' && walkStrip(k) ? WALK_SHEETS[k] : null;
+        if (sheet && moved < 20) s.gait = (s.gait + moved / (sheet.cycle * STAND_HEIGHT)) % 1;
+        const pose = s.pose === 'walk' ? (Math.sin(s.phase) > 0 ? 'walk1' : 'walk2') : s.pose;
+        const dim = set[pose] ?? set.stand;
+        const hpx = sheet ? STAND_HEIGHT : dim.h * scale, wpx = sheet ? (STAND_HEIGHT * sheet.w) / sheet.h : dim.w * scale;
+        const url = `${BASE}wards/${k}-${sheet ? 'walking' : pose}.webp`;
+        if (el.dataset.src !== url) { el.dataset.src = url; el.style.backgroundImage = `url("${url}")`; }
+        el.style.backgroundSize = `${sheet ? wpx * sheet.n : wpx}px ${hpx}px`;
+        el.style.backgroundPosition = `${sheet ? -Math.floor(s.gait * sheet.n) * wpx : 0}px 0`;
         el.style.display = s.level === levelRef.current ? 'block' : 'none';
         el.style.width = `${wpx}px`;
         const lying = pose === 'lie';
@@ -269,7 +278,7 @@ export function WardLayer({ vault, level, has, boxesOf, toPx }: { vault: VaultHo
 
   return (
     <div className="em-wards" aria-hidden="true">
-      {wards.map((w) => <img key={w.id} ref={(el) => { if (el) imgs.current.set(w.id, el); else imgs.current.delete(w.id); }} className="em-ward" alt="" draggable={false} style={{ display: 'none' }} />)}
+      {wards.map((w) => <div key={w.id} ref={(el) => { if (el) imgs.current.set(w.id, el); else imgs.current.delete(w.id); }} className="em-ward" style={{ display: 'none' }} />)}
     </div>
   );
 }

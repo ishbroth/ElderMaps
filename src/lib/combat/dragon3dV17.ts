@@ -1,6 +1,7 @@
 // The TWELFTH dragon: long, lean and charcoal, with a long bladed tail and heavy three-toed feet (public/combat/dragon3d/dragon17.glb, from _tools/gen-nord-dragon-*.mjs, concept 4), rigged here.
 // Each wing moves from ONE pivot, the shoulder. In flight it beats up and down; reared up to attack (pose.rear = 1) the body stands upright, belly to the viewer, and the wings beat forward and back AT the viewer.
 // Model units: x across, y up, z forward (head at +z). The model is sculpted chest-up, so it is tipped forward for level flight.
+import { hideAttributes, thickness, wearHide } from './dragonSkin17';
 type THREE = typeof import('three');
 export interface Pose3 { yaw: number; pitch: number; roll: number; flap: number; flap2: number; tail: number; neck: number; thrust: number; headYaw: number; scale: number; jaw: number; legs: number; straight: number; rear?: number }
 export const REST3: Pose3 = { yaw: 0, pitch: 0.15, roll: 0, flap: -0.85, flap2: -0.85, tail: 0, neck: 0, thrust: 0, headYaw: 0, scale: 0.8, jaw: 0, legs: 0, straight: 0 };
@@ -26,6 +27,20 @@ function weightsOf(x: number, y: number, z: number): number[] {
   return [wing, neck, tail, jaw, leg];
 }
 
+// The model was sculpted with TWO upper arms to each wing (one high and to the rear, one low and to the front, open air between): both are drawn onto one straight line, so they are one arm.
+const along = (x: number, t: number[]): number => { const X = [0.06, 0.08, 0.1, 0.12, 0.14, 0.16, 0.19]; if (x <= X[0]) return t[0]; for (let i = 1; i < X.length; i++) if (x <= X[i]) return t[i - 1] + ((t[i] - t[i - 1]) * (x - X[i - 1])) / (X[i] - X[i - 1]); return t[t.length - 1]; };
+function oneArm(x: number, y: number, z: number): [number, number, number] {
+  const ax = Math.abs(x), k = sm(0.052, 0.085, ax) * (1 - sm(0.165, 0.21, ax));
+  if (k <= 0 || y < -0.01 || z < 0.05 || z > 0.31) return [x, y, z];
+  const zr = along(ax, [0.165, 0.165, 0.16, 0.15, 0.14, 0.155, 0.18]), zf = along(ax, [0.235, 0.235, 0.24, 0.24, 0.24, 0.235, 0.22]);   // (where the rear and the front arm run)
+  const yr = along(ax, [0.075, 0.095, 0.105, 0.118, 0.137, 0.16, 0.19]), yf = along(ax, [0.06, 0.065, 0.062, 0.066, 0.073, 0.095, 0.14]);
+  const zm = (zr + zf) / 2, ym = 0.07 + (ax - 0.06) * 0.72, f = sm(zr + 0.012, zf - 0.012, z);                                            // (the one line; and which of the two a point goes with)
+  const yo = yr + (yf - yr) * f, near = 1 - sm(0.035, 0.06, Math.abs(y - yo));
+  const reach = k * near * sm(0.06, zr - 0.012, z) * (1 - sm(zf + 0.012, 0.31, z));                                                       // (the skin behind and before follows, less the farther it is)
+  return [x, y + (ym - yo) * reach, z + (zm - (zr + (zf - zr) * f)) * reach];
+}
+/** Whether a point (as reshaped) is on the joined arm itself: it wears scales, however thin the two old arms read where they cross. */
+const onArm = (x: number, y: number, z: number): number => { const ax = Math.abs(x); if (ax < 0.05 || ax > 0.2) return 0; const zm = (along(ax, [0.165, 0.165, 0.16, 0.15, 0.14, 0.155, 0.18]) + along(ax, [0.235, 0.235, 0.24, 0.24, 0.24, 0.235, 0.22])) / 2; return (1 - sm(0.024, 0.036, Math.abs(z - zm))) * (1 - sm(0.028, 0.042, Math.abs(y - 0.07 - (ax - 0.06) * 0.72))); };
 interface Parts { T: THREE; renderer: import('three').WebGLRenderer; scene: import('three').Scene; camera: import('three').PerspectiveCamera; root: import('three').Group; model: import('three').Object3D; base: number; meshes: { m: import('three').Mesh; orig: Float32Array; w: Float32Array }[]; SIZE: number }
 let parts: Parts | null = null, loading = false, failed = false;
 let eyeMat: import('three').MeshBasicMaterial | null = null;
@@ -71,6 +86,7 @@ export async function loadDragon3(): Promise<void> {
       const k = 1 - 0.2 * sm(-0.165, -0.2, y), cx = Math.sign(x) * 0.068;
       p.setXYZ(i, cx + (x - cx) * k, -0.18 + (y + 0.18) * k, 0.11 + (z - 0.11) * k);
     }
+    for (let i = 0; i < p.count; i++) { const [x, y, z] = oneArm(p.getX(i), p.getY(i), p.getZ(i)); p.setXYZ(i, x, y, z); }
     const mat = bm.material as import('three').MeshStandardMaterial; mat.side = T.DoubleSide; mat.flatShading = false; mat.metalness = 0.06; mat.roughness = 0.72; mat.emissive = new T.Color(0x14151a);
     add(bm);
     // the jaw is cut whole, triangle by triangle
@@ -93,28 +109,6 @@ export async function loadDragon3(): Promise<void> {
       const hm = new T.Mesh(tube.toNonIndexed(), hornMat); gltf.scene.add(hm); add(hm);
       { const { w } = meshes[meshes.length - 1]; for (let v = 0; v < w.length; v += 5) { w[v] = 0; w[v + 1] = 1; w[v + 2] = 0; w[v + 3] = 0; w[v + 4] = 0; } }   // (rigid with the head)
     }
-    // the gaps in each wing between the arm and the membrane are closed with a web of the membrane's own colour, fitted to each gap's edges
-    for (const sd of [-1, 1]) {
-      const pos: number[] = [], uvs: number[] = [], step = 0.004;
-      const probe = (x: number, z: number) => { const h = new T.Raycaster(new T.Vector3(sd * x, 1, z), new T.Vector3(0, -1, 0)).intersectObject(bm, false)[0]; return h && h.point.y > -0.04 ? { y: h.point.y, uv: h.uv } : null; };
-      const skin = probe(0.115, 0.15)?.uv;
-      type Col = { x: number; z0: number; y0: number; z1: number; y1: number };
-      const cols: (Col | null)[] = [];
-      for (let x = 0.062; x <= 0.176; x += step) {   // (down each column: the last skin before the gap, and the first after it)
-        let last: { z: number; y: number } | null = null, col: Col | null = null, gap = false;
-        for (let z = 0.15; z <= 0.256; z += 0.003) { const h = probe(x, z); if (!h) { if (last) gap = true; continue; } if (gap && last) { col = { x, z0: last.z - 0.005, y0: last.y - 0.003, z1: z + 0.005, y1: h.y - 0.005 }; break; } last = { z, y: h.y }; }
-        cols.push(col);
-      }
-      for (const key of ['y0', 'y1'] as const) for (let pass = 0; pass < 2; pass++) { const was = cols.map((c) => c?.[key]); cols.forEach((c, k) => { if (c) c[key] = ((was[k - 1] ?? c[key]) + 2 * c[key] + (was[k + 1] ?? c[key])) / 4; }); }
-      for (let k = 0; k + 1 < cols.length; k++) {
-        const l = cols[k], r = cols[k + 1]; if (!l || !r) continue;
-        for (const [x, y, z] of [[l.x, l.y0, l.z0], [r.x, r.y0, r.z0], [r.x, r.y1, r.z1], [l.x, l.y0, l.z0], [r.x, r.y1, r.z1], [l.x, l.y1, l.z1]]) { pos.push(sd * x, y, z); uvs.push(skin?.x ?? 0, skin?.y ?? 0); }
-      }
-      if (!pos.length) continue;
-      const gg = new T.BufferGeometry(); gg.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); gg.setAttribute('uv', new T.Float32BufferAttribute(uvs, 2)); gg.setAttribute('normal', new T.Float32BufferAttribute(pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));   // (one even shade, no stripes)
-     
-      const m = new T.Mesh(gg, mat); gltf.scene.add(m); add(m);
-    }
     // inside the mouth: a dark hollow, a tongue and two rows of teeth above and below (they show only when the jaws part)
     { const inside = (geo: import('three').BufferGeometry, mat: import('three').Material, lower: number): void => {
         const m = new T.Mesh(geo.index ? geo.toNonIndexed() : geo, mat); m.userData.mouth = true; gltf.scene.add(m); add(m);
@@ -131,6 +125,9 @@ export async function loadDragon3(): Promise<void> {
         inside(c, bone, low);
       }
     }
+    { const thick = thickness(meshes[0].orig);   // the hide: scales, plates and bare wing skin, on everything that wears the body's own material
+      meshes.forEach(({ m, orig, w }, i) => { if (m.material !== mat) return; hideAttributes(T, m.geometry, orig, w, i === 0 ? thick : null); const zn = m.geometry.attributes.zone; for (let k = 0; k < zn.count; k++) zn.setX(k, zn.getX(k) * (1 - onArm(orig[k * 3], orig[k * 3 + 1], orig[k * 3 + 2]))); });
+      wearHide(mat); }
     const box = new T.Box3().setFromObject(gltf.scene), sz = box.getSize(new T.Vector3());
     const base = 2.2 / Math.max(sz.x, sz.y, sz.z); root.scale.setScalar(base); root.add(gltf.scene);
     parts = { T, renderer, scene, camera, root, model: gltf.scene, base, meshes, SIZE };

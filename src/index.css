@@ -803,7 +803,7 @@ button { font: inherit; }
 
 /* the wards */
 .em-wards { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }
-.em-ward { position: absolute; max-width: none; pointer-events: none; filter: drop-shadow(0 3px 3px rgba(0, 0, 0, 0.55)); }
+.em-ward { position: absolute; background-repeat: no-repeat; pointer-events: none; filter: drop-shadow(0 3px 3px rgba(0, 0, 0, 0.55)); }
 .em-ward-bar { margin: 0 12px 4px; display: grid; gap: 4px; font-size: 11px; letter-spacing: 0.12em; }
 .em-ward-mood { display: flex; align-items: center; gap: 8px; }
 .em-ward-mood span { color: var(--sky-dim, #c9c2b0); }
