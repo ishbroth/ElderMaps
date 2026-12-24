@@ -2,12 +2,12 @@
 name: Gazetteer renderer check
 on:
   push:
-    paths: ['_tools/renderer-check.mjs', '_tools/atlas-paint.mjs', '_tools/atlas-paint/**', '_tools/render-worker.mjs', '_tools/build-world-pack.mjs', '.github/workflows/renderer-check.yml', 'package.json']
+    paths: ['_tools/renderer-check*.mjs', '_tools/atlas-*.mjs', '_tools/bake-qa.mjs', '_tools/ship-shrink.mjs', '_tools/atlas-paint.mjs', '_tools/atlas-paint/**', '_tools/render-worker.mjs', '_tools/build-world-pack.mjs', '.github/workflows/renderer-check.yml', 'package.json']
   workflow_dispatch: {}
 jobs:
   check:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
