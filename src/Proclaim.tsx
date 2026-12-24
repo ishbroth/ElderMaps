@@ -13,10 +13,11 @@ import { levelInfo } from './lib/points';
 import { printBlob, saveBlob } from './lib/save';
 import { framed } from './lib/frame';
 import { Reveal } from './SceneView';
+import { gazetteerPicture, ownedGazetteers, type GazetteerItem } from './lib/gazetteerPictures';
 import { isNative } from './lib/native';
 import { Share as NativeShare } from '@capacitor/share';
 
-interface Item { id: string; name: string; lat: number | null; lng: number | null; at: string }
+interface Item { id: string; name: string; lat: number | null; lng: number | null; at: string; /** Set for a Gazetteer of the traveller's own. */ gaz?: GazetteerItem['gaz'] }
 interface Row { rank: number; name: string; points: number; places: number; mine: boolean }
 
 /** The lands that have states, provinces or regions worth a line of their own (others show the city and the country only). */
@@ -74,7 +75,7 @@ async function posterOf(title: string, where: string, link: string): Promise<Blo
   return await new Promise<Blob>((res) => c.toBlob((b) => res(b ?? new Blob()), 'image/png'));
 }
 
-export default function Proclaim({ mapSaveBlocked, onOpenPlace, account, mapCenter, mapLink, mapWhere, mapTitle }: { account: Account; /** The map cannot be saved or printed now (the haze of a city whose Town Atlas is not owned). */ mapSaveBlocked?: boolean; /** Opens a place on the map with its card (by its id). */ onOpenPlace?: (id: string) => void; /** Where the middle of the map is now. */ mapCenter?: () => { lat: number; lng: number } | null; /** The link to what the map shows now, and a line telling where that is. */ mapLink: () => string; mapWhere: () => string; mapTitle: () => string }) {
+export default function Proclaim({ mapSaveBlocked, onOpenGazetteer, onOpenPlace, account, mapCenter, mapLink, mapWhere, mapTitle }: { account: Account; /** The map cannot be saved or printed now (the haze of a city whose Town Atlas is not owned). */ mapSaveBlocked?: boolean; /** Opens a place on the map with its card (by its id). */ onOpenPlace?: (id: string) => void; /** Takes the map to an owned neighbourhood. */ onOpenGazetteer?: (metroId: string, at: { lat: number; lng: number }) => void; /** Where the middle of the map is now. */ mapCenter?: () => { lat: number; lng: number } | null; /** The link to what the map shows now, and a line telling where that is. */ mapLink: () => string; mapWhere: () => string; mapTitle: () => string }) {
   const [copied, setCopied] = useState(false);
   const [note, setNote] = useState('');
   const [working, setWorking] = useState(false);
@@ -94,15 +95,18 @@ export default function Proclaim({ mapSaveBlocked, onOpenPlace, account, mapCent
   const [world, setWorld] = useState<Awaited<ReturnType<typeof loadWorld>> | null>(null);
   useEffect(() => { void loadWorld().then(setWorld); }, []);
   const homeAt = account.home?.lat !== undefined && account.home?.lng !== undefined ? { lat: account.home.lat, lng: account.home.lng } : null;
+  /** The Gazetteers owned: listed among the pictures, in the same order. */
+  const [gazetteers, setGazetteers] = useState<GazetteerItem[]>([]);
   const list = useMemo(() => {
-    const rows = (items ?? []).map((it) => ({ it, d: homeAt && it.lat !== null && it.lng !== null ? distanceMeters(homeAt, { lat: it.lat, lng: it.lng }) : Number.POSITIVE_INFINITY }));
+    const rows = [...(items ?? []), ...(gazetteers as Item[])].map((it) => ({ it, d: homeAt && it.lat !== null && it.lng !== null ? distanceMeters(homeAt, { lat: it.lat, lng: it.lng }) : Number.POSITIVE_INFINITY }));
     rows.sort(sort === 'dist' ? (a, b) => a.d - b.d : (a, b) => (a.it.at < b.it.at ? 1 : a.it.at > b.it.at ? -1 : 0));
     return rows.map((r) => r.it);
-  }, [items, sort, homeAt?.lat, homeAt?.lng]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [items, gazetteers, sort, homeAt?.lat, homeAt?.lng]); // eslint-disable-line react-hooks/exhaustive-deps
   /** The state or province of each picture's city (asked of Google once per city). */
   const [stateBy, setStateBy] = useState<Record<string, string>>({});
   const metroOfItem = (it: Item) => {
     if (it.lat === null || it.lng === null || !world) return null;
+    if (it.gaz) return world.metros.find((m) => m.id === it.gaz!.metro) ?? null;
     let best: { m: (typeof world.metros)[number]; gap: number } | null = null;
     for (const m of world.metros) { const d = distanceMeters({ lat: it.lat, lng: it.lng }, { lat: m.lat, lng: m.lng }) / 1000; if (d <= m.radiusKm && (!best || d < best.gap)) best = { m, gap: d }; }
     return best?.m ?? null;
@@ -111,7 +115,7 @@ export default function Proclaim({ mapSaveBlocked, onOpenPlace, account, mapCent
     if (!world || !items) return;
     let off = false;
     const seen = new Set<string>();
-    for (const it of items) {
+    for (const it of list) {
       const m = metroOfItem(it);
       if (!m || seen.has(m.id) || stateBy[m.id] !== undefined) continue;
       seen.add(m.id);
@@ -119,7 +123,7 @@ export default function Proclaim({ mapSaveBlocked, onOpenPlace, account, mapCent
       void stateNameOf(m.id, m.lat, m.lng, cc).then((n) => { if (!off) setStateBy((p) => ({ ...p, [m.id]: n ?? '' })); });
     }
     return () => { off = true; };
-  }, [world, items]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [world, list]); // eslint-disable-line react-hooks/exhaustive-deps
   /**
    * The words under a picture: the realm's full name for the place (the place, its city, the title of its state, its realm and any outpost mark), and under it, smaller, the real place with the
    * same details (the place, the city, the state, the country: no zip code). A city is only its city, state and realm.
@@ -133,7 +137,7 @@ export default function Proclaim({ mapSaveBlocked, onOpenPlace, account, mapCent
     const line = placeLine(prov, state, world.homeProvinceAt(it.lat, it.lng), countryOf(m.country));
     const cityIsIt = it.name.trim().toLowerCase() === m.name.trim().toLowerCase();
     const loreCity = loreName(m.name, prov);
-    const lorePlace = loreName(it.name, prov, at);
+    const lorePlace = it.gaz ? it.name : loreName(it.name, prov, at);   // (a neighbourhood goes by its own name, as where its Gazetteer is sold)
     const country = (() => { try { return new Intl.DisplayNames(['en'], { type: 'region' }).of(m.country) ?? m.country; } catch { return m.country; } })();
     const title = [cityIsIt ? loreCity : lorePlace, cityIsIt ? '' : loreCity, line].filter(Boolean).join(', ');
     const under = [cityIsIt ? '' : it.name, m.name, state ?? '', country].filter(Boolean).join(', ');
@@ -148,9 +152,21 @@ export default function Proclaim({ mapSaveBlocked, onOpenPlace, account, mapCent
     void db().functions.invoke('anthology', { body: {} }).then(({ data, error }) => { if (off) return; const l = (data as { items?: Item[] } | null)?.items; if (error || !l) setFailed(true); else setItems(l); });
     return () => { off = true; };
   }, [open, items, signedIn]);
+  const userId = account.session?.user.id;
+  useEffect(() => {
+    if (!open || !userId) return;
+    let off = false;
+    void ownedGazetteers(userId).then((g) => { if (!off) setGazetteers(g); }).catch(() => undefined);
+    return () => { off = true; };
+  }, [open, userId]);
   const want = (it?: Item) => {
     if (!it || asked.current.has(it.id)) return;
     asked.current.add(it.id);
+    if (it.gaz) {
+      setMetas((p) => ({ ...p, [it.id]: {} }));
+      void gazetteerPicture(it.gaz.dir).then((u) => setUrls((p) => ({ ...p, [it.id]: u }))).catch(() => { asked.current.delete(it.id); setUrls((p) => ({ ...p, [it.id]: 'none' })); });
+      return;
+    }
     void db().functions.invoke('anthology', { body: { action: 'url', id: it.id } }).then(({ data }) => { const d = data as { url?: string; before?: string; credit?: { photo: string; author: string; license: string; page: string } | null; discovered?: { by: string | null; at: string } | null } | null; setMetas((p) => ({ ...p, [it.id]: { before: d?.before, credit: d?.credit ?? null, discovered: d?.discovered ?? null } })); setUrls((p) => ({ ...p, [it.id]: d?.url ?? 'none' })); });
   };
   useEffect(() => { if (open && items) for (const k of [index, index + 1, index - 1]) want(list[k]); }, [open, index, list]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -322,14 +338,14 @@ export default function Proclaim({ mapSaveBlocked, onOpenPlace, account, mapCent
             {!signedIn && <p className="em-fine">Conscript yourself to keep the pictures you have paid to see.</p>}
             {signedIn && items === null && !failed && <p className="em-fine">Gathering your pictures…</p>}
             {failed && <p className="em-fine">The anthology could not be reached. Try again in a moment.</p>}
-            {items !== null && items.length === 0 && <p className="em-fine">Nothing yet. Pay for a glimpse of a place and its picture is kept here.</p>}
-            {items !== null && items.length > 1 && (
+            {items !== null && list.length === 0 && <p className="em-fine">Nothing yet. Pay for a glimpse of a place and its picture is kept here, and so are your Gazetteers.</p>}
+            {items !== null && list.length > 1 && (
               <div className="em-sort-toggle" role="group" aria-label="Order of the pictures">
                 <button type="button" className={sort === 'dist' ? 'on' : ''} aria-pressed={sort === 'dist'} onClick={() => setSort('dist')}>DIST</button>
                 <button type="button" className={sort === 'time' ? 'on' : ''} aria-pressed={sort === 'time'} onClick={() => setSort('time')}>TIME</button>
               </div>
             )}
-            {items !== null && items.length > 0 && (
+            {items !== null && list.length > 0 && (
               <>
                 <div className="em-anthology-stage">
                 <button type="button" className="em-anthology-arrow prev" aria-label="Previous picture" disabled={index <= 0} onClick={() => go(-1)}>‹</button>
@@ -337,8 +353,8 @@ export default function Proclaim({ mapSaveBlocked, onOpenPlace, account, mapCent
                   {list.map((it) => {
                     const u = urls[it.id];
                     return (
-                      <figure className="em-anthology-slide" key={it.id}>
-                        {u && u !== 'none' ? <Reveal instant name={it.name} glimpse={{ url: u, before: metas[it.id]?.before, discovered: metas[it.id]?.discovered ?? null, credit: metas[it.id]?.credit ?? null, charged: false }} streetAt={it.lat !== null && it.lng !== null ? { id: it.id, lat: it.lat, lng: it.lng, owned: true } : undefined} caption={(() => { const t = captionOf(it); return <button type="button" className="em-anthology-name" onClick={() => onOpenPlace?.(it.id)}><b translate="no">{t.title}</b>{t.under ? <i translate="no">{t.under}</i> : null}</button>; })()} /> : <div className="em-anthology-frame"><div className="em-anthology-wait">{u === 'none' ? 'THIS PICTURE IS NOT AVAILABLE RIGHT NOW' : 'LOADING…'}</div></div>}
+                      <figure className={'em-anthology-slide' + (it.gaz ? ' em-anthology-gaz' : '')} key={it.id}>
+                        {u && u !== 'none' ? <Reveal instant name={it.name} glimpse={{ url: u, before: metas[it.id]?.before, discovered: metas[it.id]?.discovered ?? null, credit: metas[it.id]?.credit ?? null, charged: false }} streetAt={!it.gaz && it.lat !== null && it.lng !== null ? { id: it.id, lat: it.lat, lng: it.lng, owned: true } : undefined} caption={(() => { const t = captionOf(it); return <button type="button" className="em-anthology-name" onClick={() => { if (it.gaz) onOpenGazetteer?.(it.gaz.metro, { lat: it.lat as number, lng: it.lng as number }); else onOpenPlace?.(it.id); }}>{it.gaz && <i>GAZETTEER</i>}<b translate="no">{t.title}</b>{t.under ? <i translate="no">{t.under}</i> : null}</button>; })()} /> : <div className="em-anthology-frame"><div className="em-anthology-wait">{u === 'none' ? 'THIS PICTURE IS NOT AVAILABLE RIGHT NOW' : 'LOADING…'}</div></div>}
                       </figure>
                     );
                   })}

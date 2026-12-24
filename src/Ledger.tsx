@@ -73,6 +73,8 @@ interface Props {
   mapWhere?: () => string;
   /** Opens a place by its id on the map, with its card. */
   onOpenPlaceId?: (id: string) => void;
+  /** Takes the map to a neighbourhood whose Gazetteer is owned. */
+  onOpenGazetteer?: (metroId: string, at: { lat: number; lng: number }) => void;
   /** The map cannot be saved or printed now (haze without the Town Atlas). */
   mapSaveBlocked?: boolean;
   /** Every id the traveller has found (the catalogue cannot name an address or a hearth, so these would otherwise be left out of the found list). */
@@ -152,7 +154,7 @@ function DeleteLine({ onDeleted }: { onDeleted: () => void }) {
 }
 
 /** The Wayfarer's Ledger: the places found, the traveller's record and what can be shared (the twin of WastelandMaps' Locations, Data and Share tabs). */
-export default function Ledger({ mapSaveBlocked, seenIds, onOpenPlaceId, mapCenter, account, found, cleared, onOpenSpot, onAccount, onBuy, query: placeQuery, onQuery, suggested = [], onSearch, onPick, following, onToggleFollow, voiceOn, onToggleVoice, hapticsOn, onToggleHaptics, onConscript, homeAddress, region, onTryCity, originName, nearby, legendSpots, legendName, invent, glimpsed, zoom, mapLink, mapWhere, mapTitle }: Props) {
+export default function Ledger({ mapSaveBlocked, seenIds, onOpenPlaceId, onOpenGazetteer, mapCenter, account, found, cleared, onOpenSpot, onAccount, onBuy, query: placeQuery, onQuery, suggested = [], onSearch, onPick, following, onToggleFollow, voiceOn, onToggleVoice, hapticsOn, onToggleHaptics, onConscript, homeAddress, region, onTryCity, originName, nearby, legendSpots, legendName, invent, glimpsed, zoom, mapLink, mapWhere, mapTitle }: Props) {
   const [tab, setTab] = useState<Tab>('quests');
   const tryRow = useRef<HTMLDivElement>(null);
   // the addresses and places Google suggests as you type, a short wait after the last key
@@ -375,7 +377,7 @@ export default function Ledger({ mapSaveBlocked, seenIds, onOpenPlaceId, mapCent
 
         {tab === 'proclaim' && (
           <>
-            <Proclaim account={account} mapSaveBlocked={mapSaveBlocked} onOpenPlace={onOpenPlaceId} mapCenter={mapCenter} mapLink={mapLink ?? (() => window.location.href)} mapWhere={mapWhere ?? (() => '')} mapTitle={mapTitle ?? (() => 'The Realm')} />
+            <Proclaim account={account} mapSaveBlocked={mapSaveBlocked} onOpenPlace={onOpenPlaceId} onOpenGazetteer={onOpenGazetteer} mapCenter={mapCenter} mapLink={mapLink ?? (() => window.location.href)} mapWhere={mapWhere ?? (() => '')} mapTitle={mapTitle ?? (() => 'The Realm')} />
             <Legal />
           </>
         )}

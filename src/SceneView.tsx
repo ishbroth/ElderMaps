@@ -320,7 +320,7 @@ export function Reveal({ glimpse: glimpse0, name, instant = false, caption, stre
   const replay = () => { if (phase === 'playing' || recording) return; setPlayId((n) => n + 1); };
   /** The picture inside the frame the map is wearing (parchment, or none). */
   const framedBlob = async () => framed(await (await fetch(glimpse.url)).blob(), glimpse.discovered ? 'FIRST GLIMPSED BY ' + (by ?? 'A TRAVELLER').toUpperCase() : undefined);
-  const saveFramed = async () => { try { await saveBlob(await framedBlob(), fileName, name); } catch { await downloadImage(glimpse.url, fileName); } };
+  const saveFramed = async () => { try { const b = await framedBlob(); await saveBlob(b, b.type === 'image/jpeg' ? fileName.replace(/\.png$/, '.jpg') : fileName, name); } catch { await downloadImage(glimpse.url, fileName); } };
   const shareFramed = async () => { try { await shareBlob(await framedBlob(), fileName, name); } catch { await shareImage(glimpse.url, fileName, name); } };
   const printFramed = async () => { try { if (!printBlob(await framedBlob())) window.alert('Allow pop-ups to print'); } catch { /* not possible */ } };
   const saveVideo = () => {

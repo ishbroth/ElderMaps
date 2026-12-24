@@ -56,6 +56,8 @@ export async function shareBlob(blob: Blob, filename: string, title: string): Pr
 
 /** Opens a picture in a page of its own and brings up the print dialog. False when pop-ups are blocked. */
 export function printBlob(blob: Blob): boolean {
+  // (inside the app there is no second window to print from: the picture goes to the phone's share sheet, which holds Print)
+  if (isNative()) { void saveBlob(blob, blob.type === 'image/jpeg' ? 'eldermaps-print.jpg' : 'eldermaps-print.png', 'Print').catch(() => undefined); return true; }
   const url = URL.createObjectURL(blob);
   const w = window.open('', '_blank');
   if (!w) return false;
