@@ -84,7 +84,7 @@ export interface Enemy {
   lift: number;
   /** A dragon in the sky of a city picture: circling far off, swooping in close and pausing to strike, then back up. */
   sky?: {
-    mode: 'circle' | 'swoop' | 'hover' | 'retreat'; t: number; next: number; baseV: number; hit: number; attacking: boolean; /** 0 to 1: how far the head has come out of the picture at the player (the bite). */ bite: number; /** Whether it is a fire dragon or a frost one for good (its breath, its eyes and the glow in its skin), and whether it still owes the city a breath on its way round. */ element?: 'fire' | 'ice' | 'shock'; owed?: boolean;
+    mode: 'circle' | 'swoop' | 'hover' | 'retreat'; t: number; next: number; baseV: number; hit: number; attacking: boolean; /** 0 to 1: how far the head has come out of the picture at the player (the bite). */ bite: number; /** Whether it is a fire dragon or a frost one for good (its breath, its eyes and the glow in its skin), and whether it still owes the city a breath on its way round. */ element?: 'fire' | 'ice' | 'shock'; owed?: boolean; /** The part of the picture's height the flight is laid into now: where the screen's top is, and how much of it shows. */ win?: { v0: number; span: number };
     /** The attack under way while it hovers close: a bite (the head comes in, tilts, opens and snaps), a tail whip (it turns and lashes) or a breath (the head comes in and blasts). */
     atk?: 'bite' | 'tail' | 'breath' | null; /** Seconds into that attack. */ atkT?: number; /** What a breath is made of. */ kind?: 'fire' | 'ice' | 'shock'; /** The attack before this one (never the same twice running). */ last?: string; /** Seconds before the next attack. */ cool?: number; /** The blow of this attack has landed. */ dealt?: boolean;
     /** Breathing fire or frost down onto the city while it circles far off (for show): its kind and the seconds it has been going, and when the next is. */
@@ -195,7 +195,7 @@ export class Game {
   aim = { u: 0.5, v: 0.6 };
   /** The part of the picture that is on the screen (when it is zoomed in, its sides are cut off): enemies stay inside it. */
   /** What is on the screen, in the picture's units: its left, right and top edge, and (set by the screen) the lowest line a foe may stand on: above the buttons and the joystick and above the picture's own bottom edge. */
-  view: { u0: number; u1: number; v0: number; safeV?: number } = { u0: 0, u1: 1, v0: 0 };
+  view: { u0: number; u1: number; v0: number; v1?: number; safeV?: number } = { u0: 0, u1: 1, v0: 0 };
   /** The line a foe's feet end on, as it stands waiting. */
   private standV(): number { return Math.min(0.9, Math.max(0.5, this.view.safeV ?? 0.84)); }
   /** Where a coming foe is: from where it started to the line it stands on (when it has come as far as it holds), and on toward you as it strikes. */
@@ -548,7 +548,7 @@ export class Game {
     const pr = this.spawns.person;
     const scale = this.spawns.scale ?? 1;
     // a dragon over a city: small and far off in the sky, filling the view when it hovers close
-    if (e.sky) return 0.09 + 0.62 * Math.pow(Math.max(0, (e.p - 0.12) / 0.74), 1.1);
+    if (e.sky) return (0.09 + 0.62 * Math.pow(Math.max(0, (e.p - 0.12) / 0.74), 1.1)) * (e.sky.win?.span ?? 1);
     const vv = e.type.flying ? Math.max(e.v0, this.spawns.horizon + 0.15) : e.v0;
     const start = pr
       ? Math.max(0.016, pr.h * Math.max(0, vv - this.spawns.horizon) / Math.max(0.05, pr.v - this.spawns.horizon)) * Math.pow(e.type.size, 0.55)
@@ -587,8 +587,21 @@ export class Game {
     });
   }
 
-  /** The dragon over a city: circle, swoop in, hover and strike, retreat, and again. */
+  /**
+   * The dragon's flight is reckoned as if the whole picture showed, then laid into the part of it that is on the screen: a phone turned sideways crops the top and foot of the picture away,
+   * and his circle, his size and his attacks shrink and move with what is left.
+   */
   private flyDragon(e: Enemy, dt: number) {
+    const s = e.sky as NonNullable<Enemy['sky']>;
+    let v0 = this.view.v0, span = Math.max(0.35, (this.view.v1 ?? 1) - v0);
+    if (v0 > 0.02) { v0 += 0.1 * span; span *= 0.9; }   // (a cropped picture is a short screen: the name and health bar take more of its top)
+    if (s.win) e.v = (e.v - s.win.v0) / s.win.span;
+    this.flyRing(e, dt);
+    s.win = { v0, span }; e.v = v0 + e.v * span;
+  }
+
+  /** The dragon over a city: circle, swoop in, hover and strike, retreat, and again. */
+  private flyRing(e: Enemy, dt: number) {
     const s = e.sky as NonNullable<Enemy['sky']>;
     s.t += dt; e.gait += dt * 4.5;
     // guards: a dragon whose numbers have gone wrong (not a number), or whose attack never ends, is put back on its circle instead of freezing

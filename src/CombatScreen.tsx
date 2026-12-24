@@ -152,7 +152,7 @@ export default function CombatScreen({ enchants, held = '', title, imageUrl, pla
       if (g && c && img) try {
         const vw = viewFor(img.naturalWidth / img.naturalHeight, c.width, c.height);
         { const bottomShown = Math.min(1, (c.height - vw.y0) / vw.ph), reserve = Math.min(0.22 * c.height, 190 * (c.height / (c.clientHeight || c.height)));   // (the lowest part of the screen is the weapon button and the joystick: no foe stands there)
-          g.view = { u0: Math.max(0, -vw.x0 / vw.pw), u1: Math.min(1, (c.width - vw.x0) / vw.pw), v0: Math.max(0, -vw.y0 / vw.ph), safeV: Math.min(bottomShown - 0.04, (c.height - reserve - vw.y0) / vw.ph) }; }
+          g.view = { u0: Math.max(0, -vw.x0 / vw.pw), u1: Math.min(1, (c.width - vw.x0) / vw.pw), v0: Math.max(0, -vw.y0 / vw.ph), v1: Math.min(1, bottomShown), safeV: Math.min(bottomShown - 0.04, (c.height - reserve - vw.y0) / vw.ph) }; }
         { const L = aimLimits.current, m = 0.03, v1 = Math.min(1, (c.height - vw.y0) / vw.ph);
           L.u0 = Math.min(0.5, g.view.u0 + m); L.u1 = Math.max(0.5, g.view.u1 - m); L.v0 = Math.min(0.5, g.view.v0 + m + 0.02); L.v1 = Math.max(0.5, v1 - m);
           const a = padAim.current, u = Math.max(L.u0, Math.min(L.u1, a.u)), v = Math.max(L.v0, Math.min(L.v1, a.v));
@@ -877,7 +877,7 @@ const ARMS: Record<string, { x: number; y: number; a: number }> = {
   night1h: { x: 0.37, y: 0.67, a: 45 },
 };
 const ARM_TO = 76;                 // the forearm's new direction, degrees below straight right
-const WRIST_OUT = 0.34;            // the hand and its weapon are turned out about the wrist (radians), so the weapon is held outward and not curled in over the arm, which stays where it was
+const WRIST_OUT = -0.12;           // the hand and its weapon are turned about the wrist (radians; less than 0 is inward), so the weapon is held up and not out to the side, while the arm stays where it was
 const ROOM = 0.3;                  // spare width at each side of the bent picture, as a share of it, for the turned weapon
 const bentCache = new Map<string, { cv: HTMLCanvasElement; hk: number; wk: number } | null>();
 function bentArm(img: HTMLImageElement, art: string, cls: string): { cv: HTMLCanvasElement; hk: number; wk: number } | null {
@@ -973,10 +973,10 @@ function drawHands(ctx: CanvasRenderingContext2D, g: Game, art: CombatAssets, W0
     // ready; as the finger goes down the arm lifts and straightens toward the foe, and in a strike it drives out and bends as worked out below
     const tt = performance.now() / 1000, calm = 1 - s.charge, ph = s.hand === 'left' ? 2.1 : s.hand === 'both' ? 0.6 : 0;
     const bob = Math.sin(tt * 1.7 + ph) * 0.016 * h * calm, sway = Math.sin(tt * 1.1 + ph * 1.3) * 0.012 * w * calm;
-    const outward = (bothInPicture ? 0.05 : spell ? 0.06 : pair ? 0.1 : 0.26) * calm + Math.sin(tt * 1.3 + ph) * 0.025 * calm;
+    const outward = (bothInPicture ? 0.05 : spell ? 0.06 : pair ? 0.04 : 0.1) * calm + Math.sin(tt * 1.3 + ph) * 0.025 * calm;
     let rot = outward - 0.08 * s.charge, dy = bob, dx = sway;
     if (s.weapon.cls === 'drain' && s.holding && (s.cd > 0.05 || (s.heat ?? 0) > 5.4)) { dx += (Math.random() - 0.5) * w * 0.05; dy += (Math.random() - 0.5) * h * 0.03; }
-    const rest = (spell ? 0.08 : bothInPicture ? 0.24 : 0.3) * h * calm;   // (a magic hand rests higher, raised and on its side, cupping its flame)
+    const rest = spell ? 0.08 * h * calm : bothInPicture ? 0.24 * h * calm : -(0.1 + 0.08 * s.charge) * h;   // (a one-handed weapon is carried up, its hand about level with the magic hand, which is raised and on its side, cupping its flame)
     let sy = 1, sx = 1;
     /** Which picture of a two-handed weapon is shown: held, heaved up over the head (tipped back), or coming straight down (seen from behind, edge-on); and how near a change of picture it is (the weapon narrows for a moment as it turns). */
     let pose: 'hold' | 'up' | 'down' = 'hold', bump = 0;

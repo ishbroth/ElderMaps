@@ -133,7 +133,7 @@ const COLOUR = /* glsl */ `
   float nearHead = smoothstep(0.2, 0.3, vRest.z) * smoothstep(0.07, 0.13, vRest.y) * (1.0 - wing);
   float face = smoothstep(0.31, 0.4, vRest.z) * smoothstep(0.13, 0.17, vRest.y);
   float belly = smoothstep(-0.25, -0.65, nr.y) * smoothstep(0.07, 0.042, abs(vRest.x)) * (1.0 - leg) * (1.0 - wing) * (1.0 - face);
-  dpx = dFdx(vRest) * 0.66; dpy = dFdy(vRest) * 0.66;   // (read a little sharper than the screen dot, so the scale edges stay crisp)
+  dpx = dFdx(vRest) * 1.2; dpy = dFdy(vRest) * 1.2;   // (read a little softer than the screen dot, so the scales do not sparkle as he moves)
   float spine = smoothstep(0.25, 0.7, nr.y) * smoothstep(0.075, 0.04, abs(vRest.x)) * (1.0 - leg) * (1.0 - wing) * (1.0 - face);
   float small = clamp(max(leg, wing) + smoothstep(-0.2, -0.45, vRest.z), 0.0, 1.0);
   // how much of each this point wears: belly plates, spine ridge, face, neck, then the flank scales in two sizes
@@ -156,8 +156,8 @@ const COLOUR = /* glsl */ `
   diffuseColor.rgb = mix(diffuseColor.rgb, vec3(lum), onBone);
   vec3 hide = mix(diffuseColor.rgb, vec3(lum) * vec3(0.93, 0.96, 1.06), 0.82) * 0.66 + vec3(0.004, 0.005, 0.008);
   hide = mix(hide, vec3(lum) * vec3(1.35, 1.2, 1.0) + vec3(0.035, 0.03, 0.024), belly);
-  float blotch = vnoise(vRest.xz * 38.0 + vRest.y * 23.0) * 0.65 + vnoise(vRest.zx * 120.0 - vRest.y * 70.0) * 0.35;   // (no two patches of him quite the same tone)
-  hide *= (0.08 + 1.95 * smoothstep(0.15, 0.9, h)) * (0.74 + 0.52 * blotch);
+  float blotch = vnoise(vRest.xz * 38.0 + vRest.y * 23.0) * 0.86 + vnoise(vRest.zx * 120.0 - vRest.y * 70.0) * 0.14;   // (no two patches of him quite the same tone)
+  hide *= (0.3 + 1.5 * smoothstep(0.12, 0.93, h)) * (0.78 + 0.44 * blotch);
   hide = mix(hide, hide * vec3(1.16, 0.98, 0.84), smoothstep(0.55, 0.8, vnoise(vRest.zy * 55.0 + 7.0)) * 0.7);        // (a little brown worn into the charcoal here and there)
   float vein = abs(sin(vRest.x * 95.0 + sin(vRest.z * 70.0) * 1.8)) * abs(sin(vRest.z * 120.0 + sin(vRest.x * 55.0) * 2.0));
   vec3 skin = vec3(0.135, 0.108, 0.098) * (0.75 + lum * 3.2) * (0.82 + 0.24 * smoothstep(0.0, 0.22, vein)) * (0.45 + 1.1 * web);
@@ -165,7 +165,7 @@ const COLOUR = /* glsl */ `
   hide = mix(hide, hide * clamp(0.075 / max(lum, 0.02), 0.4, 2.0), onWing);
   hide = mix(hide, (vec3(dot(hide, vec3(0.299, 0.587, 0.114))) * hideGain + hideLift * (0.3 + h)) * hideTint, hideMix);
   diffuseColor.rgb = mix(hide, skin * skinTint, membrane);
-  float relief = mix((h - 0.5) * mix(mix(0.0105, 0.007, max(leg, wing)), 0.0024, face), (web - 0.5) * 0.0016, membrane) + bone * 0.0032;
+  float relief = mix((h - 0.5) * mix(mix(0.0105, 0.007, max(leg, wing)), 0.0024, face), (web - 0.5) * 0.0016, membrane) * 0.55 + bone * 0.0032;
 `;
 
 const BUMP = /* glsl */ `
@@ -190,7 +190,7 @@ export function wearHide(mat: import('three').MeshStandardMaterial, maps: Record
     Object.assign(s.uniforms, maps);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 rest; attribute vec3 restN; attribute vec3 zone; varying vec3 vRest; varying vec3 vRestN; varying vec3 vZone;').replace('#include <begin_vertex>', '#include <begin_vertex>\n  vRest = rest; vRestN = restN; vZone = zone;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + PATTERN).replace('#include <map_fragment>', COLOUR).replace('#include <normal_fragment_maps>', BUMP)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(mix(0.8, 0.48, smoothstep(0.35, 0.8, h)), 0.82, membrane);   // (the crowns of the scales catch the light)')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(mix(0.84, 0.66, smoothstep(0.35, 0.8, h)), 0.86, membrane);   // (the crowns of the scales catch the light, softly)')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += membrane * vec3(0.022, 0.014, 0.01);   // (light comes a little through the wing)');
   };
   mat.needsUpdate = true;

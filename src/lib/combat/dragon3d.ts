@@ -388,10 +388,12 @@ function draw3dNew(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, W: number, 
   const hgt = g.heightOf(e) * H, D = hgt * (s.mode === 'hover' || s.mode === 'swoop' ? 2.0 : 2.1) * (8.2 / 4.6) * (1 - 0.18 * br), x = e.u * W, base = (e.v - e.lift) * H;
   const [mu, mv] = DM().mouthDragon3();
   let cy = base - hgt * 0.5;
-  if (s.mode === 'hover' || s.mode === 'swoop') { const rawMouth = cy + (mv - 0.5) * D + 0.05 * D, lowest = H * 0.7; if (rawMouth > lowest) cy -= rawMouth - lowest; }
-  if (br > 0.01) { const mouthAt = cy + (mv - 0.5) * D, wanted = H * 0.3; if (mouthAt < wanted) cy += (wanted - mouthAt) * br; }
+  const win = s.win ?? { v0: 0, span: 1 }, down = (k: number): number => H * (win.v0 + k * win.span);   // (a share of the way down what is on the screen)
+  if (s.mode === 'hover' || s.mode === 'swoop') { const rawMouth = cy + (mv - 0.5) * D + 0.05 * D, lowest = down(0.7); if (rawMouth > lowest) cy -= rawMouth - lowest; }
+  if (br > 0.01) { const mouthAt = cy + (mv - 0.5) * D, wanted = down(0.3); if (mouthAt < wanted) cy += (wanted - mouthAt) * br; }
   ctx.save();
   if (e.hurt > 0 && Math.floor(e.hurt * 40) % 2 === 0) ctx.globalAlpha = 0.65;
+  ctx.imageSmoothingEnabled = true; ctx.imageSmoothingQuality = 'high';   // (he is often drawn much smaller than he is rendered: shrunk carefully, he does not crawl)
   ctx.drawImage(cv, x - D / 2, cy - D / 2, D, D);
   ctx.restore();
   const mx = x + (mu - 0.5) * D, my = cy + (mv - 0.5) * D;
