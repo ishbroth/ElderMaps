@@ -14,7 +14,8 @@ import type { ProvinceId } from './lore';
 
 const BASE = import.meta.env.BASE_URL;
 const TERRARIUM = 'https://s3.amazonaws.com/elevation-tiles-prod/terrarium';
-const GIBS = 'https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/MODIS_Terra_CorrectedReflectance_TrueColor/default';
+// the satellites whose daily picture is asked for, in turn (one stops publishing now and then: Terra did, and the clouds vanished)
+const GIBS = ['VIIRS_NOAA20', 'VIIRS_SNPP', 'MODIS_Terra'].map((s) => `https://gibs.earthdata.nasa.gov/wmts/epsg3857/best/${s}_CorrectedReflectance_TrueColor/default`);
 
 type RGB = [number, number, number];
 /** The sea, the same everywhere (only the land takes the colours of its province). */
@@ -276,7 +277,7 @@ async function paintRelief(canvas: HTMLCanvasElement, x: number, y: number, z: n
 async function paintClouds(canvas: HTMLCanvasElement, x: number, y: number, z: number, whichDay: Promise<string>) {
   const date = await whichDay;
   const zg = Math.min(z, 9), shift = z - zg;
-  const img = await loadImage(`${GIBS}/${date}/GoogleMapsCompatible_Level9/${zg}/${y >> shift}/${x >> shift}.jpg`);
+  const img = await loadImage(`${date}/GoogleMapsCompatible_Level9/${zg}/${y >> shift}/${x >> shift}.jpg`);
   if (!img) return;
   const side = 256 >> shift;
   const sx = (x - ((x >> shift) << shift)) * side, sy = (y - ((y >> shift) << shift)) * side;
@@ -319,16 +320,16 @@ const dayBefore = (back: number): string => new Date(Date.now() - 56 * 3600 * 10
  */
 async function findCloudDay(): Promise<string> {
   const probes = ['3/2/2', '3/5/3', '3/3/3', '3/6/6'];
-  for (let back = 3; back < 11; back++) {   // (the last two or three days are not published yet: they would only be 404s in the console)
-    const day = dayBefore(back);
+  for (let back = 0; back < 8; back++) for (const from of GIBS) {   // (the last two or three days are not published yet: they would only be 404s in the console)
+    const day = `${from}/${dayBefore(back)}`;
     for (const p of probes) {
       try {
-        const r = await fetch(`${GIBS}/${day}/GoogleMapsCompatible_Level9/${p}.jpg`);
+        const r = await fetch(`${day}/GoogleMapsCompatible_Level9/${p}.jpg`);
         if (r.ok && (await r.blob()).size > 2200) return day;   // (a blank tile is about 1.6 kilobytes)
       } catch { /* the next */ }
     }
   }
-  return dayBefore(3);
+  return `${GIBS[0]}/${dayBefore(1)}`;
 }
 
 /** The two layers of the vivid map. (Call it only after Google Maps has loaded.) */
