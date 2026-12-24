@@ -130,13 +130,16 @@ function tryCell(dir, h, attempt, notes, refs = {}) {
   if (!pk) return { ok: false, fails: 99, note: 'no shapes' };
   if (!run(['_tools/atlas-paint.mjs', P('guide.png'), dir, String(S), String(W), String(N), String(E), '18']).ok) return { ok: false, fails: 99, note: 'no guide' };
   const seeds = seedsFor();
-  // a cell with no coastline in it keeps the plain guide (atlas-shore finds no coast and the cut is skipped)
-  const hasCoast = (() => { try { return JSON.parse(fs.readFileSync(P('guide.png.coast.json'), 'utf8')).elements?.some((e) => e.tags?.natural === 'coastline' || e.tags?.natural === 'water' || e.tags?.waterway); } catch { return false; } })();
+  // THE SHORE: atlas-shore.mjs fetches the coastline (into <guide>.coast.json) and cuts the sea out of the guide, so it always runs first; asking for that file before it had run
+  // found no coast anywhere, and coastal neighbourhoods were painted without their water. A cell with no coastline in it keeps the plain guide.
   let aiGuide = P('guide.png'), shore = false;
+  const cut = run(['_tools/atlas-shore.mjs', P('guide.png'), String(S), String(W), String(N), String(E), '18', seeds, '0', P('guide-shore.png')], sEnv);
+  if (!cut.ok) return { ok: false, fails: 99, note: 'sea cut: ' + cut.out.split('\n').slice(-1)[0] };   // (nothing painted: the sea is wrong, or the coastline could not be fetched)
+  const hasCoast = JSON.parse(fs.readFileSync(P('guide.png.coast.json'), 'utf8')).elements?.some((e) => e.tags?.natural === 'coastline' || e.tags?.natural === 'water' || e.tags?.waterway);
   if (hasCoast) {
-    const r = run(['_tools/atlas-shore.mjs', P('guide.png'), String(S), String(W), String(N), String(E), '18', seeds, '0', P('guide-shore.png')], sEnv);
-    if (r.ok) { shore = true; aiGuide = P('guide-shore.png'); if (run(['_tools/atlas-piers.mjs', 'ring', P('guide.png'), String(S), String(W), String(N), String(E)]).ok) { const pa = run(['_tools/atlas-pier-art.mjs', 'prep', dir, String(S), String(W), String(N), String(E)], { SEEDS: seeds, ...sEnv }); if (pa.ok && fs.existsSync(P('pier-guide.png'))) aiGuide = P('pier-guide.png'); } }
-    else return { ok: false, fails: 99, note: 'sea cut: ' + r.out.split('\n').slice(-1)[0] };   // (nothing painted: the sea is wrong)
+    console.log(' ', cut.out.split('\n').filter((l) => l.startsWith('sea share')).join('; '));
+    shore = true; aiGuide = P('guide-shore.png');
+    if (run(['_tools/atlas-piers.mjs', 'ring', P('guide.png'), String(S), String(W), String(N), String(E)]).ok) { const pa = run(['_tools/atlas-pier-art.mjs', 'prep', dir, String(S), String(W), String(N), String(E)], { SEEDS: seeds, ...sEnv }); if (pa.ok && fs.existsSync(P('pier-guide.png'))) aiGuide = P('pier-guide.png'); }
   }
   const ai = run(['_tools/atlas-ai-whole.mjs', aiGuide, P('ai.png'), style, '4K'], { BG: '#86bfcb', NOTE: notes[dir] ?? '', ...refs, ...(shore ? {} : { NOSHIPS: '1' }) });
   if (!ai.ok || !fs.existsSync(P('ai.png'))) return { ok: false, fails: 99, note: 'painting failed' };

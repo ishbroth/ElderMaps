@@ -20,8 +20,14 @@ const q = `[out:json][timeout:60];(way["natural"="coastline"](${bbq});rel["natur
 const cache = src + '.coast.json';
 let json = fs.existsSync(cache) ? JSON.parse(fs.readFileSync(cache, 'utf8')) : null;
 for (let t = 0; !json && t < 6; t++) {
-  const r = await fetch('https://maps.mail.ru/osm/tools/overpass/api/interpreter', { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': 'elder-atlas-shore-trim/1.0' } });
-  if (r.ok) { json = await r.json(); fs.writeFileSync(cache, JSON.stringify(json)); } else { console.log('overpass', r.status, 'retrying'); await new Promise((res) => setTimeout(res, 8000)); }
+  const url = ['https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'][t % 3];
+  try {
+    const r = await fetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': 'elder-atlas-shore-trim/1.0' }, signal: AbortSignal.timeout(90000) });
+    const got = r.ok ? await r.json() : null;
+    if (got && !got.remark) { json = got; fs.writeFileSync(cache, JSON.stringify(json)); continue; }   // (a remark means the server gave up part way: not an answer)
+    console.log('overpass', r.status, 'retrying');
+  } catch (e) { console.log('overpass', String(e.message ?? e).slice(0, 60), 'retrying'); }
+  await new Promise((res) => setTimeout(res, 8000));
 }
 if (!json) process.exit(1);
 const ways = json.elements.filter((e) => e.geometry);
