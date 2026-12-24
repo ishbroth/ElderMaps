@@ -149,6 +149,14 @@ async function publish(dir, h, job) {
   for (const f of files) await put(`${dir}/${f}`, fs.readFileSync(path.join(tiles, f)), f.endsWith('.json') ? 'application/json' : 'image/webp');
 }
 
+/** Where the little folk gather: the stalls, carts, fountains and benches the painting put in, picked out of the finished picture. Run after the purchase is done; a failure changes nothing for the buyer. */
+async function gatherSpots(dir) {
+  try {
+    const sp = spawnSync('node', ['_tools/find-spots.mjs', dir], { cwd: ROOT, env: process.env, encoding: 'utf8', timeout: 8 * 60000 }), f = path.join(ROOT, '_data', 'spots', dir + '.json');
+    if (sp.status === 0 && fs.existsSync(f)) { await put(`${dir}/spots.json`, fs.readFileSync(f), 'application/json'); console.log(`${dir}: gathering places ready`); }
+    else console.log(`${dir}: no gathering places`, String(sp.stderr ?? sp.error ?? '').slice(-160));
+  } catch (e) { console.log(`${dir}: gathering places failed`, String(e.message ?? e).slice(0, 100)); }
+}
 async function work(job) {
   const dir = `${job.metro}-${job.hood_id}`, notes = fs.existsSync(path.join(ROOT, '_tools', 'gazetteer-notes.json')) ? JSON.parse(fs.readFileSync(path.join(ROOT, '_tools', 'gazetteer-notes.json'), 'utf8')) : {};
   const h = await hoodOf(job.metro, job.hood_id);
@@ -162,7 +170,7 @@ async function work(job) {
     console.log(`${dir}: try ${a}`);
     const r = tryCell(dir, h, a, notes, refs); last = r.note;
     if (r.ok) {
-      try { await publish(dir, h, job); { const fk = run(['_tools/folk-publish.mjs', dir]); console.log(`${dir}: walkers ${fk.ok ? 'ready' : 'files failed'}`); } await patch(job.id, { status: 'done', last_note: `ok on try ${a}` }); console.log(`${dir}: done`); return; }
+      try { await publish(dir, h, job); { const fk = run(['_tools/folk-publish.mjs', dir]); console.log(`${dir}: walkers ${fk.ok ? 'ready' : 'files failed'}`); } await patch(job.id, { status: 'done', last_note: `ok on try ${a}` }); console.log(`${dir}: done`); await gatherSpots(dir); return; }
       catch (e) { last = String(e.message ?? e); console.log(`${dir}: publish failed ${last}`); }
     } else console.log(`${dir}: try ${a} failed: ${r.note}`);
   }

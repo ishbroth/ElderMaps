@@ -27,7 +27,10 @@ let dirs = process.argv.slice(2);
 if (dirs[0] === '--all') dirs = (await list('')).filter((x) => !x.id && !['hoods', 'status', 'borders'].includes(x.name)).map((x) => x.name);
 let failed = 0;
 fs.mkdirSync(OUT, { recursive: true });
+// routes traced by hand along a painting's own paths (the painting does not follow the real streets): not rebuilt from the map (see trace-new-orleans.mjs)
+const TRACED = ['us-la-new-orleans-french-quarter'];
 for (const dir of dirs) {
+  if (TRACED.includes(dir)) { console.log(dir, 'skipped: routes traced by hand'); continue; }
   try {
     if (!(await list(dir)).some((f) => f.name === 'meta.json')) { console.log(dir, 'skipped: no picture'); continue; }
     const h = await hoodOf(dir); if (!h) throw new Error('not in the neighbourhood lists');
