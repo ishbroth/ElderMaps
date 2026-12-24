@@ -20,6 +20,7 @@ import { variantPic } from './lib/glyphsVariety';
 import { crestSvg, loadCrests } from './lib/crests';
 import { KIND_TITLE, PROVINCES, cardLine, SEAS, loreName, wildName, saintWords, placeLine, countryOf, readableInk, type ProvinceId } from './lib/lore';
 import XpPopups from './XpPop';
+import LevelUp from './LevelUp';
 import { showXp } from './lib/xp';
 import { distanceParts, estimateSeconds, ferryUrl, flightsUrl, isFerryByName, formatDistance, formatDistanceLong, formatMinutes, isOverseas, progressAlong, requestRoute, routeBearingAt, setUnits, snapToRoute, streetOf, unitsForCountry, type NavRoute } from './lib/navigation';
 import NavArrow from './NavArrow';
@@ -518,9 +519,8 @@ export default function App() {
     counted.current = { who, points: base + added };
     const level = levelInfo(base + added).level;
     if (level <= levelInfo(base).level) return;
-    window.setTimeout(() => { say(`LEVEL UP: LEVEL ${level}`); buzz('success'); }, 1400);
     void pushNotice('Level up', `You reached level ${level}.`);
-  }, [say]);
+  }, []);
   const discover = useCallback((spot: Spot, here?: LatLng, metroId?: string, gazetteer?: string) => {
     if (seenRef.current.has(spot.id)) return;
     setSeen((prev) => new Set(prev).add(spot.id));
@@ -2239,6 +2239,7 @@ export default function App() {
         {giftNote && <a className="em-gift" href={storeUrl()} target="_blank" rel="noreferrer">DOWNLOAD THE APP AND GET 500 FREE SEPTIMS</a>}
         <RatePrompt quiet={!!trip || accountOpen || houseOpen || shopOpen || buyOpen || !!viewing} />
         <XpPopups />
+        <LevelUp userId={account.session?.user.id ?? null} level={account.loaded ? levelInfo(account.points).level : null} />
         {typeof window !== 'undefined' && window.location.search.includes('housetest') && <HouseTest onClose={() => { window.location.href = window.location.pathname; }} />}
         {houseOpen && !trip && account.session && <House key={houseKey ?? 'home'} account={account} vaultKey={houseKey ?? undefined} vacation={vacationApi} onSwitch={(key) => { setHouseKey(key); }} title={houseKey ? vacations.find((v) => v.placeId === houseKey)?.name : undefined} onClose={() => setHouseOpen(false)} />}
         {(buyOpen || (import.meta.env.DEV && new URLSearchParams(window.location.search).has('buytest'))) && !trip && <BuySeptims onBought={() => void account.refresh()} onClose={() => setBuyOpen(false)} />}

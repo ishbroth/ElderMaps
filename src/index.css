@@ -1505,3 +1505,10 @@ button { font: inherit; }
 /* a Gazetteer among the pictures: its whole square, uncropped */
 .em-anthology-gaz .em-reveal-frame { aspect-ratio: 1 / 1; }
 .em-anthology-gaz .em-reveal-frame img { object-fit: contain; }
+
+/* "LEVEL UP", pulsing in the middle of whatever is on screen */
+.em-levelup { position: fixed; left: 50%; top: 45%; z-index: 100000; transform: translate(-50%, -50%); pointer-events: none; text-align: center; white-space: nowrap; color: #efe6cf; font-family: var(--font-old); text-shadow: 0 0 2px #000, 0 2px 8px #000, 0 0 26px rgba(255, 226, 160, 0.55); animation: em-levelup 2s ease-in-out both; }
+.em-levelup b { display: block; font-weight: 600; font-size: clamp(40px, 12vw, 104px); letter-spacing: 0.18em; padding: 0 0 0.05em 0.18em; }
+.em-levelup b::before, .em-levelup b::after { content: ''; display: block; height: 2px; margin: 4px -6%; background: linear-gradient(90deg, transparent, rgba(232, 214, 170, 0.85) 22%, rgba(232, 214, 170, 0.85) 78%, transparent); }
+.em-levelup span { display: block; font-size: clamp(17px, 4.5vw, 30px); letter-spacing: 0.3em; padding-left: 0.3em; }
+@keyframes em-levelup { 0% { opacity: 0; scale: 0.92; } 10% { opacity: 0.92; scale: 1.03; } 24% { opacity: 0.58; scale: 1; } 38% { opacity: 0.92; scale: 1.035; } 52% { opacity: 0.58; scale: 1; } 65% { opacity: 0.88; scale: 1.02; } 100% { opacity: 0; scale: 1.05; } }
