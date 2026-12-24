@@ -1,0 +1,20 @@
+# A free test of the Gazetteer renderer on GitHub's machine, run whenever the renderer changes: the steps that paint nothing (see _tools/renderer-check.mjs).
+name: Gazetteer renderer check
+on:
+  push:
+    paths: ['_tools/renderer-check.mjs', '_tools/atlas-paint.mjs', '_tools/atlas-paint/**', '_tools/render-worker.mjs', '_tools/build-world-pack.mjs', '.github/workflows/renderer-check.yml']
+  workflow_dispatch: {}
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci --ignore-scripts && npm rebuild sharp
+      - run: node _tools/renderer-check.mjs
+        env:
+          CHROME_PATH: /usr/bin/google-chrome
