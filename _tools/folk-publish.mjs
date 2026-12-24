@@ -15,9 +15,10 @@ const list = async (prefix) => (await fetch(`${URL_}/storage/v1/object/list/gaze
 const put = async (name, body, type) => { const r = await fetch(`${URL_}/storage/v1/object/gazetteer/${name}`, { method: 'POST', headers: { ...auth, 'Content-Type': type, 'x-upsert': 'true' }, body }); if (!r.ok) throw new Error(`upload ${name}: ${r.status}`); };
 const U = 1e5, slug = (t) => t.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'hood';
 const unpack = (j) => (j?.v !== 2 ? j?.hoods ?? [] : j.h.map((r) => { const s = (j.o[0] + r[1]) / U, w = (j.o[1] + r[2]) / U; return { id: r[7] || slug(r[0]), south: +s.toFixed(5), west: +w.toFixed(5), north: +(s + r[3] / U).toFixed(5), east: +(w + r[4] / U).toFixed(5), dir: r[6] }; }));
-const metros = (await list('hoods')).map((f) => f.name.replace(/\.json$/, ''));
+// (the city is named by the start of the folder's name, the longest first: listing them all stops at 1,000 of some 3,700)
+const metrosOf = (dir) => dir.split('-').map((_, i, p) => p.slice(0, p.length - i).join('-')).filter((x) => x.length > 2);
 const hoodOf = async (dir) => {
-  for (const m of metros.filter((x) => dir.startsWith(x + '-')).sort((a, b) => b.length - a.length)) {
+  for (const m of metrosOf(dir)) {
     const r = await fetch(`${URL_}/storage/v1/object/public/gazetteer/hoods/${m}.json?t=${Date.now()}`); if (!r.ok) continue;
     const all = unpack(await r.json()), h = all.find((x) => x.dir === dir) ?? all.find((x) => `${m}-${x.id}` === dir); if (h) return h;
   }
