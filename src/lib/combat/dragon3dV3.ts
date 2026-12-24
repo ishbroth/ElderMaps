@@ -4,7 +4,7 @@
 // The wings leave the shoulder swept back and raised about 51 degrees; the flap turns each whole wing about the shoulder, kept between a level-and-below downstroke and an upstroke that stops well short of the back (the elbows never meet behind it),
 // with the outer wing following a beat later. The legs hang from the hips and fold up under the belly when the dragon swoops (legs = 1), shin and foot tucking.
 type THREE = typeof import('three');
-export interface Pose3 { yaw: number; pitch: number; roll: number; flap: number; flap2: number; tail: number; neck: number; thrust: number; headYaw: number; scale: number; jaw: number; legs: number; straight: number }
+export interface Pose3 { yaw: number; pitch: number; roll: number; flap: number; flap2: number; tail: number; neck: number; thrust: number; headYaw: number; scale: number; jaw: number; legs: number; straight: number; lunge?: number }
 export const REST3: Pose3 = { yaw: 0, pitch: 0.15, roll: 0, flap: -0.85, flap2: -0.85, tail: 0, neck: 0, thrust: 0, headYaw: 0, scale: 0.8, jaw: 0, legs: 0, straight: 0 };
 // ---- where the joints are (read from plots of the model: _tools/glb-plot.mjs) ----
 const SH = { x: 0.12, y: 0.13, z: 0.05 };          // the shoulder: where the arm leaves the chest

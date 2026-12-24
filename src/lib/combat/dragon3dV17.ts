@@ -3,7 +3,7 @@
 // Model units: x across, y up, z forward (head at +z). The model is sculpted chest-up, so it is tipped forward for level flight.
 import { hideAttributes, loadHide, thickness, wearHide, wingPlan, TINTS } from './dragonSkin17';
 type THREE = typeof import('three');
-export interface Pose3 { yaw: number; pitch: number; roll: number; flap: number; flap2: number; tail: number; neck: number; thrust: number; headYaw: number; scale: number; jaw: number; legs: number; straight: number; rear?: number }
+export interface Pose3 { yaw: number; pitch: number; roll: number; flap: number; flap2: number; tail: number; neck: number; thrust: number; headYaw: number; scale: number; jaw: number; legs: number; straight: number; rear?: number; lunge?: number }
 export const REST3: Pose3 = { yaw: 0, pitch: 0.15, roll: 0, flap: -0.85, flap2: -0.85, tail: 0, neck: 0, thrust: 0, headYaw: 0, scale: 0.8, jaw: 0, legs: 0, straight: 0 };
 const SH = { x: 0.055, y: 0.075, z: 0.235 };            // the shoulder
 const NECK = { y: 0.04, z: 0.25 };                       // base of the neck
@@ -118,10 +118,11 @@ export async function loadDragon3(): Promise<void> {
     { const { w } = meshes[0]; for (let i = 0; i < p.count; i++) w[i * 5 + 4] = legW[i * 5 + 4]; }
     // ahead of the corner of the mouth the jaw is cut whole, triangle by triangle; behind it each point moves only partly, and the skin stretches unbroken
     { const { orig, w } = meshes[0]; for (let t = 0; t < p.count; t += 3) { let x = 0, y = 0, z = 0; for (let k = 0; k < 3; k++) { x += orig[(t + k) * 3] / 3; y += orig[(t + k) * 3 + 1] / 3; z += orig[(t + k) * 3 + 2] / 3; }
-      const whole = weightsOf(x, y, z)[3];
+      const below = y < mouthY(z) ? 1 : 0;
       for (let k = 0; k < 3; k++) {
         const i = (t + k) * 3, px = Math.abs(orig[i]), py = orig[i + 1], pz = orig[i + 2], line = mouthY(pz);
-        w[(t + k) * 5 + 3] = z > CORNER ? whole : hinged(pz) * (1 - sm(line - 0.004, line + 0.004, py)) * sm(line - 0.068, line - 0.052, py) * (1 - sm(0.04, 0.052, px));
+        const soft = 0.0002 + 0.004 * (1 - sm(0.42, CORNER, pz)), lip = z > CORNER ? below : 1 - sm(line - soft, line + soft, py);
+        w[(t + k) * 5 + 3] = hinged(pz) * lip * sm(line - 0.068, line - 0.052, py) * (1 - sm(0.04, 0.052, px));
       }
     } }
     { const { orig, w } = meshes[0], ids = new Map<string, number>(), weld = new Int32Array(p.count);   // (the jaw and the head are not welded to each other, so the mouth keeps its edge)
@@ -253,7 +254,7 @@ async function buildMouth(T: THREE, put: (geo: Geo, mat: import('three').Materia
     const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2)); g.setIndex(idx); g.computeVertexNormals(); return g;
   };
   const stretch = (g: Geo, i: number): number => 1 - Math.min(1, Math.max(0, (g.attributes.position.getY(i) - mouthY(g.attributes.position.getZ(i)) + 0.006) / 0.0115));
-  put(skin([[-0.011, 0.436], [-0.011, 0.424], [-0.007, 0.417], [0, 0.415], [0.007, 0.417], [0.011, 0.424], [0.011, 0.436]]), flesh, stretch);
+  put(skin([[-0.015, 0.442], [-0.016, 0.428], [-0.012, 0.42], [-0.007, 0.416], [0, 0.415], [0.007, 0.416], [0.012, 0.42], [0.016, 0.428], [0.015, 0.442]]), flesh, stretch);
   const teeth: Geo[][] = [[], []];
   for (const sd of [-1, 1]) for (const low of [0, 1]) {
     const gx = (z: number) => sd * Math.max(0.006, 0.0245 - (z - 0.42) * 0.27);
@@ -314,6 +315,7 @@ export function poseDragon3(q: Pose3, time: number): void {
       if (neck > 0.001) {
         const th = nk * neck, dy = y - NECK.y, dz = z - NECK.z;
         y = NECK.y + dy * Math.cos(th) - dz * Math.sin(th); z = NECK.z + dy * Math.sin(th) + dz * Math.cos(th) + (q.thrust || 0) * neck * 0.1;
+        if (q.lunge) { const k = 1 + 0.2 * q.lunge * neck * neck; x *= k; y = NECK.y + (y - NECK.y) * k; z = NECK.z + (z - NECK.z) * k; }   // (the neck shoots out, and the head with it, toward your face)
         const hy = (q.headYaw || 0) * neck; if (hy) { const nx = x * Math.cos(hy) + (z - NECK.z) * Math.sin(hy); z = NECK.z - x * Math.sin(hy) + (z - NECK.z) * Math.cos(hy); x = nx; }
       }
       if (leg > 0.001) {   // the legs hang low; they draw up only a little in a swoop

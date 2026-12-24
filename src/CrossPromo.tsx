@@ -3,7 +3,7 @@ import { isNative, openExternal, platform } from './lib/native';
 /** Remembers that the invitation was shown (it is shown once, on this device). */
 export const PROMO_KEY = 'eldermaps:promo-wastelandmaps';
 const WM_SITE = 'https://wastelandmaps.com';
-const WM_APP_STORE = 'https://apps.apple.com/us/iphone/search?term=WastelandMaps';
+const WM_APP_STORE = 'https://apps.apple.com/app/id6831792087';
 const WM_PLAY_STORE = 'https://play.google.com/store/apps/details?id=com.wasteland.app';
 /** Where the picture leads: the website for someone on the website, the store of their phone for someone in the app. */
 const target = (): string => (!isNative() ? WM_SITE : platform() === 'android' ? WM_PLAY_STORE : WM_APP_STORE);

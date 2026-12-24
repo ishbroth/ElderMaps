@@ -294,7 +294,8 @@ function targetPose(e: Enemy, _g: Game, t: number): { pose: Pose; rate: number; 
     q.yaw = 0.1 + 0.08 * Math.sin(t * 1.2); q.pitch = 0.15; q.scale = 0.95; q.flap = -1.2 + 0.52 * burst * beat; rate = 8; lift = 0;
     if (atk === 'bite') {
       const u = at / ATTACK.bite.total, sn = Math.sin(Math.PI * Math.min(1, u));
-      q.neck = -0.18 * (1 - seg(u, 0.2, 0.5)) + 0.4 * seg(u, 0.3, 0.55) * (1 - seg(u, 0.7, 1)); q.thrust = 0.3 * sn * sn; q.scale += 0.18 * sn; q.headYaw = 0.08 * sn; rate = 14;
+      // drawn back, then shot at you: the jaws are only open for the strike and clap shut on the moment it lands (ATTACK.bite.hit, 1.12 s)
+      q.neck = -0.25 * seg(at, 0.3, 0.75) * (1 - seg(at, 0.85, 1.05)) + 0.16 * seg(at, 0.9, 1.1) * (1 - seg(at, 1.35, 1.8)); q.thrust = 0.35 * seg(at, 0.88, 1.08) * (1 - seg(at, 1.3, 1.8)); q.scale += 0.1 * sn; q.headYaw = 0.06 * sn; rate = 14;
     } else if (atk === 'breath') {
       const u = at / ATTACK.breath.total, back = seg(u, 0, 0.22), fwd = seg(u, 0.26, 0.34), end = seg(u, 0.85, 1);
       q.pitch = 0.1 - 0.25 * back + 0.35 * fwd; q.flap = -0.98 - 0.2 * back; q.scale += 0.3 * seg(u, 0, 0.3); q.neck = (-0.28 * back + 0.6 * fwd) * (1 - end); q.thrust = 0.1 * fwd * (1 - end); rate = 12;
@@ -362,7 +363,8 @@ function draw3dNew(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, W: number, 
   const s = e.sky, t = time + e.id * 1.37, want = targetPose(e, g, t);
   if (use17()) V17.setDragon3Look(s.element, s.head); else (DM() as typeof V3).setDragon3Element(s.element);   // (fire: reddish with red eyes, frost: pale with blue eyes, shock: charcoal with pale yellow eyes; and one of the four heads)
   const at = s.atkT ?? 0, hover = s.mode === 'hover';
-  const jawWant = hover && s.atk === 'bite' ? Math.sin(Math.PI * Math.min(1, at / ATTACK.bite.total)) ** 0.6 : hover && s.atk === 'breath' ? seg(at / ATTACK.breath.total, 0.24, 0.34) * (1 - seg(at / ATTACK.breath.total, 0.85, 1)) : 0;
+  const jawWant = hover && s.atk === 'bite' ? seg(at, 0.84, 0.98) * (1 - seg(at, 1.07, 1.12)) :   // (a snap, not a gape)
+     hover && s.atk === 'breath' ? seg(at / ATTACK.breath.total, 0.24, 0.34) * (1 - seg(at / ATTACK.breath.total, 0.85, 1)) : 0;
   const farOpen = s.far && !(e as { noJet?: boolean }).noJet ? seg(s.far.t, 0.45, 0.7) * (1 - seg(s.far.t, 2.35, 2.8)) : 0;   // (the jaw open while he breathes from afar)
   const straightWant = hover ? (s.atk === 'tail' ? 0.45 : 0.05) : s.mode === 'swoop' ? 0.45 : s.far ? 0.2 : 0.9;   // (a straight, snaking tail in a glide; curled when he rears up)
   const w2: Pose3 = { ...DM().REST3, ...want.pose, jaw: Math.max(jawWant, farOpen), straight: straightWant, legs: s.mode === 'swoop' ? 0.85 : hover ? (s.atk === 'breath' ? 0.95 : s.atk === 'bite' ? 0.1 : s.atk === 'tail' ? 0.55 : 0.3) : s.mode === 'circle' ? 1 : 0.95 };   // (feet tucked up in a swoop and in flight; let down a little when hovering)
@@ -374,7 +376,9 @@ function draw3dNew(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, W: number, 
   { const dy = wrap(w2.yaw - cur.yaw), lim = (s.mode === 'circle' ? 1.6 : 4) * dt; cur.yaw += Math.max(-lim, Math.min(lim, dy * k)); }
   for (const f of ['pitch', 'roll', 'flap', 'tail', 'neck', 'thrust', 'headYaw', 'scale', 'legs'] as const) cur[f] += (w2[f] - cur[f]) * Math.min(1, dt * (f === 'flap' ? 14 : want.rate));
   cur.straight += (w2.straight - cur.straight) * Math.min(1, dt * 2.5);
-  cur.jaw += (w2.jaw - cur.jaw) * Math.min(1, dt * 18);
+  cur.jaw += (w2.jaw - cur.jaw) * Math.min(1, dt * (s.atk === 'bite' ? 45 : 18));
+  // the strike itself is timed to the clock, not eased after it: out fast, held a moment, drawn back
+  cur.lunge = hover && s.atk === 'bite' ? seg(at, 0.86, 1.09) * (1 - seg(at, 1.28, 1.75)) : (cur.lunge ?? 0) * Math.max(0, 1 - dt * 6);
   { const c = cur as { rear?: number }, want2 = hover && s.atk !== 'tail' ? (s.atk === 'bite' ? 0.75 : 1) : 0; c.rear = (c.rear ?? 0) + (want2 - (c.rear ?? 0)) * Math.min(1, dt * 3.5); }
   const near = cur as { br?: number }; near.br = (near.br ?? 0) + ((hover && s.atk === 'breath' && use17() ? 1 : 0) - (near.br ?? 0)) * Math.min(1, dt * 4);   // (breathing on you from close by, the twelfth dragon draws back: smaller and lower, so his head stays in view)
   const br = near.br;   // (hovering in attack position he rears up; only the twelfth model reads this)
