@@ -1,3 +1,4 @@
+import { watchScribing } from './lib/scribeWatch';
 import Coin from './Coin';
 import { useEffect, useState } from 'react';
 import { PROVINCES, type ProvinceId } from './lib/lore';
@@ -48,6 +49,7 @@ export default function TownLegend({ metro, hood, province, signedIn, septims, o
     setBusy(false);
     if (!r.ok) { setProblem(r.reason === 'no_credits' ? `YOU NEED ${(cost * 100).toLocaleString('en-US')} SEPTIMS (BUYING MORE OPENS SOON)` : 'THAT DID NOT GO THROUGH: NOTHING WAS TAKEN'); return; }
     if (r.data.charged) onSpent();
+    if (hood) watchScribing(metro.id, hood);
     setStatus((s) => (s ? { ...s, unlocked: true } : { unlocked: true, count: 0, cost }));
   };
 

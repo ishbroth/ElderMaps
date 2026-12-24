@@ -53,6 +53,7 @@ import DragonCount from './DragonCount';
 import { createWorldLayer, hasWorld, worldHold, zonesOf } from './lib/worldLayer';
 import { GAZETTEER_ZOOM, createTileLayer, hoodAt, hoodKey, hoodsOf, renderAttempt, renderedDirs, tilesOfHoods, type Hood } from './lib/atlasTiles';
 import { enableNotifications, pushNotice } from './lib/notify';
+import { SCRIBED_EVENT, checkScribing, watchScribing } from './lib/scribeWatch';
 import { loadRecentTrips, pushRecentTrip } from './lib/recentTrips';
 import { createBuildingLayer, type BuildingLayer } from './lib/buildings';
 import { setFrameStyle } from './lib/frame';
@@ -504,6 +505,22 @@ export default function App() {
     setSeen((prev) => new Set([...prev, ...missing.map((m) => m.id)]));
     for (const m of missing) void keepFound(who, m);
   }, [account.session?.user.id, account.home?.placeId, vacations, ledgerReady]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const scribed = (e: Event) => say(`THE GAZETTEER OF ${String((e as CustomEvent).detail).toUpperCase()} IS SCRIBED`);
+    window.addEventListener(SCRIBED_EVENT, scribed);
+    return () => window.removeEventListener(SCRIBED_EVENT, scribed);
+  }, [say]);
+  // the experience as last counted here, so that two finds close together do not both (or neither) announce the same new level
+  const counted = useRef({ who: '', points: 0 });
+  const levelled = useCallback((added: number) => {
+    const who = accountRef.current?.session?.user.id ?? '';
+    const base = Math.max(counted.current.who === who ? counted.current.points : 0, accountRef.current?.points ?? 0);
+    counted.current = { who, points: base + added };
+    const level = levelInfo(base + added).level;
+    if (level <= levelInfo(base).level) return;
+    window.setTimeout(() => { say(`LEVEL UP: LEVEL ${level}`); buzz('success'); }, 1400);
+    void pushNotice('Level up', `You reached level ${level}.`);
+  }, [say]);
   const discover = useCallback((spot: Spot, here?: LatLng, metroId?: string, gazetteer?: string) => {
     if (seenRef.current.has(spot.id)) return;
     setSeen((prev) => new Set(prev).add(spot.id));
@@ -511,7 +528,7 @@ export default function App() {
     void pushNotice('Discovered', spot.name);   // (with the phone in a pocket the toast is not seen: the phone's own notification says it)
     // signed in and on the spot: the server checks the position, keeps the place on the account and gives the points
     const who = accountRef.current?.session;
-    if (who && here) void reportDiscovery(who.user.id, spot, here, metroId, gazetteer).then((r) => { if (r && r.added > 0) { say(`DISCOVERED: ${spot.name.toUpperCase()}${r.septims ? ` · FOUND ${r.septims} SEPTIMS!` : ''}`); if (r.septims) void pushNotice(`Discovered ${spot.name}`, `Found ${r.septims} septims!`); showXp(r.added); void accountRef.current?.refresh(); } else if (r?.septims) { say(`FOUND ${r.septims} SEPTIMS!`); void accountRef.current?.refresh(); } });
+    if (who && here) void reportDiscovery(who.user.id, spot, here, metroId, gazetteer).then((r) => { if (r && r.added > 0) { say(`DISCOVERED: ${spot.name.toUpperCase()}${r.septims ? ` · FOUND ${r.septims} SEPTIMS!` : ''}`); if (r.septims) void pushNotice(`Discovered ${spot.name}`, `Found ${r.septims} septims!`); showXp(r.added); levelled(r.added); void accountRef.current?.refresh(); } else if (r?.septims) { say(`FOUND ${r.septims} SEPTIMS!`); void accountRef.current?.refresh(); } });
   }, [say]);
 
   // ---- start: Google and the world's data ----
@@ -835,6 +852,7 @@ export default function App() {
     if (!following || !world) return;
     let stopFn: (() => void) | null = null, cancelled = false, lastWork = 0;
     void watchFixes((fix) => {
+      void checkScribing();
       const here = { lat: fix.lat, lng: fix.lng };
       // moved more than a block from where the phone last sat: not resting any more
       const still = stillAnchor.current;
@@ -1475,6 +1493,7 @@ export default function App() {
       for (const [id] of dirs) { marks.get(id)?.setMap(null); marks.delete(id); done = true; }
       for (const h of pending) {
         if (dirs.has(h.id)) continue;
+        watchScribing(m.id, h);
         // a picture that failed its checks is drawn again: the bar starts over and says so
         const attempt = (await renderAttempt(m.id, h.id)) ?? 1;
         if (off) return;
