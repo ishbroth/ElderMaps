@@ -3,6 +3,8 @@
 //
 // POST { placeId, lat, lng, userLat, userLng, points? }  ->  { added, total } | { error }
 //   added: points this place added (0 if it was already on the record); loot: what a place cleared earlier paid now that it was reached
+// With { gazetteer: '<metro>:<neighbourhood>' }: a place another traveller pictured, passed in a neighbourhood whose Gazetteer the caller owns. The server's own record gives its position; it is worth
+// 1 point (10 if the caller pictured it).
 // Deploy: supabase functions deploy report-discovery
 
 import { foundCaps } from '../_shared/foundCaps.ts';
@@ -40,14 +42,26 @@ Deno.serve(async (req) => {
   const [lat, lng, userLat, userLng] = [b.lat, b.lng, b.userLat, b.userLng].map(Number);
   if (!placeId || ![lat, lng, userLat, userLng].every(Number.isFinite) || Math.abs(lat) > 90 || Math.abs(userLat) > 90) return reply(req, { error: 'bad_request' }, 400);
   // a big city is reached by going into its area, at least half a mile (0.8 km) in: the server checks the position against the metro, not the city's single point
+  const gazetteer = typeof b.gazetteer === 'string' ? b.gazetteer.slice(0, 160) : '';
+  let gazetteerPoints = 0;
+  if (gazetteer) {
+    const dbg = serviceClient();
+    const [{ data: owns }, { data: render }] = await Promise.all([
+      dbg.from('metro_unlocks').select('metro_id').eq('user_id', user).eq('metro_id', gazetteer).maybeSingle(),
+      dbg.from('renders').select('lat,lng,metro_id,discovered_by').eq('place_id', placeId).eq('status', 'ready').maybeSingle(),
+    ]);
+    if (!owns || !render || render.metro_id !== gazetteer.split(':')[0] || /^[ckw]:/.test(placeId)) return reply(req, { error: 'not_gazetteer' }, 403);
+    if (km(Number(render.lat), Number(render.lng), userLat, userLng) * 1000 > REACH_M) return reply(req, { error: 'too_far' }, 403);
+    gazetteerPoints = render.discovered_by === user ? 10 : 1;
+  }
   const metroId = typeof b.metroId === 'string' && /^[a-z0-9-]{3,80}$/.test(b.metroId) ? b.metroId : '';
-  if (metroId && placeId.startsWith('c:')) {
+  if (gazetteerPoints) { /* checked above, against the server's own record */ } else if (metroId && placeId.startsWith('c:')) {
     const m = await metroInfo(metroId);
     if (!m || !inMetroReach(userLat, userLng, m, await metroList())) return reply(req, { error: 'too_far' }, 403);
   } else if (km(lat, lng, userLat, userLng) * 1000 > REACH_M) return reply(req, { error: 'too_far' }, 403);
   const asked = Number(b.points);
   // Nuuk, the one town of Greenland, pays five times the usual for being reached in person
-  const points = (WORTHS.includes(asked) ? asked : 10) * (/^c:Nuuk:/.test(placeId) ? 5 : 1);
+  const points = gazetteerPoints || (WORTHS.includes(asked) ? asked : 10) * (/^c:Nuuk:/.test(placeId) ? 5 : 1);
 
   const db = serviceClient();
   const { data: done } = await db.from('discoveries').select('place_id').eq('user_id', user).eq('place_id', placeId).maybeSingle();

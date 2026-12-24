@@ -29,6 +29,7 @@ export const isOverseas = (from: LatLng, to: LatLng): boolean => distanceMeters(
 /** What a step says without the places named along the way ("Pass by the 7-Eleven (on the right in 300 ft)", "Entering Chula Vista", "turn left after the bridge"): only the turn and the road are kept. */
 export function withoutLandmarks(t: string): string {
   return t
+    .replace(/(^|[^a-z])(?:your\s+)?destination(?:\s+will\s+be|\s+is)\b[^.\n]*\.?/gi, (m: string, p: string, at: number) => (at === 0 && !p ? m : p))
     .replace(/\s*\((?:[^)]*\b(?:on the|in|at)\b[^)]*)\)/gi, '')
     .replace(/\b(?:pass(?:ing)?\s+by|go\s+past|continue\s+past|drive\s+past)\b[^.]*\.?/gi, ' ')
     .replace(/\b(?:entering|restricted usage road|toll road|this road has tolls)\b[^.]*\.?/gi, ' ')

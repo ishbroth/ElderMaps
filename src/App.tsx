@@ -504,14 +504,14 @@ export default function App() {
     setSeen((prev) => new Set([...prev, ...missing.map((m) => m.id)]));
     for (const m of missing) void keepFound(who, m);
   }, [account.session?.user.id, account.home?.placeId, vacations, ledgerReady]); // eslint-disable-line react-hooks/exhaustive-deps
-  const discover = useCallback((spot: Spot, here?: LatLng, metroId?: string) => {
+  const discover = useCallback((spot: Spot, here?: LatLng, metroId?: string, gazetteer?: string) => {
     if (seenRef.current.has(spot.id)) return;
     setSeen((prev) => new Set(prev).add(spot.id));
     say(`DISCOVERED: ${spot.name.toUpperCase()}`); buzz('success');
     void pushNotice('Discovered', spot.name);   // (with the phone in a pocket the toast is not seen: the phone's own notification says it)
     // signed in and on the spot: the server checks the position, keeps the place on the account and gives the points
     const who = accountRef.current?.session;
-    if (who && here) void reportDiscovery(who.user.id, spot, here, metroId).then((r) => { if (r && r.added > 0) { say(`DISCOVERED: ${spot.name.toUpperCase()}${r.septims ? ` · FOUND ${r.septims} SEPTIMS!` : ''}`); if (r.septims) void pushNotice(`Discovered ${spot.name}`, `Found ${r.septims} septims!`); showXp(r.added); void accountRef.current?.refresh(); } else if (r?.septims) { say(`FOUND ${r.septims} SEPTIMS!`); void accountRef.current?.refresh(); } });
+    if (who && here) void reportDiscovery(who.user.id, spot, here, metroId, gazetteer).then((r) => { if (r && r.added > 0) { say(`DISCOVERED: ${spot.name.toUpperCase()}${r.septims ? ` · FOUND ${r.septims} SEPTIMS!` : ''}`); if (r.septims) void pushNotice(`Discovered ${spot.name}`, `Found ${r.septims} septims!`); showXp(r.added); void accountRef.current?.refresh(); } else if (r?.septims) { say(`FOUND ${r.septims} SEPTIMS!`); void accountRef.current?.refresh(); } });
   }, [say]);
 
   // ---- start: Google and the world's data ----
@@ -813,6 +813,24 @@ export default function App() {
     window.setTimeout(() => node.classList.remove('pulse'), 2200);
   };
   useEffect(() => { if (!following) showYou(null); }, [following]); // eslint-disable-line react-hooks/exhaustive-deps
+  /** The places travellers have pictured in each neighbourhood whose Gazetteer is owned (asked for again every ten minutes while near it). */
+  const gazPlaces = useRef(new Map<string, { at: number; places: Spot[] }>());
+  /** Passing a pictured place in an owned neighbourhood discovers it, whether or not the Gazetteer is showing: driving, walking, the phone in a pocket. */
+  const passGazetteers = (here: LatLng, accuracy: number) => {
+    if (!world || !accountRef.current?.session) return;
+    const reach = Math.max(245, Math.min(Number.isFinite(accuracy) ? accuracy : 0, 400));   // (the same reach as WastelandMaps: about 800 ft, or the phone's own accuracy when that is worse)
+    for (const key of legendsRef.current) {
+      const m = world.metros.find((x) => x.id === key.split(':')[0]);
+      if (!m || distanceMeters(here, { lat: m.lat, lng: m.lng }) > (m.radiusKm + 5) * 1000) continue;
+      let have = gazPlaces.current.get(key);
+      if (!have || Date.now() - have.at > 600_000) {
+        const entry = { at: Date.now(), places: have?.places ?? [] };
+        gazPlaces.current.set(key, (have = entry));
+        void legendGlimpsed(m, world.provinceAt(m.lat, m.lng), key).then((list) => { if (list.length) entry.places = list; }).catch(() => undefined);
+      }
+      for (const sp of have.places) if (!/^[ckw]:/.test(sp.id) && distanceMeters(here, { lat: sp.lat, lng: sp.lng }) < reach) discover(sp, here, undefined, key);
+    }
+  };
   useEffect(() => {
     if (!following || !world) return;
     let stopFn: (() => void) | null = null, cancelled = false, lastWork = 0;
@@ -824,6 +842,7 @@ export default function App() {
       if (document.hidden && !tripRef.current && Date.now() - lastWork < 10_000) return;
       lastWork = Date.now();
       showYou(tripRef.current ? null : here);
+      passGazetteers(here, fix.accuracy);
       if (!tripRef.current) {
         for (const m of world.metros.slice(0, 1500)) {
           if (Math.abs(m.lat - here.lat) > 0.2 || Math.abs(m.lng - here.lng) > 0.3) continue;
@@ -888,7 +907,8 @@ export default function App() {
         aimRef.current(onRoad, !snapToRoute(t.route, here, Math.max(30, snapR)) && moveBearing.current !== null ? moveBearing.current : undefined);
         if (followCam.current) mapRef.current?.panTo(onRoad);
         if (lastHere.current && distanceMeters(lastHere.current, here) > 4) { moveBearing.current = bearingBetween(lastHere.current, here); faceRider(moveBearing.current); lastHere.current = here; } else if (!lastHere.current) lastHere.current = here;
-        if (p.remaining < Math.max(18, Math.min(32, speedRef.current * 1.5))) arrive(t.to);
+        // arrived: about 25 feet before the end of the road
+        if (p.remaining < Math.max(18, Math.min(32, speedRef.current * 1.5)) + 8) arrive(t.to);
       }
     },
     // only a refusal turns it off: a moment without a signal (a tunnel, a bad fix) must not end a journey
@@ -1640,7 +1660,7 @@ export default function App() {
   /** END pressed before the arrival: the road is closed and the guide says the route was cut short. */
   const endEarly = useCallback(() => {
     const early = tripRef.current !== null && !arrived.current;
-    { const t = tripRef.current; if (t && !arrived.current && t.remaining < 150) { const text = (t.to.real || t.to.name || '').trim(); if (text) setRecentTrips(pushRecentTrip(accountRef.current?.session?.user.id ?? 'anon', text)); } }   // (ended at the door: it still counts as a place travelled to)
+    { const t = tripRef.current; const at = lastFixAt.current?.pos; if (t && !arrived.current && (t.remaining < 150 || (!!at && distanceMeters(at, { lat: t.to.lat, lng: t.to.lng }) < 76))) { const text = (t.to.real || t.to.name || '').trim(); if (text) setRecentTrips(pushRecentTrip(accountRef.current?.session?.user.id ?? 'anon', text)); } }   // (ended at the door, or within 250 feet of the place: it still counts as a place travelled to)
     endTrip();
     if (early && voiceEnabled()) speak('Route truncated');
   }, [endTrip]);
@@ -1679,9 +1699,23 @@ export default function App() {
     if (voiceEnabled()) { speak(nordify('Arrive at your destination'), close); window.setTimeout(close, 6500); } else window.setTimeout(close, 1500);
   }
 
+  // parked and still: a phone that has stayed put for a minute and a half within 250 feet of the place has arrived
+  useEffect(() => {
+    if (!trip) return;
+    let anchor: { p: LatLng; t: number } | null = null;
+    const timer = window.setInterval(() => {
+      const t = tripRef.current, at = lastFixAt.current?.pos;
+      if (!t || !at || arrived.current) return;
+      if (!anchor || distanceMeters(anchor.p, at) > 25) anchor = { p: at, t: Date.now() };
+      else if (Date.now() - anchor.t > 90_000 && distanceMeters(at, { lat: t.to.lat, lng: t.to.lng }) < 76) arrive(t.to);
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [!!trip]); // eslint-disable-line react-hooks/exhaustive-deps
+
   // the screen stays awake while a road is being followed (and is let go again at the end)
   useEffect(() => { void keepScreenOn(!!trip); return () => { if (trip) void keepScreenOn(false); }; }, [!!trip]); // eslint-disable-line react-hooks/exhaustive-deps
   const arrived = useRef(false);
+  const toldEnd = useRef<unknown>(null);
   const offCount = useRef(0);
   const nearOff = useRef(0);
   const wayFrom = useRef<LatLng | null>(null);
@@ -1883,23 +1917,26 @@ export default function App() {
       else if ((missed || !trip.gps) && !TRIV.test(step.text)) speak(nordify(step.text));
       return;
     }
-    if (!trip.gps || !next) return;
+    if (!trip.gps) return;
     if (arrived.current) return;
     const v = Math.max(4, speedRef.current), d = trip.toTurn, n = stage.current.n;
     // one warning ahead (half a mile, for a highway exit only) and one instruction about 150 feet before the turn: no running count down
-    const big = /exit|ramp|merge|highway|freeway|interstate|\bI-\d|\bUS-\d|turnpike/i.test(next.text);
+    const big = !!next && /exit|ramp|merge|highway|freeway|interstate|\bI-\d|\bUS-\d|turnpike/i.test(next.text);
     const far = big ? 805 : 0, LEAD = trip.walking ? 0 : 30.5, near = trip.walking ? 25 : (big ? clamp(v * 8, 150, 330) : clamp(v * 6, 46, 220)) + LEAD;   // (driving: the instruction comes 100 feet earlier than it did)
-    const last = /destination|^arrive/i.test(next.text) || trip.step + 1 >= trip.route.steps.length;   // (the end of the road is said as 'ahead', and 'arrived' only when it is)
-    if (last) { if (d < near && n < 2) { stage.current.n = 2; speak(aheadLine(d)); } return; }
+    // (the end of the road is said as 'ahead', and 'arrived' only when it is; it is not said again if the last turn already told it)
+    if (!next || /^(?:your )?destination|^arrive|you have arrived/i.test(next.text)) { if (d < near && n < 2 && toldEnd.current !== trip.route) { stage.current.n = 2; speak(aheadLine(d)); } return; }
+    // the last turn comes just before the end: it is said together with how far the end is, so the turn is not lost behind 'your destination is ahead'
+    const after = trip.route.steps[trip.step + 2];
+    const tail = (!after || /^(?:your )?destination|^arrive|you have arrived/i.test(after.text)) && next.meters < 160 ? `, then in ${distanceSaid(next.meters)} you will reach your destination` : '';
     if (TRIV.test(next.text)) return;
     if (!trip.walking && /\b(exit|ramp)\b/i.test(next.text) && !FORK.test(next.text)) {
       const reach = clamp(v * 5, 90, 200);
-      if (d < reach && n < 3) { stage.current.n = 3; speak(`${exitShort(next.text)}.`); }
+      if (d < reach && n < 3) { stage.current.n = 3; if (tail) toldEnd.current = trip.route; speak(`${exitShort(next.text)}${tail}.`); }
       else if (d < 305 && d > reach + 40 && n < 2) { stage.current.n = 2; speak(`In 1000 feet, ${nordify(next.text)}.`); }
       else if (d < 805 && d > 345 && n < 1) { stage.current.n = 1; speak(`In half a mile, ${nordify(next.text)}`); }
       return;
     }
-    if (d < near && n < 2) { stage.current.n = 3; const left = Math.max(0, d - (trip.walking ? 0 : speedRef.current) * 2.5); speak(left >= (trip.walking ? 35 : 100) ? `In ${distanceSaid(left)}, ${nordify(next.text)}.` : `${nordify(next.text)}.`); }
+    if (d < near && n < 2) { stage.current.n = 3; const left = Math.max(0, d - (trip.walking ? 0 : speedRef.current) * 2.5); if (tail) toldEnd.current = trip.route; speak(left >= (trip.walking ? 35 : 100) ? `In ${distanceSaid(left)}, ${nordify(next.text)}${tail}.` : `${nordify(next.text)}${tail}.`); }
     else if (big && d < far && d > near + 80 && n < 1) { stage.current.n = 1; speak(`In half a mile, ${nordify(next.text)}`); }
   }, [trip]);
 
