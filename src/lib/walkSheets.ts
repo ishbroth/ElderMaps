@@ -13,6 +13,18 @@ export const WALK_SHEETS: Record<string, { n: number; w: number; h: number; cycl
     "h": 200,
     "cycle": 0.68
   },
+  "emberkin-f": {
+    "n": 25,
+    "w": 120,
+    "h": 200,
+    "cycle": 0.83
+  },
+  "emberkin-m": {
+    "n": 33,
+    "w": 106,
+    "h": 200,
+    "cycle": 0.64
+  },
   "frostkin-f": {
     "n": 26,
     "w": 124,
@@ -24,6 +36,72 @@ export const WALK_SHEETS: Record<string, { n: number; w: number; h: number; cycl
     "w": 108,
     "h": 200,
     "cycle": 0.64
+  },
+  "gilded-f": {
+    "n": 28,
+    "w": 108,
+    "h": 200,
+    "cycle": 0.55
+  },
+  "gilded-m": {
+    "n": 18,
+    "w": 100,
+    "h": 200,
+    "cycle": 0.55
+  },
+  "greenkin-f": {
+    "n": 34,
+    "w": 118,
+    "h": 200,
+    "cycle": 0.62
+  },
+  "greenkin-m": {
+    "n": 27,
+    "w": 110,
+    "h": 200,
+    "cycle": 0.65
+  },
+  "highmarcher-f": {
+    "n": 21,
+    "w": 94,
+    "h": 200,
+    "cycle": 0.55
+  },
+  "highmarcher-m": {
+    "n": 21,
+    "w": 98,
+    "h": 200,
+    "cycle": 0.56
+  },
+  "maned-f": {
+    "n": 35,
+    "w": 110,
+    "h": 200,
+    "cycle": 0.55
+  },
+  "maned-m": {
+    "n": 32,
+    "w": 112,
+    "h": 200,
+    "cycle": 0.55
+  },
+  "scalekin-f": {
+    "n": 27,
+    "w": 118,
+    "h": 200,
+    "cycle": 0.55
+  },
+  "scalekin-m": {
+    "n": 31,
+    "w": 116,
+    "h": 200,
+    "cycle": 0.55
+  },
+  "sunblade-m": {
+    "n": 38,
+    "w": 110,
+    "h": 200,
+    "cycle": 0.62
   }
 };
 

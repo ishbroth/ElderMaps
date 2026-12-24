@@ -1,5 +1,5 @@
 // The little folk of a Gazetteer: while a neighbourhood's picture is showing and the map is close in, a few dozen small people of the district's own peoples walk its real streets, stop to stand and talk,
-// stop at a stall or a doorway, and go on. They are the wards of the building game (public/wards: the same painted figures, shrunk), drawn on one canvas laid over the map: nothing is added to the map's own
+// walk their rounds between the stalls, fountains, washing places and benches of the painting (gazetteer/<dir>/spots.json, made by _tools/find-spots.mjs), stop there to work or sit, and go on. They are the wards of the building game (public/wards: the same painted figures, shrunk), drawn on one canvas laid over the map: nothing is added to the map's own
 // objects, and nothing runs when the picture is not showing.
 //
 // Where they may walk: the streets and footways of the neighbourhood (a small file kept beside its picture in the bucket, gazetteer/<dir>/folk.json, made by _tools/build-folk-paths.mjs).
@@ -7,6 +7,7 @@
 import type { Hood } from './atlasTiles';
 import { gazetteerStore } from './atlasTiles';
 import { WALK_SHEETS, walkStrip } from './walkSheets';
+import { held, holdFor, lasts, preloadActs, picture, propUrl, shot, type Deed, type Prop } from './actor';
 
 const BASE = import.meta.env.BASE_URL;
 const UNIT = 1e5;
@@ -16,12 +17,22 @@ const PEOPLE: Record<string, string[]> = {
   telvanni: ['emberkin'], velothi: ['emberkin'], hlaalu: ['emberkin', 'aurelian'], redoran: ['emberkin'], oblivion: ['emberkin', 'tuskborn'], dwarven: ['gilded', 'aurelian'],
 };
 const ALL_PEOPLE = ['aurelian', 'frostkin', 'highmarcher', 'sunblade', 'maned', 'scalekin', 'emberkin', 'gilded', 'greenkin', 'tuskborn'];   // (the other 30% of any crowd: every people of the realm)
-type Pose = 'stand' | 'walk1' | 'walk2' | 'work';
+type Pose = 'stand' | 'work' | 'sit';
+/** A place people go to: what is there (-1: a meeting crossing with nothing painted), where it is, the street corner nearest it, and how many are at it now. */
+interface Spot { kind: number; lat: number; lng: number; node: number; here: number }
+const SPOT_KINDS = ['stall', 'cart', 'fountain', 'well', 'washing', 'bench'];
 
 /** Where a building's body hides a person (see _tools/build-folk-hide.mjs): a small grey picture over the neighbourhood, white = hidden. */
 interface Hide { w: number; h: number; d: Uint8ClampedArray }
-interface Net { o: [number, number]; lat: Float64Array; lng: Float64Array; adj: number[][]; bounds: [number, number, number, number]; name: string; style: string; hide: Hide | null }
-interface Walker { net: Net; at: number; to: number; t: number; speed: number; kind: string; mode: 'walk' | 'stand' | 'work'; until: number; face: 1 | -1; phase: number; dist: number; turn: number }
+interface Net { o: [number, number]; lat: Float64Array; lng: Float64Array; adj: number[][]; bounds: [number, number, number, number]; name: string; style: string; hide: Hide | null; spots: Spot[] }
+interface Walker {
+  net: Net; at: number; to: number; t: number; speed: number; kind: string; face: 1 | -1; phase: number; dist: number;
+  /** walking the streets; stepping off to a place; there; stepping back; or stopped in the street */
+  mode: 'walk' | 'approach' | 'there' | 'return' | 'stand';
+  until: number; since: number; hold: number; deed: Deed | null; prop: Prop | null;
+  /** the places of their round, the one they are bound for, and the corners still to pass on the way */
+  round: Spot[]; leg: number; way: number[]; spot: Spot | null; to2: { lat: number; lng: number } | null;
+}
 
 /** How much fuller or emptier a neighbourhood's streets are, by the kind of place: a downtown or a dense urban quarter, a suburb, or the thin edge of town (told apart by name, then by how many km of street lie in a square km). */
 const crowdFor = (name: string, metres: number, [s, w, n, e]: [number, number, number, number]): number => {
@@ -54,8 +65,37 @@ async function loadNet(h: Hood): Promise<Net | null> {
     }
     let hide: Hide | null = null;
     try { const hr = await fetch(`${gazetteerStore}${h.dir}/hide.png`); if (hr.ok) { const bmp = await createImageBitmap(await hr.blob()); const cv = document.createElement('canvas'); cv.width = bmp.width; cv.height = bmp.height; const cx = cv.getContext('2d', { willReadFrequently: true }); if (cx) { cx.drawImage(bmp, 0, 0); const px = cx.getImageData(0, 0, bmp.width, bmp.height).data, d = new Uint8ClampedArray(bmp.width * bmp.height); for (let i = 0; i < d.length; i++) d[i] = px[i * 4]; hide = { w: bmp.width, h: bmp.height, d }; } } } catch { /* a neighbourhood without the file shows everyone all the time */ }
-    return { o: j.o, lat: Float64Array.from(lat), lng: Float64Array.from(lng), adj, bounds: [h.south, h.west, h.north, h.east], name: `${h.name} ${h.dir}`, style: h.style ?? 'imperial', hide };
+    // the places painted there, each tied to the nearest street corner (within 45 m), and a scattering of the crossings where people meet
+    const spots: Spot[] = [];
+    try {
+      const sr = await fetch(`${gazetteerStore}${h.dir}/spots.json`);
+      if (sr.ok) for (const [a, b, kind] of ((await sr.json()) as { spots: [number, number, number][] }).spots) {
+        let best = -1, near = 45;
+        for (let i = 0; i < lat.length; i++) { if (!adj[i].length || Math.abs(lat[i] - a) > 0.0005 || Math.abs(lng[i] - b) > 0.0007) continue; const d = km(a, b, lat[i], lng[i]) * 1000; if (d < near) { near = d; best = i; } }
+        if (best >= 0) spots.push({ kind, lat: a, lng: b, node: best, here: 0 });
+      }
+    } catch { /* a neighbourhood without the list: people meet at crossings */ }
+    for (let i = 0; i < lat.length; i++) if (adj[i].length > 2 && (((i + 1) * 2654435761) >>> 0) % 23 === 0) spots.push({ kind: -1, lat: lat[i], lng: lng[i], node: i, here: 0 });
+    return { o: j.o, lat: Float64Array.from(lat), lng: Float64Array.from(lng), adj, spots, bounds: [h.south, h.west, h.north, h.east], name: `${h.name} ${h.dir}`, style: h.style ?? 'imperial', hide };
   } catch { return null; }
+}
+
+/** The shortest way along the streets from one corner to another (the corners after the first), or null when they are not joined or it is too far round. */
+function route(n: Net, from: number, to: number): number[] | null {
+  if (from === to) return [];
+  const far = (i: number): number => km(n.lat[i], n.lng[i], n.lat[to], n.lng[to]) * 1000;
+  const cost = new Map<number, number>([[from, 0]]), came = new Map<number, number>(), heap: [number, number][] = [[far(from), from]];
+  const push = (e: [number, number]): void => { let i = heap.push(e) - 1; while (i > 0) { const p = (i - 1) >> 1; if (heap[p][0] <= e[0]) break; heap[i] = heap[p]; i = p; } heap[i] = e; };
+  const pop = (): [number, number] => { const top = heap[0], e = heap.pop() as [number, number]; if (heap.length) { let i = 0; for (;;) { let c = 2 * i + 1; if (c >= heap.length) break; if (c + 1 < heap.length && heap[c + 1][0] < heap[c][0]) c++; if (heap[c][0] >= e[0]) break; heap[i] = heap[c]; i = c; } heap[i] = e; } return top; };
+  for (let seen = 0; heap.length && seen < 4000; seen++) {
+    const [, at] = pop();
+    if (at === to) { const out: number[] = []; for (let k = to; k !== from; k = came.get(k) as number) out.push(k); return out.reverse(); }
+    for (const next of n.adj[at]) {
+      const c = (cost.get(at) as number) + km(n.lat[at], n.lng[at], n.lat[next], n.lng[next]) * 1000;
+      if (c < (cost.get(next) ?? Infinity)) { cost.set(next, c); came.set(next, at); push([c + far(next), next]); }
+    }
+  }
+  return null;
 }
 
 const sprites = new Map<string, HTMLImageElement | null>();
@@ -97,26 +137,88 @@ export class FolkLayer {
     const ids: number[] = []; for (let i = 0; i < net.lat.length; i++) if (net.adj[i].length) ids.push(i);
     if (!ids.length) return;
     for (let k = 0; k < count; k++) {
-      const i = ids[Math.floor(Math.random() * ids.length)], to = net.adj[i][Math.floor(Math.random() * net.adj[i].length)];
-      this.folk.push({ net, at: i, to, t: Math.random(), speed: 4.6 + Math.random() * 2.2, kind: this.kindFor(net.style), mode: 'walk', until: 0, face: 1, phase: Math.random() * 4, dist: Math.random() * 20, turn: 0 });
+      // most have a round: four to six places near one another (painted places first), walked over and over
+      let round: Spot[] = [];
+      if (net.spots.length > 1 && Math.random() < 0.75) {
+        const painted = net.spots.filter((q) => q.kind >= 0);
+        const first = painted.length && Math.random() < 0.8 ? painted[Math.floor(Math.random() * painted.length)] : net.spots[Math.floor(Math.random() * net.spots.length)];
+        const near = net.spots.filter((q) => q !== first && km(q.lat, q.lng, first.lat, first.lng) < 0.45)
+          .map((q) => ({ q, k: Math.random() * (q.kind >= 0 ? 0.5 : 1) })).sort((a, b) => a.k - b.k).slice(0, 3 + Math.floor(Math.random() * 3)).map((e) => e.q);
+        if (near.length) round = [first, ...near];
+      }
+      const i = round.length ? round[0].node : ids[Math.floor(Math.random() * ids.length)], to = net.adj[i][Math.floor(Math.random() * net.adj[i].length)];
+      const w: Walker = { net, at: i, to, t: Math.random(), speed: 4.6 + Math.random() * 2.2, kind: this.kindFor(net.style), mode: 'walk', until: 0, since: 0, hold: 0, deed: null, prop: null, face: 1, phase: Math.random() * 4, dist: Math.random() * 20, round, leg: 0, way: [], spot: null, to2: null };
+      if (round.length) { w.to = i; w.t = 1; }   // (they set out from their first place)
+      this.folk.push(w);
     }
+  }
+  /** On to the next place of the round; a place that cannot be reached is struck off it. */
+  private onward(w: Walker): void {
+    while (w.round.length > 1) {
+      w.leg = (w.leg + 1) % w.round.length;
+      const way = route(w.net, w.to, w.round[w.leg].node);
+      if (way) { w.way = way; w.spot = w.round[w.leg]; return; }
+      w.round.splice(w.leg, 1);
+    }
+    w.round = []; w.spot = null;
+  }
+  /** Stop and do something for a while. */
+  private stop(w: Walker, mode: 'there' | 'stand', deed: Deed | null, seconds: number, now: number): void {
+    w.mode = mode; w.deed = deed; w.since = now; w.hold = deed ? holdFor(w.kind, deed, seconds) : seconds; w.until = now + (deed ? lasts(deed, w.hold) : w.hold);
+  }
+  /** They have come to the corner by their place: step off the street to it, unless it is crowded. */
+  private arrive(w: Walker, q: Spot, now: number): void {
+    if (q.here >= 4) { w.spot = null; return; }
+    q.here++;
+    const bench = SPOT_KINDS[q.kind] === 'bench', a = Math.random() * Math.PI * 2;
+    if (q.kind < 0) { this.stop(w, 'there', Math.random() < 0.55 ? 'work' : null, 6 + Math.random() * 12, now); w.to2 = null; w.prop = Math.random() < 0.08 ? 'balloon' : null; return; }
+    // beside it, a few paces off and to the near side; on it, for a bench
+    const off = bench ? 0 : 5 + Math.random() * 5, dy = -Math.abs(Math.sin(a)) * off * 0.6, dx = Math.cos(a) * off;
+    w.to2 = { lat: q.lat + dy / 111320, lng: q.lng + dx / (111320 * Math.cos((q.lat * Math.PI) / 180)) };
+    w.mode = 'approach'; w.t = 0;
   }
   private step(w: Walker, dt: number, now: number): void {
     const n = w.net;
-    if (w.mode !== 'walk') { if (now >= w.until) w.mode = 'walk'; return; }
-    const d = km(n.lat[w.at], n.lng[w.at], n.lat[w.to], n.lng[w.to]) * 1000 || 1;
-    w.t += (w.speed * dt) / d; w.dist += w.speed * dt;
+    if (w.mode === 'there' || w.mode === 'stand') {
+      if (now < w.until) return;
+      if (w.mode === 'there' && w.spot) w.spot.here = Math.max(0, w.spot.here - 1);
+      const back = w.mode === 'there' && w.to2;
+      w.mode = back ? 'return' : 'walk'; w.deed = null; w.prop = null; if (back) w.t = 1;
+      if (!back) w.spot = null;
+      return;
+    }
+    if (w.mode === 'approach' || w.mode === 'return') {
+      const q = w.to2 as { lat: number; lng: number }, d = km(n.lat[w.to], n.lng[w.to], q.lat, q.lng) * 1000 || 0.1, dir = w.mode === 'approach' ? 1 : -1;
+      w.t += (dir * w.speed * dt) / d; w.dist += w.speed * dt;
+      if (q.lng !== n.lng[w.to]) w.face = (q.lng > n.lng[w.to]) === (dir > 0) ? 1 : -1;
+      if (dir > 0 && w.t >= 1) {
+        w.t = 1;
+        const kind = SPOT_KINDS[w.spot?.kind ?? 0], bench = kind === 'bench';
+        if (w.spot) w.face = w.spot.lng >= q.lng ? 1 : -1;
+        this.stop(w, 'there', bench ? 'sit' : 'work', 8 + Math.random() * 14, now);
+        w.prop = bench ? null : kind === 'washing' ? 'cloth' : kind === 'fountain' || kind === 'well' ? 'bucket' : Math.random() < 0.12 ? 'balloon' : 'goods';
+      } else if (dir < 0 && w.t <= 0) { w.mode = 'walk'; w.to2 = null; w.spot = null; w.t = 1; }
+      return;
+    }
+    const d = km(n.lat[w.at], n.lng[w.at], n.lat[w.to], n.lng[w.to]) * 1000 || 0.1;
+    if (w.t < 1) { w.t += (w.speed * dt) / d; w.dist += w.speed * dt; }
     if (n.lng[w.to] !== n.lng[w.at]) w.face = n.lng[w.to] > n.lng[w.at] ? 1 : -1;
     while (w.t >= 1) {
+      const here = w.to;
+      if (w.round.length) {   // on their round: the next corner of the way, or the place itself
+        if (!w.way.length) {
+          if (w.spot && w.spot.node === here) { w.t = 1; this.arrive(w, w.spot, now); if (w.mode !== 'walk') return; }
+          this.onward(w);
+          if (!w.way.length) { if (w.spot && w.spot.node === here) { this.arrive(w, w.spot, now); } return; }
+        }
+        w.t = Math.max(0, w.t - 1); w.at = here; w.to = w.way.shift() as number;
+        continue;
+      }
       w.t -= 1;
-      const here = w.to, opts = n.adj[here].filter((k) => k !== w.at);
+      const opts = n.adj[here].filter((k) => k !== w.at);
       const next = opts.length ? opts[Math.floor(Math.random() * opts.length)] : w.at;
       w.at = here; w.to = next;
-      // now and then: a word with someone, or a look at a stall or a doorway
-      const roll = Math.random(), meet = (((here + 1) * 2654435761) >>> 0) % 7 === 0;   // (about one crossing in seven is a meeting place, by a stall or a doorway: people stop there for a good while, and gather)
-      if (meet && roll < 0.75) { w.mode = Math.random() < 0.5 ? 'stand' : 'work'; w.until = now + 8 + Math.random() * 12; w.t = 0; return; }
-      if (roll < 0.1) { w.mode = 'stand'; w.until = now + 4 + Math.random() * 7; w.t = 0; return; }
-      if (roll < 0.18) { w.mode = 'work'; w.until = now + 6 + Math.random() * 9; w.t = 0; return; }
+      if (Math.random() < 0.06) { w.t = 0; this.stop(w, 'stand', Math.random() < 0.4 ? 'work' : null, 4 + Math.random() * 7, now); return; }   // (a pause, a word with someone)
     }
   }
   private frame = (ms: number): void => {
@@ -150,19 +252,30 @@ export class FolkLayer {
     drawn.sort((a, b) => a.y - b.y);
     for (const { w, x, y, vis } of drawn) {
       g.globalAlpha = fade * vis;   // (behind a building's body a person fades out, and comes back out of the other side)
-      const idle = w.mode !== 'walk';
-      const pose: Pose = w.mode === 'work' ? ((Math.floor(now * 1.4 + w.phase) % 3 === 0) ? 'stand' : 'work') : idle ? ((Math.floor(now * 0.8 + w.phase) % 3 === 0) ? 'work' : 'stand') : 'stand';   // (a people with no walking strip yet glide: the legs are not moved, the whole figure is; stopped, they turn between standing and working, as in talk or trade)
-      const strip = idle ? null : walkStrip(w.kind);
+      if (w.mode === 'approach') preloadActs(w.kind, ['sit', 'raise', 'busy']);   // (only for those seen, a moment before they need them)
+      const still = w.mode === 'there' || w.mode === 'stand';
+      const shadow = (rx: number): void => { g.fillStyle = 'rgba(0,0,0,0.28)'; g.beginPath(); g.ellipse(x, y, rx, hpx * 0.06, 0, 0, Math.PI * 2); g.fill(); };
+      const sh = still && w.deed ? shot(w.kind, w.deed, now - w.since, w.hold) : null;
+      if (sh) {   // working or sitting: the strip, with whatever is held drawn in the hands
+        const k = hpx / 200, { act } = sh;
+        shadow(hpx * 0.16);
+        g.save(); g.translate(x, y); if (w.face < 0) g.scale(-1, 1);
+        g.drawImage(sh.img, sh.frame * act.w, 0, act.w, act.h, -act.ax * k, -act.ay * k, act.w * k, act.h * k);
+        if (w.prop && sh.hand) { const im = picture(propUrl(w.prop)), at = held(w.prop, sh.hand); if (im) g.drawImage(im, (at.x - act.ax) * k, (at.y - act.ay) * k, at.w * k, at.h * k); }
+        g.restore();
+        continue;
+      }
+      const strip = still ? null : walkStrip(w.kind);
       if (strip) {   // (a real walk: the frame follows the ground covered, so the feet hold the road instead of gliding over it)
         const s = WALK_SHEETS[w.kind], f = Math.floor((w.dist / (s.cycle * hpx * mpp) + w.phase / 4) * s.n) % s.n, fw = hpx * (s.w / s.h);
-        g.fillStyle = 'rgba(0,0,0,0.28)'; g.beginPath(); g.ellipse(x, y, hpx * 0.14, hpx * 0.06, 0, 0, Math.PI * 2); g.fill();
+        shadow(hpx * 0.14);
         g.save(); g.translate(x, y); if (w.face < 0) g.scale(-1, 1); g.drawImage(strip, f * s.w, 0, s.w, s.h, -fw / 2, -hpx, fw, hpx); g.restore();
         continue;
       }
-      const im = sprite(w.kind, pose); if (!im) continue;
-      const wpx = hpx * (im.naturalWidth / im.naturalHeight), bob = w.mode === 'walk' ? (0.5 + 0.5 * Math.sin(w.dist * 1.1 + w.phase * 2)) * hpx * 0.014 : Math.abs(Math.sin(now * 3 + w.phase)) * hpx * 0.02, sway = w.mode === 'walk' ? Math.sin(w.dist * 0.55 + w.phase) * 0.018 : Math.sin(now * 2.2 + w.phase) * 0.035, ox = idle ? Math.sin(w.phase * 7.3) * hpx * 0.16 : 0;   // (people who stop at the same place stand side by side, and gesture a little)
-      g.fillStyle = 'rgba(0,0,0,0.28)'; g.beginPath(); g.ellipse(x, y, wpx * 0.32, hpx * 0.06, 0, 0, Math.PI * 2); g.fill();
-      g.save(); g.translate(x + ox, y - bob); g.rotate(sway * (w.face < 0 ? -1 : 1)); if (w.face < 0) g.scale(-1, 1); g.drawImage(im, -wpx / 2, -hpx, wpx, hpx); g.restore();
+      const im = sprite(w.kind, still && (w.deed === 'work' || w.deed === 'sit') ? w.deed : 'stand'); if (!im) continue;   // (a people whose strips are not made yet show their stills)
+      const wpx = hpx * (im.naturalWidth / im.naturalHeight), ox = w.mode === 'stand' || (w.mode === 'there' && !w.to2) ? Math.sin(w.phase * 7.3) * hpx * 0.16 : 0;   // (people who stop at the same crossing stand side by side)
+      shadow(wpx * 0.32);
+      g.save(); g.translate(x + ox, y); if (w.face < 0) g.scale(-1, 1); g.drawImage(im, -wpx / 2, -hpx, wpx, hpx); g.restore();
     }
     g.globalAlpha = 1;
   };
@@ -173,7 +286,8 @@ export class FolkLayer {
     return x < 0 || y < 0 || x >= hd.w || y >= hd.h ? 0 : hd.d[y * hd.w + x] / 255;
   }
   private at(w: Walker): { lat: number; lng: number } {
-    const n = w.net, a = w.at, b = w.to;
+    const n = w.net, a = w.at, b = w.to, q = w.to2;
+    if (q && w.mode !== 'walk' && w.mode !== 'stand') { const t = Math.max(0, Math.min(1, w.t)); return { lat: n.lat[b] + (q.lat - n.lat[b]) * t, lng: n.lng[b] + (q.lng - n.lng[b]) * t }; }
     return { lat: n.lat[a] + (n.lat[b] - n.lat[a]) * w.t, lng: n.lng[a] + (n.lng[b] - n.lng[a]) * w.t };
   }
 }

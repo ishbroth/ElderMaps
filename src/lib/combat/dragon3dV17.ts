@@ -102,6 +102,12 @@ export async function loadDragon3(): Promise<void> {
       const x = p.getX(i), y = p.getY(i), z = p.getZ(i), k = (1 - sm(0.07, 0.095, Math.abs(x))) * sm(0.16, 0.19, z) * (1 - sm(0.29, 0.32, z)) * sm(0.012, 0.028, Math.abs(x));
       if (k > 0 && y > 0.085) p.setXYZ(i, x * (1 - 0.07 * k * sm(0.085, 0.105, y)), y - (y - 0.085) * 0.34 * k, z);
     }
+    // the knob and ragged stumps behind the horns (they read as a crown when he comes at you) are pressed down into one line from brow to nape
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i), ax = Math.abs(x); if (z < 0.25 || z > 0.39 || ax > 0.085 || weightsOf(x, y, z)[0] > 0.1) continue;
+      const top = 0.213 + 0.032 * sm(0.27, 0.385, z) - 0.02 * Math.min(1, (ax / 0.06) ** 2), k = (1 - sm(0.065, 0.085, ax)) * sm(0.25, 0.28, z) * (1 - sm(0.37, 0.39, z));   // (domed across, not cut flat)
+      if (y > top) p.setY(i, y - (y - top) * 0.88 * k);
+    }
     smoothChest(p, legW);
     const mat = bm.material as import('three').MeshStandardMaterial; mat.side = T.DoubleSide; mat.flatShading = false; mat.metalness = 0.06; mat.roughness = 0.72; mat.emissive = new T.Color(0x14151a);
     add(bm);
@@ -273,15 +279,25 @@ function smooth(g: import('three').BufferGeometry, weld: Int32Array): void {
   g.attributes.normal.needsUpdate = true;
 }
 export function renderDragon3(): HTMLCanvasElement | null { if (!parts) return null; parts.renderer.render(parts.scene, parts.camera); return parts.renderer.domElement; }
-/** Where the mouth is on the model's canvas (0..1 across, 0..1 down). */
+/** Where the mouth is on the model's canvas (0..1 across, 0..1 down): the middle of the opening, halfway between the tip of the upper jaw and the tip of the lower, so the breath stays with the mouth as it opens and shuts. */
 export function mouthDragon3(): [number, number] {
   const p = parts; if (!p) return [0.5, 0.5];
-  const { m, w } = p.meshes[0], pa = m.geometry.attributes.position;
-  let best = -1, bz = -1e9;
-  for (let k = 0; k < pa.count; k++) if (w[k * 5 + 3] > 0.5 && pa.getZ(k) > bz) { bz = pa.getZ(k); best = k; }
-  if (best < 0) return [0.5, 0.5];
+  const { m, orig, w } = p.meshes[0], pa = m.geometry.attributes.position;
+  let tips = m.userData.tips as number[] | undefined;
+  if (!tips) {   // (found once, on the shape at rest: the foremost point of each jaw beside the line of the mouth)
+    let up = -1, low = -1;
+    for (let k = 0; k < pa.count; k++) {
+      const x = orig[k * 3], y = orig[k * 3 + 1], z = orig[k * 3 + 2], off = y - mouthY(z);
+      if (Math.abs(x) > 0.02 || z < HINGE.z || Math.abs(off) > 0.022) continue;
+      if (w[k * 5 + 3] > 0.5) { if (low < 0 || z > orig[low * 3 + 2]) low = k; }
+      else if (off > 0 && (up < 0 || z > orig[up * 3 + 2])) up = k;
+    }
+    if (up < 0 || low < 0) return [0.5, 0.5];
+    tips = m.userData.tips = [up, low];
+  }
+  const [u, l] = tips;
   p.root.updateMatrixWorld(true);
-  const v = p.model.localToWorld(new p.T.Vector3(pa.getX(best), pa.getY(best) + 0.006, pa.getZ(best))).project(p.camera);
+  const v = p.model.localToWorld(new p.T.Vector3((pa.getX(u) + pa.getX(l)) / 2, (pa.getY(u) + pa.getY(l)) / 2, (pa.getZ(u) + pa.getZ(l)) / 2)).project(p.camera);
   return [v.x * 0.5 + 0.5, -v.y * 0.5 + 0.5];
 }
 /** The element shows in the eyes only, for now (the rust and bone colourings are to come). */

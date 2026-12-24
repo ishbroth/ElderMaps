@@ -8,6 +8,7 @@ import { SETTLER_NAME_MAX, WARD_RACES, cleanSettlerName, openCell, roomAt, type 
 import { CELL, roomRect, type Rect } from './lib/houseLayout';
 import { wardNameFor } from './lib/names';
 import { WALK_SHEETS, walkStrip } from './lib/walkSheets';
+import { held, holdFor, lasts, preloadActs, propUrl, shot, type Deed, type Prop } from './lib/actor';
 
 const BASE = import.meta.env.BASE_URL;
 const DIRS: [number, number][] = [[-1, 0], [1, 0], [0, -1], [0, 1]];
@@ -15,7 +16,7 @@ const DIRS: [number, number][] = [[-1, 0], [1, 0], [0, -1], [0, 1]];
 interface Pt { x: number; y: number }
 type Pose = 'stand' | 'walk' | 'sit' | 'lie' | 'work';
 interface Box { x: number; y: number; w: number; d: number }
-interface Sim { id: number; level: number; x: number; y: number; path: Pt[]; face: 1 | -1; pose: Pose; until: number; phase: number; cur: { pose: Pose; x: number; y: number; face: 1 | -1; hold: number; from: Pt } | null; seat: string | null; gait: number; last: [number, number] | null }
+interface Sim { id: number; level: number; x: number; y: number; path: Pt[]; face: 1 | -1; pose: Pose; until: number; phase: number; cur: { pose: Pose; x: number; y: number; face: 1 | -1; hold: number; from: Pt; piece: string } | null; since: number; hold: number; seat: string | null; gait: number; last: [number, number] | null }
 
 /** What a piece of furniture is for: sitting, lying, or standing at it to work. */
 const USE: Record<string, { pose: Pose; hold: [number, number] }> = {
@@ -26,6 +27,10 @@ const USE: Record<string, { pose: Pose; hold: [number, number] }> = {
   stove: { pose: 'work', hold: [6, 10] }, sinkcabinets: { pose: 'work', hold: [5, 9] }, craftingtable: { pose: 'work', hold: [7, 12] }, toolchest: { pose: 'work', hold: [5, 9] }, easel: { pose: 'work', hold: [7, 12] },
   piano: { pose: 'work', hold: [7, 13] }, harp: { pose: 'work', hold: [7, 13] }, drums: { pose: 'work', hold: [7, 12] }, guitar: { pose: 'work', hold: [7, 12] }, instrument: { pose: 'work', hold: [7, 12] },
   bookshelf: { pose: 'work', hold: [4, 8] }, tv: { pose: 'stand', hold: [4, 8] }, washer: { pose: 'work', hold: [4, 7] }, fridge: { pose: 'work', hold: [2, 4] }, plant: { pose: 'work', hold: [3, 6] },
+};
+/** What is in their hands at a piece of furniture, where something is. */
+const PROPS: Record<string, Prop> = {
+  sinkcabinets: 'plate', washer: 'cloth', dryer: 'cloth', ironingboard: 'cloth', stove: 'spoon', easel: 'brush', craftingtable: 'hammer', toolchest: 'hammer', weaponrack: 'cloth', armorstand: 'cloth', bookshelf: 'book', plant: 'can', snackbar: 'goods',
 };
 const between = (lo: number, hi: number): number => lo + Math.random() * (hi - lo);
 const pick = <T,>(a: T[]): T => a[Math.floor(Math.random() * a.length)];
@@ -177,7 +182,7 @@ function planNext(ctx: Ctx, s: Sim, sims: Sim[]): void {
   const roomIdx = ctx.vault.rooms.indexOf(room);
   const taken = new Set(sims.map((o) => o.seat).filter((x): x is string => !!x));
   const opts = Math.random() < 0.75 ? ctx.boxesOf(room).filter((b) => USE[b.id.split(':')[0]] && !taken.has(`${roomIdx}:${b.id}`)) : [];
-  let target: { pose: Pose; x: number; y: number; face: 1 | -1; hold: number; from: Pt } | null = null;
+  let target: Sim['cur'] = null;
   if (opts.length) {
     const b = pick(opts), use = USE[b.id.split(':')[0]];
     const cx = b.box.x + b.box.w / 2, cy = b.box.y + b.box.d / 2;
@@ -185,15 +190,19 @@ function planNext(ctx: Ctx, s: Sim, sims: Sim[]): void {
     const approach = [[b.box.w / 2 + margin, b.box.d / 2 + margin], [-(b.box.w / 2 + margin), b.box.d / 2 + margin], [b.box.w / 2 + margin, -(b.box.d / 2 + margin)], [-(b.box.w / 2 + margin), -(b.box.d / 2 + margin)]]
       .map(([dx, dy]) => ({ x: cx + dx, y: cy + dy })).find((p) => !blocked(ctx, room, p.x, p.y));
     if (approach) {
-      target = { pose: use.pose, x: use.pose === 'stand' || use.pose === 'work' ? approach.x : cx, y: use.pose === 'stand' || use.pose === 'work' ? approach.y : cy, face: approach.x >= cx ? -1 : 1, hold: between(use.hold[0], use.hold[1]) * 1000, from: approach };
+      const onto = use.pose === 'sit' || use.pose === 'lie';
+      const toward: 1 | -1 = cx - cy - (approach.x - approach.y) >= 0 ? 1 : -1;   // (which way the piece lies on the screen)
+      // (a sleeper lies along the bed: the lying strip runs down to the right, mirrored it runs down to the left)
+      const face: 1 | -1 = use.pose === 'lie' ? (b.box.w >= b.box.d ? 1 : -1) : use.pose === 'sit' ? (approach.x >= cx ? -1 : 1) : toward;
+      target = { pose: use.pose, x: onto ? cx : approach.x, y: onto ? cy : approach.y, face, hold: between(use.hold[0], use.hold[1]), from: approach, piece: b.id.split(':')[0] };
       s.seat = `${roomIdx}:${b.id}`;
     }
   }
-  if (!target) { const p = freePoint(ctx, room); target = { pose: 'stand', x: p.x, y: p.y, face: Math.random() < 0.5 ? 1 : -1, hold: between(0.8, 3.5) * 1000, from: p }; s.seat = null; }
+  if (!target) { const p = freePoint(ctx, room); target = { pose: 'stand', x: p.x, y: p.y, face: Math.random() < 0.5 ? 1 : -1, hold: between(0.8, 3.5), from: p, piece: '' }; s.seat = null; }
   const from = s.cur?.from ?? { x: s.x, y: s.y };
   const way = walkTo(ctx, s.level, from, target.from);
   if (!way) { s.seat = null; s.until = performance.now() + 800; return; }
-  s.path = [...(s.cur ? [s.cur.from] : []), ...way, ...(target.x !== target.from.x || target.y !== target.from.y ? [{ x: target.x, y: target.y }] : [])];
+  s.path = [...(s.cur ? [s.cur.from] : []), ...way];
   s.cur = target; s.pose = 'walk';
 }
 
@@ -228,9 +237,11 @@ export function WardLayer({ vault, level, has, boxesOf, toPx }: { vault: VaultHo
       const rooms = vault.rooms.filter((r) => r.level === lv && r.type !== 'stairs' && r.type !== 'hallway');
       const room = rooms.length ? rooms[w.id % rooms.length] : vault.rooms[0];
       const p = room ? freePoint(ctxRef.current, room) : { x: 0, y: 0 };
-      sims.current.push({ id: w.id, level: room ? room.level : 0, x: p.x, y: p.y, path: [], face: 1, pose: 'stand', until: performance.now() + 500 + Math.random() * 1500, phase: Math.random() * 6, cur: null, seat: null, gait: Math.random(), last: null });
+      sims.current.push({ id: w.id, level: room ? room.level : 0, x: p.x, y: p.y, path: [], face: 1, pose: 'stand', until: performance.now() + 500 + Math.random() * 1500, phase: Math.random() * 6, cur: null, since: 0, hold: 0, seat: null, gait: Math.random(), last: null });
     }
   }, [wards.map((w) => w.id).join(','), vault.rooms.length]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => { for (const w of wards) preloadActs(spriteKey(w)); }, [wards.map((w) => w.id).join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // the clock
   useEffect(() => {
@@ -239,36 +250,66 @@ export function WardLayer({ vault, level, has, boxesOf, toPx }: { vault: VaultHo
       const dt = Math.min(0.1, (now - last) / 1000); last = now;
       const ctx = ctxRef.current, m = manRef.current;
       for (const s of sims.current) {
+        const el = imgs.current.get(s.id), w = wards.find((q) => q.id === s.id), who = w ? spriteKey(w) : '';
         if (s.path.length) {
           const t = s.path[0], dx = t.x - s.x, dy = t.y - s.y, dist = Math.hypot(dx, dy), step = 34 * dt;
-          if (dist <= step) { s.x = t.x; s.y = t.y; s.path.shift(); if (!s.path.length && s.cur) { s.pose = s.cur.pose; s.face = s.cur.face; s.until = now + s.cur.hold; } }
+          if (dist <= step) { s.x = t.x; s.y = t.y; s.path.shift(); if (!s.path.length && s.cur) {
+            const deed = s.cur.pose === 'sit' || s.cur.pose === 'lie' || s.cur.pose === 'work' ? s.cur.pose : null;
+            s.pose = s.cur.pose; s.face = s.cur.face; s.since = now; s.hold = deed ? holdFor(who, deed, s.cur.hold) : s.cur.hold; s.until = now + (deed ? lasts(deed, s.hold) : s.hold) * 1000;
+          } }
           else { s.x += (dx / dist) * step; s.y += (dy / dist) * step; s.pose = 'walk'; s.phase += dt * 3.6; const sx = dx - dy; if (Math.abs(sx) > 0.5) s.face = sx >= 0 ? 1 : -1; }
-        } else if (now >= s.until) { if (s.cur && s.pose !== 'walk' && s.pose !== 'stand') { s.cur = { ...s.cur, pose: 'stand' }; } planNext(ctx, s, sims.current); if (!s.path.length) s.until = now + 700; }
-        const el = imgs.current.get(s.id), w = wards.find((q) => q.id === s.id);
+        } else if (now >= s.until) { s.pose = 'stand'; planNext(ctx, s, sims.current); if (!s.path.length) s.until = now + 700; }
         if (!el || !w) continue;
-        const k = spriteKey(w), set = m?.[k];
+        const k = who, set = m?.[k];
         if (!set?.stand) { el.style.display = 'none'; continue; }
         const scale = STAND_HEIGHT / set.stand.h;
-        const [px, py] = toPxRef.current(s.x, s.y);
-        // the walking strip turns with the ground covered on the screen (a jump is the view moving, not the ward)
-        const moved = s.last ? Math.hypot(px - s.last[0], py - s.last[1]) : 0;
-        s.last = [px, py];
-        const sheet = s.pose === 'walk' && walkStrip(k) ? WALK_SHEETS[k] : null;
-        if (sheet && moved < 20) s.gait = (s.gait + moved / (sheet.cycle * STAND_HEIGHT)) % 1;
-        const pose = s.pose === 'walk' ? (Math.sin(s.phase) > 0 ? 'walk1' : 'walk2') : s.pose;
-        const dim = set[pose] ?? set.stand;
-        const hpx = sheet ? STAND_HEIGHT : dim.h * scale, wpx = sheet ? (STAND_HEIGHT * sheet.w) / sheet.h : dim.w * scale;
-        const url = `${BASE}wards/${k}-${sheet ? 'walking' : pose}.webp`;
-        if (el.dataset.src !== url) { el.dataset.src = url; el.style.backgroundImage = `url("${url}")`; }
-        el.style.backgroundSize = `${sheet ? wpx * sheet.n : wpx}px ${hpx}px`;
-        el.style.backgroundPosition = `${sheet ? -Math.floor(s.gait * sheet.n) * wpx : 0}px 0`;
+        let prop = el.firstElementChild as HTMLDivElement | null;
+        if (!prop) { prop = document.createElement('div'); prop.style.cssText = 'position:absolute;background-size:100% 100%;display:none'; el.appendChild(prop); }
+        // sitting down, lying down, working: a strip played forward, held or looped, and run back to get up
+        const deed: Deed | null = s.pose === 'sit' || s.pose === 'lie' || s.pose === 'work' ? s.pose : null;
+        const sh = deed ? shot(k, deed, (now - s.since) / 1000, s.hold) : null;
+        const onto = deed === 'sit' || deed === 'lie';
+        const t = onto && s.cur ? (sh ? sh.p : 1) : 0, gx = s.x + ((s.cur?.x ?? s.x) - s.x) * t, gy = s.y + ((s.cur?.y ?? s.y) - s.y) * t;   // (onto the seat or the bed as they go down)
+        const [px, py] = toPxRef.current(gx, gy);
         el.style.display = s.level === levelRef.current ? 'block' : 'none';
-        el.style.width = `${wpx}px`;
-        const lying = pose === 'lie';
         el.style.left = `${px}px`; el.style.top = `${py}px`;
-        el.style.transform = `translate(-50%, ${lying ? '-50%' : '-92%'}) scaleX(${s.face})`;
-        el.style.height = `${hpx}px`;
-        el.style.zIndex = String(Math.round(1000 + (s.x + s.y) * 2));
+        el.style.zIndex = String(Math.round(1000 + (gx + gy) * 2));
+        let holding: Prop | null = null;
+        if (sh) {
+          const q = STAND_HEIGHT / 200, { act } = sh, lie = deed === 'lie' ? sh.p : 0;
+          // the point of the frame that stands on the spot: the feet, and as they lie back, the middle of the body
+          const ax = (act.ax + (act.mx - act.ax) * lie) * q, ay = (act.ay * q - STAND_HEIGHT * 0.08) * (1 - lie) + act.my * q * lie;
+          if (el.dataset.src !== sh.url) { el.dataset.src = sh.url; el.style.backgroundImage = `url("${sh.url}")`; }
+          el.style.width = `${act.w * q}px`; el.style.height = `${act.h * q}px`;
+          el.style.backgroundSize = `${act.w * q * act.n}px ${act.h * q}px`;
+          el.style.backgroundPosition = `${-sh.frame * act.w * q}px 0`;
+          el.style.transformOrigin = `${ax}px ${ay}px`;
+          el.style.transform = `translate(${-ax}px, ${-ay}px) scaleX(${s.face})`;
+          holding = sh.hand ? PROPS[s.cur?.piece ?? ''] ?? null : null;
+          if (holding && sh.hand) {
+            const at = held(holding, sh.hand);
+            if (prop.dataset.p !== holding) { prop.dataset.p = holding; prop.style.backgroundImage = `url("${propUrl(holding)}")`; }
+            prop.style.left = `${at.x * q}px`; prop.style.top = `${at.y * q}px`; prop.style.width = `${at.w * q}px`; prop.style.height = `${at.h * q}px`;
+          }
+          s.last = [px, py];
+        } else {
+          // the walking strip turns with the ground covered on the screen (a jump is the view moving, not the ward)
+          const moved = s.last ? Math.hypot(px - s.last[0], py - s.last[1]) : 0;
+          s.last = [px, py];
+          const sheet = s.pose === 'walk' && walkStrip(k) ? WALK_SHEETS[k] : null;
+          if (sheet && moved < 20) s.gait = (s.gait + moved / (sheet.cycle * STAND_HEIGHT)) % 1;
+          const pose = s.pose === 'walk' ? (sheet ? 'stand' : Math.sin(s.phase) > 0 ? 'walk1' : 'walk2') : s.pose;   // (a people whose strips are not made yet show their stills)
+          const dim = set[pose] ?? set.stand;
+          const hpx = sheet ? STAND_HEIGHT : dim.h * scale, wpx = sheet ? (STAND_HEIGHT * sheet.w) / sheet.h : dim.w * scale;
+          const url = `${BASE}wards/${k}-${sheet ? 'walking' : pose}.webp`;
+          if (el.dataset.src !== url) { el.dataset.src = url; el.style.backgroundImage = `url("${url}")`; }
+          el.style.backgroundSize = `${sheet ? wpx * sheet.n : wpx}px ${hpx}px`;
+          el.style.backgroundPosition = `${sheet ? -Math.floor(s.gait * sheet.n) * wpx : 0}px 0`;
+          el.style.width = `${wpx}px`; el.style.height = `${hpx}px`;
+          el.style.transformOrigin = '';
+          el.style.transform = `translate(-50%, ${pose === 'lie' ? '-50%' : '-92%'}) scaleX(${s.face})`;
+        }
+        prop.style.display = holding ? 'block' : 'none';
       }
       raf = requestAnimationFrame(frame);
     };
