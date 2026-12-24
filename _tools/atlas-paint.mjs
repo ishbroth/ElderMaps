@@ -30,7 +30,8 @@ await send('Page.navigate', { url: `http://localhost:5413/paint.html?pack=${pack
 let info = null;
 for (let i = 0; i < 400 && !info; i++) { await wait(1500); info = await run('window.__done ? JSON.stringify(window.__done) : ""') || null; const err = await run('window.__err || null'); if (err) { console.log('error', err); break; } }
 if (!info) { chrome.kill(); srv.close(); process.exit(1); }
-const { w, h } = JSON.parse(info); console.log('painted', w, 'x', h);
+const { w, h, thin } = JSON.parse(info); console.log('painted', w, 'x', h, thin ? '(thinly built: houses drawn bigger)' : '');
+if (thin) fs.writeFileSync(out + '.thin', '1'); else fs.rmSync(out + '.thin', { force: true });   // (the painter is told so: atlas-ai-whole.mjs)
 const HH = 500, parts = [];
 for (let i = 0; i * HH < h; i++) { const d = await run(`window.strip(${i}, ${HH})`); if (!d) break; parts.push({ input: Buffer.from(d.split(',')[1], 'base64'), left: 0, top: i * HH }); }
 await sharp({ create: { width: w, height: h, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).composite(parts).png().toFile(out);

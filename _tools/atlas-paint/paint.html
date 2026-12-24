@@ -9,6 +9,7 @@ const q = new URLSearchParams(location.search);
 const PACK = q.get('pack'), S = +q.get('s'), W = +q.get('w'), N = +q.get('n'), E = +q.get('e'), Z = +(q.get('z') || 18);
 const TALL = +(q.get('tall') || 1.9), TILT = +(q.get('tilt') || 0.5), SEED = +(q.get('seed') || 7);
 const WORLD = 256 * 2 ** Z;
+const THIN_PER_KM2 = 350;
 const wx = (lng) => ((lng + 180) / 360) * WORLD;
 const wy = (lat) => { const s = Math.sin((lat * Math.PI) / 180); return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * WORLD; };
 const X0 = Math.floor(wx(W)), Y0 = Math.floor(wy(N)), CW = Math.ceil(wx(E)) - X0, CH = Math.ceil(wy(S)) - Y0;
@@ -83,6 +84,46 @@ function tree(x, y, r, k) {
   }
 }
 
+/** The open land of thin country is drawn as what it is (ploughed fields, woods, marsh by the water, meadow), so the painter has something there to paint and no blank to fill with buildings. */
+function openLand(d, items) {
+  const cell = Math.round(px(130)), taken = g.getImageData(0, 0, CW, CH).data;
+  const isLand = (x, y) => { if (x < 0 || y < 0 || x >= CW || y >= CH) return true; const o = (Math.floor(y) * CW + Math.floor(x)) * 4, r = taken[o], gr = taken[o + 1], b = taken[o + 2]; return !(b > r + 20) && !(r > 225 && gr > 215 && b > 180); };   // (not water, not a road)
+  const near = d.bldg.filter((b) => inView(b.pts, cell)).map((b) => centroid(b.pts));
+  for (let gy = 0; gy < CH; gy += cell) for (let gx = 0; gx < CW; gx += cell) {
+    const cx = gx + cell / 2, cy = gy + cell / 2;
+    if (near.some(([x, y]) => Math.abs(x - cx) < cell * 0.75 && Math.abs(y - cy) < cell * 0.75)) continue;
+    let free = true; for (let i = 0; i <= 4 && free; i++) for (let j = 0; j <= 4; j++) if (!isLand(gx + (cell * i) / 4, gy + (cell * j) / 4)) { free = false; break; }
+    if (!free) continue;
+    const k = hash(gx * 0.013 + gy * 0.031), m = cell * 0.06, w = cell - 2 * m, turn = (hash(gx + gy * 7) - 0.5) * 0.5;
+    if (k < 0.45) {   // a ploughed or planted field: rows
+      g.save(); g.translate(cx, cy); g.rotate(turn); const tone = hex(['#c9a85f', '#a9bf62', '#8fae55', '#b58f5c'][Math.floor(hash(gx * 3 + gy) * 4)]);
+      // (ragged edges and broken rows with plants in them, so it reads as a field and not a stamp)
+      const jag = () => (rnd() - 0.5) * w * 0.16, edge = [[-w / 2, -w / 2], [0, -w / 2], [w / 2, -w / 2], [w / 2, 0], [w / 2, w / 2], [0, w / 2], [-w / 2, w / 2], [-w / 2, 0]].map(([x, y]) => [x + jag(), y + jag()]);
+      g.fillStyle = rgb(tone, 0.85); poly(edge); g.fill(); g.clip();
+      for (let y = -w / 2; y < w / 2; y += 13) for (let x = -w / 2; x < w / 2; x += 7) { g.fillStyle = rgb(light(tone, 0.6 + rnd() * 0.65), 0.85); g.beginPath(); g.ellipse(x + rnd() * 4, y + rnd() * 4, 2 + rnd() * 3, 1.5 + rnd() * 3, 0, 0, 7); g.fill(); }
+      g.restore();
+      for (let i = 0; i < 9; i++) { const x = gx + rnd() * cell, s = rnd(); items.push({ y: gy + 4, run: () => tree(x, gy + 4, 6 + s * 5, s) }); }   // (a hedgerow)
+    } else if (k < 0.7) {   // woods
+      for (let i = 0; i < 46; i++) { const x = gx + m + rnd() * w, y = gy + m + rnd() * w, s = rnd(); items.push({ y, run: () => tree(x, y, 9 + s * 8, s) }); }
+    } else if (k < 0.82) {   // marsh: small pools and reeds
+      for (let i = 0; i < 40; i++) { const x = gx + m + rnd() * w, y = gy + m + rnd() * w; g.fillStyle = i % 3 ? rgb(PAL.wood, 0.8) : rgb(PAL.water, 0.75); g.beginPath(); g.ellipse(x, y, 5 + rnd() * 11, 3 + rnd() * 6, 0, 0, 7); g.fill(); }
+    } else {   // meadow: tufts and a few stones
+      for (let i = 0; i < 90; i++) { const x = gx + m + rnd() * w, y = gy + m + rnd() * w; g.fillStyle = i % 9 ? rgb(light(PAL.park, 0.85 + rnd() * 0.3), 0.8) : 'rgba(160,155,140,0.9)'; g.beginPath(); g.ellipse(x, y, 2 + rnd() * 5, 2 + rnd() * 3, 0, 0, 7); g.fill(); }
+    }
+  }
+}
+
+/** THINLY BUILT COUNTRY: where there are few buildings, the small houses are drawn about twice their size, or the painter (with nothing to tell the scale by) fills the empty land with giant ones.
+ *  An enlarged house that would sit on a bigger one already standing is left out. Returns the buildings to draw and whether the square is a thin one. */
+function houses(all) {
+  const seen = all.filter((b) => inView(b.pts)), km2 = (CW * CH * MPP * MPP) / 1e6, thin = seen.length / km2 < THIN_PER_KM2;
+  if (!thin) return { list: all, thin };
+  const sized = all.map((b) => { const ar = area(b.pts) * MPP * MPP, k = ar < 450 ? 2.1 : ar < 900 ? 1.4 : 1, [cx, cy] = centroid(b.pts); return { b: { ...b, trueArea: ar, pts: b.pts.map(([x, y]) => [cx + (x - cx) * k, cy + (y - cy) * k]) }, ar, cx, cy, r: Math.sqrt((area(b.pts) * k * k) / Math.PI) }; });
+  const kept = [];
+  for (const h of sized.sort((a, b) => b.ar - a.ar)) if (!kept.some((o) => Math.hypot(h.cx - o.cx, h.cy - o.cy) < (h.r + o.r) * 0.9)) kept.push(h);
+  return { list: kept.map((h) => h.b), thin };
+}
+
 function drawBuilding(b) {
   const pts = b.pts, ar = area(pts) * MPP * MPP;
   if (ar < 12 || pts.length < 3) return;
@@ -91,7 +132,7 @@ function drawBuilding(b) {
   const Hx = hM * TALL, S = px(Hx) * TILT;                                  // how far the roof is lifted up the picture
   const [cx, cy] = centroid(pts), seedN = b.id * 1.37;
   const wallBase = hex(PAL.walls[Math.floor(hash(seedN) * PAL.walls.length)]);
-  const pitched = (b.roof === 2 || b.roof === 3 || (!b.roof && ar < 420 && lv <= 3)) && ar < 900;
+  const pitched = (b.roof === 2 || b.roof === 3 || (!b.roof && (b.trueArea ?? ar) < 420 && lv <= 3)) && (b.trueArea ?? ar) < 900;
   const roofCol = pitched ? hex(PAL.tiles[Math.floor(hash(seedN + 5) * PAL.tiles.length)]) : hex(PAL.flat[Math.floor(hash(seedN + 9) * PAL.flat.length)]);
   // 1. a soft shadow on the ground, thrown to the lower right
   g.save(); g.shadowColor = 'rgba(70,50,25,0.34)'; g.shadowBlur = Math.max(6, S * 0.35); g.shadowOffsetX = 30000 + S * 0.35; g.shadowOffsetY = S * 0.14;
@@ -143,7 +184,8 @@ async function main() {
   paintRoads(d);
   // the things that stand up, drawn from the far side of the picture to the near one so each hides what lies behind it
   const items = [];
-  for (const b of d.bldg) { if (!inView(b.pts, 600)) continue; const bb = bounds(b.pts); items.push({ y: bb[3], run: () => drawBuilding(b) }); }
+  const set = houses(d.bldg); window.__thin = set.thin;
+  for (const b of set.list) { if (!inView(b.pts, 600)) continue; const bb = bounds(b.pts); items.push({ y: bb[3], run: () => drawBuilding(b) }); }
   // street trees at even steps along the bigger streets (kept off the carriageway), and trees through the parks
   for (const r of d.roads) {
     if (r.cls < 3 || r.cls > 5 || !inView(r.pts, 80)) continue;
@@ -160,12 +202,13 @@ async function main() {
     const bb = bounds(a.pts), n = Math.min(160, Math.round(area(a.pts) / (a.kind === 2 ? 700 : 2600)));
     for (let i = 0; i < n; i++) { const x = bb[0] + rnd() * (bb[2] - bb[0]), y = bb[1] + rnd() * (bb[3] - bb[1]); let c = false; for (let p = 0, j = a.pts.length - 1; p < a.pts.length; j = p++) if ((a.pts[p][1] > y) !== (a.pts[j][1] > y) && x < ((a.pts[j][0] - a.pts[p][0]) * (y - a.pts[p][1])) / (a.pts[j][1] - a.pts[p][1]) + a.pts[p][0]) c = !c; if (c) { const k = rnd(); items.push({ y, run: () => tree(x, y, 8 + k * 7, k) }); } }
   }
+  if (set.thin) openLand(d, items);
   items.sort((a, b) => a.y - b.y);
   for (const it of items) it.run();
   // the finish: a very light softening and a touch more warmth, so the whole reads as one painted picture
   const out = document.createElement('canvas'); out.width = CW; out.height = CH; const o = out.getContext('2d');
   o.filter = 'blur(0.55px) saturate(1.1) contrast(1.02) brightness(1.02)'; o.drawImage(cv, 0, 0);
-  window.__out = out; window.__done = { w: CW, h: CH, x0: X0, y0: Y0 };
+  window.__out = out; window.__done = { w: CW, h: CH, x0: X0, y0: Y0, thin: window.__thin };
 }
 window.strip = (i, hh) => { const y = i * hh, h = Math.min(hh, CH - y); if (h <= 0) return null; const s = document.createElement('canvas'); s.width = CW; s.height = h; s.getContext('2d').drawImage(window.__out, 0, y, CW, h, 0, 0, CW, h); return s.toDataURL('image/png'); };
 main().catch((e) => { window.__err = String(e && e.stack || e); });

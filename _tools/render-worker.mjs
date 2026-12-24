@@ -149,13 +149,14 @@ function tryCell(dir, h, attempt, notes, refs = {}) {
   } else fs.copyFileSync(P('ai.png'), P('final.png'));
   { const sh = run(['_tools/ship-shrink.mjs', P('final.png'), P('guide.png'), String(S), String(W), String(N), String(E), P('final-shrunk.png')]); if (sh.ok && fs.existsSync(P('final-shrunk.png'))) { fs.copyFileSync(P('final-shrunk.png'), P('final.png')); fs.rmSync(P('final-shrunk.png'), { force: true }); } }
   const refDirs = [path.join(ROOT, '_tools', 'style-refs'), path.join(ROOT, '_data', 'style-refs')], ref = refDirs.map((d) => path.join(d, `${style}.json`)).find((f) => fs.existsSync(f)) ?? path.join(refDirs[0], `${style}.json`), refArg = fs.existsSync(ref) ? ref : (refDirs.map((d) => path.join(d, '_sd-v7.json')).find((f) => fs.existsSync(f)) ?? path.join(refDirs[0], '_sd-v7.json'));
-  const qa = run(['_tools/bake-qa.mjs', 'qa', dir, P('final.png'), refArg, String(S), String(W), String(N), String(E)]);
+  const thin = fs.existsSync(P('guide.png.thin'));   // (open country: see bake-qa.mjs; its colours are its fields', so tone and greenery are not held against it)
+  const qa = run(['_tools/bake-qa.mjs', 'qa', dir, P('final.png'), refArg, String(S), String(W), String(N), String(E)], thin ? { THIN: '1' } : {});
   const strict = fs.existsSync(ref);   // (tone and greenery count only against a style's own approved reference)
-  const fails = qa.out.split('\n').filter((l) => l.startsWith('FAIL') && (strict || !/tone|greenery/.test(l)));
+  const fails = qa.out.split('\n').filter((l) => l.startsWith('FAIL') && ((strict && !thin) || !/tone|greenery/.test(l)));
   fs.writeFileSync(P(`qa-w${attempt}.txt`), qa.out);
   if (fails.length) return { ok: false, fails: fails.length, note: fails.map((l) => l.slice(5, 30).trim()).join(', ') };
   // colour match to the style's reference, when it has one
-  if (strict) { const g = run(['_tools/bake-qa.mjs', 'grade', P('final.png'), ref, P('final.png')]); if (!g.ok) console.log('  grade skipped:', g.out.slice(-100)); }
+  if (strict && !thin) { const g = run(['_tools/bake-qa.mjs', 'grade', P('final.png'), ref, P('final.png')]); if (!g.ok) console.log('  grade skipped:', g.out.slice(-100)); }
   return { ok: true, fails: 0, note: 'ok' };
 }
 

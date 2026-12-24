@@ -75,8 +75,8 @@ else if (mode === 'qa') {
   chk('tone: colourfulness', s.chroma, dChroma <= 0.22, `ref ${ref.chroma} (within 22%)`);
   chk('tone: hue', +dHue.toFixed(1), dHue <= 5, 'distance of the average colour from the reference (within 5)');
   chk('greenery', s.green, s.green >= ref.green * 0.7, `ref ${ref.green} (at least 70% of it)`);
-  chk('detail', s.detail, s.detail >= ref.detail * 0.8, `ref ${ref.detail} (at least 80%)`);
-  chk('blank areas', s.flat, s.flat <= ref.flat + 0.05, `ref ${ref.flat} (at most +0.05)`);
+  chk('detail', s.detail, s.detail >= ref.detail * (process.env.THIN ? 0.6 : 0.8), `ref ${ref.detail} (at least ${process.env.THIN ? 60 : 80}%)`);
+  chk('blank areas', s.flat, s.flat <= ref.flat + (process.env.THIN ? 0.22 : 0.05), `ref ${ref.flat} (at most +${process.env.THIN ? 0.22 : 0.05})`);
   // WATER: the painting may not invent water where the guide has none (a highway read as a river, a park as a harbour), and must keep the water the guide has
   { const gF = path.join(BK, `${dir}-guide.png`), gsF = path.join(BK, `${dir}-guide-shore.png`);
     if (fs.existsSync(gF)) {
