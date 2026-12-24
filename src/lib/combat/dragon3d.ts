@@ -405,13 +405,13 @@ function draw3dNew(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, W: number, 
   return true;
 }
 
-const waiting = new WeakMap<Enemy, number>();
+/** Can the dragon be shown yet? (Also yes if his model cannot be had at all: the painted one stands in for him.) */
+export const skyDragonReady = (): boolean => !useNew() || DM().dragon3Ready() || (use17() && V17.dragon3Failed());
 /** The sky dragon: the 3D model when it is ready, the painted dragon otherwise. */
 export function drawSkyDragon(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, art: CombatAssets, W: number, H: number, time: number): boolean {
   if (useNew()) {
     if (draw3dNew(ctx, e, g, W, H, time)) return true;
-    // while the model is still coming down the sky is left empty (the old painted dragon used to drop in first); it stands in only if the model has not arrived after a quarter of a minute
-    if (!DM().dragon3Ready() && performance.now() - (waiting.get(e) ?? (waiting.set(e, performance.now()), performance.now())) < 15000) return true;
+    // (the fight holds him back until the model is here, so the painted dragon stands in only when the model could not be had)
     return drawDragon(ctx, e, g, art, W, H, time);
   }
   if (draw3d(ctx, e, g, W, H, time)) return true;

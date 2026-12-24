@@ -187,6 +187,8 @@ export class Game {
   killedBy: Record<string, number> = {};
   escaped = 0;
   banner = '';
+  /** Set by the screen while the dragon's model is still on its way: he does not come (nor does his health bar) until he can be seen. */
+  skyHidden = false;
   bannerT = 0;
   shake = 0;
   hitFlash = 0;
@@ -265,6 +267,7 @@ export class Game {
     this.finalBoss = o.plan.boss;
     this.dragonSky = o.dragonSky ?? null;
     if (o.plan.dragonSky && o.plan.boss !== 'dragon' && this.random() < 0.05) this.finalBoss = 'dragon';
+    if (this.finalBoss === 'dragon') this.pause = 2.4;   // (long enough to hear it coming)
   }
 
   /** A weapon as it is carried: an Enchanted one has the enchantment its owner chose. */
@@ -743,8 +746,9 @@ export class Game {
     // who comes next: the foes are let in one at a time at intervals (never more than three standing at once); after the last of them has fallen, the boss, if the place has one
     if (this.toSpawn.length === 0 && this.order[0].length === 0 && this.alive.length === 0 && !this.enemies.some((e) => e.state === 'leaving')) {
       if (this.finalBoss && !this.bossDone) {
+        if (this.finalBoss === 'dragon') { this.banner = 'Strange sounds from the sky...'; this.bannerT = 0.5; }
         this.pause -= dt;
-        if (this.pause <= 0) { this.bossDone = true; this.toSpawn = [{ type: enemyById(this.finalBoss), boss: true }]; this.banner = this.finalBoss === 'dragon' ? 'A DRAGON!' : 'BOSS'; this.bannerT = 2.6; this.pause = 1.4; this.spawnGap = 0; }
+        if (this.pause <= 0 && !(this.finalBoss === 'dragon' && this.skyHidden)) { this.bossDone = true; this.toSpawn = [{ type: enemyById(this.finalBoss), boss: true }]; this.banner = this.finalBoss === 'dragon' ? 'A DRAGON!' : 'BOSS'; this.bannerT = 2.6; this.pause = 1.4; this.spawnGap = 0; }
       } else if (this.enemies.every((e) => e.state === 'dying' ? e.t > (e.type.id === 'dragon' ? 3.4 : 0.9) : true)) {
         this.outcome = 'won';
       }

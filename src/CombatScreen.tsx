@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import { analyzeSpawns } from './lib/combat/analyze';
 import { loadCombatAssets, type CombatAssets } from './lib/combat/art';
 import { CLASS_NAME, ENEMIES, BOSSES, ITEM_CLASSES, isSpell, weaponAt, weaponName, type Arsenal, type Enchant, type ItemCls, type RaidPlan } from './lib/combat/data';
-import { drawSkyDragon as drawDragon, preloadDragon3d } from './lib/combat/dragon3d';
+import { drawSkyDragon as drawDragon, preloadDragon3d, skyDragonReady } from './lib/combat/dragon3d';
 import { ShoutIcon } from './Shop';
 import ItemIcon from './ItemIcon';
 import { SpellIcon } from './Shop';
@@ -145,7 +145,7 @@ export default function CombatScreen({ enchants, held = '', title, imageUrl, pla
   // the loop
   useEffect(() => {
     if (phase !== 'fighting') return;
-    let raf = 0; let last = performance.now(); let frame = 0;
+    let raf = 0; let last = performance.now(); let frame = 0; const since = last;
     const loop = (now: number) => {
       const dt = Math.min(0.05, (now - last) / 1000); last = now;
       const g = game.current; const c = canvas.current; const img = bg.current;
@@ -157,6 +157,7 @@ export default function CombatScreen({ enchants, held = '', title, imageUrl, pla
           L.u0 = Math.min(0.5, g.view.u0 + m); L.u1 = Math.max(0.5, g.view.u1 - m); L.v0 = Math.min(0.5, g.view.v0 + m + 0.02); L.v1 = Math.max(0.5, v1 - m);
           const a = padAim.current, u = Math.max(L.u0, Math.min(L.u1, a.u)), v = Math.max(L.v0, Math.min(L.v1, a.v));
           if (u !== a.u || v !== a.v) { a.u = u; a.v = v; zoomAt.current = { u, v }; g.setAim(u, v); g.move(u, v); } }
+        g.skyHidden = !skyDragonReady() && now - since < 30_000;   // (half a minute at the most: then he comes as he is)
         g.update(dt);
         if (shownHp.current < 0) { shownHp.current = g.health; lastHp.current = g.health; }
         { const d = g.health - lastHp.current; lastHp.current = g.health; if (d < 0) shownHp.current = Math.max(0, shownHp.current + d); shownHp.current = Math.min(g.health, shownHp.current + g.maxHealth * 0.5 * dt); }
