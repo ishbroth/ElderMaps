@@ -38,16 +38,17 @@ const neighParts = [], neighText = [];
 let others = 0;
 for (const [f, side, kin] of neigh) {
   if (!fs.existsSync(f)) continue;
-  // (of another people's district only the band along the shared border is shown: enough to carry the ground across, too little to be copied as a layout)
+  // (only the band along the shared border is shown, whoever they are: enough to carry the ground and materials across, too little to be copied as a layout.
+  // A whole picture of the district next door was painted again in place of this one's own streets.)
   let src = sharp(f).flatten({ background: '#e4e4e4' });
-  if (kin === 'other') {
+  {
     const m = await sharp(f).metadata(), bw = Math.round(m.width * 0.16), bh = Math.round(m.height * 0.16);
     src = src.extract(side === 'south' ? { left: 0, top: 0, width: m.width, height: bh } : side === 'north' ? { left: 0, top: m.height - bh, width: m.width, height: bh } : side === 'east' ? { left: 0, top: 0, width: bw, height: m.height } : { left: m.width - bw, top: 0, width: bw, height: m.height });
   }
   const b = await src.resize(1024, 1024, { fit: 'inside' }).png().toBuffer();
   neighParts.push({ inlineData: { mimeType: 'image/png', data: b.toString('base64') } });
   if (kin === 'other') others++;
-  neighText.push(`a finished painting of the neighbourhood that lies to the ${side.toUpperCase()} of this one (it touches this picture's ${side} edge)${kin === 'other' ? ', the district of ANOTHER PEOPLE (only the narrow band of it along the border is shown)' : ''}`);
+  neighText.push(`a narrow band, along the border, of the finished painting of the neighbourhood that lies to the ${side.toUpperCase()} of this one (it touches this picture's ${side} edge)${kin === 'other' ? ', the district of ANOTHER PEOPLE' : ''}`);
 }
 const joinText = neighText.length ? ` After the style pictures come ${neighText.length} more: ${neighText.join('; ')}. Match them EXACTLY at the shared border: the same colour grade and brightness, the same light, the same cobblestone, roof and wall materials and the same size of buildings and trees, so the two pictures laid side by side look like ONE continuous town; do not copy their roads or buildings, only their look. The plain light-grey areas in those pictures are empty (not ground and not water): ignore them, and paint water ONLY where the guide of THIS picture shows water.` : '';
 // THE CITY CHANGES DISTRICT: the land and everything laid on it runs on unchanged; only the buildings change to this district's own people
@@ -62,7 +63,17 @@ const noWater = ' NO INVENTED WATER BODIES: do not add a harbour, bay, lake, wha
 const noShips = ' There is NO harbour, dock, pier, boat or ship anywhere in this picture: all of it is city.';
 // EXTRA_REF: an earlier painting of (part of) the same place, to keep its tone and motif (colour grade, materials, building shapes, roof detail)
 const extraFiles = (process.env.EXTRA_REF ?? '').split(',').filter((f) => f && f !== example && fs.existsSync(f)).slice(0, 2);
-const extraRef = await Promise.all([...(example ? [example] : []), ...extraFiles].map(async (f) => ({ inlineData: { mimeType: 'image/png', data: (await sharp(f).flatten({ background: '#e4e4e4' }).resize(1536, 1536, { fit: 'inside' }).png().toBuffer()).toString('base64') } })));
+const shownAs = async (f) => {
+  let src = sharp(f).flatten({ background: '#e4e4e4' });
+  // a picture of this same city is shown with its squares shuffled: all of its look, at the same size of building, and no street plan left to copy
+  if ((process.env.CLOSEUP ?? '').split(',').includes(f)) {
+    const whole = await src.resize(1536, 1536, { fit: 'fill' }).png().toBuffer(), order = [9, 3, 14, 4, 12, 0, 7, 10, 2, 13, 5, 15, 6, 11, 1, 8];
+    const squares = await Promise.all(order.map(async (from, to) => ({ input: await sharp(whole).extract({ left: (from % 4) * 384, top: Math.floor(from / 4) * 384, width: 384, height: 384 }).png().toBuffer(), left: (to % 4) * 384, top: Math.floor(to / 4) * 384 })));
+    src = sharp(await sharp(whole).composite(squares).png().toBuffer());
+  }
+  return { inlineData: { mimeType: 'image/png', data: (await src.resize(1536, 1536, { fit: 'inside' }).png().toBuffer()).toString('base64') } };
+};
+const extraRef = await Promise.all([...(example ? [example] : []), ...extraFiles].map(shownAs));
 // (with two: the first is an earlier painting of THIS city, the second a finished painting of the same style in another city)
 const exampleText = !example ? '' : ' THE STYLE EXAMPLE (the second picture) is a finished painting of another town of this same people: copy its kinds of buildings, materials, roofs, colours and manner of painting. Do NOT copy its layout, its streets, its blocks or how crowded it is: the layout, and the place and size of every building, come from the guide ALONE, and where the guide has open or empty land it stays open.'
   + (!extraFiles.length ? '' : process.env.EXTRA_OTHER ? ' The picture after it is this same city, in the district of ANOTHER PEOPLE: take from it only the ground, paving, water, light and colour grade, never its buildings or layout.' : ' The picture after it is an earlier painting of this same city: keep its tone, ground and light, and do not copy its layout.')
@@ -82,7 +93,9 @@ const creepText = creep.length ? ` NEIGHBOURS CREEPING IN (the one exception to 
     return ` ${mine ? "This city's own people: about 5 to 10 percent" : `Another neighbouring people: about ${share} percent`} of the buildings, and no more, near the ${edge} of the picture, in THEIR architecture: ${looks(c.s)} Set them mostly in a few small loose groups along that edge and in a corner, plus ${REACH[Math.floor(Math.random() * REACH.length)]}.`;
   }).join('') +
   ` All round them are this district's buildings. They thin out toward the middle; none stands in the far half of the picture. They keep the same footprints, sizes and places as the guide shows, and the ground, streets, light and colour grade stay the same. Only BUILDINGS creep in, and they REPLACE buildings the guide already shows: add none, draw none larger than its footprint there, and empty ground and fields stay empty. The layout is ONLY that of the guide. Draw no street or building that the guide does not have, and no river, canal, lake or pond of any kind that it does not have: never turn a road, highway, rail line, lot, park, open ground or corner into water.` : '';
-const parts = [{ text: prompt + thinText + extraText + joinText + waterText + (process.env.NOSHIPS ? noShips : noWater + SHIP_SCALE) + ' ' + DETAIL + ' ' + (process.env.NOSHIPS ? '' : PIERS_SHIPS + SHIP_SCALE) + roofText + marketText + districtText + creepText }, { inlineData: { mimeType: 'image/png', data: guide.toString('base64') } }, ...refs.map((d) => ({ inlineData: { mimeType: 'image/png', data: d } })), ...extraRef, ...neighParts];
+// (a very dense cell was sometimes handed back almost as the guide, only a few buildings painted)
+const wholeText = ' REPAINT ALL OF IT: every building, roof, road and tree from corner to corner is painted in the new style, the densest blocks of small houses as fully as the rest. No part of your picture may still look like the flat plain guide with its bright red-tiled and pale grey box houses.';
+const parts = [{ text: prompt + thinText + extraText + joinText + waterText + (process.env.NOSHIPS ? noShips : noWater + SHIP_SCALE) + ' ' + DETAIL + ' ' + (process.env.NOSHIPS ? '' : PIERS_SHIPS + SHIP_SCALE) + roofText + marketText + districtText + creepText + wholeText }, { inlineData: { mimeType: 'image/png', data: guide.toString('base64') } }, ...refs.map((d) => ({ inlineData: { mimeType: 'image/png', data: d } })), ...extraRef, ...neighParts];
 const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${KEY}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ contents: [{ parts }], generationConfig: { responseModalities: ['IMAGE'], imageConfig: { aspectRatio: aspectOut, imageSize: size } } }) });
 const j = await r.json(), img = j.candidates?.[0]?.content?.parts?.find((p) => p.inlineData);
 if (!img) { console.log('no image', JSON.stringify(j).slice(0, 300)); process.exit(1); }

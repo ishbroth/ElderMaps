@@ -24,11 +24,14 @@ function fromLab(L, a, b2) {
   return [gam(3.2404542 * x - 1.5371385 * y - 0.4985314 * z), gam(-0.969266 * x + 1.8760108 * y + 0.041556 * z), gam(0.0556434 * x - 0.2040259 * y + 1.0572252 * z)];
 }
 // ---- the measured look of a picture (its land: the pixels that are painted, not see-through) ----
-async function statsOf(file) {
+// (guideFile: ground that is bare in the map guide itself, a canyon, an airfield, a field, is rightly bare in the painting: it is not counted as blank)
+async function statsOf(file, guideFile) {
   const { data, info } = await sharp(file).ensureAlpha().resize({ width: 1600 }).raw().toBuffer({ resolveWithObject: true });
   const W = info.width, H = info.height, n = W * H, lab = new Float32Array(n * 3);
   let cnt = 0, sL = 0, sa = 0, sb = 0, sC = 0, green = 0, sLL = 0, saa = 0, sbb = 0;
   const land = new Uint8Array(n);
+  const bare = guideFile && fs.existsSync(guideFile) ? await sharp(guideFile).resize(W, H, { fit: 'fill' }).greyscale().raw().toBuffer() : null;
+  const bareBlock = (bx, by) => { let s = 0, ss = 0; for (let y = by; y < by + 12; y++) for (let x = bx; x < bx + 12; x++) { const v = bare[y * W + x] / 2.55; s += v; ss += v * v; } return ss / 144 - (s / 144) ** 2 < 8; };
   for (let i = 0; i < n; i++) {
     const o = i * 4; if (data[o + 3] < 230) continue;
     land[i] = 1; toLab(data[o], data[o + 1], data[o + 2], lab, i * 3);
@@ -46,7 +49,7 @@ async function statsOf(file) {
     // (a flat block of WATER is a river or a pool, not a blank roof: it is not counted)
     let bl = 0, rr = 0; for (let y = by; y < by + BS; y += 3) for (let x = bx; x < bx + BS; x += 3) { const o = (y * W + x) * 4; bl += data[o + 2]; rr += data[o]; }
     if (bl > rr + 9 * 16) continue;
-    blocks++; const v = ss / (BS * BS) - (s / (BS * BS)) ** 2; if (v < 6) flat++;
+    blocks++; const v = ss / (BS * BS) - (s / (BS * BS)) ** 2; if (v < 6 && !(bare && bareBlock(bx, by))) flat++;
   }
   return { landShare: +(cnt / n).toFixed(3), L: +mL.toFixed(2), Lsd: +Math.sqrt(sLL / cnt - mL * mL).toFixed(2), a: +ma.toFixed(2), asd: +Math.sqrt(saa / cnt - ma * ma).toFixed(2), b: +mb.toFixed(2), bsd: +Math.sqrt(sbb / cnt - mb * mb).toFixed(2), chroma: +(sC / cnt).toFixed(2), green: +(green / cnt).toFixed(3), detail: +(lap / Math.max(1, lc)).toFixed(2), flat: +(flat / Math.max(1, blocks)).toFixed(3) };
 }
@@ -68,7 +71,7 @@ else if (mode === 'grade') {
   console.log('graded', inF, '->', outF, 'strength', k, 'from', JSON.stringify({ L: cur.L, a: cur.a, b: cur.b, chroma: cur.chroma }), 'toward', JSON.stringify({ L: ref.L, a: ref.a, b: ref.b, chroma: ref.chroma }));
 }
 else if (mode === 'qa') {
-  const [, , , dir, fin, refF, S, W, N, E] = process.argv; const ref = JSON.parse(fs.readFileSync(refF, 'utf8')), s = await statsOf(fin);
+  const [, , , dir, fin, refF, S, W, N, E] = process.argv; const ref = JSON.parse(fs.readFileSync(refF, 'utf8')), s = await statsOf(fin, path.join(BK, `${dir}-guide.png`));
   const res = []; const chk = (name, val, ok, note) => res.push({ name, val, ok, note });
   const dL = Math.abs(s.L - ref.L), dChroma = Math.abs(s.chroma - ref.chroma) / Math.max(1, ref.chroma), dHue = Math.hypot(s.a - ref.a, s.b - ref.b);
   chk('tone: lightness', s.L, dL <= 6, `ref ${ref.L} (within 6)`);

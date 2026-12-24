@@ -94,6 +94,9 @@ async function referencesFor(job, h, dir, style) {
     if (near) { refs.push(near); if ((painted[0].x.style ?? 'imperial') !== style) env.EXTRA_OTHER = '1'; }   // (the city goes on, another people's district)
     const ex = EXEMPLAR[style]; if (ex && ex !== dir) { const f = await refPicture(ex); if (f) { refs.push(f); env.EXAMPLE ??= f; } }   // (EXAMPLE: the finished town of this people the painter copies the style from, instead of the pictures of rooms)
     if (refs.length) env.EXTRA_REF = refs.slice(0, 2).join(',');
+    // any picture of this same city is shown only as a close-up of part of it, so that its streets cannot be painted again here
+    const local = [env.EXAMPLE, ...refs].filter((f) => f && path.basename(f).includes(job.metro));
+    if (local.length) env.CLOSEUP = [...new Set(local)].join(',');
   } catch (e) { console.log('  references skipped', String(e.message ?? e).slice(0, 80)); }
   return env;
 }
@@ -137,6 +140,9 @@ function tryCell(dir, h, attempt, notes, refs = {}) {
   }
   const ai = run(['_tools/atlas-ai-whole.mjs', aiGuide, P('ai.png'), style, '4K'], { BG: '#86bfcb', NOTE: notes[dir] ?? '', ...refs, ...(shore ? {} : { NOSHIPS: '1' }) });
   if (!ai.ok || !fs.existsSync(P('ai.png'))) return { ok: false, fails: 99, note: 'painting failed' };
+  // the streets must be where the guide has them (see layout-check.mjs); a picture that fails is painted again
+  const lay = run(['_tools/layout-check.mjs', aiGuide, P('ai.png')]); console.log(' ', lay.out.split('\n').slice(-1)[0]);
+  if (!lay.ok) return { ok: false, fails: 50, note: 'streets do not match the map' };
   if (shore) {
     if (fs.existsSync(P('guide.png.coast.json'))) fs.copyFileSync(P('guide.png.coast.json'), P('ai.png.coast.json'));
     if (!run(['_tools/atlas-shore.mjs', P('ai.png'), String(S), String(W), String(N), String(E), '18', seeds, '0', P('final.png')], { ...sEnv, SEA_COLOUR: '1' }).ok) return { ok: false, fails: 99, note: 'final cut failed' };
