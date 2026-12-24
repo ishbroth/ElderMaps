@@ -375,14 +375,17 @@ function draw3dNew(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, W: number, 
   for (const f of ['pitch', 'roll', 'flap', 'tail', 'neck', 'thrust', 'headYaw', 'scale', 'legs'] as const) cur[f] += (w2[f] - cur[f]) * Math.min(1, dt * (f === 'flap' ? 14 : want.rate));
   cur.straight += (w2.straight - cur.straight) * Math.min(1, dt * 2.5);
   cur.jaw += (w2.jaw - cur.jaw) * Math.min(1, dt * 18);
-  { const c = cur as { rear?: number }, want2 = hover && s.atk !== 'tail' ? (s.atk === 'bite' ? 0.75 : 1) : 0; c.rear = (c.rear ?? 0) + (want2 - (c.rear ?? 0)) * Math.min(1, dt * 3.5); }   // (hovering in attack position he rears up; only the twelfth model reads this)
+  { const c = cur as { rear?: number }, want2 = hover && s.atk !== 'tail' ? (s.atk === 'bite' ? 0.75 : 1) : 0; c.rear = (c.rear ?? 0) + (want2 - (c.rear ?? 0)) * Math.min(1, dt * 3.5); }
+  const near = cur as { br?: number }; near.br = (near.br ?? 0) + ((hover && s.atk === 'breath' && use17() ? 1 : 0) - (near.br ?? 0)) * Math.min(1, dt * 4);   // (breathing on you from close by, the twelfth dragon draws back: smaller and lower, so his head stays in view)
+  const br = near.br;   // (hovering in attack position he rears up; only the twelfth model reads this)
   if (import.meta.env.DEV) { const f = (window as unknown as { __d3dForce?: Partial<Pose3> }).__d3dForce; if (f) Object.assign(cur, f); }
   DM().poseDragon3(cur, time);
   const cv = DM().renderDragon3(); if (!cv) return false;
-  const hgt = g.heightOf(e) * H, D = hgt * (s.mode === 'hover' || s.mode === 'swoop' ? 2.0 : 2.1) * (8.2 / 4.6), x = e.u * W, base = (e.v - e.lift) * H;
+  const hgt = g.heightOf(e) * H, D = hgt * (s.mode === 'hover' || s.mode === 'swoop' ? 2.0 : 2.1) * (8.2 / 4.6) * (1 - 0.18 * br), x = e.u * W, base = (e.v - e.lift) * H;
   const [mu, mv] = DM().mouthDragon3();
   let cy = base - hgt * 0.5;
   if (s.mode === 'hover' || s.mode === 'swoop') { const rawMouth = cy + (mv - 0.5) * D + 0.05 * D, lowest = H * 0.7; if (rawMouth > lowest) cy -= rawMouth - lowest; }
+  if (br > 0.01) { const mouthAt = cy + (mv - 0.5) * D, wanted = H * 0.3; if (mouthAt < wanted) cy += (wanted - mouthAt) * br; }
   ctx.save();
   if (e.hurt > 0 && Math.floor(e.hurt * 40) % 2 === 0) ctx.globalAlpha = 0.65;
   ctx.drawImage(cv, x - D / 2, cy - D / 2, D, D);
@@ -396,9 +399,15 @@ function draw3dNew(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, W: number, 
   return true;
 }
 
+const waiting = new WeakMap<Enemy, number>();
 /** The sky dragon: the 3D model when it is ready, the painted dragon otherwise. */
 export function drawSkyDragon(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, art: CombatAssets, W: number, H: number, time: number): boolean {
-  if (useNew()) { if (draw3dNew(ctx, e, g, W, H, time)) return true; return drawDragon(ctx, e, g, art, W, H, time); }
+  if (useNew()) {
+    if (draw3dNew(ctx, e, g, W, H, time)) return true;
+    // while the model is still coming down the sky is left empty (the old painted dragon used to drop in first); it stands in only if the model has not arrived after a quarter of a minute
+    if (!DM().dragon3Ready() && performance.now() - (waiting.get(e) ?? (waiting.set(e, performance.now()), performance.now())) < 15000) return true;
+    return drawDragon(ctx, e, g, art, W, H, time);
+  }
   if (draw3d(ctx, e, g, W, H, time)) return true;
   return drawDragon(ctx, e, g, art, W, H, time);
 }

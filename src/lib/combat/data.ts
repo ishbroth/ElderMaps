@@ -106,9 +106,11 @@ const TABLE: Record<ItemCls, Weapon[]> = {
   fire: [W('fire', 1, 'Firebolt', 26, 1, 0.5, false, 'fire'), W('fire', 2, 'Fireball', 38, 1, 0.5, false, 'fire'), W('fire', 3, 'Inferno', 58, 1, 0.5, false, 'fire'), W('fire', 4, 'Sun\'s Wrath', 84, 1, 0.5, false, 'fire')],
   drain: [W('drain', 1, 'Life Drain', 12, 0, 0.1, false, 'drain'), W('drain', 2, 'Soul Siphon', 18, 0, 0.1, false, 'drain'), W('drain', 3, 'Vampiric Grasp', 26, 0, 0.1, false, 'drain'), W('drain', 4, 'Heart Tide', 38, 0, 0.1, false, 'drain')],
 };
-// the Enchanted fifth tier: the same weapon as the top one (no stronger), named for its enchantment once one is chosen
-for (const [cls, name] of [['onehand', 'Enchanted Ebony Mace'], ['twohand', 'Enchanted Ebony Warhammer'], ['bow', 'Enchanted Ebony Bow']] as [ItemCls, string][]) TABLE[cls].push({ ...TABLE[cls][3], tier: 5, name, enchanted: true });
+// the Enchanted fifth tier: the same weapon as the top one (no stronger), named for its enchantment once one is chosen (see weaponName)
+for (const [cls, name] of [['onehand', 'Ebony Mace'], ['twohand', 'Ebony Warhammer'], ['bow', 'Ebony Bow']] as [ItemCls, string][]) TABLE[cls].push({ ...TABLE[cls][3], tier: 5, name, enchanted: true });
 export const weaponAt = (cls: ItemCls, tier: number): Weapon => TABLE[cls][Math.max(1, Math.min(TABLE[cls].length, Math.round(tier))) - 1];
+/** A weapon's name as it is shown: an Enchanted one carries its enchantment, "Ebony Mace [Shock]". */
+export const weaponName = (w: Weapon, ench: Enchant | null | undefined = w.enchant): string => (w.enchanted && ench ? `${w.name} [${ench[0].toUpperCase()}${ench.slice(1)}]` : w.name);
 /** What each class is called on the wheel. */
 export const CLASS_NAME: Record<ItemCls, string> = { onehand: 'ONE-HANDED', twohand: 'TWO-HANDED', bow: 'BOW', shock: 'SHOCK', frost: 'FROST', fire: 'FIRE', drain: 'LIFE DRAIN' };
 

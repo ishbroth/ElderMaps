@@ -35,14 +35,16 @@ export function pickPair(arsenal: Arsenal, pair: boolean, held: { left: HandItem
 }
 
 /** The hands a fight begins with: the equipped one-handed weapon in the right, and (with Dual Agony) the LOWEST school of magic in the left (fire, then frost, then shock, then life drain when their levels are the same), or a second one-handed weapon when no magic is known. */
-const valid = (it: HandItem | null | undefined, arsenal: Arsenal): boolean => !!it && (it.cls === 'onehand' ? it.tier >= 1 && it.tier <= (arsenal.onehand || 1) : SPELL_ORDER.includes(it.cls) && it.tier >= 1 && it.tier <= arsenal[it.cls]);
+const valid = (it: HandItem | null | undefined, arsenal: Arsenal): boolean => !!it && (it.cls === 'onehand' || (SPELL_ORDER.includes(it.cls) && arsenal[it.cls] > 0));
 /** What the hands held the last time the wheel chose them, if all of it is still so; else null. */
 export function savedHands(arsenal: Arsenal, dual: boolean): { left: HandItem | null; right: HandItem | null } | null {
   const h = getLoadout().hands;
   if (!h) return null;
   if (h.right && !valid(h.right, arsenal)) return null;
   if (h.left && (!dual || !valid(h.left, arsenal))) return null;
-  return { left: h.left ?? null, right: h.right ?? null };
+  // (the hands keep WHAT was chosen; which weapon or level of a spell that is, is always the one equipped now, so a change made in the inventory is carried into the next fight)
+  const now = (it: HandItem | null | undefined): HandItem | null => (it ? { cls: it.cls, tier: it.cls === 'onehand' ? arsenal.onehand || 1 : arsenal[it.cls] } : null);
+  return { left: now(h.left), right: now(h.right) };
 }
 export function saveHands(h: { left: HandItem | null; right: HandItem | null }): void { const l = getLoadout(); l.hands = h; setLoadout(l); }
 /** The hands for a fight: the ones last chosen on the wheel, else the defaults. */

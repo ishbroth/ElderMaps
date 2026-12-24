@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { analyzeSpawns } from './lib/combat/analyze';
 import { loadCombatAssets, type CombatAssets } from './lib/combat/art';
-import { CLASS_NAME, ENEMIES, BOSSES, ITEM_CLASSES, isSpell, weaponAt, type Arsenal, type Enchant, type ItemCls, type RaidPlan } from './lib/combat/data';
+import { CLASS_NAME, ENEMIES, BOSSES, ITEM_CLASSES, isSpell, weaponAt, weaponName, type Arsenal, type Enchant, type ItemCls, type RaidPlan } from './lib/combat/data';
 import { drawSkyDragon as drawDragon, preloadDragon3d } from './lib/combat/dragon3d';
 import { ShoutIcon } from './Shop';
 import ItemIcon from './ItemIcon';
@@ -115,12 +115,12 @@ export default function CombatScreen({ enchants, held = '', title, imageUrl, pla
       const seen = analyzeSpawns(img, { ...spawns, ...DEFAULT_SPAWNS, ...spawns });
       // the tags made with the picture say where the ground and the doorways are and how big a person looks; the pixels still say where the sky is (for a dragon)
       const looked = tags && tags.points.length >= 4 ? { ...(seen ?? { ...DEFAULT_SPAWNS, ...spawns, high: [], edges: [] }), horizon: tags.horizon, points: tags.points, edges: tags.edges, high: tags.high, person: tags.person } : seen;
-      // a big city with sky in its picture is a dragon at once, in the sky (and the plan's ground enemies are the fallback when there is no sky)
-      const skyPlan = plan.dragonSky && looked?.sky && looked.sky.fraction >= 0.12;
+      // a big city is a dragon at once, in the sky: also over a view from the air that shows little or no sky (it then flies over the picture itself)
+      const skyPlan = !!plan.dragonSky;
       const usedPlan: RaidPlan = skyPlan ? { worth: plan.worth, enemies: [], boss: 'dragon', waves: [], total: 1, dragonSky: true } : plan;
-      if (skyPlan) preloadDragon3d();
+      if (usedPlan.boss === 'dragon') preloadDragon3d();
       horizonV.current = looked?.sky?.v ?? looked?.horizon ?? 0.4;
-      const g = new Game({ plan: usedPlan, dragonSky: skyPlan && looked?.sky ? { v: looked.sky.v } : undefined, spawns: looked ?? { ...DEFAULT_SPAWNS, ...spawns }, arsenal, enchants, hands: ['onehand'], level, homeDragon: homeCity, potions, shouts, ratio: (e: Enemy) => { const f = assets.current.enemies[e.type.id]?.frames[0]; return f ? f.naturalWidth / f.naturalHeight : 0.45; } });
+      const g = new Game({ plan: usedPlan, dragonSky: skyPlan ? { v: looked?.sky && looked.sky.fraction >= 0.12 ? looked.sky.v : 0.6 } : undefined, spawns: looked ?? { ...DEFAULT_SPAWNS, ...spawns }, arsenal, enchants, hands: ['onehand'], level, homeDragon: homeCity, potions, shouts, ratio: (e: Enemy) => { const f = assets.current.enemies[e.type.id]?.frames[0]; return f ? f.naturalWidth / f.naturalHeight : 0.45; } });
       g.onBuzz = (kind) => buzz(kind); // (the sounds come by name, from onSfx, so a blow sounds like what struck)
       g.onSfx = (name) => sfx(name as Parameters<typeof sfx>[0]);
       { const d = startHands(arsenal, dual, pair); g.arm({ left: d.left, right: d.right }); }
@@ -238,7 +238,7 @@ export default function CombatScreen({ enchants, held = '', title, imageUrl, pla
   const armBoth = (cls: ItemCls) => { if (!g) return; g.arm({ both: { cls, tier: arsenal[cls] as number } }); setHands(g.slots.map((x) => x.weapon.cls)); closeWheel(); };
   const itemOf = (it: HandItem | null) => (it ? weaponAt(it.cls, Math.max(1, it.tier) as 1 | 2 | 3 | 4) : null);
   const thumbOf = (it: HandItem): string | null => { const w = itemOf(it); return w ? `${import.meta.env.BASE_URL}combat/weapons/${w.art}-solo.webp` : null; };
-  const labelOf = (it: HandItem): string => (isSpell(it.cls) ? CLASS_NAME[it.cls].replace('LIFE ', '').replace('FIRE', 'FLAME') : (itemOf(it)?.name ?? 'WEAPON').toUpperCase());
+  const labelOf = (it: HandItem): string => (isSpell(it.cls) ? CLASS_NAME[it.cls].replace('LIFE ', '').replace('FIRE', 'FLAME') : (itemOf(it) ? weaponName(itemOf(it)!, enchants?.[it.cls]) : 'WEAPON').toUpperCase());
   const openSide = (sd: 'left' | 'right') => { setSide(sd); setFrom(0); };
   const pickHand = (sd: 'left' | 'right', it: HandItem) => {
     if (!g) return;
@@ -264,8 +264,8 @@ export default function CombatScreen({ enchants, held = '', title, imageUrl, pla
     const owned = !!arsenal[cls];
     const w = owned ? weaponAt(cls, arsenal[cls] as 1 | 2 | 3 | 4) : null;
     return (
-      <button key={where} type="button" className={`em-wheel-slot em-wheel-${where}${hands.includes(cls) ? ' on' : ''}${owned ? '' : ' locked'}`} disabled={!owned} onClick={() => armBoth(cls)} title={w ? w.name : `${CLASS_NAME[cls]}: not yet forged`}>
-        {w ? <><i style={{ backgroundImage: `url(${import.meta.env.BASE_URL}combat/weapons/${w.art}-solo.webp)` }} aria-hidden="true" /><small>{w.name}</small></> : <span aria-hidden="true">🔒</span>}
+      <button key={where} type="button" className={`em-wheel-slot em-wheel-${where}${hands.includes(cls) ? ' on' : ''}${owned ? '' : ' locked'}`} disabled={!owned} onClick={() => armBoth(cls)} title={w ? weaponName(w, enchants?.[cls]) : `${CLASS_NAME[cls]}: not yet forged`}>
+        {w ? <><i style={{ backgroundImage: `url(${import.meta.env.BASE_URL}combat/weapons/${w.art}-solo.webp)` }} aria-hidden="true" /><small>{weaponName(w, enchants?.[cls])}</small></> : <span aria-hidden="true">🔒</span>}
       </button>
     );
   };
@@ -315,7 +315,7 @@ export default function CombatScreen({ enchants, held = '', title, imageUrl, pla
                     onWheel={(e) => { if (menu.length > 3) setFrom((f) => Math.max(0, Math.min(menuMax, f + (e.deltaY > 0 ? 1 : -1)))); }}>
                     {menu.length > 3 && <button type="button" className="em-wheel-arrow" aria-label="Earlier" disabled={from <= 0} onClick={() => setFrom(Math.max(0, from - 1))}>▲</button>}
                     {shownMenu.map((it) => (
-                      <button key={it.cls + it.tier} type="button" role="menuitem" className="em-wheel-opt" onClick={() => { if (menuDrag.current?.moved) return; pickHand(side, it); }} title={itemOf(it)?.name}>
+                      <button key={it.cls + it.tier} type="button" role="menuitem" className="em-wheel-opt" onClick={() => { if (menuDrag.current?.moved) return; pickHand(side, it); }} title={labelOf(it)}>
                         {isSpell(it.cls) ? <SpellIcon school={it.cls} size={44} /> : <i style={{ backgroundImage: `url(${thumbOf(it)})` }} aria-hidden="true" />}
                         <small>{labelOf(it)}</small>
                       </button>
@@ -872,31 +872,32 @@ function drawEffect(ctx: CanvasRenderingContext2D, f: Effect, W: number, H: numb
 
 /** Where the wrist is (shares of the picture) and which way the forearm runs (degrees below straight right), for the one-handed pictures: the forearm is bent about the wrist so it runs more steeply down toward the bottom of the screen
  * (the sword and the hand stay as they are), instead of off to the side and cut at the edge of the picture. */
-const ARMS: Record<string, { x: number; y: number; a: number; flip?: boolean }> = {
+const ARMS: Record<string, { x: number; y: number; a: number }> = {
   steel1h: { x: 0.34, y: 0.655, a: 40 }, iron1h: { x: 0.375, y: 0.64, a: 37 }, gilded1h: { x: 0.47, y: 0.53, a: 50 },
-  night1h: { x: 0.55, y: 0.68, a: 28, flip: true },   // (the Ebony Mace's art is a LEFT hand, its forearm running off to the lower left: it is turned over first, so it is a right hand like the others, and then bent the same way)
+  night1h: { x: 0.37, y: 0.67, a: 45 },
 };
 const ARM_TO = 76;                 // the forearm's new direction, degrees below straight right
-const bentCache = new Map<string, { cv: HTMLCanvasElement; hk: number } | null>();
-function bentArm(img: HTMLImageElement, art: string, cls: string): { cv: HTMLCanvasElement; hk: number } | null {
+const WRIST_OUT = 0.34;            // the hand and its weapon are turned out about the wrist (radians), so the weapon is held outward and not curled in over the arm, which stays where it was
+const ROOM = 0.3;                  // spare width at each side of the bent picture, as a share of it, for the turned weapon
+const bentCache = new Map<string, { cv: HTMLCanvasElement; hk: number; wk: number } | null>();
+function bentArm(img: HTMLImageElement, art: string, cls: string): { cv: HTMLCanvasElement; hk: number; wk: number } | null {
   if (cls !== 'onehand') return null;
   const p = ARMS[art];
   if (!p) return null;
   if (bentCache.has(art)) return bentCache.get(art) ?? null;
-  const w0 = img.naturalWidth, h0 = img.naturalHeight, hk = 2.4;
-  const cv = document.createElement('canvas'); cv.width = w0; cv.height = Math.round(h0 * hk);
+  const w0 = img.naturalWidth, h0 = img.naturalHeight, hk = 2.4, wk = 1 + 2 * ROOM;
+  const cv = document.createElement('canvas'); cv.width = Math.round(w0 * wk); cv.height = Math.round(h0 * hk);
   const g = cv.getContext('2d') as CanvasRenderingContext2D;
-  let src: CanvasImageSource = img;
-  if (p.flip) { const fc = document.createElement('canvas'); fc.width = w0; fc.height = h0; const fg = fc.getContext('2d') as CanvasRenderingContext2D; fg.translate(w0, 0); fg.scale(-1, 1); fg.drawImage(img, 0, 0); src = fc; }
+  g.translate(w0 * ROOM, 0);
   const wx = p.x * w0, wy = p.y * h0, al = (p.a * Math.PI) / 180, theta = ((ARM_TO - p.a) * Math.PI) / 180;
   const R = Math.hypot(w0, h0 * hk) * 1.2, sw = 22;
   // how long the forearm is in the picture (from the wrist to the picture's edge); beyond that the last of the sleeve is repeated, so the arm runs on off the bottom of the screen and is never cut off short
   const L0 = Math.min((w0 - wx) / Math.cos(al), (h0 - wy) / Math.sin(al)) - 4, kMax = Math.max(1, Math.floor((0.72 * L0) / sw));
   const N = Math.ceil((L0 + h0 * 1.3) / sw), rampN = (0.35 * L0) / sw;
   // the hand and the sword, as they are: everything on the shoulder-ward side of the wrist line
-  const withImage = () => { g.rotate(-al); g.translate(-wx, -wy); g.drawImage(src, 0, 0); };
-  g.save(); g.translate(wx, wy); g.rotate(al);
-  g.beginPath(); g.rect(-R, -R, R + 1.5, 2 * R); g.clip(); withImage(); g.restore();
+  const withImage = () => { g.rotate(-al); g.translate(-wx, -wy); g.drawImage(img, 0, 0); };
+  g.save(); g.translate(wx, wy); g.rotate(WRIST_OUT); g.rotate(al);
+  g.beginPath(); g.rect(-R, -R, R + 0.05 * w0, 2 * R); g.clip(); withImage(); g.restore();   // (a little past the wrist, under the sleeve, so the turn leaves no notch)
   // the forearm: a chain of narrow strips, each turned a little more than the one before until the forearm points the new way
   let px = 0, py = 0;   // where the strip's near edge is, in the frame that runs along the old forearm (origin at the wrist)
   for (let k = 0; k < N; k++) {
@@ -910,7 +911,7 @@ function bentArm(img: HTMLImageElement, art: string, cls: string): { cv: HTMLCan
     g.restore();
     px += Math.cos(bend) * sw; py += Math.sin(bend) * sw;
   }
-  const out = { cv, hk };
+  const out = { cv, hk, wk };
   bentCache.set(art, out);
   return out;
 }
@@ -1057,7 +1058,8 @@ function drawHands(ctx: CanvasRenderingContext2D, g: Game, art: CombatAssets, W0
       const alt = s.weapon.cls === 'twohand' && pose !== 'hold' ? art.weapons[`${s.weapon.art}-${pose}`] : undefined, use = alt ?? img, key = alt ? `${s.weapon.art}-${pose}` : s.weapon.art;
       const hh = w * (use.naturalHeight / use.naturalWidth);
       const bent = bentArm(use, key, s.weapon.cls) ?? (s.weapon.cls === 'twohand' ? longArms(use, key) : null); const pic = bent ? bent.cv : use;
-      ctx.drawImage(s.weapon.enchanted ? glimmerOf(pic, key + (bent ? ':b' : '')) : pic, -w / 2, -hh * 0.92, w, bent ? hh * bent.hk : hh);
+      const wk = bent && 'wk' in bent ? (bent.wk as number) : 1;
+      ctx.drawImage(s.weapon.enchanted ? glimmerOf(pic, key + (bent ? ':b' : '')) : pic, (-w * wk) / 2, -hh * 0.92, w * wk, bent ? hh * bent.hk : hh);
     }
     else { ctx.fillStyle = isSpell(s.weapon.cls) ? SPELL_COLOR[s.weapon.cls] : '#aaa'; ctx.fillRect(-w * 0.1, -h * 0.9, w * 0.2, h * 0.9); }
     ctx.restore();

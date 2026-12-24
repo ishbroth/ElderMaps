@@ -16,9 +16,11 @@ const mouthY = (z: number): number => 0.183 + (z - 0.4) * 0.04;   // the line of
 /** [wing, neck, tail, jaw, leg] for a point of the rest pose. */
 function weightsOf(x: number, y: number, z: number): number[] {
   const ax = Math.abs(x);
-  const leg = sm(-0.03, -0.075, y) * sm(0.018, 0.034, ax) * (1 - sm(0.11, 0.14, ax)) * sm(0.04, 0.075, z) * (1 - sm(0.26, 0.3, z));
+  const foot = y < -0.16 && z > 0.07 && ax < 0.14;   // (the whole foot goes with the leg, the inner toes too)
+  const leg = foot ? 1 : sm(-0.03, -0.075, y) * sm(0.018, 0.034, ax) * (1 - sm(0.11, 0.14, ax)) * sm(0.04, 0.075, z) * (1 - sm(0.26, 0.3, z));
   const wing = (1 - leg) * sm(0.045, 0.082, ax) * Math.max(sm(-0.055, -0.015, y), sm(0.11, 0.14, ax));
-  const neck = (1 - wing) * (1 - leg) * sm(0.02, 0.09, y) * sm(0.22, 0.33, z);
+  const along = ((y - NECK.y) * 0.16 + (z - NECK.z) * 0.17) / (0.16 * 0.16 + 0.17 * 0.17);
+  const neck = (1 - wing) * (1 - leg) * sm(0.0, 0.055, y) * sm(0.19, 0.23, z) * sm(0.0, 0.75, along);
   const tail = (1 - wing) * (1 - leg) * sm(TAILZ + 0.02, TAILZ - 0.09, z);
   const jaw = ax < 0.045 && z > HINGE.z && y < mouthY(z) && y > mouthY(z) - 0.055 ? 1 : 0;
   return [wing, neck, tail, jaw, leg];
@@ -60,8 +62,14 @@ export async function loadDragon3(): Promise<void> {
     const bm = body as import('three').Mesh;
     const g = bm.geometry.toNonIndexed(); bm.geometry = g;   // (each triangle its own, so the jaw parts from the head without stretching skin)
     const p = g.attributes.position;
-    for (let i = 0; i < p.count; i++) {   // the horns are laid flatter along the head
-      const y = p.getY(i), z = p.getZ(i); if (y > 0.225 && z > 0.3 && z < 0.45 && Math.abs(p.getX(i)) < 0.06) { p.setY(i, 0.225 + (y - 0.225) * 0.45); p.setZ(i, z - (y - 0.225) * 0.45); }
+    for (let t = 0; t < p.count; t += 3) {   // the model's own horns, bent at the ends, are taken off (clean ones are set in their place below)
+      let x = 0, y = 0, z = 0; for (let k = 0; k < 3; k++) { x += p.getX(t + k) / 3; y += p.getY(t + k) / 3; z += p.getZ(t + k) / 3; }
+      if (y > 0.25 && Math.abs(x) > 0.012 && Math.abs(x) < 0.07 && z > 0.27 && z < 0.43) for (let k = 0; k < 3; k++) p.setXYZ(t + k, 0, 0.215, 0.37);
+    }
+    for (let i = 0; i < p.count; i++) {   // the feet, a fifth smaller, about the ankle
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i); if (y > -0.165 || z < 0.07 || Math.abs(x) > 0.14) continue;
+      const k = 1 - 0.2 * sm(-0.165, -0.2, y), cx = Math.sign(x) * 0.068;
+      p.setXYZ(i, cx + (x - cx) * k, -0.18 + (y + 0.18) * k, 0.11 + (z - 0.11) * k);
     }
     const mat = bm.material as import('three').MeshStandardMaterial; mat.side = T.DoubleSide; mat.flatShading = false; mat.metalness = 0.06; mat.roughness = 0.72; mat.emissive = new T.Color(0x14151a);
     add(bm);
@@ -71,10 +79,41 @@ export async function loadDragon3(): Promise<void> {
       for (let i = 0; i < p.count; i++) { const key = `${orig[i * 3].toFixed(5)},${orig[i * 3 + 1].toFixed(5)},${orig[i * 3 + 2].toFixed(5)},${w[i * 5 + 3]}`; let id = ids.get(key); if (id === undefined) { id = ids.size; ids.set(key, id); } weld[i] = id; }
       bm.userData.weld = weld; }
     eyeMat = new T.MeshBasicMaterial({ color: 0xd8651a });
-    for (const sd of [-1, 1]) {   // (each eye is set where a ray from the side first meets the head, so it sits on the skin and not inside it)
-      const hit = new T.Raycaster(new T.Vector3(sd * 0.5, 0.207, 0.415), new T.Vector3(-sd, 0, 0)).intersectObject(bm, false)[0];
-      const e = new T.SphereGeometry(1, 10, 6); e.scale(0.003, 0.0042, 0.0085); e.rotateX(0.25); e.translate(hit ? hit.point.x : sd * 0.028, 0.207, 0.415);
-      const em = new T.Mesh(e, eyeMat); gltf.scene.add(em); add(em);
+    const browMat = new T.MeshStandardMaterial({ color: 0x29242a, roughness: 0.85, metalness: 0.04 }), hornMat = new T.MeshStandardMaterial({ color: 0xb59d78, roughness: 0.55, metalness: 0.03 });
+    for (const sd of [-1, 1]) {   // (each eye is set where a ray from the side first meets the skull, sunk a little into it, with a brow ridge over it)
+      const hit = new T.Raycaster(new T.Vector3(sd * 0.5, 0.221, 0.386), new T.Vector3(-sd, 0, 0)).intersectObject(bm, false)[0], ex = hit ? Math.abs(hit.point.x) : 0.032;
+      const part = (rx: number, ry: number, rz: number, x: number, y: number, z: number, mat: import('three').Material): void => { const g2 = new T.SphereGeometry(1, 12, 8); g2.scale(rx, ry, rz); g2.rotateX(-0.2); g2.translate(sd * x, y, z); const m = new T.Mesh(g2.toNonIndexed(), mat); gltf.scene.add(m); add(m); };
+      part(0.0028, 0.0034, 0.0064, ex - 0.0012, 0.221, 0.386, eyeMat);
+      part(0.0055, 0.0028, 0.012, ex - 0.0035, 0.2262, 0.385, browMat);
+      part(0.01, 0.009, 0.02, 0.021, 0.233, 0.376, browMat);
+      // a horn: a smooth taper swept back and up from the back of the skull, curving a little, never hooked
+      const path = new T.QuadraticBezierCurve3(new T.Vector3(sd * 0.02, 0.232, 0.383), new T.Vector3(sd * 0.034, 0.263, 0.345), new T.Vector3(sd * 0.041, 0.277, 0.303));
+      const tube = new T.TubeGeometry(path, 16, 0.0095, 8, false), tp = tube.attributes.position, c = new T.Vector3();
+      for (let r = 0; r <= 16; r++) { path.getPointAt(r / 16, c); const k = 1 - 0.93 * (r / 16); for (let q = 0; q <= 8; q++) { const v = r * 9 + q; tp.setXYZ(v, c.x + (tp.getX(v) - c.x) * k, c.y + (tp.getY(v) - c.y) * k, c.z + (tp.getZ(v) - c.z) * k); } }
+      const hm = new T.Mesh(tube.toNonIndexed(), hornMat); gltf.scene.add(hm); add(hm);
+      { const { w } = meshes[meshes.length - 1]; for (let v = 0; v < w.length; v += 5) { w[v] = 0; w[v + 1] = 1; w[v + 2] = 0; w[v + 3] = 0; w[v + 4] = 0; } }   // (rigid with the head)
+    }
+    // the gaps in each wing between the arm and the membrane are closed with a web of the membrane's own colour, fitted to each gap's edges
+    for (const sd of [-1, 1]) {
+      const pos: number[] = [], uvs: number[] = [], step = 0.004;
+      const probe = (x: number, z: number) => { const h = new T.Raycaster(new T.Vector3(sd * x, 1, z), new T.Vector3(0, -1, 0)).intersectObject(bm, false)[0]; return h && h.point.y > -0.04 ? { y: h.point.y, uv: h.uv } : null; };
+      const skin = probe(0.115, 0.15)?.uv;
+      type Col = { x: number; z0: number; y0: number; z1: number; y1: number };
+      const cols: (Col | null)[] = [];
+      for (let x = 0.062; x <= 0.176; x += step) {   // (down each column: the last skin before the gap, and the first after it)
+        let last: { z: number; y: number } | null = null, col: Col | null = null, gap = false;
+        for (let z = 0.15; z <= 0.256; z += 0.003) { const h = probe(x, z); if (!h) { if (last) gap = true; continue; } if (gap && last) { col = { x, z0: last.z - 0.005, y0: last.y - 0.003, z1: z + 0.005, y1: h.y - 0.005 }; break; } last = { z, y: h.y }; }
+        cols.push(col);
+      }
+      for (const key of ['y0', 'y1'] as const) for (let pass = 0; pass < 2; pass++) { const was = cols.map((c) => c?.[key]); cols.forEach((c, k) => { if (c) c[key] = ((was[k - 1] ?? c[key]) + 2 * c[key] + (was[k + 1] ?? c[key])) / 4; }); }
+      for (let k = 0; k + 1 < cols.length; k++) {
+        const l = cols[k], r = cols[k + 1]; if (!l || !r) continue;
+        for (const [x, y, z] of [[l.x, l.y0, l.z0], [r.x, r.y0, r.z0], [r.x, r.y1, r.z1], [l.x, l.y0, l.z0], [r.x, r.y1, r.z1], [l.x, l.y1, l.z1]]) { pos.push(sd * x, y, z); uvs.push(skin?.x ?? 0, skin?.y ?? 0); }
+      }
+      if (!pos.length) continue;
+      const gg = new T.BufferGeometry(); gg.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); gg.setAttribute('uv', new T.Float32BufferAttribute(uvs, 2)); gg.setAttribute('normal', new T.Float32BufferAttribute(pos.map((_, i) => (i % 3 === 1 ? 1 : 0)), 3));   // (one even shade, no stripes)
+     
+      const m = new T.Mesh(gg, mat); gltf.scene.add(m); add(m);
     }
     // inside the mouth: a dark hollow, a tongue and two rows of teeth above and below (they show only when the jaws part)
     { const inside = (geo: import('three').BufferGeometry, mat: import('three').Material, lower: number): void => {

@@ -590,7 +590,9 @@ button { font: inherit; }
 .em-gun-card.can { border-color: #e8c868; box-shadow: 0 0 10px rgba(232, 200, 104, 0.25); }
 .em-gun-card.dim { opacity: 0.62; }
 .em-gun-card.dim .em-gun-pic { filter: grayscale(0.7) brightness(0.8); }
-.em-gun-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; align-items: flex-start; }
+.em-gun-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 5px; align-items: flex-start; text-align: left; }
+.em-enchant-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+.em-gun-main .em-enchant-row { justify-content: flex-start; }
 .em-gun-name { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13px; letter-spacing: 0.14em; }
 .em-gun-name span { font-size: 9px; letter-spacing: 0.14em; padding: 2px 6px; border: 1px solid currentColor; opacity: 0.85; }
 .em-gun-stats { display: flex; gap: 12px; font-size: 10px; letter-spacing: 0.12em; color: var(--sky-dim, #9aa3a8); }
@@ -1236,9 +1238,9 @@ button { font: inherit; }
 @keyframes em-man-on { 0%, 35% { opacity: 1; transform: none; } 55% { opacity: 1; transform: translate(-6px, 0); } 80% { opacity: 1; transform: translate(0, 0); } 100% { opacity: 0; transform: none; } }
 
 /* the full-screen picture: the whole screen, no border at any edge (nothing pushes it up in landscape), sized to fit whichever way the phone is held, pinched larger with two fingers */
-.em-lightbox { position: fixed !important; inset: 0 !important; width: 100vw; height: 100vh; height: 100dvh; padding: 0 !important; margin: 0; background: #000 !important; display: block !important; z-index: 450; cursor: default; }
+.em-lightbox { position: fixed !important; inset: 0 !important; padding: 0 !important; margin: 0; background: #000 !important; display: block !important; z-index: 450; cursor: default; }
 .em-pz { position: absolute; inset: 0; display: grid; place-items: center; overflow: hidden; }
-.em-pz img { max-width: 100%; max-height: 100%; width: auto; height: auto; object-fit: contain; display: block; user-select: none; -webkit-user-drag: none; will-change: transform; }
+.em-pz img { position: absolute; inset: 0; width: 100% !important; height: 100% !important; max-width: none !important; max-height: none !important; object-fit: contain; display: block; user-select: none; -webkit-user-drag: none; will-change: transform; }
 .em-lightbox-bar, .em-lightbox-x { z-index: 2; }
 
 /* the rate-the-app stars */

@@ -366,7 +366,7 @@ export class Game {
     const amount = amountIn * this.playerPow;   // (the traveller's blows grow with the level: see data.ts)
     e.hp -= amount; e.hurt = 0.18; this.onBuzz?.('hit'); this.onSfx?.('strike-' + this.strikeKind);
     // an Enchanted weapon leaves a little fire, frost or shock on the foe it strikes (only on that foe)
-    if (ench) this.enchantBite(e, amount, ench);
+    if (ench && ench !== this.immuneTo(e)) this.enchantBite(e, amount, ench);
     this.effects.push({ kind: 'number', u0: e.u, v0: e.v - this.heightOf(e) * 0.8, u: e.u, v: e.v - this.heightOf(e) * 0.8, t: 0, life: 0.8, size: crit ? 1.4 : 1, value: Math.round(amount), crit });
     this.finish(e);
   }
@@ -382,6 +382,12 @@ export class Game {
     e.hp -= amount;
     this.effects.push({ kind: 'number', u0: e.u, v0: e.v - this.heightOf(e) * 0.95, u: e.u, v: e.v - this.heightOf(e) * 0.95, t: 0, life: 0.7, size, value: Math.round(amount), crit: false });
     this.finish(e);
+  }
+
+  /** The enchantment that does nothing to this foe: a dragon shrugs off its own element (one with no element of its own breathes fire), the Storm Golem shock, the Brass Colossus fire, the giants frost. */
+  private immuneTo(e: Enemy): Enchant | null {
+    if (e.type.id === 'dragon') { const el = e.sky?.element ?? 'fire'; return el === 'ice' ? 'frost' : el; }
+    return e.type.id === 'stormgolem' ? 'shock' : e.type.id === 'colossus' ? 'fire' : e.type.id === 'giant' || e.type.id === 'giantchief' ? 'frost' : null;
   }
 
   /** What an Enchanted weapon does besides the blow: FIRE sets the foe burning (about half the blow's damage again over three seconds, and it keeps burning while it fights); FROST chills it (it moves at two fifths speed for a few seconds) and adds a quarter of the blow, nearly half again to one already chilled (the cold cracks it); SHOCK adds a third and stuns it for a moment, and the bolt leaps to the nearest other foe for a third of the blow. The look of it (over the whole body) goes on for as long as the effect lasts. */
@@ -400,7 +406,7 @@ export class Game {
       e.stun = Math.max(e.stun ?? 0, 0.4);
       this.chip(e, amount * 0.3);
       let near: Enemy | null = null, best = 0.3;
-      for (const o of this.enemies) { if (o === e || o.state === 'dying' || o.state === 'leaving') continue; const d = Math.hypot(o.u - e.u, (o.v - e.v) * 0.7); if (d < best) { best = d; near = o; } }
+      for (const o of this.enemies) { if (o === e || o.state === 'dying' || o.state === 'leaving' || this.immuneTo(o) === 'shock') continue; const d = Math.hypot(o.u - e.u, (o.v - e.v) * 0.7); if (d < best) { best = d; near = o; } }
       if (near) { near.ench = { style: 'shock', t: 0, life: 0.7 }; near.stun = Math.max(near.stun ?? 0, 0.25); this.chip(near, amount * 0.33); this.effects.push({ kind: 'bolt', u0: e.u, v0: e.v - this.heightOf(e) * 0.5, u: near.u, v: near.v - this.heightOf(near) * 0.5, t: 0, life: 0.22, size: 1 }); }
     }
   }
@@ -560,8 +566,8 @@ export class Game {
   }
 
   private spawn(type: EnemyType, boss: boolean) {
-    if (this.dragonSky && type.id === 'dragon') {
-      const v = Math.max(0.12, Math.min(0.5, this.dragonSky.v * 0.5));
+    if (type.id === 'dragon') {   // (a dragon always comes by air, sky in the picture or not)
+      const v = Math.max(0.12, Math.min(0.5, (this.dragonSky?.v ?? 0.6) * 0.5));
       this.enemies.push({ id: this.nextId++, type, boss: true, u0: 0.5, v0: v, toU: 0.5, u: 0.5, v, p: 0.12, travel: 1, hp: Math.max(40, Math.round(type.hp * 1.4 * DRAGON_HEALTH * this.strength * this.dragonEase)), maxHp: Math.max(40, Math.round(type.hp * 1.4 * DRAGON_HEALTH * this.strength * this.dragonEase)), state: 'walking', t: 0, hurt: 0, phase: 0, exit: 1, chill: 0, gait: 0, lift: 0, hold: HOLD, run: 0, sky: { mode: 'circle', t: 0, next: 7 + this.random() * 4.5, baseV: v, hit: 0, attacking: false, bite: 0, element: ((r: number) => (r < 1 / 3 ? 'fire' : r < 2 / 3 ? 'ice' : 'shock'))(this.random()) as 'fire' | 'ice' | 'shock', owed: true } });
       return;
     }
@@ -577,7 +583,7 @@ export class Game {
     const hold = archer ? 0.3 : type.ranged ? 0.46 : HOLD;
     this.enemies.push({
       id: this.nextId++, type, boss, u0: point.u, v0, toU: this.slotFor(vu0 + pad, vu1 - pad), slotU: undefined, u: point.u, v: v0, p: 0, travel, aim: 0, archer, hold, run: 0,
-      hp: Math.max(8, Math.round(type.hp * (type.id === 'dragon' ? 1.4 * DRAGON_HEALTH * this.strength * this.dragonEase : this.strength * (boss ? this.easyBoss : this.easy)))), maxHp: Math.max(8, Math.round(type.hp * (type.id === 'dragon' ? 1.4 * DRAGON_HEALTH * this.strength * this.dragonEase : this.strength * (boss ? this.easyBoss : this.easy)))), state: 'walking', t: 0, hurt: 0, phase: this.random() * 6.28, exit: this.random() < 0.5 ? -1 : 1, chill: 0, gait: 0, lift: 0,
+      hp: Math.max(8, Math.round(type.hp * (this.strength * (boss ? this.easyBoss : this.easy)))), maxHp: Math.max(8, Math.round(type.hp * (this.strength * (boss ? this.easyBoss : this.easy)))), state: 'walking', t: 0, hurt: 0, phase: this.random() * 6.28, exit: this.random() < 0.5 ? -1 : 1, chill: 0, gait: 0, lift: 0,
     });
   }
 

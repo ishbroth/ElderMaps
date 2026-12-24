@@ -2,7 +2,7 @@ import { buzz } from './lib/haptics';
 import { useEffect, useRef, useState } from 'react';
 import { tradeFor, type Trade, buyItem, chooseEnchant, loadShop, type ShopItem, type ShopState } from './lib/shop';
 import { LOOT, isHerb, lootNameIn } from './lib/loot';
-import { CLASS_NAME, MAX_TIER, weaponAt, type ItemCls } from './lib/combat/data';
+import { CLASS_NAME, MAX_TIER, weaponAt, weaponName, type Enchant, type ItemCls } from './lib/combat/data';
 import ItemIcon from './ItemIcon';
 import { SPELL_ORDER, equip, equippedTier, getLoadout } from './lib/loadout';
 
@@ -91,7 +91,7 @@ function Hint({ text }: { text: string }) {
 }
 
 /** One kind of weapon (or one school of magic): one picture at a time, with an arrow up to the next and one down to the one before. A tier already made is equipped as soon as it is shown; the next to make shows its cost and a CRAFT button, and the ones beyond wait for it. */
-function GunCard({ cls, state, region, busy, onCraft, label, noBack, ask }: { cls: ItemCls; state: ShopState; region: string | null | undefined; busy: string; onCraft: (item: ShopItem) => void; label?: string; /** Magic: once a tier is made the ones before it are gone (there is no going back down). */ noBack?: boolean; /** Asked when this weapon is Enchanted and still has no enchantment: the pick comes over the weapon's own box. */ ask?: ((e: 'fire' | 'frost' | 'shock') => void) | null }) {
+function GunCard({ cls, state, region, busy, onCraft, label, noBack, ask }: { cls: ItemCls; state: ShopState; region: string | null | undefined; busy: string; onCraft: (item: ShopItem, enchant?: Enchant) => void; label?: string; /** Magic: once a tier is made the ones before it are gone (there is no going back down). */ noBack?: boolean; /** Asked when this weapon is Enchanted and still has no enchantment: the pick comes over the weapon's own box. */ ask?: ((e: 'fire' | 'frost' | 'shock') => void) | null }) {
   const owned = Number(state.arsenal[cls]) || (cls === 'onehand' ? 1 : 0);
   const [, tick] = useState(0);
   const mine = equippedTier(state.arsenal, cls);
@@ -101,7 +101,7 @@ function GunCard({ cls, state, region, busy, onCraft, label, noBack, ask }: { cl
   const last = useRef(owned);
   useEffect(() => { if (owned > last.current) { setShown(owned); equip(cls, owned); tick((n) => n + 1); } last.current = owned; }, [owned, cls]);
   const w = weaponAt(cls, shown);
-  const enchant = state.enchants?.[cls] ?? null;
+  const enchant = (state.enchants?.[cls] ?? null) as Enchant | null;
   const item = state.items.find((i) => i.id === `${cls}${shown}`);
   const have = shown <= owned;
   const next = shown === owned + 1;
@@ -117,18 +117,20 @@ function GunCard({ cls, state, region, busy, onCraft, label, noBack, ask }: { cl
   };
   const swipe = useRef<number | null>(null);
   const art = `${BASE}combat/weapons/${w.art}-solo.webp`;
+  const asking = !!w.enchanted && !have;   // (the step up to the Enchanted tier is the pick of the enchantment itself)
+  const name = asking ? 'Enchant Item?' : weaponName(w, enchant);
   return (
-    <div className="em-gun" role="group" aria-label={`${label ?? CLASS_NAME[cls]}: ${w.name}`}>
-      {ask && owned >= 5 && !enchant && <EnchantPick name={weaponAt(cls, 5).name} onPick={ask} over />}
+    <div className="em-gun" role="group" aria-label={`${label ?? CLASS_NAME[cls]}: ${name}`}>
+      {ask && owned >= 5 && !enchant && <EnchantPick onPick={ask} over />}
       <div className={`em-gun-card${have ? ' have' : affordable && next ? ' can' : ' dim'}`}
         onPointerDown={(e) => { swipe.current = e.clientY; }}
         onPointerUp={(e) => { const y0 = swipe.current; swipe.current = null; if (y0 === null) return; const d = e.clientY - y0; if (Math.abs(d) > 28) go(shown + (d < 0 ? 1 : -1)); }}>
         <div className="em-gun-main">
-          <div className="em-gun-name"><b>{w.name.toUpperCase()}</b></div>
-          <div className="em-gun-stats"><span>DAMAGE <b>{w.damage}</b></span><span>TIER <b>{shown}</b></span>{w.enchanted && have && enchant && <span>ENCHANTED <b>{enchant.toUpperCase()}</b></span>}</div>
+          <div className="em-gun-name"><b>{name.toUpperCase()}</b></div>
+          <div className="em-gun-stats"><span>DAMAGE <b>{w.damage}</b></span><span>TIER <b>{shown}</b></span></div>
           {!have && item && <CostLine cost={item.cost} loot={state.loot} region={region} />}
           {!have && (next
-            ? <button type="button" className="em-btn" disabled={busy === item?.id} onClick={() => item && onCraft(item)}>{busy === item?.id ? '…' : spell ? 'INCANTATE' : 'CRAFT'}</button>
+            ? asking ? <EnchantButtons disabled={busy === item?.id} onPick={(e) => item && onCraft(item, e)} /> : <button type="button" className="em-btn" disabled={busy === item?.id} onClick={() => item && onCraft(item)}>{busy === item?.id ? '…' : spell ? 'INCANTATE' : 'CRAFT'}</button>
             : <small>CRAFT {weaponAt(cls, Math.max(1, shown - 1)).name.toUpperCase()} FIRST</small>)}
           {have && <button type="button" className="em-btn em-btn-ghost" disabled>{equipped ? 'EQUIPPED' : 'EQUIPPING…'}</button>}
         </div>
@@ -142,14 +144,17 @@ function GunCard({ cls, state, region, busy, onCraft, label, noBack, ask }: { cl
   );
 }
 
-/** The pick of an enchantment, asked when an Enchanted weapon is made (and again if it has been owned without one). */
-function EnchantPick({ name, onPick, over }: { name: string; onPick: (e: 'fire' | 'frost' | 'shock') => void; /** Over the weapon's box (not at the top of the forge). */ over?: boolean }) {
-  const opts: ['fire' | 'frost' | 'shock', string, string][] = [['fire', 'FIRE', 'A lick of flame and a burn on the foe it strikes.'], ['frost', 'FROST', 'Crystals of ice and a cold blue chill on the foe.'], ['shock', 'SHOCK', 'Crackling sparks on the foe it strikes.']];
+/** The three enchantments to choose between. */
+function EnchantButtons({ onPick, disabled }: { onPick: (e: Enchant) => void; disabled?: boolean }) {
+  return <div className="em-enchant-row">{(['fire', 'frost', 'shock'] as const).map((e) => <button key={e} type="button" className="em-btn" disabled={disabled} onClick={() => onPick(e)}>{e.toUpperCase()}</button>)}</div>;
+}
+
+/** The pick of an enchantment, asked of an Enchanted weapon that has been owned without one. */
+function EnchantPick({ onPick, over }: { onPick: (e: Enchant) => void; /** Over the weapon's box (not at the top of the forge). */ over?: boolean }) {
   return (
     <div className={`em-enchant-pick${over ? ' em-enchant-over' : ''}`} role="dialog" aria-label="Choose the enchantment">
-      <p><b>{name.toUpperCase()}</b></p>
-      <small>Choose its enchantment. It is made once and cannot be changed.</small>
-      <div>{opts.map(([id, label, text]) => <button key={id} type="button" className="em-btn" onClick={() => onPick(id)}><b>{label}</b><small>{text}</small></button>)}</div>
+      <p><b>ENCHANT ITEM?</b></p>
+      <EnchantButtons onPick={onPick} />
     </div>
   );
 }
@@ -198,7 +203,9 @@ export function ShopBody({ onBought, region, preview, septims = 0 }: { onBought:
   const needsEnchant = state ? (['onehand', 'twohand', 'bow'] as ItemCls[]).find((c) => Number(state.arsenal[c]) >= 5 && !state.enchants?.[c]) : undefined;
   const pickEnchant = async (e: 'fire' | 'frost' | 'shock') => { if (!needsEnchant) return; setBusy('enchant'); const ok = await chooseEnchant(needsEnchant, e); setBusy(''); if (ok) { buzz('success'); setState(await loadShop()); onBought(); } else setNote('THE ENCHANTMENT DID NOT TAKE: TRY AGAIN'); };
   /** Crafting: if the bag is short of some pieces the question of paying septims for them comes first. */
-  const craft = (item: ShopItem) => { if (state && shortOf(item.cost, state.loot).length > 0) { setExchange(item); return; } void doCraft(item, false); };
+  const craft = (item: ShopItem, enchant?: Enchant) => { wanted.current = enchant ?? null; if (state && shortOf(item.cost, state.loot).length > 0) { setExchange(item); return; } void doCraft(item, false); };
+  /** The enchantment picked for the weapon being made (kept while the question of paying for missing pieces is up). */
+  const wanted = useRef<Enchant | null>(null);
   const doCraft = async (item: ShopItem, payShort: boolean) => {
     setBusy(item.id); setNote(''); setExchange(null);
     const r = await buyItem(item.id, payShort);
@@ -206,6 +213,7 @@ export function ShopBody({ onBought, region, preview, septims = 0 }: { onBought:
     if (r === 'ok') {
       buzz('success');
       if (item.kind === 'weapon' && item.cls && item.tier) equip(item.cls as ItemCls, item.tier);
+      if (item.kind === 'weapon' && item.cls && item.tier === 5 && wanted.current && !(await chooseEnchant(item.cls, wanted.current))) setNote('THE ENCHANTMENT DID NOT TAKE: CHOOSE IT AGAIN');
       setState(await loadShop()); onBought();
     } else setNote(r === 'cannot_pay' ? 'NOT ENOUGH LOOT OR SEPTIMS' : r === 'owned' ? 'YOU HAVE THAT ALREADY' : r === 'need_previous' ? 'CRAFT THE EARLIER ONE FIRST' : r === 'need_magic' ? 'LEARN A SCHOOL OF MAGIC FIRST' : 'THAT DID NOT GO THROUGH: NOTHING WAS TAKEN');
   };
