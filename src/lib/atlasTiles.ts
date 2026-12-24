@@ -9,8 +9,8 @@ const BASE = `${import.meta.env.BASE_URL}atlas/`;
 /** The rendered neighbourhoods (their tiles and meta.json) are kept in the public Supabase bucket "gazetteer", not in the app: one folder for each, named by its dir. */
 export const gazetteerStore = import.meta.env.VITE_SUPABASE_URL ? `${import.meta.env.VITE_SUPABASE_URL}/storage/v1/object/public/gazetteer/` : `${import.meta.env.BASE_URL}atlas/tiles/`;
 const STORE = import.meta.env.VITE_SUPABASE_URL ? `${import.meta.env.VITE_SUPABASE_URL}/storage/v1/object/public/gazetteer/` : `${BASE}tiles/`;
-/** The city-map level (counting the first one the city map opens at as 1) at which a neighbourhood's picture shows and the map is held north-up: the second. */
-export const GAZETTEER_ZOOM = 14;   // (the picture shows from the second level the large map brings you down to: the farthest level, 13, no longer shows it)
+/** The farthest city-map zoom at which a neighbourhood's picture shows and the map is held north-up. A city named on a card opens at 14, and the picture is there one level out from that too. */
+export const GAZETTEER_ZOOM = 13;
 /** Changes whenever pictures or lists in the bucket are replaced under the same names (a phone or the CDN would keep showing the old ones for an hour or more otherwise). */
 const ART_V = '20261221c';
 
@@ -69,8 +69,8 @@ export function createTileLayer(map: google.maps.Map, metasIn: Meta[]): TileLaye
       tileSize: new google.maps.Size(256, 256), maxZoom: 22, minZoom: 0, name: `gazetteer-${meta.dir}`, alt: '', projection: null, radius: 6378137,
       getTile(coord: google.maps.Point, zoom: number, doc: Document): Element {
         const el = doc.createElement('div'); el.style.cssText = 'width:256px;height:256px;overflow:hidden;position:relative;pointer-events:none';
-        if (zoom < GAZETTEER_ZOOM) return el;   // (at the farther levels of the city map the plat shows: the picture comes in at the second)
-        // farther out than the picture was cut for (it shows from two levels sooner): each tile is made of the tiles of the lowest level cut, 2x2 of them one level out, 4x4 two levels out, each at a fraction of the size
+        if (zoom < GAZETTEER_ZOOM) return el;   // (farther out still, the plat shows)
+        // farther out than the picture was cut for (it shows from two levels sooner than 15, the lowest usually cut): each tile is made of the tiles of the lowest level cut, 2x2 of them one level out, 4x4 two levels out, each at a fraction of the size
         const lowest = Math.min(...Object.keys(meta.tiles).map(Number));
         if (zoom < lowest) {
           const n = lowest - zoom, bx = meta.tiles[lowest];
