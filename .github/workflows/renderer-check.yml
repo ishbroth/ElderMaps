@@ -2,7 +2,7 @@
 name: Gazetteer renderer check
 on:
   push:
-    paths: ['_tools/renderer-check.mjs', '_tools/atlas-paint.mjs', '_tools/atlas-paint/**', '_tools/render-worker.mjs', '_tools/build-world-pack.mjs', '.github/workflows/renderer-check.yml']
+    paths: ['_tools/renderer-check.mjs', '_tools/atlas-paint.mjs', '_tools/atlas-paint/**', '_tools/render-worker.mjs', '_tools/build-world-pack.mjs', '.github/workflows/renderer-check.yml', 'package.json']
   workflow_dispatch: {}
 jobs:
   check:
