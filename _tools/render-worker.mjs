@@ -89,10 +89,10 @@ async function referencesFor(job, h, dir, style) {
     // a district of the city's own people is always shown the city's downtown, unless it is already among the neighbours
     const own = home === style && h.id !== 'downtown' ? painted.find((q) => q.x.id === 'downtown') : null;
     const shown = own && painted.filter((q) => q.d < size * 1.6).slice(0, 3).includes(own);
-    if (own && !shown) { const f = await refPicture(own.x.dir); if (f) refs.push(f); }
+    if (own && !shown) { const f = await refPicture(own.x.dir); if (f) { refs.push(f); env.EXAMPLE = f; } }
     const near = painted[0] && !neigh.length && painted[0] !== own ? await refPicture(painted[0].x.dir) : null;   // (a city's own painting, even if it does not touch)
     if (near) { refs.push(near); if ((painted[0].x.style ?? 'imperial') !== style) env.EXTRA_OTHER = '1'; }   // (the city goes on, another people's district)
-    const ex = EXEMPLAR[style]; if (ex && ex !== dir) { const f = await refPicture(ex); if (f) refs.push(f); }
+    const ex = EXEMPLAR[style]; if (ex && ex !== dir) { const f = await refPicture(ex); if (f) { refs.push(f); env.EXAMPLE ??= f; } }   // (EXAMPLE: the finished town of this people the painter copies the style from, instead of the pictures of rooms)
     if (refs.length) env.EXTRA_REF = refs.slice(0, 2).join(',');
   } catch (e) { console.log('  references skipped', String(e.message ?? e).slice(0, 80)); }
   return env;

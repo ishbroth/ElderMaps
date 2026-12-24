@@ -2,6 +2,8 @@
 // that is lit from one side (a ridge, a lit slope and a shaded one), the roofs turned to run the way their buildings do. One canvas on the map, painted when the map has come to rest and again while it is dragged
 // (so the painting never lags behind the map), from a file prepared for the metro (public/data/world/<id>.json, see _tools/build-world-pack.mjs) and the textures of its style (public/ground/<style>/).
 
+import { hoodAt, hoodsOf, type Hood } from './atlasTiles';
+
 const BASE = import.meta.env.BASE_URL;
 const UNIT = 1e5;
 
@@ -177,11 +179,13 @@ let metrosP: Promise<MetroLite[]> | null = null;
 const loadMetros = (): Promise<MetroLite[]> => (metrosP ??= fetch(`${BASE}data/metros-index.json`).then((r) => r.json() as Promise<MetroLite[]>).catch(() => []));
 /** The districts of a metro: its home style and the circles (in lat/lng, radius in metres) of its other styles, the first listed winning where they overlap. */
 export interface Zone { style: string; lat: number; lng: number; r: number }
-export interface Zones { home: string; circles: Zone[] }
+export interface Zones { home: string; circles: Zone[]; squares?: Hood[] }
+/** The people of a spot: that of the city's square it lies in (the squares are what is painted and sold); outside them, the old district circles, else the home people. */
 export async function zonesOf(id: string, fallback: string): Promise<Zones> {
   const [d, ms] = await Promise.all([loadDistricts(), loadMetros()]);
   const m = ms.find((x) => x.id === id), row = d?.m[id];
-  if (!d || !m || !row) return { home: fallback, circles: [] };
+  const squares = await hoodsOf(id);
+  if (!d || !m || !row) return { home: fallback, circles: [], squares };
   const name = (n: number): string => d.styles[n - 1] ?? fallback;
   const circles: Zone[] = [];
   for (let i = 1; i < row.length; i++) {
@@ -189,7 +193,7 @@ export async function zonesOf(id: string, fallback: string): Promise<Zones> {
     const lat = m.lat + (y * 100) / 111320, lng = m.lng + (x * 100) / (111320 * Math.cos((m.lat * Math.PI) / 180));
     circles.push({ style: name(st), lat, lng, r: r * 100 });
   }
-  return { home: name(row[0] as unknown as number), circles };
+  return { home: name(row[0] as unknown as number), circles, squares };
 }
 const metresBetween = (lat: number, lng: number, lat2: number, lng2: number): number => Math.hypot((lng - lng2) * 111320 * Math.cos((lat * Math.PI) / 180), (lat - lat2) * 111320);
 
@@ -199,7 +203,7 @@ export async function preloadWorld(id: string, fallback: string, onProgress: (sh
   onProgress(0.02);
   const pack = loadWorldPack(id);
   const z = await zones;
-  const styles = [...new Set([z.home, ...z.circles.map((c) => c.style)])];
+  const styles = [...new Set([z.home, ...z.circles.map((c) => c.style), ...(z.squares ?? []).map((h) => h.style ?? z.home)])];
   const total = 1 + styles.length * NAMES.length; let done = 0;
   const bump = (): void => { done++; onProgress(Math.min(0.98, 0.05 + 0.93 * (done / total))); };
   void pack.then(bump, bump);
@@ -310,7 +314,7 @@ function define() {
       const zones = this.zones ?? { home: this.fallback, circles: [] };
             const passes: { style: string; zone: Zone | null }[] = [{ style: zones.home, zone: null }];
       // (the ground and the roads are those of the city's own region throughout: only the buildings follow the district they stand in)
-      const styleAt = (lat: number, lng: number): string => { for (const z of zones.circles) if (metresBetween(lat, lng, z.lat, z.lng) <= z.r) return z.style; return zones.home; };
+      const styleAt = (lat: number, lng: number): string => { const sq = hoodAt(zones.squares ?? [], lat, lng); if (sq?.style) return sq.style; for (const z of zones.circles) if (metresBetween(lat, lng, z.lat, z.lng) <= z.r) return z.style; return zones.home; };
       for (const pass of passes) {
       g.save();
       if (pass.zone) { g.beginPath(); g.arc(X(pass.zone.lng), Y(pass.zone.lat), pass.zone.r / mPerPx, 0, Math.PI * 2); g.clip(); }
@@ -733,7 +737,14 @@ function define() {
         const hs = worldHold.style;
         if (hs) {
           g.save(); g.fillStyle = 'rgba(6,8,12,0.5)'; g.beginPath();
-          if (zones.home === hs) { for (const z of zones.circles) { if (z.style === hs) continue; g.moveTo(X(z.lng) + z.r / mPerPx, Y(z.lat)); g.arc(X(z.lng), Y(z.lat), z.r / mPerPx, 0, Math.PI * 2); } g.fill(); }
+          const squares = zones.squares ?? [];
+          if (squares.length) {   // by the city's squares; a square cut out of the veil is traced the other way round
+            const box = (h: Hood, hole: boolean): void => { const x0 = X(h.west), x1 = X(h.east), y0 = Y(h.north), y1 = Y(h.south); g.moveTo(x0, y0); if (hole) { g.lineTo(x0, y1); g.lineTo(x1, y1); g.lineTo(x1, y0); } else { g.lineTo(x1, y0); g.lineTo(x1, y1); g.lineTo(x0, y1); } g.closePath(); };
+            if (zones.home === hs) { for (const h of squares) if (h.style && h.style !== hs) box(h, false); }
+            else { g.rect(0, 0, w, h); for (const sq of squares) if (sq.style === hs) box(sq, true); }
+            g.fill('nonzero');
+          }
+          else if (zones.home === hs) { for (const z of zones.circles) { if (z.style === hs) continue; g.moveTo(X(z.lng) + z.r / mPerPx, Y(z.lat)); g.arc(X(z.lng), Y(z.lat), z.r / mPerPx, 0, Math.PI * 2); } g.fill(); }
           else { g.rect(0, 0, w, h); for (const z of zones.circles) { if (z.style !== hs) continue; g.moveTo(X(z.lng) + z.r / mPerPx, Y(z.lat)); g.arc(X(z.lng), Y(z.lat), z.r / mPerPx, 0, Math.PI * 2, true); } g.fill('nonzero'); }
           g.restore();
         }

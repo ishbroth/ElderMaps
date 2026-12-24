@@ -1,3 +1,4 @@
+import { hoodAt, hoodsOf } from './atlasTiles';
 // The names of the districts of a city, floated over its map (the Town Atlas and the parchment map alike): a Dwemer district near downtown in every city, and a name for each of the other districts by its
 // style (a "Dunmer Slums", an "Altmer Terrace", a "Little Orsinium", a "Khajiit Commons", a "Nord Borough", a "Bretonville"). A district's name is picked by the city and the district, so it is always the same.
 
@@ -37,6 +38,7 @@ export async function districtLabels(metro: { id: string; lat: number; lng: numb
   if (!row) return [];
   const out: DistrictLabel[] = [];
   const used = new Set<string>();
+  const squares = await hoodsOf(metro.id), taken = new Set<string>();
   for (let i = 1; i < row.length; i++) {
     const [style, x, y] = row[i];
     const pool = NAMES[style];
@@ -46,7 +48,16 @@ export async function districtLabels(metro: { id: string; lat: number; lng: numb
     used.add(name);
     // x and y are in hundreds of metres, east and north of the middle of the city
     const lat = metro.lat + (y * 100) / 111320, lng = metro.lng + (x * 100) / (111320 * Math.cos((metro.lat * Math.PI) / 180));
-    out.push({ name, lat, lng, style, kind: 'district' });
+    // the name is set on the nearest square of that people; a district with no square near is not named
+    let at = { lat, lng };
+    if (squares.length) {
+      const away = (h: { south: number; north: number; west: number; east: number }): number => Math.hypot(((h.south + h.north) / 2 - lat) * 111.32, ((h.west + h.east) / 2 - lng) * 111.32 * Math.cos((lat * Math.PI) / 180));
+      const near = squares.filter((h) => h.style === d!.styles[style - 1] && !taken.has(h.id)).sort((a, b) => away(a) - away(b))[0];
+      if (!near || away(near) > (row[i][3] as number) / 10 + 3) continue;
+      taken.add(near.id);
+      at = { lat: (near.south + near.north) / 2, lng: (near.west + near.east) / 2 };
+    }
+    out.push({ name, ...at, style, kind: 'district' });
   }
   return out;
 }
@@ -65,12 +76,15 @@ export async function hoodLabels(metro: { id: string; name: string; lat: number;
   if (!list || !row || !d) return [];
   const cosLat = Math.cos((metro.lat * Math.PI) / 180);
   const out: DistrictLabel[] = [];
+  const squares = await hoodsOf(metro.id);
   for (const [real, la, ln] of list) {
     const lat = la / 1e4, lng = ln / 1e4;
     if (real === metro.name) continue;
     const dx = ((lng - metro.lng) * 111.32 * cosLat) * 10, dy = (lat - metro.lat) * 111.32 * 10;   // (hundreds of metres)
     let style = row[0] as unknown as number;
     for (let i = 1; i < row.length; i++) { const [s, x, y, r] = row[i]; if (Math.hypot(dx - x, dy - y) <= r) { style = s; break; } }
+    const own = d.styles.indexOf(hoodAt(squares, lat, lng)?.style ?? '');
+    if (own >= 0) style = own + 1;
     if (style > 14) style = row[0] as unknown as number;
     if (fixed.some((f) => Math.hypot((f.lat - lat) * 111.32, (f.lng - lng) * 111.32 * cosLat) < 0.7)) continue;
     const name = twist(real, d.styles[style - 1] ?? 'imperial');

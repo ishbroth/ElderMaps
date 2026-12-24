@@ -4,6 +4,7 @@
 // keep them too), loaded nearest-first as the map comes to rest, never more than a few at a time, and dropped from the queue the moment the view moves.
 
 import { db } from './account';
+import { hoodAt, hoodsOf, type Hood } from './atlasTiles';
 
 const BASE = import.meta.env.BASE_URL;
 const Z = 16;                      // the tile zoom
@@ -57,6 +58,7 @@ function define() {
     private busy = 0;
     private metros: MetroLite[] = [];
     private dist: Districts | null = null;
+    private squares = new Map<string, Hood[]>();
     private run = 0;
 
     constructor(map: google.maps.Map) { super(); this.setMap(map); }
@@ -85,6 +87,12 @@ function define() {
       }
       const row = best && this.dist?.m[best.id];
       if (!best || !row) return 3;
+      // the city's squares say whose a spot is (fetched once for each city, then the map is drawn again); outside them, the district circles
+      const id = best.id;
+      let squares = this.squares.get(id);
+      if (!squares) { squares = []; this.squares.set(id, squares); void hoodsOf(id).then((l) => { this.squares.set(id, l); this.soon(); }); }
+      const own = STYLES.indexOf(hoodAt(squares, lat, lng)?.style ?? '');
+      if (own >= 0) return own + 1;
       const dx = ((lng - best.lng) * 111.32 * Math.cos((best.lat * Math.PI) / 180)) * 10, dy = (lat - best.lat) * 111.32 * 10; // in hundreds of metres
       for (let i = 1; i < row.length; i++) { const [s, x, y, r] = row[i]; if (Math.hypot(dx - x, dy - y) <= r) return s; }
       return row[0] as unknown as number;
