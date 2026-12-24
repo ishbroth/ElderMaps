@@ -7,8 +7,11 @@ if (!src) { console.log('usage: install-icon.mjs <picture.png>'); process.exit(1
 const flat = (img) => img.flatten({ background: '#1a1210' }).removeAlpha();
 // the full picture, square
 const full = await sharp(src).resize(1024, 1024, { fit: 'cover' }).png().toBuffer();
-// the arrow close up for the tiny sizes: the arrow lies about x 270..755, y 250..785 in the 1024 picture
-const crop = await sharp(full).extract({ left: 170, top: 190, width: 690, height: 690 }).png().toBuffer();
+// the favicon is the shield arrow alone, cut out of the picture along its own outline (where build-icon5.mjs puts it at scale 2.2, centred), on nothing
+const P = [[513, 331.3], [347.7, 688.7], [511, 610.5], [676.3, 692.7]].map(([x, y]) => [512 + (x - 512) * 2.2, 512 + (y - 512) * 2.2]);
+const mask = Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024"><path d="M${P.join('L')}Z" fill="#fff" stroke="#fff" stroke-width="11" stroke-miterlimit="10"/></svg>`);
+const cut = await sharp(full).ensureAlpha().composite([{ input: mask, blend: 'dest-in' }]).png().toBuffer();
+const crop = await sharp(cut).extract({ left: 107, top: 102, width: 810, height: 810 }).png().toBuffer();
 
 await flat(sharp(full)).toFile('ios/App/App/Assets.xcassets/AppIcon.appiconset/AppIcon-512@2x.png');
 await flat(sharp(full).resize(512, 512)).png().toFile('public/icon-512.png');
