@@ -89,7 +89,11 @@ else if (mode === 'qa') {
       for (let x = 0; x < Z; x++) { let cnt = 0; for (let y = -R; y < Z; y++) { if (y + R < Z) cnt += tmp[(y + R) * Z + x]; if (y - R - 1 >= 0) cnt -= tmp[(y - R - 1) * Z + x]; if (y >= 0) dil[y * Z + x] = cnt > 0 ? 1 : 0; } }
       let gone = 0; for (let i = 0; i < n; i++) { if (fb[i * 4 + 3] < 128) gone++; if (gw[i] && fb[i * 4 + 3] >= 128 && gb[i * 4 + 3] >= 128) { gCount++; if (fw[i]) gKept++; } }
       // invented water: only a LARGE connected body counts (ponds, park pools and water between buildings are fine): 0.5% of the picture, about 125 m square
-      const inv = new Uint8Array(n); for (let i = 0; i < n; i++) inv[i] = fw[i] && !dil[i] ? 1 : 0;
+      // (a pond or lake painted inside a PARK of the guide is welcome: it does not count, up to 8% of the picture, which no park pond reaches and a field turned into a sea does)
+      const park = (i) => { const o = i * 4; return gb[o + 1] - gb[o] > 8 && gb[o + 1] - gb[o + 2] > 30; };
+      let inPark = 0; for (let i = 0; i < n; i++) if (fw[i] && !dil[i] && park(i)) inPark++;
+      const spare = solid && inPark / solid <= 0.08;
+      const inv = new Uint8Array(n); for (let i = 0; i < n; i++) inv[i] = fw[i] && !dil[i] && !(spare && park(i)) ? 1 : 0;
       const seen = new Uint8Array(n), bigM = new Uint8Array(n); let bigSum = 0, bigMax = 0;
       for (let i0 = 0; i0 < n; i0++) { if (!inv[i0] || seen[i0]) continue; const st = [i0], pix = []; seen[i0] = 1; let area = 0; while (st.length) { const i = st.pop(); area++; pix.push(i); const x = i % Z; for (const j of [x > 0 ? i - 1 : -1, x < Z - 1 ? i + 1 : -1, i - Z, i + Z]) if (j >= 0 && j < n && inv[j] && !seen[j]) { seen[j] = 1; st.push(j); } } if (area / solid >= 0.005) { for (const i of pix) bigM[i] = 1; bigSum += area; if (area > bigMax) bigMax = area; } }
       const ex = solid ? bigSum / solid : 0;
