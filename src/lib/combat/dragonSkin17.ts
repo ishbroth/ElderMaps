@@ -54,8 +54,33 @@ export function hideAttributes(T: THREE, geo: import('three').BufferGeometry, or
 }
 export { thickness };
 
+/** WING FINGERS. The model's finger bones stop part of the way down the wing; each is carried on, thinning, through the membrane to its lower edge: scaled like the bone above it, and raised. Each line is
+ *  [x, z] on the right wing seen from above, starting inside the model's own stub (the left wing mirrors it). To take them out again, set FINGER_BONES to false. */
+const FINGER_BONES = true;
+const FINGERS: [number, number][][] = [
+  [[0.37, 0.11], [0.418, 0.043], [0.45, -0.028], [0.471, -0.09], [0.495, -0.155]],
+  [[0.315, 0.135], [0.342, 0.075], [0.361, 0.0], [0.36, -0.08], [0.346, -0.16], [0.326, -0.243]],
+  [[0.25, 0.14], [0.262, 0.085], [0.274, 0.02], [0.279, -0.065], [0.277, -0.155]],
+  [[0.212, 0.14], [0.215, 0.085], [0.212, 0.0], [0.204, -0.09], [0.19, -0.19]],
+];
+const num = (v: number): string => v.toFixed(4);
+const BONES = FINGERS.map((line) => {
+  const len = line.slice(1).map((p, i) => Math.hypot(p[0] - line[i][0], p[1] - line[i][1])), all = len.reduce((a, b) => a + b, 0);
+  let gone = 0;
+  return line.slice(1).map((p, i) => { const s = `  b = max(b, fingerPart(q, vec2(${num(line[i][0])}, ${num(line[i][1])}), vec2(${num(p[0])}, ${num(p[1])}), ${num(gone / all)}, ${num((gone + len[i]) / all)}));\n`; gone += len[i]; return s; }).join('');
+}).join('');
+
 const PATTERN = /* glsl */ `
 varying vec3 vRest; varying vec3 vRestN; varying vec3 vZone;
+// how far up the round of a finger bone this point is (0 off it, 1 along its middle): u runs 0 at the stub to 1 at the edge, and the bone thins along it
+float fingerPart(vec2 q, vec2 a, vec2 c, float ua, float uc) {
+  vec2 d = c - a; float k = clamp(dot(q - a, d) / dot(d, d), 0.0, 1.0), u = mix(ua, uc, k), wide = mix(0.0078, 0.0014, u), off = length(q - a - d * k) / wide;
+  return off < 1.0 ? sqrt(1.0 - off * off) : 0.0;
+}
+float fingerBones(vec2 q) {
+  float b = 0.0;
+${BONES}  return b;
+}
 uniform sampler2D hideBack; uniform sampler2D hideFlank; uniform sampler2D hideFace; uniform sampler2D hideBelly; uniform sampler2D hideWeb;
 float vnoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); vec4 h = fract(sin(vec4(dot(i, vec2(41.7, 289.3)), dot(i + vec2(1.0, 0.0), vec2(41.7, 289.3)), dot(i + vec2(0.0, 1.0), vec2(41.7, 289.3)), dot(i + vec2(1.0, 1.0), vec2(41.7, 289.3)))) * 43758.5453); return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y); }
 // one map at one size, laid on from the sides that face it; "along" runs toward the head, so the scales' points lie back toward the tail. (Only the sides that count are read, and only
@@ -84,6 +109,8 @@ const COLOUR = /* glsl */ `
   float kBelly = belly, kSpine = spine * (1.0 - kBelly), kFace = face * (1.0 - kBelly - kSpine), left = max(0.0, 1.0 - kBelly - kSpine - kFace);
   float kNeck = left * nearHead, kSmall = (left - kNeck) * small, kBig = left - kNeck - kSmall;
   float h = 0.5, web = 0.5;
+  float bone = ${FINGER_BONES ? 'wing > 0.5 ? fingerBones(vec2(abs(vRest.x), vRest.z)) : 0.0' : '0.0'}, onBone = smoothstep(0.0, 0.45, bone);
+  membrane *= 1.0 - onBone;
   if (membrane < 0.98) {
     h = 0.0;
     if (kBig > 0.02) h += kBig * hideAt(hideFlank, 0.25, wt, leg);
@@ -94,7 +121,8 @@ const COLOUR = /* glsl */ `
     if (kBelly > 0.02) h += kBelly * textureGrad(hideBelly, vec2(vRest.x, vRest.z + 0.35 * vRest.y + vRest.x * vRest.x * 7.0) / 0.17, dpx.xz / 0.17, dpy.xz / 0.17).r;
   }
   if (membrane > 0.02) web = textureGrad(hideWeb, vRest.xz / 0.16, dpx.xz / 0.16, dpy.xz / 0.16).r;
-  float lum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
+  float lum = mix(dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114)), 0.075, onBone);
+  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(lum), onBone);
   vec3 hide = mix(diffuseColor.rgb, vec3(lum) * vec3(0.93, 0.96, 1.06), 0.82) * 0.66 + vec3(0.004, 0.005, 0.008);
   hide = mix(hide, vec3(lum) * vec3(1.35, 1.2, 1.0) + vec3(0.035, 0.03, 0.024), belly);
   float blotch = vnoise(vRest.xz * 38.0 + vRest.y * 23.0) * 0.65 + vnoise(vRest.zx * 120.0 - vRest.y * 70.0) * 0.35;   // (no two patches of him quite the same tone)
@@ -103,7 +131,7 @@ const COLOUR = /* glsl */ `
   float vein = abs(sin(vRest.x * 95.0 + sin(vRest.z * 70.0) * 1.8)) * abs(sin(vRest.z * 120.0 + sin(vRest.x * 55.0) * 2.0));
   vec3 skin = vec3(0.135, 0.108, 0.098) * (0.75 + lum * 3.2) * (0.82 + 0.24 * smoothstep(0.0, 0.22, vein)) * (0.45 + 1.1 * web);
   diffuseColor.rgb = mix(hide, skin, membrane);
-  float relief = mix((h - 0.5) * mix(mix(0.0105, 0.007, max(leg, wing)), 0.0024, face), (web - 0.5) * 0.0016, membrane);
+  float relief = mix((h - 0.5) * mix(mix(0.0105, 0.007, max(leg, wing)), 0.0024, face), (web - 0.5) * 0.0016, membrane) + bone * 0.0032;
 `;
 
 const BUMP = /* glsl */ `
