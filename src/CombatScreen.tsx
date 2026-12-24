@@ -792,8 +792,23 @@ function drawEffect(ctx: CanvasRenderingContext2D, f: Effect, W: number, H: numb
       ctx.globalAlpha = 0.5 * (1 - k); ctx.lineWidth = 30 * (1 - k); ctx.beginPath(); ctx.moveTo(x1 + 6, top); ctx.lineTo(x1, top + (y1 - top) * ky); ctx.stroke();
     } else if (f.pose === 'dual') {
       // both weapons crossing at once
-      ctx.lineWidth = 8 * (1 - k * 0.6); const a = 70 * f.size * Math.min(1, k * 2.2);
-      ctx.beginPath(); ctx.moveTo(x1 - a, y1 - a); ctx.lineTo(x1 + a, y1 + a); ctx.moveTo(x1 + a, y1 - a); ctx.lineTo(x1 - a, y1 + a); ctx.stroke();
+      // two cuts of a blade, one after the other: each a little curved, thin where it begins and ends, ragged, quick to land and then fading
+      const a = 78 * f.size, fade = 1 - Math.max(0, (k - 0.45) / 0.55);
+      const cuts: [number, number, number, number, number, number, number][] = [[-1.05, -0.92, 0.95, 1.08, 0.22, -0.2, 0], [1.1, -1.0, -0.9, 0.98, -0.2, -0.16, 0.1]];   // from, to, how it bows, when
+      ctx.fillStyle = '#fff'; ctx.globalAlpha = fade;
+      for (const [ax, ay, bx, by, cx, cy, at] of cuts) {
+        const grown = Math.min(1, Math.max(0, (k - at) / 0.22));
+        if (grown <= 0) continue;
+        const N = 22, left: [number, number][] = [], right: [number, number][] = [];
+        for (let i = 0; i <= N; i++) {
+          const q = (i / N) * grown, m = 1 - q;
+          const px = x1 + a * (m * m * ax + 2 * m * q * cx + q * q * bx), py = y1 + a * (m * m * ay + 2 * m * q * cy + q * q * by);
+          const tx = 2 * m * (cx - ax) + 2 * q * (bx - cx), ty = 2 * m * (cy - ay) + 2 * q * (by - cy), len = Math.hypot(tx, ty) || 1;
+          const half = 7.5 * f.size * Math.pow(Math.sin(Math.PI * (i / N)), 0.85) * (1 - k * 0.45) * (1 + 0.22 * Math.sin(i * 2.7 + at * 40));
+          left.push([px - (ty / len) * half, py + (tx / len) * half]); right.push([px + (ty / len) * half * 0.55, py - (tx / len) * half * 0.55]);
+        }
+        ctx.beginPath(); left.forEach(([px, py], i) => (i ? ctx.lineTo(px, py) : ctx.moveTo(px, py))); right.reverse().forEach(([px, py]) => ctx.lineTo(px, py)); ctx.closePath(); ctx.fill();
+      }
     } else { ctx.beginPath(); ctx.arc(x1, y1, 60 * f.size, -2.4 + k * 1.2, -0.8 + k * 1.6); ctx.stroke(); }
   } else if (f.kind === 'enchant') {
     // a little fire, frost or shock on the one foe struck: nothing across the screen
@@ -877,6 +892,7 @@ const ARMS: Record<string, { x: number; y: number; a: number }> = {
   steel1h: { x: 0.34, y: 0.655, a: 40 }, iron1h: { x: 0.375, y: 0.64, a: 37 }, gilded1h: { x: 0.47, y: 0.53, a: 50 },
   night1h: { x: 0.37, y: 0.67, a: 45 },
 };
+const ARM_SIZE = 1.35;             // how much larger a one-handed picture is drawn, so its arm and hand are as big as the magic arm and hand
 const ARM_TO = 76;                 // the forearm's new direction, degrees below straight right
 const WRIST_OUT = -0.12;           // the hand and its weapon are turned about the wrist (radians; less than 0 is inward), so the weapon is held up and not out to the side, while the arm stays where it was
 const ROOM = 0.3;                  // spare width at each side of the bent picture, as a share of it, for the turned weapon
@@ -966,7 +982,8 @@ function drawHands(ctx: CanvasRenderingContext2D, g: Game, art: CombatAssets, W0
     const bothInPicture = s.hand === 'both';
     const left = s.hand === 'left';
     const baseX = X0 + (bothInPicture ? W * 0.5 : pair ? (left ? (spell ? W * 0.22 : W * 0.13) : (spell ? W * 0.78 : W * 0.87)) : left ? W * 0.4 : W * 0.6); // (clear of the buttons in the lower corners)
-    const w = (bothInPicture ? 0.52 : pair ? 0.36 : 0.44) * Math.min(W, H * 0.8);
+    const oneArm = s.weapon.cls === 'onehand' && !!ARMS[s.weapon.art];   // (these pictures draw the arm slimmer than the magic hand's: drawn larger, arm, hand and weapon together match it)
+    const w = (bothInPicture ? 0.52 : pair ? 0.36 : 0.44) * Math.min(W, H * 0.8) * (oneArm ? ARM_SIZE : 1);
     const h = img ? w * (img.naturalHeight / img.naturalWidth) : w * 0.9;
     // pulled back while charging, then a quick swing through
     // at rest only the tops of the hands show above the bottom edge; they rise as the weapon is readied and come up fully into a strike
@@ -977,7 +994,7 @@ function drawHands(ctx: CanvasRenderingContext2D, g: Game, art: CombatAssets, W0
     const outward = (bothInPicture ? 0.05 : spell ? 0.06 : pair ? 0.04 : 0.1) * calm + Math.sin(tt * 1.3 + ph) * 0.025 * calm;
     let rot = outward - 0.08 * s.charge, dy = bob, dx = sway;
     if (s.weapon.cls === 'drain' && s.holding && (s.cd > 0.05 || (s.heat ?? 0) > 5.4)) { dx += (Math.random() - 0.5) * w * 0.05; dy += (Math.random() - 0.5) * h * 0.03; }
-    const rest = spell ? 0.08 * h * calm : bothInPicture ? 0.24 * h * calm : -(0.1 + 0.08 * s.charge) * h;   // (a one-handed weapon is carried up, its hand about level with the magic hand, which is raised and on its side, cupping its flame)
+    const rest = spell ? 0.08 * h * calm : bothInPicture ? 0.24 * h * calm : -(0.09 + 0.02 * s.charge) * h;   // (a one-handed weapon's hand is carried about level with the magic hand; no higher, or the arm's foot comes up into view in a blow)
     let sy = 1, sx = 1;
     /** Which picture of a two-handed weapon is shown: held, heaved up over the head (tipped back), or coming straight down (seen from behind, edge-on); and how near a change of picture it is (the weapon narrows for a moment as it turns). */
     let pose: 'hold' | 'up' | 'down' = 'hold', bump = 0;
@@ -1002,7 +1019,16 @@ function drawHands(ctx: CanvasRenderingContext2D, g: Game, art: CombatAssets, W0
     if (s.swing > 0) {
       const k = s.swing, a = Math.sin(k * Math.PI), ease = (x: number) => x * x * (3 - 2 * x), seg = (x: number, lo: number, hi: number) => ease(Math.min(1, Math.max(0, (x - lo) / (hi - lo))));
       // the arm bends and straightens as well as turning: it draws back, then drives through
-      if (s.style === 'stab') {
+      if (oneArm && s.style !== 'hammer') {
+        // the arm swings in an arc, never up off its root: out a little and then in across the foe, or (every other blow) in a little and then out. A power blow with both weapons comes from the outside, inward.
+        const power = s.style === 'cross', way = s.style === 'back' ? -1 : 1;
+        const draw = seg(k, 0, 0.28), cut = seg(k, 0.28, 0.62), rec = seg(k, 0.66, 1), lift = Math.sin(Math.PI * cut);
+        const out = power ? 0.34 : way > 0 ? 0.16 : 0.3, inw = power ? 0.4 : way > 0 ? 0.42 : 0.2, turnOut = power ? 0.6 : way > 0 ? 0.36 : 0.5, turnIn = power ? 0.75 : way > 0 ? 0.7 : 0.38;
+        const from = way > 0 ? { x: out, r: turnOut } : { x: -inw, r: -turnIn }, to = way > 0 ? { x: -inw, r: -turnIn } : { x: out, r: turnOut };
+        dx = w * (from.x * draw + (to.x - from.x) * cut - to.x * rec);
+        rot = from.r * draw + (to.r - from.r) * cut - to.r * rec;
+        dy = h * (0.02 * draw - (power ? 0.1 : 0.07) * lift);
+      } else if (s.style === 'stab') {
         const draw = seg(k, 0, 0.3), drive = seg(k, 0.3, 0.6), back = seg(k, 0.6, 1);
         dy = h * (0.16 * draw - 0.62 * drive + 0.62 * back); rot = -0.12 * draw + 0.1 * drive - 0.1 * back; sx = sy = 1 + 0.06 * draw - 0.2 * drive + 0.2 * back; dx = -0.05 * w * drive;
       } else if (s.style === 'back') {
@@ -1041,7 +1067,7 @@ function drawHands(ctx: CanvasRenderingContext2D, g: Game, art: CombatAssets, W0
     if (pair && !spell && !bothInPicture) rot += s.weapon.cls === 'onehand' && ARMS[s.weapon.art] ? -0.1 : -0.8;
     ctx.save();
     // lower on the screen: the forearms rise from the bottom edge, with the hand and weapon in the lower part of the picture
-    if (pair && !bothInPicture) dx *= 0.5;   // (with two hands up they swing less far toward the middle, so they stay well apart in a fight)
+    if (pair && !bothInPicture && !(oneArm && s.swing > 0)) dx *= 0.5;   // (with two hands up they swing less far toward the middle, so they stay well apart in a fight)
     ctx.translate(baseX + (left ? -dx : dx), H + rest + dy); ctx.rotate(left ? -rot : rot); if (sx !== 1 || sy !== 1) ctx.scale(sx, sy);
     // (every one-handed picture is a right hand, the Ebony Mace's too once it is turned over for bending: the left hand mirrors it)
     if (!bothInPicture && left) ctx.scale(-1, 1);
