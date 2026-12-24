@@ -142,7 +142,15 @@ function sprite(kind: string, pose: Pose): HTMLImageElement | null {
   return null;
 }
 
+/** The crowd of each set of neighbourhoods, kept while the app is open: the layer may be taken down and put up again (the map zoomed out, the city left and come back to) and finds everyone where they were. */
+const kept = new Map<string, { nets: Net[]; folk: Walker[] }>();
+/** The farthest zoom at which they are seen: the picture's own farthest (they fade in just short of it). */
+const SEEN_FROM = 14;
+
 export class FolkLayer {
+  private key: string;
+  /** They have all been left behind: set down afresh when a drawn neighbourhood is next in view. */
+  private gone = false;
   private cv: HTMLCanvasElement;
   private nets: Net[] = [];
   private folk: Walker[] = [];
@@ -156,9 +164,12 @@ export class FolkLayer {
     this.cv = document.createElement('canvas'); this.cv.className = 'em-folk'; this.cv.setAttribute('aria-hidden', 'true');
     this.cv.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;z-index:4;pointer-events:none';
     box.appendChild(this.cv);
+    this.key = `${metro}|${hoods.map((h) => h.dir).filter(Boolean).sort().join(',')}`;
+    const was = kept.get(this.key);
+    if (was) { this.nets = was.nets; this.folk = was.folk; this.raf = requestAnimationFrame(this.frame); return; }
     void Promise.all(hoods.filter((h) => h.dir).map((h) => loadNet(h, metro))).then((n) => { if (!this.dead) { this.nets = n.filter((x): x is Net => !!x); for (const net of this.nets) this.populate(net); this.raf = requestAnimationFrame(this.frame); } });
   }
-  destroy(): void { this.dead = true; cancelAnimationFrame(this.raf); this.cv.remove(); }
+  destroy(): void { this.dead = true; cancelAnimationFrame(this.raf); this.cv.remove(); if (this.folk.length) kept.set(this.key, { nets: this.nets, folk: this.folk }); }
 
   private kindFor(style: string): string {
     const home = PEOPLE[style] ?? PEOPLE.imperial;
@@ -168,7 +179,7 @@ export class FolkLayer {
   /** The whole population of a neighbourhood, set down at random places on its streets: more of them the longer its streets are (within limits), and more again downtown. */
   private populate(net: Net): void {
     let metres = 0; for (let i = 0; i < net.lat.length; i++) for (const j of net.adj[i]) if (j > i) metres += km(net.lat[i], net.lng[i], net.lat[j], net.lng[j]) * 1000;
-    const count = net.crowd ?? Math.round(Math.max(25, Math.min(150, metres / 500)));   // (a neighbourhood not yet measured goes by the length of its streets)
+    const count = Math.round((net.crowd ?? Math.max(25, Math.min(150, metres / 500))) * 1.15);   // (a neighbourhood not yet measured goes by the length of its streets)
     const ids: number[] = []; for (let i = 0; i < net.lat.length; i++) if (net.adj[i].length) ids.push(i);
     if (!ids.length) return;
     for (let k = 0; k < count; k++) {
@@ -184,7 +195,7 @@ export class FolkLayer {
         if (near.length) round = [first, ...near];
       }
       const i = round.length ? round[0].node : ids[Math.floor(Math.random() * ids.length)], to = net.adj[i][Math.floor(Math.random() * net.adj[i].length)];
-      const w: Walker = { net, at: i, to, t: Math.random(), speed: 4.6 + Math.random() * 2.2, kind: this.kindFor(net.style), mode: 'walk', until: 0, since: 0, hold: 0, deed: null, prop: null, face: 1, phase: Math.random() * 4, dist: Math.random() * 20, round, leg: 0, way: [], spot: null, to2: null };
+      const w: Walker = { net, at: i, to, t: Math.random(), speed: (4.6 + Math.random() * 2.2) * 1.15, kind: this.kindFor(net.style), mode: 'walk', until: 0, since: 0, hold: 0, deed: null, prop: null, face: 1, phase: Math.random() * 4, dist: Math.random() * 20, round, leg: 0, way: [], spot: null, to2: null };
       if (round.length) { w.to = i; w.t = 1; }   // (they set out from their first place)
       this.folk.push(w);
     }
@@ -268,13 +279,19 @@ export class FolkLayer {
     g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
     if (!proj || !bounds) return;
     const now = ms / 1000, dt = Math.min(0.1, this.last ? now - this.last : 0.016); this.last = now;
+    // only going right away from every drawn neighbourhood, close in, into ground with no picture, ends their day: a zoom or a pan never does
+    if (zoom >= SEEN_FROM) {
+      const a = bounds.getSouthWest(), b = bounds.getNorthEast(), here = this.nets.some((n) => !(n.bounds[2] < a.lat() || n.bounds[0] > b.lat() || n.bounds[3] < a.lng() || n.bounds[1] > b.lng()));
+      if (!here) { if (!this.gone) { this.gone = true; this.folk = []; kept.delete(this.key); for (const n of this.nets) for (const q of n.spots) q.here = 0; } return; }
+      if (this.gone) { this.gone = false; for (const n of this.nets) this.populate(n); }
+    }
     for (const w of this.folk) this.step(w, dt, now);   // (all of them walk, seen or not: so the scene is the same when you come back to it)
-    if (zoom < 15) return;
+    if (zoom < SEEN_FROM - 0.4 || (map.getHeading?.() ?? 0) !== 0) return;   // (on a turned map they cannot be placed)
     const scale = 2 ** zoom, nw = proj.fromLatLngToPoint(new google.maps.LatLng(bounds.getNorthEast().lat(), bounds.getSouthWest().lng()));
     if (!nw) return;
     const mpp = (156543.03392 * Math.cos((bounds.getCenter().lat() * Math.PI) / 180)) / scale;
-    const hpx = Math.max(3.85, Math.min(126.5, 16.5 / mpp)),   // (a person is drawn about 33 m tall at the scale of the picture: a speck far out and a figure you can make out at the closest zoom)
-          fade = Math.max(0, Math.min(1, (zoom - 15) / 0.5));
+    const hpx = Math.max(4.4, Math.min(145.5, 19 / mpp)),   // (a person is drawn about 33 m tall at the scale of the picture: a speck far out and a figure you can make out at the closest zoom)
+          fade = Math.max(0, Math.min(1, (zoom - (SEEN_FROM - 0.4)) / 0.4));
     const sw1 = bounds.getSouthWest(), ne1 = bounds.getNorthEast(), padLat = (ne1.lat() - sw1.lat()) * 0.15, padLng = (ne1.lng() - sw1.lng()) * 0.15;
     const inView = this.nets.filter((n) => !(n.bounds[2] < sw1.lat() - padLat || n.bounds[0] > ne1.lat() + padLat || n.bounds[3] < sw1.lng() - padLng || n.bounds[1] > ne1.lng() + padLng));
     const drawn: { w: Walker; x: number; y: number; vis: number }[] = [];

@@ -17,12 +17,15 @@ const ART_V = '20261221c';
 export interface Hood { id: string; name: string; south: number; west: number; north: number; east: number; dir?: string; style?: string }
 interface Meta { zoom: number; minZoom: number; bounds: { south: number; west: number; north: number; east: number }; tiles: Record<string, [number, number, number, number]>; dir: string; name?: string; /** Who plotted (rendered) this neighbourhood: a small credit at its lower-left corner. */ plottedBy?: string }
 
+/** Neighbourhoods the realm calls by a name of its own (by city and id: the id, which purchases are kept under, does not change). */
+const NAMES: Record<string, string> = { 'us-oh-columbus:short-north': 'Short Nord' };
 const loaded = new Map<string, Promise<Hood[]>>();
 /** The neighbourhoods a city is divided into (the ones sold as Gazetteers). */
 export const hoodsOf = (metroId: string): Promise<Hood[]> => {
   let p = loaded.get(metroId);
   if (!p) { p = fetch(`${STORE}hoods/${metroId}.json?v=${ART_V}`).then((r) => (r.ok ? r.json() : Promise.reject(new Error('not in the bucket')))).then((j) => unpackHoods(j) as Hood[])   // the new 1.25 km neighbourhoods, kept in the bucket in a small form
-      .catch(() => fetch(`${BASE}hoods/${metroId}.json`).then((r) => (r.ok ? r.json() : { hoods: [] })).then((j: { hoods: Hood[] }) => j.hoods ?? []).catch(() => [])); loaded.set(metroId, p); }
+      .catch(() => fetch(`${BASE}hoods/${metroId}.json`).then((r) => (r.ok ? r.json() : { hoods: [] })).then((j: { hoods: Hood[] }) => j.hoods ?? []).catch(() => []))
+      .then((list) => list.map((h) => (NAMES[`${metroId}:${h.id}`] ? { ...h, name: NAMES[`${metroId}:${h.id}`] } : h))); loaded.set(metroId, p); }
   return p;
 };
 /** The neighbourhood a point lies in, if any. */
