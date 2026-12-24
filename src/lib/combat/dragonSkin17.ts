@@ -1,5 +1,5 @@
-// The twelfth dragon's hide, made in the shader from the rest pose (so it stays put on him as he moves): overlapping lizard scales over back, sides, neck, tail, legs and wing arms, finer toward the face,
-// plates underneath, and bare, lighter, outstretched skin on the wings between the bones.
+// The twelfth dragon's hide, laid on in the shader from the rest pose (so it stays put on him as he moves), out of painted photo-real maps (public/combat/dragon3d/hide-*.webp): keeled scales over back,
+// sides, neck, tail, legs and wing arms, smaller on the limbs and finer and finer to the face, lapped plates underneath, and bare, lighter, outstretched skin on the wings between the bones.
 type THREE = typeof import('three');
 const sm = (a: number, b: number, v: number): number => { const t = Math.min(1, Math.max(0, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 
@@ -41,54 +41,52 @@ export function hideAttributes(T: THREE, geo: import('three').BufferGeometry, or
     zone[i * 3] = !thick ? 1 : wing > 0.01 && Math.abs(x) > 0.065 ? wing * sm(0.065, 0.09, Math.abs(x)) * (1 - sm(0.0085, 0.014, thick(x, y, z, rn[i * 3], rn[i * 3 + 1], rn[i * 3 + 2]))) : 0;
     zone[i * 3 + 1] = w[i * 5 + 4]; zone[i * 3 + 2] = wing;
   }
+  if (thick) {
+    const ids = new Map<string, number>(), at = new Int32Array(n); for (let i = 0; i < n; i++) { const k = key(i); let id = ids.get(k); if (id === undefined) { id = ids.size; ids.set(k, id); } at[i] = id; }
+    let v = new Float32Array(ids.size); for (let i = 0; i < n; i++) v[at[i]] = zone[i * 3];
+    for (let pass = 0; pass < 4; pass++) { const to = new Float32Array(ids.size), c = new Float32Array(ids.size); for (let t = 0; t + 2 < n; t += 3) for (let k = 0; k < 3; k++) { const m = (v[at[t]] + v[at[t + 1]] + v[at[t + 2]]) / 3; to[at[t + k]] += m; c[at[t + k]]++; } for (let i = 0; i < to.length; i++) to[i] = c[i] ? to[i] / c[i] : 0; v = to; }
+    for (let i = 0; i < n; i++) if (Math.abs(orig[i * 3]) > 0.065) zone[i * 3] = Math.min(1, v[at[i]] * 1.35);
+  }
   geo.setAttribute('rest', new T.BufferAttribute(Float32Array.from(orig), 3)); geo.setAttribute('restN', new T.BufferAttribute(rn, 3)); geo.setAttribute('zone', new T.BufferAttribute(zone, 3));
 }
 export { thickness };
 
 const PATTERN = /* glsl */ `
 varying vec3 vRest; varying vec3 vRestN; varying vec3 vZone;
-float hsh(vec2 p) { return fract(sin(dot(p, vec2(41.7, 289.3))) * 43758.5453); }
-// one layer of overlapping scales: u runs toward the head, v across. x = height, y = shade (the shadow under the edge of the scale in front)
-vec2 scales(vec2 uv, float s) {
-  vec2 p = uv / s; float row = floor(p.x / 0.62);
-  for (int k = 2; k >= -1; k--) {
-    float r = row + float(k), off = mod(r, 2.0) * 0.5, col = floor(p.y - off + 0.5);
-    vec2 d = vec2(p.x - (r + 0.5) * 0.62, p.y - off - col);
-    float q = length(vec2(d.x * (d.x < 0.0 ? 1.0 : 1.35), d.y * 1.5)) / 0.74;   // (longer and rounded toward the tail)
-    if (q < 1.0) {
-      float keel = max(0.0, 1.0 - abs(d.y) * 7.0) * 0.18;
-      return vec2((1.0 - q * q * 0.7) * 0.75 + keel - d.x * 0.35, (0.62 + 0.5 * smoothstep(1.0, 0.55, q) + keel) * (0.86 + 0.28 * hsh(vec2(r, col))));
-    }
-  }
-  return vec2(0.0, 0.45);
-}
-vec2 wrapped(float s, vec3 w, float leg) {
+uniform sampler2D hideBack; uniform sampler2D hideFlank; uniform sampler2D hideFace; uniform sampler2D hideBelly; uniform sampler2D hideWeb;
+float vnoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); vec4 h = fract(sin(vec4(dot(i, vec2(41.7, 289.3)), dot(i + vec2(1.0, 0.0), vec2(41.7, 289.3)), dot(i + vec2(0.0, 1.0), vec2(41.7, 289.3)), dot(i + vec2(1.0, 1.0), vec2(41.7, 289.3)))) * 43758.5453); return mix(mix(h.x, h.y, f.x), mix(h.z, h.w, f.x), f.y); }
+// one map at one size, laid on from three sides; "along" runs toward the head, so the scales' points lie back toward the tail
+float hideAt(sampler2D map, float tile, vec3 w, float leg) {
   float along = mix(vRest.z, -vRest.y, leg);
-  return scales(vec2(along, vRest.y + leg * vRest.z), s) * w.x + scales(vec2(along, vRest.x), s) * w.y + scales(vec2(vRest.y, vRest.x), s) * w.z;
+  return texture2D(map, vec2(vRest.y + leg * vRest.z, along) / tile, -0.6).r * w.x + texture2D(map, vec2(vRest.x, along) / tile, -0.6).r * w.y + texture2D(map, vec2(vRest.x, vRest.y) / tile, -0.6).r * w.z;
 }
 `;
 
 const COLOUR = /* glsl */ `
 #include <map_fragment>
-  vec3 nr = normalize(vRestN), wt = pow(abs(nr), vec3(5.0)); wt /= wt.x + wt.y + wt.z;
+  vec3 nr = normalize(vRestN), wt = pow(abs(nr), vec3(6.0)); wt /= wt.x + wt.y + wt.z;
   float membrane = smoothstep(0.25, 0.75, vZone.x), leg = vZone.y, wing = vZone.z;
-  float face = smoothstep(0.27, 0.41, vRest.z) * smoothstep(0.13, 0.17, vRest.y);
+  float nearHead = smoothstep(0.2, 0.3, vRest.z) * smoothstep(0.07, 0.13, vRest.y) * (1.0 - wing);
+  float face = smoothstep(0.31, 0.4, vRest.z) * smoothstep(0.13, 0.17, vRest.y);
   float belly = smoothstep(-0.25, -0.65, nr.y) * smoothstep(0.07, 0.042, abs(vRest.x)) * (1.0 - leg) * (1.0 - wing) * (1.0 - face);
-  vec2 sc = wrapped(0.026, wt, leg);
-  sc = mix(sc, wrapped(0.015, wt, leg), clamp(max(leg, wing) + smoothstep(-0.25, -0.5, vRest.z), 0.0, 1.0));   // (smaller on the limbs and the far tail)
-  sc = mix(sc, wrapped(0.0075, wt, 0.0), face);
-  // the plates of the underside: broad curved bands, each lapping the next
-  float band = fract((vRest.z + 0.35 * vRest.y) / 0.034 + vRest.x * vRest.x * 260.0);
-  sc = mix(sc, vec2(0.35 + 0.65 * sin(band * 2.7), 0.45 + 0.75 * smoothstep(0.0, 0.3, band)), belly);
-  float fade = 1.0 - smoothstep(0.004, 0.016, length(fwidth(vRest)));   // (too small to see: left smooth, no shimmer)
+  float h = hideAt(hideFlank, 0.25, wt, leg);                                                                          // layered scales over the flanks
+  h = mix(h, hideAt(hideFlank, 0.165, wt, leg), clamp(max(leg, wing) + smoothstep(-0.2, -0.45, vRest.z), 0.0, 1.0));   // smaller on the limbs and the far tail
+  h = mix(h, hideAt(hideFlank, 0.135, wt, 0.0), nearHead);                                                             // smaller again up the neck
+  float spine = smoothstep(0.25, 0.7, nr.y) * smoothstep(0.075, 0.04, abs(vRest.x)) * (1.0 - leg) * (1.0 - wing) * (1.0 - face);
+  h = mix(h, texture2D(hideBack, vec2(vRest.x, vRest.z) / 0.15 + vec2(0.5, 0.0), -0.6).r, spine);                     // the ridged armour along the spine
+  h = mix(h, hideAt(hideFace, 0.075, wt, 0.0), face);                                                             // and fine on the face
+  h = mix(h, texture2D(hideBelly, vec2(vRest.x, vRest.z + 0.35 * vRest.y + vRest.x * vRest.x * 7.0) / 0.17).r, belly);
+  float web = texture2D(hideWeb, vRest.xz / 0.16).r;
   float lum = dot(diffuseColor.rgb, vec3(0.299, 0.587, 0.114));
-  vec3 hide = mix(diffuseColor.rgb, vec3(lum) * vec3(0.93, 0.96, 1.06), 0.78) * 0.66 + vec3(0.004, 0.005, 0.008);
+  vec3 hide = mix(diffuseColor.rgb, vec3(lum) * vec3(0.93, 0.96, 1.06), 0.82) * 0.66 + vec3(0.004, 0.005, 0.008);
   hide = mix(hide, vec3(lum) * vec3(1.35, 1.2, 1.0) + vec3(0.035, 0.03, 0.024), belly);
-  hide *= mix(1.0, sc.y * 1.18, fade);
+  float blotch = vnoise(vRest.xz * 38.0 + vRest.y * 23.0) * 0.65 + vnoise(vRest.zx * 120.0 - vRest.y * 70.0) * 0.35;   // (no two patches of him quite the same tone)
+  hide *= (0.08 + 1.95 * smoothstep(0.15, 0.9, h)) * (0.74 + 0.52 * blotch);
+  hide = mix(hide, hide * vec3(1.16, 0.98, 0.84), smoothstep(0.55, 0.8, vnoise(vRest.zy * 55.0 + 7.0)) * 0.7);        // (a little brown worn into the charcoal here and there)
   float vein = abs(sin(vRest.x * 95.0 + sin(vRest.z * 70.0) * 1.8)) * abs(sin(vRest.z * 120.0 + sin(vRest.x * 55.0) * 2.0));
-  vec3 skin = vec3(0.135, 0.108, 0.098) * (0.75 + lum * 3.2) * (0.86 + 0.22 * smoothstep(0.0, 0.22, vein) + 0.1 * hsh(floor(vRest.xz * 420.0)) * fade);
+  vec3 skin = vec3(0.135, 0.108, 0.098) * (0.75 + lum * 3.2) * (0.82 + 0.24 * smoothstep(0.0, 0.22, vein)) * (0.45 + 1.1 * web);
   diffuseColor.rgb = mix(hide, skin, membrane);
-  float relief = sc.x * (1.0 - membrane) * fade * mix(mix(0.0042, 0.0022, max(leg, wing)), 0.0012, face) * 1.0;
+  float relief = mix((h - 0.5) * mix(mix(0.0105, 0.007, max(leg, wing)), 0.0024, face), (web - 0.5) * 0.0016, membrane);
 `;
 
 const BUMP = /* glsl */ `
@@ -101,11 +99,19 @@ const BUMP = /* glsl */ `
   }
 `;
 
-export function wearHide(mat: import('three').MeshStandardMaterial): void {
+/** The painted maps the hide is made of. */
+export async function loadHide(T: THREE, renderer: import('three').WebGLRenderer): Promise<Record<string, { value: import('three').Texture }>> {
+  const loader = new T.TextureLoader(), one = async (n: string) => { const t = await loader.loadAsync(`${import.meta.env.BASE_URL}combat/dragon3d/hide-${n}.webp`); t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = renderer.capabilities.getMaxAnisotropy(); return { value: t }; };
+  const [hideBack, hideFlank, hideFace, hideBelly, hideWeb] = await Promise.all(['back', 'flank', 'face', 'belly', 'web'].map(one));
+  return { hideBack, hideFlank, hideFace, hideBelly, hideWeb };
+}
+
+export function wearHide(mat: import('three').MeshStandardMaterial, maps: Record<string, { value: import('three').Texture }>): void {
   mat.onBeforeCompile = (s) => {
+    Object.assign(s.uniforms, maps);
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 rest; attribute vec3 restN; attribute vec3 zone; varying vec3 vRest; varying vec3 vRestN; varying vec3 vZone;').replace('#include <begin_vertex>', '#include <begin_vertex>\n  vRest = rest; vRestN = restN; vZone = zone;');
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\n' + PATTERN).replace('#include <map_fragment>', COLOUR).replace('#include <normal_fragment_maps>', BUMP)
-      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(0.55, 0.85, membrane);')
+      .replace('#include <roughnessmap_fragment>', '#include <roughnessmap_fragment>\n  roughnessFactor = mix(mix(0.8, 0.48, smoothstep(0.35, 0.8, h)), 0.82, membrane);   // (the crowns of the scales catch the light)')
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n  totalEmissiveRadiance += membrane * vec3(0.022, 0.014, 0.01);   // (light comes a little through the wing)');
   };
   mat.needsUpdate = true;

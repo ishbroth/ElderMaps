@@ -1,7 +1,7 @@
 // The TWELFTH dragon: long, lean and charcoal, with a long bladed tail and heavy three-toed feet (public/combat/dragon3d/dragon17.glb, from _tools/gen-nord-dragon-*.mjs, concept 4), rigged here.
 // Each wing moves from ONE pivot, the shoulder. In flight it beats up and down; reared up to attack (pose.rear = 1) the body stands upright, belly to the viewer, and the wings beat forward and back AT the viewer.
 // Model units: x across, y up, z forward (head at +z). The model is sculpted chest-up, so it is tipped forward for level flight.
-import { hideAttributes, thickness, wearHide } from './dragonSkin17';
+import { hideAttributes, loadHide, thickness, wearHide } from './dragonSkin17';
 type THREE = typeof import('three');
 export interface Pose3 { yaw: number; pitch: number; roll: number; flap: number; flap2: number; tail: number; neck: number; thrust: number; headYaw: number; scale: number; jaw: number; legs: number; straight: number; rear?: number }
 export const REST3: Pose3 = { yaw: 0, pitch: 0.15, roll: 0, flap: -0.85, flap2: -0.85, tail: 0, neck: 0, thrust: 0, headYaw: 0, scale: 0.8, jaw: 0, legs: 0, straight: 0 };
@@ -86,9 +86,17 @@ export async function loadDragon3(): Promise<void> {
       const k = 1 - 0.2 * sm(-0.165, -0.2, y), cx = Math.sign(x) * 0.068;
       p.setXYZ(i, cx + (x - cx) * k, -0.18 + (y + 0.18) * k, 0.11 + (z - 0.11) * k);
     }
+    // the hind legs and feet, a tenth smaller all over, toward the hip (what moves with the leg is judged on the shape before, and blends off the same way)
+    const legW = new Float32Array(p.count * 5);
+    for (let i = 0; i < p.count; i++) {
+      const x = p.getX(i), y = p.getY(i), z = p.getZ(i), was = weightsOf(x, y, z); legW.set(was, i * 5);
+      const k = 1 - 0.1 * was[4], cx = Math.sign(x) * HIP.x;
+      if (was[4] > 0) p.setXYZ(i, cx + (x - cx) * k, HIP.y + (y - HIP.y) * k, HIP.z + (z - HIP.z) * k);
+    }
     for (let i = 0; i < p.count; i++) { const [x, y, z] = oneArm(p.getX(i), p.getY(i), p.getZ(i)); p.setXYZ(i, x, y, z); }
     const mat = bm.material as import('three').MeshStandardMaterial; mat.side = T.DoubleSide; mat.flatShading = false; mat.metalness = 0.06; mat.roughness = 0.72; mat.emissive = new T.Color(0x14151a);
     add(bm);
+    { const { w } = meshes[0]; for (let i = 0; i < p.count; i++) w[i * 5 + 4] = legW[i * 5 + 4]; }
     // the jaw is cut whole, triangle by triangle
     { const { orig, w } = meshes[0]; for (let t = 0; t < p.count; t += 3) { let x = 0, y = 0, z = 0; for (let k = 0; k < 3; k++) { x += orig[(t + k) * 3] / 3; y += orig[(t + k) * 3 + 1] / 3; z += orig[(t + k) * 3 + 2] / 3; } const j = weightsOf(x, y, z)[3]; for (let k = 0; k < 3; k++) w[(t + k) * 5 + 3] = j; } }
     { const { orig, w } = meshes[0], ids = new Map<string, number>(), weld = new Int32Array(p.count);   // (the jaw and the head are not welded to each other, so the mouth keeps its edge)
@@ -127,7 +135,7 @@ export async function loadDragon3(): Promise<void> {
     }
     { const thick = thickness(meshes[0].orig);   // the hide: scales, plates and bare wing skin, on everything that wears the body's own material
       meshes.forEach(({ m, orig, w }, i) => { if (m.material !== mat) return; hideAttributes(T, m.geometry, orig, w, i === 0 ? thick : null); const zn = m.geometry.attributes.zone; for (let k = 0; k < zn.count; k++) zn.setX(k, zn.getX(k) * (1 - onArm(orig[k * 3], orig[k * 3 + 1], orig[k * 3 + 2]))); });
-      wearHide(mat); }
+      wearHide(mat, await loadHide(T, renderer)); }
     const box = new T.Box3().setFromObject(gltf.scene), sz = box.getSize(new T.Vector3());
     const base = 2.2 / Math.max(sz.x, sz.y, sz.z); root.scale.setScalar(base); root.add(gltf.scene);
     parts = { T, renderer, scene, camera, root, model: gltf.scene, base, meshes, SIZE };
