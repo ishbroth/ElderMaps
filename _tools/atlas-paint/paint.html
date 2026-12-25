@@ -202,7 +202,7 @@ async function main() {
     const bb = bounds(a.pts), n = Math.min(160, Math.round(area(a.pts) / (a.kind === 2 ? 700 : 2600)));
     for (let i = 0; i < n; i++) { const x = bb[0] + rnd() * (bb[2] - bb[0]), y = bb[1] + rnd() * (bb[3] - bb[1]); let c = false; for (let p = 0, j = a.pts.length - 1; p < a.pts.length; j = p++) if ((a.pts[p][1] > y) !== (a.pts[j][1] > y) && x < ((a.pts[j][0] - a.pts[p][0]) * (y - a.pts[p][1])) / (a.pts[j][1] - a.pts[p][1]) + a.pts[p][0]) c = !c; if (c) { const k = rnd(); items.push({ y, run: () => tree(x, y, 8 + k * 7, k) }); } }
   }
-  if (set.thin) openLand(d, items);
+  if (set.thin && !q.get('plain')) openLand(d, items);
   items.sort((a, b) => a.y - b.y);
   for (const it of items) it.run();
   // the finish: a very light softening and a touch more warmth, so the whole reads as one painted picture

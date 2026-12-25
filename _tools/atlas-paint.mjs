@@ -26,7 +26,7 @@ ws.onmessage = (m) => { const d = JSON.parse(m.data); if (d.id && pending.has(d.
 const send = (method, params = {}) => new Promise((res) => { const i = ++id; pending.set(i, res); ws.send(JSON.stringify({ id: i, method, params })); });
 const run = async (code) => (await send('Runtime.evaluate', { expression: code, returnByValue: true, awaitPromise: true }))?.result?.value;
 await send('Page.enable'); await send('Runtime.enable');
-await send('Page.navigate', { url: `http://localhost:5413/paint.html?pack=${pack}&s=${S}&w=${W}&n=${N}&e=${E}&z=${Z}&tall=${TALL}&tilt=${TILT}` });
+await send('Page.navigate', { url: `http://localhost:5413/paint.html?pack=${pack}&s=${S}&w=${W}&n=${N}&e=${E}&z=${Z}&tall=${TALL}&tilt=${TILT}${process.env.PLAIN ? '&plain=1' : ''}` });
 let info = null;
 for (let i = 0; i < 400 && !info; i++) { await wait(1500); info = await run('window.__done ? JSON.stringify(window.__done) : ""') || null; const err = await run('window.__err || null'); if (err) { console.log('error', err); break; } }
 if (!info) { chrome.kill(); srv.close(); process.exit(1); }

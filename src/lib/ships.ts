@@ -1,0 +1,150 @@
+// The old sailing ships on a Gazetteer's open water: where a drawn neighbourhood is largely sea, a few galleons and cogs pass through, coming in out of the mist and going out again (slow loops where the water is shut in), the city's shield on their sails.
+// Their courses are made ahead of time (_tools/build-ships.mjs, kept beside the picture as gazetteer/<dir>/ships.json: always clear of shores and bridges); their pictures are public/ships/.
+// One canvas over the map, under the little folk; nothing runs where there are no ships.
+
+import type { Hood } from './atlasTiles';
+import { gazetteerStore, GAZETTEER_ZOOM } from './atlasTiles';
+import { crestSvg, loadCrests } from './crests';
+import { loadWorld, type City } from './world';
+
+const BASE = `${import.meta.env.BASE_URL}ships/`;
+type View = 'e' | 'se' | 's' | 'ne' | 'n';
+type Kind = 'galleon' | 'cog';
+/** size of the picture, and where on it the sail that carries the shield is, and how wide the shield */
+interface Art { w: number; h: number; sx: number; sy: number; sw: number }
+/** The eight headings, clockwise from east: the picture used, and whether it is turned about. */
+const HEADINGS: [View, boolean][] = [['e', false], ['se', false], ['s', false], ['se', true], ['e', true], ['ne', true], ['n', false], ['ne', false]];
+/** A ship's length in metres as drawn on the map (larger than life, so it reads among buildings drawn as they are). */
+const LENGTH: Record<Kind, number> = { galleon: 200, cog: 165 };
+
+interface Course { k: Kind; /** round and round; otherwise from one end to the other */ loop: boolean; /** metres a second */ v: number; /** where on the loop it starts, 0..1 */ o: number; p: [number, number][] }
+interface Ship { k: Kind; loop: boolean; v: number; o: number; p: [number, number][]; /** metres along the loop at each point, and all the way round */ at: number[]; round: number; shield: HTMLImageElement | null; bounds: Hood }
+
+const metres = (a: [number, number], b: [number, number]): number => Math.hypot((b[0] - a[0]) * 111320, (b[1] - a[1]) * 111320 * Math.cos((a[0] * Math.PI) / 180));
+const picture = (src: string): Promise<HTMLImageElement | null> => new Promise((done) => { const im = new Image(); im.onload = () => done(im); im.onerror = () => done(null); im.src = src; });
+
+/** The shield of the great city this water belongs to (the nearest one), as a picture. */
+async function shieldOf(h: Hood): Promise<HTMLImageElement | null> {
+  try {
+    const [world] = await Promise.all([loadWorld(), loadCrests()]);
+    const at: [number, number] = [(h.south + h.north) / 2, (h.west + h.east) / 2];
+    let best: City | null = null, near = Infinity;
+    for (const c of world.cities.crest) { const d = metres(at, [c[1], c[2]]); if (d < near) { near = d; best = c; } }
+    if (!best) return null;
+    let svg = crestSvg(best[0], best[5], true);
+    if (!svg.includes('xmlns=')) svg = svg.replace('<svg', '<svg xmlns="http://www.w3.org/2000/svg"');
+    if (!/<svg[^>]*\swidth=/.test(svg)) svg = svg.replace('<svg', '<svg width="240" height="240"');
+    return picture(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`);
+  } catch { return null; }
+}
+
+export class ShipLayer {
+  private cv: HTMLCanvasElement;
+  private ships: Ship[] = [];
+  private art: Record<string, Record<View, Art>> = {};
+  private pics = new Map<string, HTMLImageElement>();
+  /** each picture with its shield painted on, one for each heading */
+  private dressed = new Map<string, HTMLCanvasElement>();
+  private raf = 0;
+  private dead = false;
+  private map: google.maps.Map;
+  private box: HTMLElement;
+  constructor(map: google.maps.Map, box: HTMLElement, hoods: Hood[]) {
+    this.map = map; this.box = box;
+    this.cv = document.createElement('canvas'); this.cv.className = 'em-ships'; this.cv.setAttribute('aria-hidden', 'true');
+    this.cv.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;z-index:3;pointer-events:none';
+    box.appendChild(this.cv);
+    void this.load(hoods);
+  }
+  destroy(): void { this.dead = true; cancelAnimationFrame(this.raf); this.cv.remove(); }
+
+  private async load(hoods: Hood[]): Promise<void> {
+    const lists = await Promise.all(hoods.filter((h) => h.dir).map(async (h) => {
+      try { const r = await fetch(`${gazetteerStore}${h.dir}/ships.json`, { cache: 'no-cache' }); return r.ok ? { h, ships: ((await r.json()) as { ships: Course[] }).ships } : null; } catch { return null; }
+    }));
+    const found = lists.filter((l): l is { h: Hood; ships: Course[] } => !!l && l.ships.length > 0);
+    if (this.dead || !found.length) return;   // (no open water anywhere: the layer does nothing)
+    this.art = (await (await fetch(`${BASE}ships.json`)).json()) as Record<string, Record<View, Art>>;
+    await Promise.all(Object.entries(this.art).flatMap(([kind, views]) => Object.keys(views).map(async (v) => { const im = await picture(`${BASE}${kind}-${v}.webp`); if (im) this.pics.set(`${kind}-${v}`, im); })));
+    for (const { h, ships } of found) {
+      const shield = await shieldOf(h);
+      for (const c of ships) {
+        const at = [0];
+        for (let i = 1; i < c.p.length + (c.loop ? 1 : 0); i++) at.push(at[i - 1] + metres(c.p[i - 1], c.p[i % c.p.length]));
+        this.ships.push({ ...c, at, round: at[at.length - 1], shield, bounds: h });
+      }
+    }
+    if (!this.dead) this.raf = requestAnimationFrame(this.frame);
+  }
+
+  private dress(s: Ship, heading: number): HTMLCanvasElement | null {
+    const key = `${s.bounds.dir}|${s.k}|${heading}`, have = this.dressed.get(key);
+    if (have) return have;
+    const [view, turned] = HEADINGS[heading], art = this.art[s.k]?.[view], im = this.pics.get(`${s.k}-${view}`);
+    if (!art || !im) return null;
+    const cv = document.createElement('canvas'); cv.width = art.w; cv.height = art.h;
+    const g = cv.getContext('2d'); if (!g) return null;
+    g.save(); if (turned) { g.translate(art.w, 0); g.scale(-1, 1); } g.drawImage(im, 0, 0, art.w, art.h); g.restore();
+    if (s.shield) {   // (dyed into the canvas: the folds and shading of the sail show through it; the shield itself is never mirrored)
+      g.globalCompositeOperation = 'multiply'; g.globalAlpha = 0.92;
+      const x = turned ? art.w - art.sx : art.sx;
+      const sw = art.sw * 1.3;
+      g.drawImage(s.shield, x - sw / 2, art.sy - sw / 2, sw, sw);
+    }
+    this.dressed.set(key, cv);
+    return cv;
+  }
+
+  /** Where a ship is after going d metres round its loop. */
+  private along(s: Ship, d: number): [number, number] {
+    const m = s.loop ? ((d % s.round) + s.round) % s.round : Math.max(0, Math.min(s.round, d));
+    let i = 0; while (i < s.at.length - 2 && s.at[i + 1] <= m) i++;
+    const a = s.p[i], b = s.p[(i + 1) % s.p.length], t = (m - s.at[i]) / (s.at[i + 1] - s.at[i] || 1);
+    return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+  }
+
+  private frame = (): void => {
+    if (this.dead) return;
+    this.raf = requestAnimationFrame(this.frame);
+    const map = this.map, zoom = map.getZoom() ?? 15, proj = map.getProjection(), bounds = map.getBounds();
+    const cv = this.cv, W = this.box.clientWidth, H = this.box.clientHeight, dpr = Math.min(2, window.devicePixelRatio || 1);
+    if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
+    const g = cv.getContext('2d') as CanvasRenderingContext2D;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
+    if (!proj || !bounds || zoom < GAZETTEER_ZOOM || (map.getHeading?.() ?? 0) !== 0) return;
+    const scale = 2 ** zoom, nw = proj.fromLatLngToPoint(new google.maps.LatLng(bounds.getNorthEast().lat(), bounds.getSouthWest().lng()));
+    if (!nw) return;
+    const mpp = (156543.03392 * Math.cos((bounds.getCenter().lat() * Math.PI) / 180)) / scale;
+    const screen = ([lat, lng]: [number, number]): [number, number] => { const p = proj.fromLatLngToPoint(new google.maps.LatLng(lat, lng)) as google.maps.Point; return [(p.x - nw.x) * scale, (p.y - nw.y) * scale]; };
+    const now = Date.now() / 1000;
+    // (one that passes through is away for half a minute or so between crossings, and fades in at the start of its course and out at the end of it)
+    const drawn = this.ships.flatMap((s) => {
+      const period = s.loop ? s.round : s.round + s.v * 35, d = (s.o * period + now * s.v) % period;
+      if (!s.loop && d > s.round) return [];
+      return [{ s, d, here: screen(this.along(s, d)), seen: s.loop ? 1 : Math.max(0, Math.min(1, d / 160, (s.round - d) / 160)) }];
+    }).sort((a, b) => a.here[1] - b.here[1]);
+    for (const { s, d, seen, here: [x, y] } of drawn) {
+      const art = this.art[s.k]?.e; if (!art) continue;
+      const len = Math.max(11, Math.min(520, LENGTH[s.k] / mpp)), k = len / art.w;
+      if (x < -len * 1.5 || y < -len || x > W + len * 1.5 || y > H + len * 1.5) continue;
+      // the wake: foam left where the ship has been, spreading and fading
+      g.globalAlpha = seen;
+      g.lineCap = 'butt'; g.lineJoin = 'round';
+      let [bx, by] = screen(this.along(s, d - LENGTH[s.k] * 0.2));
+      for (let i = 1; i <= 24; i++) {
+        const back = LENGTH[s.k] * (0.2 + i * 0.05);
+        if (!s.loop && d < back) break;
+        const [wx, wy] = screen(this.along(s, d - back));
+        g.strokeStyle = `rgba(226,241,240,${0.26 * (1 - i / 25)})`; g.lineWidth = len * (0.09 + i * 0.008);
+        g.beginPath(); g.moveTo(bx, by); g.lineTo(wx, wy); g.stroke(); bx = wx; by = wy;
+      }
+      const [px, py] = screen(this.along(s, d - 8)), [ax, ay] = screen(this.along(s, d + 12)), angle = Math.atan2(ay - py, ax - px), heading = ((Math.round(angle / (Math.PI / 4)) % 8) + 8) % 8;
+      const pic = this.dress(s, heading); if (!pic) continue;
+      g.fillStyle = 'rgba(8,28,36,0.3)';   // (the hull's shadow on the water)
+      g.beginPath(); g.ellipse(x + len * 0.05, y + len * 0.02, len * (0.16 + 0.24 * Math.abs(Math.cos(angle))), len * (0.11 + 0.15 * Math.abs(Math.sin(angle))), 0, 0, Math.PI * 2); g.fill();
+      const swell = now * 1.3 + s.o * 40, w = pic.width * k, h = pic.height * k;
+      g.save(); g.translate(x, y + Math.sin(swell) * len * 0.012); g.rotate(Math.sin(swell * 0.7) * 0.022); g.drawImage(pic, -w / 2, -h * 0.84, w, h); g.restore();
+    }
+    g.globalAlpha = 1;
+  };
+}

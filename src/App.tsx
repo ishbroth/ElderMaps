@@ -68,6 +68,7 @@ import { aheadLine, distanceSaid, nordify, recalcLine, setVoiceEnabled, speak, s
 import { loadWorld, type Metro, type World } from './lib/world';
 import { inMetroReach } from './lib/metroReach';
 import { FolkLayer } from './lib/folk';
+import { ShipLayer } from './lib/ships';
 import TornFrame from './TornFrame';
 import TintLayer from './TintLayer';
 import HoldsButton, { type Hold } from './HoldsButton';
@@ -1298,6 +1299,13 @@ export default function App() {
     const map = mapRef.current, box = mapBox.current;
     if (!local || !legendSkin || !drawnKey || !map || !box || !drawnHoods.current.length) return;
     const layer = new FolkLayer(map, box, drawnHoods.current, fogMetro.current?.id ?? null);
+    return () => layer.destroy();
+  }, [local, legendSkin, drawnKey, scribeDone]); // eslint-disable-line react-hooks/exhaustive-deps
+  // SHIPS: a neighbourhood that is largely water has a few old sailing ships on it (lib/ships.ts)
+  useEffect(() => {
+    const map = mapRef.current, box = mapBox.current;
+    if (!local || !legendSkin || !drawnKey || !map || !box || !drawnHoods.current.length) return;
+    const layer = new ShipLayer(map, box, drawnHoods.current);
     return () => layer.destroy();
   }, [local, legendSkin, drawnKey, scribeDone]); // eslint-disable-line react-hooks/exhaustive-deps
   // the traveller's hearth stays on the city's own map too (when their home is within the city's view)

@@ -119,13 +119,13 @@ const seedsFor = () => 'auto';
 /** One try at one cell. Returns { ok, fails, note }. */
 function tryCell(dir, h, attempt, notes, refs = {}) {
   const [S, W, N, E] = [h.south, h.west, h.north, h.east], style = h.style ?? 'imperial', P = (n) => path.join(BK, `${dir}-${n}`);
-  for (const f of ['ai.png', 'final.png', 'guide.png', 'guide-shore.png', 'pier-guide.png', 'guide.png.coast.json', 'guide.png.piers.json', 'ai.png.coast.json']) fs.rmSync(P(f), { force: true });
-  const sEnv = { SEA_MODE: 'auto', MAX_SEA: '0.8', COAST_W: '7' };
-  let pk = false;
+  for (const f of ['ai.png', 'final.png', 'guide.png', 'guide-shore.png', 'pier-guide.png', 'guide.png.coast.json', 'guide.png.piers.json', 'ai.png.coast.json', 'plain.png', 'plain.png.coast.json']) fs.rmSync(P(f), { force: true });
+  const sEnv = { SEA_MODE: 'auto', MAX_SEA: '0.995', COAST_W: '7' };   // (a square may be nearly all water: a harbour crossing. A cut that leaked over land is caught below, by the buildings it drowned)
+  let pk = false, sparse = false;   // (sparse: the map was read and has next to nothing in it, as over open water)
   for (let t = 0; t < 3 && !pk; t++) {
     const r = run(['_tools/build-world-pack.mjs', dir, String(S - 0.0025), String(W - 0.0025), String(N + 0.0025), String(E + 0.0025)]);
     const f = path.join(ROOT, '_data', 'world-packs', dir + '.json');
-    if (r.ok && fs.existsSync(f)) { const j = JSON.parse(fs.readFileSync(f, 'utf8')); if (j.bldg.length + j.roads.length >= 40) pk = true; else fs.rmSync(f, { force: true }); }
+    if (r.ok && fs.existsSync(f)) { const j = JSON.parse(fs.readFileSync(f, 'utf8')); if (j.bldg.length + j.roads.length >= 40) pk = true; else if (t === 2) pk = sparse = true; else fs.rmSync(f, { force: true }); }
   }
   if (!pk) return { ok: false, busy: true, fails: 99, note: 'no shapes' };   // (nearly always the map servers turning requests away)
   if (!run(['_tools/atlas-paint.mjs', P('guide.png'), dir, String(S), String(W), String(N), String(E), '18']).ok) return { ok: false, fails: 99, note: 'no guide' };
@@ -136,9 +136,24 @@ function tryCell(dir, h, attempt, notes, refs = {}) {
   const cut = run(['_tools/atlas-shore.mjs', P('guide.png'), String(S), String(W), String(N), String(E), '18', seeds, '0', P('guide-shore.png')], sEnv);
   if (!cut.ok) return { ok: false, busy: cut.status !== 2, fails: 99, note: 'sea cut: ' + cut.out.split('\n').slice(-1)[0] };   // (nothing painted: the sea is wrong, or the coastline could not be fetched)
   const hasCoast = JSON.parse(fs.readFileSync(P('guide.png.coast.json'), 'utf8')).elements?.some((e) => e.tags?.natural === 'coastline' || e.tags?.natural === 'water' || e.tags?.waterway);
+  if (sparse && !hasCoast) return { ok: false, busy: true, fails: 99, note: 'no shapes' };   // (nothing there and no coast either: not to be painted on guesswork)
+  let land = 1;
   if (hasCoast) {
     console.log(' ', cut.out.split('\n').filter((l) => l.startsWith('sea share')).join('; '));
     shore = true; aiGuide = P('guide-shore.png');
+    const sc = run(['_tools/sea-check.mjs', P('guide-shore.png'), dir, String(S), String(W), String(N), String(E)]);
+    if (!sc.ok) return { ok: false, fails: 99, note: 'sea check failed' };
+    const sea = JSON.parse(sc.out.split('\n').pop()); land = sea.land;
+    if (land < 0.2 && sea.drowned > 0.08) return { ok: false, fails: 99, note: 'sea cut drowned the buildings' };
+    // all but open water: there is nothing to paint
+    if (land < 0.02) { fs.copyFileSync(P('guide-shore.png'), P('final.png')); return { ok: true, fails: 0, note: 'open water' }; }
+    // nearly all water: not given to the painter at all (with so little on the map it paints a town of its own over the sea). The map's own drawing is the picture: exact, and it cannot fail
+    if (land < 0.15) {
+      if (!run(['_tools/atlas-paint.mjs', P('plain.png'), dir, String(S), String(W), String(N), String(E), '18'], { PLAIN: '1' }).ok) return { ok: false, fails: 99, note: 'no guide' };   // (no field patterns on a breakwater)
+      fs.copyFileSync(P('guide.png.coast.json'), P('plain.png.coast.json'));
+      if (!run(['_tools/atlas-shore.mjs', P('plain.png'), String(S), String(W), String(N), String(E), '18', seeds, '0', P('final.png')], sEnv).ok) return { ok: false, fails: 99, note: 'final cut failed' };
+      return { ok: true, fails: 0, note: 'open water' };
+    }
     if (run(['_tools/atlas-piers.mjs', 'ring', P('guide.png'), String(S), String(W), String(N), String(E)]).ok) { const pa = run(['_tools/atlas-pier-art.mjs', 'prep', dir, String(S), String(W), String(N), String(E)], { SEEDS: seeds, ...sEnv }); if (pa.ok && fs.existsSync(P('pier-guide.png'))) aiGuide = P('pier-guide.png'); }
   }
   // what of a harbour is really inside this cell (the pier list reaches past its edges): the painter is told of ships and piers only if they are
@@ -200,6 +215,8 @@ async function gatherSpots(dir) {
     else console.log(`${dir}: no gathering places`, String(sp.stderr ?? sp.error ?? '').slice(-160));
   } catch (e) { console.log(`${dir}: gathering places failed`, String(e.message ?? e).slice(0, 100)); }
 }
+/** The sailing ships of a picture with much open water (build-ships.mjs); a failure changes nothing for the buyer. */
+const ships = (dir) => { const r = run(['_tools/build-ships.mjs', dir]); console.log(' ', r.out.trim().split('\n').pop()); };
 const WAITS = [1, 3, 8], BACKS = 8;   // (minutes to wait while a service is busy; how many times an order may go back in the queue before it is given up)
 /** Puts an order back in the queue after trouble that is not its own. False once it has been put back too often. */
 async function putBack(job, why) {
@@ -232,7 +249,7 @@ async function work(job) {
     if (r.busy && await putBack(job, r.note)) return 'busy';
     if (r.busy) break;
     if (r.ok) {
-      try { await publish(dir, h, job); { const fk = run(['_tools/folk-publish.mjs', dir]); console.log(`${dir}: walkers ${fk.ok ? 'ready' : 'files failed'}`); } await patch(job.id, { status: 'done', last_note: `ok on try ${a}` }); console.log(`${dir}: done`); await gatherSpots(dir); return; }
+      try { await publish(dir, h, job); { const fk = run(['_tools/folk-publish.mjs', dir]); console.log(`${dir}: walkers ${fk.ok ? 'ready' : 'files failed'}`); } ships(dir); await patch(job.id, { status: 'done', last_note: `ok on try ${a}` }); console.log(`${dir}: done`); await gatherSpots(dir); return; }
       catch (e) { last = String(e.message ?? e); console.log(`${dir}: publish failed ${last}`); }
     } else console.log(`${dir}: try ${a} failed: ${r.note}`);
   }
@@ -247,7 +264,7 @@ if (process.argv.includes('--refs')) { const [m, hid] = process.argv.slice(proce
 // node _tools/render-worker.mjs --try <metro> <hood id>: ONE try of a neighbourhood exactly as the worker does it (the references, the painting, the checks), written to _data/atlas-bake/<dir>-final.png and NOT uploaded (one painting, about $0.24)
 if (process.argv.includes('--try')) { const [m, hid] = process.argv.slice(process.argv.indexOf('--try') + 1); const hh = await hoodOf(m, hid); if (!hh) { console.log('no such neighbourhood'); process.exit(1); } const dir = `${m}-${hid}`, notes = fs.existsSync(path.join(ROOT, '_tools', 'gazetteer-notes.json')) ? JSON.parse(fs.readFileSync(path.join(ROOT, '_tools', 'gazetteer-notes.json'), 'utf8')) : {}; const refs = await referencesFor({ metro: m }, hh, dir, hh.style ?? 'imperial'); console.log('references', JSON.stringify(refs)); const r = tryCell(dir, hh, 1, notes, refs); console.log('result', JSON.stringify(r)); process.exit(0); }
 // node _tools/render-worker.mjs --publish <metro> <hood id>: put up the picture already in _data/atlas-bake/<dir>-final.png (from a --try that was looked over), with its walkers and gathering places; nothing is painted
-if (process.argv.includes('--publish')) { const [m, hid] = process.argv.slice(process.argv.indexOf('--publish') + 1); const h = await hoodOf(m, hid), dir = `${m}-${hid}`; if (!h || !fs.existsSync(path.join(BK, dir + '-final.png'))) { console.log('no such neighbourhood or picture'); process.exit(1); } await publish(dir, h, { metro: m }); const fk = run(['_tools/folk-publish.mjs', dir]); console.log('published', dir, 'walkers', fk.ok ? 'ready' : 'failed ' + fk.out.slice(-200)); await gatherSpots(dir); process.exit(0); }
+if (process.argv.includes('--publish')) { const [m, hid] = process.argv.slice(process.argv.indexOf('--publish') + 1); const h = await hoodOf(m, hid), dir = `${m}-${hid}`; if (!h || !fs.existsSync(path.join(BK, dir + '-final.png'))) { console.log('no such neighbourhood or picture'); process.exit(1); } await publish(dir, h, { metro: m }); const fk = run(['_tools/folk-publish.mjs', dir]); console.log('published', dir, 'walkers', fk.ok ? 'ready' : 'failed ' + fk.out.slice(-200)); ships(dir); await gatherSpots(dir); process.exit(0); }
 // --drain (the live renderer): paint order after order until none is waiting. No new order is taken after 4 1/2 hours (the run would be cut off); --once paints one.
 const once = process.argv.includes('--once'), drain = process.argv.includes('--drain'), started = Date.now();
 if (drain) await rescue();
