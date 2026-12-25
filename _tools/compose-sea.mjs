@@ -1,111 +1,141 @@
-// TRIAL (not used by the renderer): a picture for a square that is nearly all water, put together in layers so the painter never decides where anything is:
-// a painted ocean filled into the sea the map says, surf along the real shore, the real bridges at their true size, and each piece of land painted close up (kept only if it follows the map).
-//   node _tools/compose-sea.mjs <guide-shore.png> <bridges.json> <out.png> <style> [metres across=2000]
+// A square that is nearly all water, put together in layers so the painter never decides where anything is: each piece of land painted close up (kept only where it follows the map), every
+// pier and sliver painted, the real bridges painted on their true lines. The sea is left see-through (it is painted by ocean.mjs). Nothing of the plain map drawing may remain in the result.
+//   node _tools/compose-sea.mjs <guide-shore.png> <out.png> <south> <west> <north> <east> <style>     also writes <out>-preview.jpg      (exit 75: painting service busy)
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import sharp from 'sharp';
+import { seaUnder, worldOf } from './ocean.mjs';
+import { bridgeLayer } from './bridge.mjs';
 const ROOT = path.resolve(import.meta.dirname, '..');
-const [shore, bridgeF, out, style, across = '2000'] = process.argv.slice(2);
-const DIR = path.dirname(out);
-const env = Object.fromEntries(fs.readFileSync(path.join(ROOT, '.env.local'), 'utf8').split(/\r?\n/).filter((l) => l.includes('=') && !l.startsWith('#')).map((l) => [l.slice(0, l.indexOf('=')).trim(), l.slice(l.indexOf('=') + 1).trim()]));
-const { width: W, height: H } = await sharp(shore).metadata(), M = W / Number(across);   // (pixels to a metre)
-const svg = (body, w = W, h = H) => Buffer.from(`<svg width="${w}" height="${h}" xmlns="http://www.w3.org/2000/svg">${body}</svg>`);
+const [shore, out, S, W_, N, E, style] = process.argv.slice(2);
+const south = Number(S), west = Number(W_), north = Number(N), east = Number(E);
+const stem = out.replace(/\.png$/, '');
+const env = fs.existsSync(path.join(ROOT, '.env.local')) ? Object.fromEntries(fs.readFileSync(path.join(ROOT, '.env.local'), 'utf8').split(/\r?\n/).filter((l) => l.includes('=') && !l.startsWith('#')).map((l) => [l.slice(0, l.indexOf('=')).trim(), l.slice(l.indexOf('=') + 1).trim()])) : {};
+const KEY = process.env.GEMINI_API_KEY || env.GEMINI_API_KEY;
+const { width: W, height: H } = await sharp(shore).metadata();
+const [x0, y0] = worldOf(north, west), M = (worldOf(north, east)[0] - x0) / ((east - west) * 111320 * Math.cos((north * Math.PI) / 180));
+const flat = await sharp(shore).ensureAlpha().raw().toBuffer();
+const alpha = Buffer.alloc(W * H); for (let i = 0; i < W * H; i++) alpha[i] = flat[i * 4 + 3];
+const mask1 = (buf) => sharp(buf, { raw: { width: W, height: H, channels: 1 } });
+const sea = await seaUnder({ W, H, x0: Math.floor(x0), y0: Math.floor(y0), M, land: alpha });
+const seaPng = await sharp(sea, { raw: { width: W, height: H, channels: 4 } }).png().toBuffer();
+const withSea = await sharp({ create: { width: W, height: H, channels: 3, background: '#3a6a7a' } }).composite([{ input: seaPng }, { input: shore }]).png().toBuffer();
+const art = Buffer.alloc(W * H * 4);   // the painted land and bridges, see-through everywhere else
+const done = new Uint8Array(W * H);
+const put = (px, left, top, w, h, keep) => { for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = (top + y) * W + left + x, a = keep(i, x, y); if (a > 0 && !done[i]) { for (let c = 0; c < 3; c++) art[i * 4 + c] = px[(y * w + x) * 4 + c]; art[i * 4 + 3] = a; done[i] = 1; } } };
 
-// 1. THE OCEAN: one painted patch of sea, mirrored so it repeats without a join, brought to the colour of the map's water
-const seaF = path.join(DIR, 'ocean.png');
-if (!fs.existsSync(seaF)) {
-  const prompt = 'A patch of open sea seen straight from above, hand-painted in the soft realistic style of a fantasy game world map: deep blue-green water, long gentle swells, ripples, a few small white foam crests. Perfectly even from edge to edge, the same everywhere. NO land, NO rocks, NO boats, NO birds, NO text, NO horizon, NO sky.';
-  const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3-pro-image:generateContent', { method: 'POST', headers: { 'x-goog-api-key': env.GEMINI_API_KEY, 'Content-Type': 'application/json' }, body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseModalities: ['IMAGE'], imageConfig: { aspectRatio: '1:1', imageSize: '2K' } } }), signal: AbortSignal.timeout(300000) });
-  const part = (await r.json()).candidates?.[0]?.content?.parts?.find((p) => p.inlineData);
-  if (!part) { console.log('no ocean painted'); process.exit(1); }
-  await sharp(Buffer.from(part.inlineData.data, 'base64')).png().toFile(seaF);
+/** Connected pieces of a mask (at 1/20 size), biggest first, with their boxes. */
+async function pieces(mask, min) {
+  const G = 200, small = await mask1(mask).resize(G, G, { fit: 'fill' }).extractChannel(0).raw().toBuffer(), seen = new Uint8Array(G * G), found = [];
+  for (let s = 0; s < G * G; s++) {
+    if (seen[s] || small[s] < 12) continue;
+    const q = [s]; seen[s] = 1; let a = G, b = 0, c = G, d = 0;
+    for (let h = 0; h < q.length; h++) { const x = q[h] % G, y = (q[h] - x) / G; a = Math.min(a, x); b = Math.max(b, x); c = Math.min(c, y); d = Math.max(d, y);
+      for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) { const X = x + dx, Y = y + dy, j = Y * G + X; if (X >= 0 && Y >= 0 && X < G && Y < G && !seen[j] && small[j] >= 12) { seen[j] = 1; q.push(j); } } }
+    if (q.length >= min) found.push({ n: q.length, x0: a, x1: b, y0: c, y1: d });
+  }
+  return found.sort((a, b) => b.n - a.n).map((p) => {
+    const side = Math.min(W, H, Math.max(Math.round(260 * M), Math.round((Math.max(p.x1 - p.x0, p.y1 - p.y0) + 3) * (W / G))));
+    return { side, n: p.n, left: Math.max(0, Math.min(W - side, Math.round(((p.x0 + p.x1 + 1) / 2) * (W / G) - side / 2))), top: Math.max(0, Math.min(H - side, Math.round(((p.y0 + p.y1 + 1) / 2) * (H / G) - side / 2))) };
+  });
 }
-const T = Math.round(700 * M), P = Math.round(330 * M), want = [58, 106, 122];
-const src = await sharp(seaF).resize(T, T).removeAlpha().toColourspace('srgb').png().toBuffer();
-const { channels } = await sharp(src).stats();
-const sea = await sharp(src).linear([0.8, 0.8, 0.8], want.map((v, i) => v - channels[i].mean * 0.8)).removeAlpha().raw().toBuffer();
-const sum = new Float32Array(W * H * 3), weight = new Float32Array(W * H);
-let pick = 3; const roll = () => ((pick = (Math.imul(pick, 1664525) + 1013904223) >>> 0) / 4294967296);
-const soft = Float32Array.from({ length: P }, (_, i) => Math.sin((Math.PI * (i + 0.5)) / P) ** 2);
-for (let gy = -P / 2; gy < H; gy += P / 2) for (let gx = -P / 2; gx < W; gx += P / 2) {
-  const ox = Math.floor(roll() * (T - P)), oy = Math.floor(roll() * (T - P)), px = Math.round(gx + (roll() - 0.5) * P * 0.2), py = Math.round(gy + (roll() - 0.5) * P * 0.2);
-  for (let y = Math.max(0, -py); y < Math.min(P, H - py); y++) for (let x = Math.max(0, -px); x < Math.min(P, W - px); x++) {
-    const i = (py + y) * W + px + x, j = ((oy + y) * T + ox + x) * 3, k = soft[x] * soft[y] + 1e-4;
-    for (let c = 0; c < 3; c++) sum[i * 3 + c] += sea[j + c] * k;
-    weight[i] += k;
+
+// 1. THE TOWN, each big piece of land close up
+const big = (await pieces(alpha, 150)).slice(0, 4);
+for (const [n, p] of big.entries()) {
+  let ok = false;
+  for (let t = 0; t < 3 && !ok; t++) {
+    const guide = `${stem}-piece${n}-guide.png`, painted = `${stem}-piece${n}.png`;
+    if (t) fs.rmSync(painted, { force: true });
+    if (!fs.existsSync(painted)) {
+      await sharp(withSea).extract({ left: p.left, top: p.top, width: p.side, height: p.side }).resize(2048, 2048).png().toFile(guide);
+      const note = 'This is a close view of a waterfront. The sea in the guide stays open sea, exactly where it is drawn: build nothing on it. Paint the land, its streets, buildings, trees and piers exactly where and as large as the guide draws them.';
+      const r = spawnSync(process.execPath, ['_tools/atlas-ai-whole.mjs', guide, painted, style, '2K'], { cwd: ROOT, env: { ...process.env, BG: '#3a6a7a', NOTE: note, NOHULLS: '1', NOMARKETS: '1', NEIGHBOURS: '', EXTRA_REF: '', EXTRA_OTHER: '', CREEP: '' }, encoding: 'utf8', timeout: 8 * 60000 });
+      if (r.status === 75) process.exit(75);
+      if (r.status !== 0) continue;
+    }
+    const px = await sharp(painted).resize(p.side, p.side).ensureAlpha().raw().toBuffer();
+    const cut = Buffer.from(px); for (let y = 0; y < p.side; y++) for (let x = 0; x < p.side; x++) cut[(y * p.side + x) * 4 + 3] = alpha[(p.top + y) * W + p.left + x];
+    const lg = `${stem}-piece${n}-land-guide.png`, la = `${stem}-piece${n}-land.png`;
+    await sharp(shore).extract({ left: p.left, top: p.top, width: p.side, height: p.side }).png().toFile(lg);
+    await sharp(cut, { raw: { width: p.side, height: p.side, channels: 4 } }).png().toFile(la);
+    const lay = spawnSync(process.execPath, ['_tools/layout-check.mjs', lg, la], { cwd: ROOT, encoding: 'utf8', timeout: 5 * 60000 });
+    console.log('town piece', n, String(lay.stdout).trim().split('\n').pop());
+    if (lay.status !== 0) continue;
+    put(px, p.left, p.top, p.side, p.side, (i) => alpha[i]); ok = true;
+  }
+  if (!ok) { console.log('FAILED: a piece of land would not paint'); process.exit(1); }
+}
+
+// (painting one thing alone, on a flat magenta sheet: only the thing is taken, so its place and shape stay the map's)
+async function alone(sheet, prompt, keep) {
+  fs.writeFileSync(keep.replace(/\.png$/, '-sheet.png'), sheet);
+  const ref = fs.existsSync(`${stem}-piece0.png`) ? (await sharp(`${stem}-piece0.png`).resize(1024).png().toBuffer()).toString('base64') : null;
+  let r, b64 = null;
+  if (fs.existsSync(keep)) b64 = fs.readFileSync(keep).toString('base64');
+  else {
+  try { r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3-pro-image:generateContent', { method: 'POST', headers: { 'x-goog-api-key': KEY, 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(300000), body: JSON.stringify({ contents: [{ parts: [{ inlineData: { mimeType: 'image/png', data: sheet.toString('base64') } }, ...(ref ? [{ inlineData: { mimeType: 'image/png', data: ref } }] : []), { text: prompt + (ref ? ' The SECOND picture is only the style to match: its level of detail, linework, light and materials. Copy nothing of its layout.' : '') }] }], generationConfig: { responseModalities: ['IMAGE'], imageConfig: { aspectRatio: '1:1', imageSize: '2K' } } }) }); } catch { process.exit(75); }
+  if (r.status === 429 || r.status >= 500) process.exit(75);
+  const part = (await r.json()).candidates?.[0]?.content?.parts?.find((p) => p.inlineData);
+  if (!part) return null;
+  b64 = part.inlineData.data; fs.writeFileSync(keep, Buffer.from(b64, 'base64'));
+  }
+  const px = await sharp(Buffer.from(b64, 'base64')).resize(2048, 2048, { fit: 'fill' }).ensureAlpha().raw().toBuffer();
+  for (let i = 0; i < 2048 * 2048; i++) { const o = i * 4, m = Math.min(px[o], px[o + 2]) - px[o + 1]; if (m > 40) { px[o + 3] = Math.round(255 * Math.max(0, 1 - (m - 40) / 100)); px[o] = Math.max(0, px[o] - m * 0.9); px[o + 2] = Math.max(0, px[o + 2] - m * 0.9); } }
+  return sharp(px, { raw: { width: 2048, height: 2048, channels: 4 } });
+}
+const onSheet = async (input, left, top, side) => sharp({ create: { width: W, height: H, channels: 4, background: '#ff00ff' } }).composite([{ input }]).png().toBuffer().then((b) => sharp(b).extract({ left, top, width: side, height: side }).resize(2048, 2048).png().toBuffer());
+
+// 2. EVERY PIER AND SLIVER the town pieces did not cover
+const rest = Buffer.alloc(W * H); let left_ = 0; for (let i = 0; i < W * H; i++) if (alpha[i] > 100 && !done[i]) { rest[i] = 255; left_++; }
+if (left_) {
+  const only = Buffer.from(flat); for (let i = 0; i < W * H; i++) only[i * 4 + 3] = rest[i];
+  const onlyPng = await sharp(only, { raw: { width: W, height: H, channels: 4 } }).png().toBuffer();
+  for (const [n, p] of (await pieces(rest, 1)).entries()) {
+    let need = 0; for (let y = p.top; y < p.top + p.side; y++) for (let x = p.left; x < p.left + p.side; x++) if (rest[y * W + x] && !done[y * W + x]) need++;
+    if (!need) continue;
+    let ok = false;
+    for (let t = 0; t < 3 && !ok; t++) {
+      const got = await alone(await onSheet(onlyPng, p.left, p.top, p.side), 'Repaint the plain shapes in the FIRST picture as richly detailed harbour works of a fantasy port, seen from above at a slight angle: stone quays with cut blocks, timber piers with planks, posts, bollards, ropes, barrels, crates and lanterns, a little greenery where a shape is wide. Each shape keeps EXACTLY its place, outline and size, filled to its edges. The flat magenta background stays flat magenta everywhere else.', `${stem}-works${n}-${t}.png`);
+      if (!got) continue;
+      const px = await sharp(await got.png().toBuffer()).resize(p.side, p.side).raw().toBuffer();
+      let have = 0; for (let y = 0; y < p.side; y++) for (let x = 0; x < p.side; x++) { const i = (p.top + y) * W + p.left + x; if (rest[i] && !done[i] && px[(y * p.side + x) * 4 + 3] > 128) have++; }
+      console.log('harbour works', n, 'covered', Math.round((have / need) * 100) + '%');
+      if (have / need < 0.7) continue;
+      // (the few pixels of a shape the painting missed take the colour of the painting round them)
+      const pre = Buffer.from(px); for (let i = 0; i < p.side * p.side; i++) if (pre[i * 4 + 3] < 128) pre[i * 4] = pre[i * 4 + 1] = pre[i * 4 + 2] = pre[i * 4 + 3] = 0; else pre[i * 4 + 3] = 255;
+      const soft = await sharp(pre, { raw: { width: p.side, height: p.side, channels: 4 } }).blur(6).raw().toBuffer();
+      for (let i = 0; i < p.side * p.side; i++) if (pre[i * 4 + 3] === 0) { const a = soft[i * 4 + 3]; for (let c = 0; c < 3; c++) px[i * 4 + c] = a > 4 ? Math.min(255, (soft[i * 4 + c] * 255) / a) : [122, 108, 90][c]; }
+      put(px, p.left, p.top, p.side, p.side, (i) => (rest[i] ? alpha[i] : 0)); ok = true;
+    }
+    if (!ok) { console.log('FAILED: a pier would not paint'); process.exit(1); }
   }
 }
-const ocean = Buffer.alloc(W * H * 3);
-for (let i = 0; i < W * H; i++) for (let c = 0; c < 3; c++) ocean[i * 3 + c] = weight[i] ? sum[i * 3 + c] / weight[i] : want[c];
+for (let i = 0; i < W * H; i++) if (alpha[i] > 100 && !done[i]) { console.log('FAILED: flat drawing would remain'); process.exit(1); }
+// (the soft edge of the shore, where the map's outline is only partly land)
+for (let i = 0; i < W * H; i++) if (!done[i] && alpha[i]) for (let j of [i - 1, i + 1, i - W, i + W, i - 2, i + 2, i - 2 * W, i + 2 * W]) if (done[j]) { for (let c = 0; c < 3; c++) art[i * 4 + c] = art[j * 4 + c]; art[i * 4 + 3] = alpha[i]; break; }
 
-// 2. SHALLOWS AND SURF along the real shore
-const alpha = await sharp(shore).ensureAlpha().extractChannel(3).raw().toBuffer();
-const spread = async (m) => sharp(alpha, { raw: { width: W, height: H, channels: 1 } }).blur(Math.max(1, m * M)).extractChannel(0).raw().toBuffer();
-const wide = await spread(28), near = await spread(5);
-let seed = 11; const rnd = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
-const nw = Math.ceil(W / (7 * M)), nh = Math.ceil(H / (7 * M));
-const noise = await sharp(Buffer.from(Uint8Array.from({ length: nw * nh }, () => rnd() * 255)), { raw: { width: nw, height: nh, channels: 1 } }).resize(W, H, { fit: 'fill', kernel: 'cubic' }).extractChannel(0).raw().toBuffer();
-for (let i = 0; i < W * H; i++) {
-  const shallow = Math.min(1, wide[i] / 110) * 0.5, foam = Math.max(0, Math.min(1, (near[i] - 14) / 70)) * Math.max(0, Math.min(1, (noise[i] - 70) / 90)) * 0.85;
-  for (let c = 0; c < 3; c++) { let v = ocean[i * 3 + c]; v += ([96, 164, 164][c] - v) * shallow; v += ([232, 244, 242][c] - v) * foam; ocean[i * 3 + c] = v; }
+// 3. THE REAL BRIDGES, on their true lines and at their true width, painted in full detail
+const bb = `${south - 0.003},${west - 0.003},${north + 0.003},${east + 0.003}`;
+let ways = null;
+for (let t = 0; t < 6 && !ways; t++) {
+  const url = ['https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'][t % 3];
+  try { const r = await fetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(`[out:json][timeout:60];(way["bridge"]["bridge"!="no"]["highway"](${bb}););out geom;`), headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': 'atlas-sea/1.0' }, signal: AbortSignal.timeout(90000) }); const j = r.ok ? await r.json() : null; if (j && !j.remark) ways = j.elements.filter((e) => e.geometry); } catch { /* the next mirror */ }
 }
-let base = await sharp(ocean, { raw: { width: W, height: H, channels: 3 } }).composite([{ input: shore }]).png().toBuffer();
-
-// 3. THE LAND, each piece close up: kept only where it follows the map
-const G = 200, small = await sharp(alpha, { raw: { width: W, height: H, channels: 1 } }).resize(G, G, { fit: 'fill' }).extractChannel(0).raw().toBuffer();
-const seen = new Uint8Array(G * G), pieces = [];
-for (let s = 0; s < G * G; s++) {
-  if (seen[s] || small[s] < 100) continue;
-  const q = [s]; seen[s] = 1; let x0 = G, x1 = 0, y0 = G, y1 = 0;
-  for (let h = 0; h < q.length; h++) { const x = q[h] % G, y = (q[h] - x) / G; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y);
-    for (let dy = -3; dy <= 3; dy++) for (let dx = -3; dx <= 3; dx++) { const X = x + dx, Y = y + dy, j = Y * G + X; if (X >= 0 && Y >= 0 && X < G && Y < G && !seen[j] && small[j] >= 100) { seen[j] = 1; q.push(j); } } }
-  if (q.length > 150) pieces.push({ n: q.length, x0, x1, y0, y1 });
+if (!ways) process.exit(75);
+const at = (p) => { const [x, y] = worldOf(p.lat, p.lon); return [x - x0, y - y0]; };
+const over = ways.map((w) => w.geometry.map(at)).filter((p) => p.some(([x, y]) => x >= 0 && y >= 0 && x < W && y < H && alpha[Math.floor(y) * W + Math.floor(x)] < 100));
+if (over.length) {
+  const br = await bridgeLayer(over, W, H, M);
+  for (let i = 0; i < W * H; i++) { const a = br[i * 4 + 3] / 255; if (!a) continue; for (let c = 0; c < 3; c++) art[i * 4 + c] = art[i * 4 + 3] ? art[i * 4 + c] * (1 - a) + br[i * 4 + c] * a : br[i * 4 + c]; art[i * 4 + 3] = Math.max(art[i * 4 + 3], br[i * 4 + 3]); }
 }
-const laid = [];
-for (const [n, p] of pieces.sort((a, b) => b.n - a.n).slice(0, 3).entries()) {
-  const side = Math.min(W, H, Math.round((Math.max(p.x1 - p.x0, p.y1 - p.y0) + 3) * (W / G)));
-  const left = Math.max(0, Math.min(W - side, Math.round(((p.x0 + p.x1 + 1) / 2) * (W / G) - side / 2))), top = Math.max(0, Math.min(H - side, Math.round(((p.y0 + p.y1 + 1) / 2) * (H / G) - side / 2)));
-  const guide = path.join(DIR, `piece${n}-guide.png`), art = path.join(DIR, `piece${n}.png`);
-  if (!fs.existsSync(art)) await sharp(base).extract({ left, top, width: side, height: side }).resize(2048, 2048).png().toFile(guide);
-  const note = 'This is a close view of a waterfront. The sea in the guide stays open sea, exactly where it is drawn: build nothing on it. Paint the land, its streets, buildings, trees and piers exactly where and as large as the guide draws them.';
-  const r = fs.existsSync(art) ? { status: 0 } : spawnSync(process.execPath, ['_tools/atlas-ai-whole.mjs', guide, art, style, '2K'], { cwd: ROOT, env: { ...process.env, BG: '#3a6a7a', NOTE: note, NOHULLS: '1', NOMARKETS: '1', NEIGHBOURS: '', EXTRA_REF: '', EXTRA_OTHER: '', CREEP: '' }, encoding: 'utf8', timeout: 8 * 60000 });
-  if (r.status !== 0 || !fs.existsSync(art)) { console.log('piece', n, 'not painted', String(r.stdout).slice(-100)); continue; }
-  // (only the land of the piece is taken from the painting)
-  const px = await sharp(art).resize(side, side).removeAlpha().raw().toBuffer();
-  const rgba = Buffer.alloc(side * side * 4);
-  for (let y = 0; y < side; y++) for (let x = 0; x < side; x++) { const i = y * side + x; for (let c = 0; c < 3; c++) rgba[i * 4 + c] = px[i * 3 + c]; rgba[i * 4 + 3] = alpha[(top + y) * W + left + x]; }
-  const landG = path.join(DIR, `piece${n}-land-guide.png`), landA = path.join(DIR, `piece${n}-land.png`);
-  await sharp(shore).extract({ left, top, width: side, height: side }).png().toFile(landG);
-  await sharp(rgba, { raw: { width: side, height: side, channels: 4 } }).png().toFile(landA);
-  const lay = spawnSync(process.execPath, ['_tools/layout-check.mjs', landG, landA], { cwd: ROOT, encoding: 'utf8', timeout: 5 * 60000 });
-  console.log('piece', n, String(lay.stdout).trim().split('\n').pop());
-  if (lay.status !== 0) continue;
-  laid.push({ input: await sharp(rgba, { raw: { width: side, height: side, channels: 4 } }).png().toBuffer(), left, top });
-}
-if (laid.length) base = await sharp(base).composite(laid).png().toBuffer();
-
-// 4. THE REAL BRIDGES, at their true size: shadow on the water, the stone face with its arches, the deck
-const { ways } = JSON.parse(fs.readFileSync(bridgeF, 'utf8'));
-const over = ways.filter((b) => b.pts.some(([x, y]) => x >= 0 && y >= 0 && x < W && y < H && alpha[Math.floor(y) * W + Math.floor(x)] < 100));
-const pts = (p, dx, dy) => p.map(([x, y]) => `${(x + dx).toFixed(1)},${(y + dy).toFixed(1)}`).join(' ');
-const line = (p, dx, dy, colour, wide_) => `<polyline fill="none" stroke="${colour}" stroke-width="${wide_}" stroke-linejoin="round" points="${pts(p, dx, dy)}"/>`;
-let shade = '', face = '', deck = '';
-for (const b of over) {
-  shade += line(b.pts, 14 * M, 26 * M, 'rgba(6,24,32,0.42)', 14 * M);
-  for (let d = 2; d <= 16; d += 2) face += line(b.pts, 0, d * M, d > 13 ? '#5d5548' : '#8b806d', 13 * M);
-  for (let i = 0; i + 1 < b.pts.length; i++) { const [ax, ay] = b.pts[i], [bx, by] = b.pts[i + 1], len = Math.hypot(bx - ax, by - ay); for (let d = 20 * M; d < len; d += 45 * M) face += `<ellipse cx="${ax + ((bx - ax) * d) / len}" cy="${ay + ((by - ay) * d) / len + 17 * M}" rx="${11 * M}" ry="${7 * M}" fill="#24424c"/>`; }
-  deck += line(b.pts, 0, 0, '#7d715f', 17 * M) + line(b.pts, 0, 0, '#cdbd9c', 13 * M) + line(b.pts, 0, 0, '#b7a785', 1.2 * M);
-}
-base = await sharp(base).composite([{ input: svg(shade + face + deck) }]).png().toBuffer();
-const solid = await sharp(svg(face + deck)).ensureAlpha().extractChannel(3).raw().toBuffer();
-
-// 5. THE SEA FADES into the map's own water toward the edges of the square, so no square shows
-const rgb = await sharp(base).removeAlpha().raw().toBuffer(), EDGE = 110 * M, fin = Buffer.alloc(W * H * 4);
-for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-  const i = y * W + x, t = Math.min(1, Math.min(x, y, W - 1 - x, H - 1 - y) / EDGE);
-  for (let c = 0; c < 3; c++) fin[i * 4 + c] = rgb[i * 3 + c];
-  fin[i * 4 + 3] = Math.max(alpha[i], solid[i], Math.round(255 * t * t * (3 - 2 * t)));
-}
-await sharp(fin, { raw: { width: W, height: H, channels: 4 } }).png().toFile(out);
-console.log('wrote', out, 'bridge ways over water', over.length, 'land pieces painted', laid.length, 'of', Math.min(3, pieces.length));
+await sharp(art, { raw: { width: W, height: H, channels: 4 } }).png().toFile(out);
+// the preview: the sea, the bridge's shadow on it, and the painting
+const artPng = await sharp(out).toBuffer();
+const shadowA = await sharp(out).extractChannel(3).blur(3 * M).raw().toBuffer();
+const shadow = Buffer.alloc(W * H * 4);
+for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const fx = x - Math.round(10 * M), fy = y - Math.round(18 * M), i = (y * W + x) * 4; shadow[i] = 6; shadow[i + 1] = 24; shadow[i + 2] = 32; if (fx >= 0 && fy >= 0 && alpha[y * W + x] < 100) shadow[i + 3] = shadowA[fy * W + fx] * 0.4; }
+const whole = await sharp({ create: { width: W, height: H, channels: 3, background: '#3a6a7a' } }).composite([{ input: seaPng }, { input: shadow, raw: { width: W, height: H, channels: 4 } }, { input: artPng }]).png().toBuffer();
+await sharp(whole).resize(1600).jpeg({ quality: 90 }).toFile(`${stem}-preview.jpg`);
+console.log('OK wrote', out, 'bridge ways', over.length);
