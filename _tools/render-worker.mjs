@@ -169,12 +169,20 @@ function tryCell(dir, h, attempt, notes, refs = {}) {
   return { ok: true, fails: 0, note: 'ok' };
 }
 
+/** The credit on a picture: the character name of the account that paid to have it painted. A picture nobody ordered keeps the Cartographers. */
+async function creditFor(key, userId) {
+  const get = async (q) => { const r = await fetch(`${URL_}/rest/v1/${q}`, { headers: H }); if (!r.ok) throw new Error(`credit: ${r.status}`); return (await r.json())[0]; };
+  const id = userId ?? (await get(`render_jobs?unlock_key=eq.${encodeURIComponent(key)}&select=requested_by`))?.requested_by;
+  if (!id) return 'the ElderMaps Cartographers';
+  return (await get(`profiles?user_id=eq.${id}&select=character_name`))?.character_name || 'a Traveller';
+}
+
 async function publish(dir, h, job) {
   const [S, W, N, E] = [h.south, h.west, h.north, h.east], tiles = path.join(BK, 'tiles-' + dir), style = h.style ?? 'imperial';
   fs.rmSync(tiles, { recursive: true, force: true });
   const t = run(['_tools/atlas-tiles.mjs', path.join(BK, `${dir}-final.png`), String(S), String(W), String(N), String(E), '18', tiles, '15']);
   if (!t.ok) throw new Error('tiles failed ' + t.out.slice(-120));
-  const mf = path.join(tiles, 'meta.json'), meta = JSON.parse(fs.readFileSync(mf, 'utf8')); meta.name = h.name; meta.look = style; meta.plottedBy = 'the ElderMaps Cartographers'; fs.writeFileSync(mf, JSON.stringify(meta));
+  const mf = path.join(tiles, 'meta.json'), meta = JSON.parse(fs.readFileSync(mf, 'utf8')); meta.name = h.name; meta.look = style; meta.plottedBy = await creditFor(job.unlock_key ?? `${job.metro}:${h.id}`, job.requested_by); fs.writeFileSync(mf, JSON.stringify(meta));
   const files = []; (function walk(d, rel) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.isDirectory()) walk(path.join(d, e.name), rel + e.name + '/'); else files.push(rel + e.name); } })(tiles, '');
   files.sort((a, b) => (a === 'meta.json') - (b === 'meta.json'));   // (meta.json last: the picture appears only once every tile is there)
   for (const f of files) await put(`${dir}/${f}`, fs.readFileSync(path.join(tiles, f)), f.endsWith('.json') ? 'application/json' : 'image/webp');

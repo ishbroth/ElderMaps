@@ -44,7 +44,7 @@ function clearToward(from: [number, number], to: [number, number], hide: Hide | 
 }
 
 /** Where a building's body hides a person (see _tools/build-folk-hide.mjs): a small grey picture over the neighbourhood, white = hidden. */
-interface Hide { w: number; h: number; d: Uint8ClampedArray }
+interface Hide { w: number; h: number; d: Uint8ClampedArray; /** the buildings alone, solid where they stand: laid over the walkers to cut away whatever of them would show on top of a building */ cut: HTMLCanvasElement }
 interface Net { o: [number, number]; lat: Float64Array; lng: Float64Array; adj: number[][]; bounds: [number, number, number, number]; name: string; style: string; hide: Hide | null; spots: Spot[]; /** how many walk here (_tools/crowd.mjs), where it has been measured */ crowd?: number }
 interface Walker {
   net: Net; at: number; to: number; t: number; speed: number; kind: string; face: 1 | -1; phase: number; dist: number;
@@ -94,7 +94,7 @@ async function loadNet(h: Hood, metro: string | null): Promise<Net | null> {
       }
     }
     let hide: Hide | null = null;
-    try { const hr = await fetch(`${gazetteerStore}${h.dir}/hide.png`); if (hr.ok) { const bmp = await createImageBitmap(await hr.blob()); const cv = document.createElement('canvas'); cv.width = bmp.width; cv.height = bmp.height; const cx = cv.getContext('2d', { willReadFrequently: true }); if (cx) { cx.drawImage(bmp, 0, 0); const px = cx.getImageData(0, 0, bmp.width, bmp.height).data, d = new Uint8ClampedArray(bmp.width * bmp.height); for (let i = 0; i < d.length; i++) d[i] = px[i * 4]; hide = { w: bmp.width, h: bmp.height, d }; } } } catch { /* a neighbourhood without the file shows everyone all the time */ }
+    try { const hr = await fetch(`${gazetteerStore}${h.dir}/hide.png`); if (hr.ok) { const bmp = await createImageBitmap(await hr.blob()); const cv = document.createElement('canvas'); cv.width = bmp.width; cv.height = bmp.height; const cx = cv.getContext('2d', { willReadFrequently: true }); if (cx) { cx.drawImage(bmp, 0, 0); const px = cx.getImageData(0, 0, bmp.width, bmp.height).data, d = new Uint8ClampedArray(bmp.width * bmp.height); for (let i = 0; i < d.length; i++) d[i] = px[i * 4]; const cut = document.createElement('canvas'); cut.width = bmp.width; cut.height = bmp.height; const kx = cut.getContext('2d'); if (kx) { const img = kx.createImageData(bmp.width, bmp.height); for (let i = 0; i < d.length; i++) img.data[i * 4 + 3] = (d[i] - 60) * 2; kx.putImageData(img, 0, 0); } hide = { w: bmp.width, h: bmp.height, d, cut }; } } } catch { /* a neighbourhood without the file shows everyone all the time */ }
     // the places people go: the plotted ones and the painted ones, each tied to the nearest street corner, and a scattering of the crossings where people meet
     const spots: Spot[] = [];
     const bounds: [number, number, number, number] = [h.south, h.west, h.north, h.east];
@@ -332,6 +332,14 @@ export class FolkLayer {
       g.save(); g.translate(x + ox, y); if (w.face < 0) g.scale(-1, 1); g.drawImage(im, -wpx / 2, -hpx, wpx, hpx); g.restore();
     }
     g.globalAlpha = 1;
+    // the buildings stand in front of the walkers: whatever part of anyone falls on a roof or wall is cut away, so they pass behind and come out again, and never walk over the rooftops
+    g.globalCompositeOperation = 'destination-out';
+    for (const n of inView) {
+      if (!n.hide) continue;
+      const a = proj.fromLatLngToPoint(new google.maps.LatLng(n.bounds[2], n.bounds[1])), b = proj.fromLatLngToPoint(new google.maps.LatLng(n.bounds[0], n.bounds[3]));
+      if (a && b) g.drawImage(n.hide.cut, (a.x - nw.x) * scale, (a.y - nw.y) * scale, (b.x - a.x) * scale, (b.y - a.y) * scale);
+    }
+    g.globalCompositeOperation = 'source-over';
   };
   /** How hidden a walker is by the buildings (0 clear .. 1 behind a building's body): read from the neighbourhood's hide picture. */
   private hidden(w: Walker, p: { lat: number; lng: number }): number {
