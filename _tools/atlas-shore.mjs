@@ -128,6 +128,24 @@ const mode = process.env.SEA_MODE || 'flood';
 // (sea points found from the coastline: the flood leaks through gaps in the line into the land, and the side method cuts wedges out of it at those same gaps; each is wrong in a different place, so the sea is only what BOTH agree on)
 if (String(seaLat) === 'auto') {
   const alt = sideSea();
+  if (alt) {
+    // FALSE LAND: where the side method alone calls a patch land (the flood calls it water) and nearly all round it is water both agree on, with no shore between, it is a wedge the side
+    // method cut out of open water (it left a long spit across San Diego bay that does not exist). Real land behind a leaky coastline is edged by the shore and by land, not by open water.
+    const seen = new Uint8Array(sea.length);
+    for (let start = 0; start < sea.length; start++) {
+      if (seen[start] || !sea[start] || alt[start]) continue;
+      const patch = [start]; seen[start] = 1; let wet = 0, other = 0;
+      for (let h = 0; h < patch.length; h++) {
+        const i = patch[h], x = i % mw, y = (i - x) / mw;
+        for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+          const nx = x + dx, ny = y + dy; if (nx < 0 || ny < 0 || nx >= mw || ny >= mh) continue;
+          const j = ny * mw + nx;
+          if (sea[j] && !alt[j]) { if (!seen[j]) { seen[j] = 1; patch.push(j); } } else if (sea[j]) wet++; else other++;
+        }
+      }
+      if (wet > 4 * other) for (const i of patch) alt[i] = 1;
+    }
+  }
   if (alt) { for (let i = 0; i < sea.length; i++) if (!alt[i]) sea[i] = 0; n = 0; for (const v of sea) n += v; share = n / sea.length; console.log('sea share where the flood and the side of the coastline agree', share.toFixed(2)); }
 }
 if (String(seaLat) !== 'auto' && (mode === 'side' || (mode === 'auto' && (share > Number(process.env.MAX_SEA || 0.8) || share < 0.003)))) {
