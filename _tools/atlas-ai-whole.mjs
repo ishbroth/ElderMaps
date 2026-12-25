@@ -63,15 +63,22 @@ const noWater = ' NO INVENTED WATER BODIES: do not add a harbour, bay, lake, wha
 const noShips = ' There is NO harbour, dock, pier, boat or ship anywhere in this picture: all of it is city.';
 // EXTRA_REF: an earlier painting of (part of) the same place, to keep its tone and motif (colour grade, materials, building shapes, roof detail)
 const extraFiles = (process.env.EXTRA_REF ?? '').split(',').filter((f) => f && f !== example && fs.existsSync(f)).slice(0, 2);
+// A finished picture shown for its look is cut into 4 x 4 squares: every square with water, a ship or a harbour in it is left out (its place taken by a dry one), and the rest are shuffled.
+// The painter pasted such squares whole into new maps: harbours and ships on dry land, and street plans that were not the guide's.
 const shownAs = async (f) => {
-  let src = sharp(f).flatten({ background: '#e4e4e4' });
-  // a picture of this same city is shown with its squares shuffled: all of its look, at the same size of building, and no street plan left to copy
-  if ((process.env.CLOSEUP ?? '').split(',').includes(f)) {
-    const whole = await src.resize(1536, 1536, { fit: 'fill' }).png().toBuffer(), order = [9, 3, 14, 4, 12, 0, 7, 10, 2, 13, 5, 15, 6, 11, 1, 8];
-    const squares = await Promise.all(order.map(async (from, to) => ({ input: await sharp(whole).extract({ left: (from % 4) * 384, top: Math.floor(from / 4) * 384, width: 384, height: 384 }).png().toBuffer(), left: (to % 4) * 384, top: Math.floor(to / 4) * 384 })));
-    src = sharp(await sharp(whole).composite(squares).png().toBuffer());
-  }
-  return { inlineData: { mimeType: 'image/png', data: (await src.resize(1536, 1536, { fit: 'inside' }).png().toBuffer()).toString('base64') } };
+  const whole = await sharp(f).flatten({ background: '#e4e4e4' }).resize(1536, 1536, { fit: 'fill' }).removeAlpha().png().toBuffer();
+  const squares = await Promise.all([...Array(16).keys()].map(async (n) => {
+    const png = await sharp(whole).extract({ left: (n % 4) * 384, top: Math.floor(n / 4) * 384, width: 384, height: 384 }).png().toBuffer();
+    const px = await sharp(png).resize(96, 96).raw().toBuffer();
+    let wet = 0, bare = 0;
+    for (let k = 0; k < px.length; k += 3) { const r = px[k], g = px[k + 1], b = px[k + 2]; if (b - r > 18 && b >= g * 0.8) wet++; else if (Math.abs(r - 228) < 4 && Math.abs(g - 228) < 4 && Math.abs(b - 228) < 4) bare++; }
+    return { n, png, wet: wet / 9216, bare: bare / 9216 };
+  }));
+  let dry = squares.filter((q) => q.wet < 0.04 && q.bare < 0.25);
+  if (!dry.length) dry = [...squares].sort((a, b) => a.wet + a.bare - b.wet - b.bare).slice(0, 4);
+  const order = [9, 3, 14, 4, 12, 0, 7, 10, 2, 13, 5, 15, 6, 11, 1, 8];
+  const laid = order.map((from, to) => ({ input: (dry.find((q) => q.n === from) ?? dry[to % dry.length]).png, left: (to % 4) * 384, top: Math.floor(to / 4) * 384 }));
+  return { inlineData: { mimeType: 'image/png', data: (await sharp(whole).composite(laid).png().toBuffer()).toString('base64') } };
 };
 const extraRef = await Promise.all([...(example ? [example] : []), ...extraFiles].map(shownAs));
 // (with two: the first is an earlier painting of THIS city, the second a finished painting of the same style in another city)
@@ -95,7 +102,12 @@ const creepText = creep.length ? ` NEIGHBOURS CREEPING IN (the one exception to 
   ` All round them are this district's buildings. They thin out toward the middle; none stands in the far half of the picture. They keep the same footprints, sizes and places as the guide shows, and the ground, streets, light and colour grade stay the same. Only BUILDINGS creep in, and they REPLACE buildings the guide already shows: add none, draw none larger than its footprint there, and empty ground and fields stay empty. The layout is ONLY that of the guide. Draw no street or building that the guide does not have, and no river, canal, lake or pond of any kind that it does not have: never turn a road, highway, rail line, lot, park, open ground or corner into water.` : '';
 // (a very dense cell was sometimes handed back almost as the guide, only a few buildings painted)
 const wholeText = ' REPAINT ALL OF IT: every building, roof, road and tree from corner to corner is painted in the new style, the densest blocks of small houses as fully as the rest. No part of your picture may still look like the flat plain guide with its bright red-tiled and pale grey box houses.';
-const parts = [{ text: prompt + thinText + extraText + joinText + waterText + (process.env.NOSHIPS ? noShips : noWater + SHIP_SCALE) + ' ' + DETAIL + ' ' + (process.env.NOSHIPS ? '' : PIERS_SHIPS + SHIP_SCALE) + roofText + marketText + districtText + creepText + wholeText }, { inlineData: { mimeType: 'image/png', data: guide.toString('base64') } }, ...refs.map((d) => ({ inlineData: { mimeType: 'image/png', data: d } })), ...extraRef, ...neighParts];
+// harbour wording only for what is really in this cell (the worker says which): told of warships and sailing ships, the painter made harbours for them on dry land
+const onlyPiers = ' PIERS: the guide draws a few small timber piers: paint each exactly where, and as small as, the guide draws it, on the water only; add NO other pier, dock, basin or marina, and NO boat or ship.';
+const noPiers = ' There is no pier, dock, boat or ship anywhere in this picture.';
+const harbourText = process.env.NOSHIPS ? noShips + noWater : process.env.NOPIERS ? noWater + noPiers : process.env.NOHULLS ? noWater + onlyPiers : noWater + SHIP_SCALE;
+const shipsText = process.env.NOSHIPS || process.env.NOPIERS || process.env.NOHULLS ? '' : PIERS_SHIPS + SHIP_SCALE;
+const parts = [{ text: prompt + thinText + extraText + joinText + waterText + harbourText + ' ' + DETAIL + ' ' + shipsText + roofText + marketText + districtText + creepText + wholeText }, { inlineData: { mimeType: 'image/png', data: guide.toString('base64') } }, ...refs.map((d) => ({ inlineData: { mimeType: 'image/png', data: d } })), ...extraRef, ...neighParts];
 // (exit 75: Google is busy, over its rate limit or unreachable. Nothing is wrong with the neighbourhood, so the worker waits and asks again instead of counting it as a failed painting)
 let r, j;
 try {

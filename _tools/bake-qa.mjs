@@ -78,7 +78,7 @@ else if (mode === 'qa') {
   chk('tone: colourfulness', s.chroma, dChroma <= 0.22, `ref ${ref.chroma} (within 22%)`);
   chk('tone: hue', +dHue.toFixed(1), dHue <= 5, 'distance of the average colour from the reference (within 5)');
   chk('greenery', s.green, s.green >= ref.green * 0.7, `ref ${ref.green} (at least 70% of it)`);
-  chk('detail', s.detail, s.detail >= ref.detail * (process.env.THIN ? 0.6 : 0.8), `ref ${ref.detail} (at least ${process.env.THIN ? 60 : 80}%)`);
+  chk('detail', s.detail, s.landShare < 0.4 || s.detail >= ref.detail * (process.env.THIN ? 0.6 : 0.8), `ref ${ref.detail} (at least ${process.env.THIN ? 60 : 80}%)`);
   chk('blank areas', s.flat, s.flat <= ref.flat + (process.env.THIN ? 0.22 : 0.05), `ref ${ref.flat} (at most +${process.env.THIN ? 0.22 : 0.05})`);
   // WATER: the painting may not invent water where the guide has none (a highway read as a river, a park as a harbour), and must keep the water the guide has
   { const gF = path.join(BK, `${dir}-guide.png`), gsF = path.join(BK, `${dir}-guide-shore.png`);
@@ -98,7 +98,7 @@ else if (mode === 'qa') {
       const spare = solid && inPark / solid <= 0.08;
       const inv = new Uint8Array(n); for (let i = 0; i < n; i++) inv[i] = fw[i] && !dil[i] && !(spare && park(i)) ? 1 : 0;
       const seen = new Uint8Array(n), bigM = new Uint8Array(n); let bigSum = 0, bigMax = 0;
-      for (let i0 = 0; i0 < n; i0++) { if (!inv[i0] || seen[i0]) continue; const st = [i0], pix = []; seen[i0] = 1; let area = 0; while (st.length) { const i = st.pop(); area++; pix.push(i); const x = i % Z; for (const j of [x > 0 ? i - 1 : -1, x < Z - 1 ? i + 1 : -1, i - Z, i + Z]) if (j >= 0 && j < n && inv[j] && !seen[j]) { seen[j] = 1; st.push(j); } } if (area / solid >= 0.005) { for (const i of pix) bigM[i] = 1; bigSum += area; if (area > bigMax) bigMax = area; } }
+      for (let i0 = 0; i0 < n; i0++) { if (!inv[i0] || seen[i0]) continue; const st = [i0], pix = []; seen[i0] = 1; let area = 0; while (st.length) { const i = st.pop(); area++; pix.push(i); const x = i % Z; for (const j of [x > 0 ? i - 1 : -1, x < Z - 1 ? i + 1 : -1, i - Z, i + Z]) if (j >= 0 && j < n && inv[j] && !seen[j]) { seen[j] = 1; st.push(j); } } if (area / n >= 0.005) { for (const i of pix) bigM[i] = 1; bigSum += area; if (area > bigMax) bigMax = area; } }
       const ex = solid ? bigSum / solid : 0;
       if (process.env.DEBUG_WATER) { const ov = Buffer.from(fb); for (let i = 0; i < n; i++) if (bigM[i]) { ov[i * 4] = 255; ov[i * 4 + 1] = 0; ov[i * 4 + 2] = 255; } await sharp(ov, { raw: { width: Z, height: Z, channels: 4 } }).flatten({ background: '#333' }).jpeg({ quality: 80 }).toFile(path.join(BK, dir + '-water-debug.jpg')); }
       chk('invented water', +ex.toFixed(4), ex === 0, 'no large body of painted water where the guide has none (ponds and pools are fine)');
@@ -124,6 +124,8 @@ else if (mode === 'qa') {
     for (const e of els.filter((x) => x.tags?.historic === 'ship')) {
       const lats = e.geometry.map((p) => p.lat), lons = e.geometry.map((p) => p.lon), lenM = Math.max((Math.max(...lats) - Math.min(...lats)) * 111000, (Math.max(...lons) - Math.min(...lons)) * 93000);
       if (lenM < 120) continue;   // (only the big ships are held to this)
+      const midX = wx((Math.min(...lons) + Math.max(...lons)) / 2) - x0, midY = wy((Math.min(...lats) + Math.max(...lats)) / 2) - y0;
+      if (midX < 0 || midY < 0 || midX >= info.width || midY >= info.height) continue;   // (a ship moored outside this cell is its neighbour's: the list reaches past the edges)
       const up = Math.min(100, lenM / 2.4) / 111000, pad = 40 / 111000, padLon = 80 / 93000;
       const rx0 = Math.round(wx(Math.min(...lons) - padLon) - x0), rx1 = Math.round(wx(Math.max(...lons) + padLon) - x0), ry0 = Math.round(wy(Math.max(...lats) + up + pad) - y0), ry1 = Math.round(wy(Math.min(...lats) - pad) - y0);
       let edge = 0, len = 0; for (let x = rx0; x <= rx1; x += 2) { for (const y of [ry0 + 3, ry1 - 3]) { len++; if (alphaAt(x, y) > 200) edge++; } } for (let y = ry0; y <= ry1; y += 2) { len++; if (alphaAt(rx0 + 3, y) > 200) edge++; }

@@ -141,7 +141,11 @@ function tryCell(dir, h, attempt, notes, refs = {}) {
     shore = true; aiGuide = P('guide-shore.png');
     if (run(['_tools/atlas-piers.mjs', 'ring', P('guide.png'), String(S), String(W), String(N), String(E)]).ok) { const pa = run(['_tools/atlas-pier-art.mjs', 'prep', dir, String(S), String(W), String(N), String(E)], { SEEDS: seeds, ...sEnv }); if (pa.ok && fs.existsSync(P('pier-guide.png'))) aiGuide = P('pier-guide.png'); }
   }
-  const ai = run(['_tools/atlas-ai-whole.mjs', aiGuide, P('ai.png'), style, '4K'], { BG: '#86bfcb', NOTE: notes[dir] ?? '', ...refs, ...(shore ? {} : { NOSHIPS: '1' }) });
+  // what of a harbour is really inside this cell (the pier list reaches past its edges): the painter is told of ships and piers only if they are
+  let inCell = [];
+  try { inCell = JSON.parse(fs.readFileSync(P('guide.png.piers.json'), 'utf8')).elements.filter((e) => (e.geometry ?? []).some((g) => g.lat > S && g.lat < N && g.lon > W && g.lon < E)); } catch { /* (no list: no piers) */ }
+  const harbour = !shore ? { NOSHIPS: '1' } : !inCell.length ? { NOPIERS: '1' } : !inCell.some((e) => e.tags?.historic === 'ship') ? { NOHULLS: '1' } : {};
+  const ai = run(['_tools/atlas-ai-whole.mjs', aiGuide, P('ai.png'), style, '4K'], { BG: '#86bfcb', NOTE: notes[dir] ?? '', ...refs, ...harbour });
   if (!ai.ok || !fs.existsSync(P('ai.png'))) return { ok: false, busy: ai.status === 75, fails: 99, note: ai.status === 75 ? 'painting service busy' : 'painting failed' };
   // the streets must be where the guide has them (see layout-check.mjs); a picture that fails is painted again
   const lay = run(['_tools/layout-check.mjs', aiGuide, P('ai.png')]); console.log(' ', lay.out.split('\n').slice(-1)[0]);
