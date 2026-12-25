@@ -7,7 +7,7 @@ const env = fs.readFileSync(path.join(import.meta.dirname, '..', '.env.local'), 
 const key = process.env.GEMINI_API_KEY || env.match(/^GEMINI_API_KEY=(.*)$/m)[1].trim().replace(/["']/g, '');
 const [guide, painted] = process.argv.slice(2);
 const part = async (f) => ({ inlineData: { mimeType: 'image/jpeg', data: (await sharp(f).flatten({ background: '#86bfcb' }).resize(1600, 1600, { fit: 'fill' }).jpeg({ quality: 88 }).toBuffer()).toString('base64') } });
-const prompt = 'Picture 1 is a top-down street map GUIDE. Picture 2 is meant to be a repainting of exactly that map in a fantasy style: buildings change their look, but every road must stay in the same place with the same direction and curve. Compare them region by region in a 4 by 4 grid: in each cell, are the main roads of the guide (especially diagonal and curving roads, highways and large open areas) in the same place and at the same angle in the painting? Judge only the layout, never style or colour. A cell that is still unpainted (looks just like the guide) counts as NOT matching. Answer as JSON only: {"cells":[16 booleans, row by row from the top left],"note":"one short sentence"}';
+const prompt = 'Picture 1 is a top-down street map GUIDE. Picture 2 is meant to be a repainting of exactly that map in a fantasy style: buildings change their look, but every road must stay in the same place with the same direction and curve. Compare them region by region in a 4 by 4 grid: in each cell, are the main roads of the guide (especially diagonal and curving roads, highways and large open areas) in the same place and at the same angle in the painting? Judge only the layout, never style or colour. A cell that is still unpainted (looks just like the guide) counts as NOT matching, but plain open water always looks the same in both and counts as matching. Answer as JSON only: {"cells":[16 booleans, row by row from the top left],"note":"one short sentence"}';
 // (when many pictures are being drawn at once the service can be busy: ask a few times before giving up)
 let j, text;
 for (let t = 0; t < 5 && !text; t++) {
@@ -18,6 +18,9 @@ for (let t = 0; t < 5 && !text; t++) {
   } catch (e) { j = { error: String(e.message ?? e) }; }
 }
 if (!text) { console.log('LAYOUT unknown', JSON.stringify(j).slice(0, 200)); process.exit(0); }   // (no answer: the picture is not failed for it)
-const a = JSON.parse(text), pct = Math.round((a.cells.filter(Boolean).length / a.cells.length) * 100);
+// (cells that are nearly all sea, cut clear in the guide, have no streets to compare: they are left out of the count)
+const { data } = await sharp(guide).ensureAlpha().resize(400, 400, { fit: 'fill' }).raw().toBuffer({ resolveWithObject: true });
+const isLand = (c) => { let n = 0; for (let y = 0; y < 100; y++) for (let x = 0; x < 100; x++) if (data[((Math.floor(c / 4) * 100 + y) * 400 + (c % 4) * 100 + x) * 4 + 3] > 128) n++; return n > 1500; };
+const a = JSON.parse(text), land = a.cells.filter((_, c) => c < 16 && isLand(c)), pct = land.length ? Math.round((land.filter(Boolean).length / land.length) * 100) : 100;
 console.log('LAYOUT', pct, a.note);
 process.exit(pct < 70 ? 1 : 0);
