@@ -1515,3 +1515,8 @@ button { font: inherit; }
 
 /* out past an open city, in the haze of war */
 .em-haze-note { position: absolute; left: 12px; right: 12px; top: 38%; margin: 0 auto; max-width: 420px; z-index: 7; padding: 10px 14px; text-align: center; font-size: 13px; line-height: 1.45; letter-spacing: 0.06em; background: rgba(11, 13, 16, 0.88); border: 1px solid var(--sky-line, rgba(201, 194, 176, 0.45)); color: var(--sky-ink, #f2f2ee); pointer-events: none; }
+
+/* THE TINY CREDIT LINES (who plotted a Gazetteer, who first glimpsed a picture): a computer's browser may have a least text size that makes 7 or 8px letters come out huge,
+   so they are set at twice the size and shrunk to half, which no setting overrides */
+.em-plotted { font-size: 16px; transform: translate(5px, -15px) scale(0.5); transform-origin: left top; }
+.em-discovered-by, .em-reveal-frame .em-discovered-by { font-size: 14px !important; letter-spacing: 1px !important; white-space: nowrap; transform: scale(0.5); transform-origin: left bottom; }
