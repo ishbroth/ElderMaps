@@ -99,7 +99,7 @@ const creepText = creep.length ? ` NEIGHBOURS CREEPING IN: this changes ONLY THE
     const edge = c.at.join(' and ').toUpperCase() + (c.at.length > 1 ? ' edges' : ' edge'), mine = i === 0 && c.s === (process.env.CREEP ?? '').split(':')[0];
     return ` Near the ${edge}: take ${mine ? "about 5 to 10 percent" : `about ${share} percent`} of the buildings, chosen here and there among the blocks already standing near that edge (never as a new row along the edge of the picture), and give them the architecture of ${mine ? "this city's own people" : 'the neighbouring people'}: ${looks(c.s)} If the guide shows no building near that edge, change nothing there.`;
   }).join('') +
-  ` Each restyled building keeps exactly the footprint, size and place the guide gives it. Every other building is this district's own style, and none in the far half of the picture is restyled for a neighbour.` : '';
+  ` Each restyled building keeps exactly the footprint, size and place the guide gives it. ONLY ITS WALLS AND ROOF CHANGE: the ground, paving, roads and plants around it stay exactly as everywhere else in this picture (no giant mushrooms, groves or other ground of the neighbour beside it). Every other building is this district's own style, and none in the far half of the picture is restyled for a neighbour.` : '';
 // THE CITY'S GROUND: CITY = the style of the city's own people, GROUND = a finished picture of it (render-worker.mjs)
 const home = process.env.CITY && STYLES[process.env.CITY] && process.env.CITY !== style ? process.env.CITY : null;
 // (what that people's ground is like: the words about ground and climate in its style, else warm dry earth and pale stone)
