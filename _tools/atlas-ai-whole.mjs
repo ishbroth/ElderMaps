@@ -100,15 +100,13 @@ const creepText = creep.length ? ` NEIGHBOURS CREEPING IN: this changes ONLY THE
   }).join('') +
   ` Each restyled building keeps exactly the footprint, size and place the guide gives it. Every other building is this district's own style, and none in the far half of the picture is restyled for a neighbour.` : '';
 // (a very dense cell was sometimes handed back almost as the guide, only a few buildings painted)
-// open land stays open, however the neighbours creep in; it is made rich rather than built on
-const openText = ' OPEN GROUND (this overrides everything above): every park, field, lawn, cemetery, yard, lot or stretch of bare land where the guide shows NO building stays WITHOUT buildings, however large it is, also at the edges and in the corners. No house, hall, tower or row of buildings is ever added there. Be inventive with it in other ways: parks with paths and a fountain, gardens, farm plots, orchards, woods, rocks, marsh, a small pond, old weathered ruins, a standing stone or statue. All of it is fully PAINTED with textured ground, never left in the flat plain colours of the guide, and so are the roads.';
 const wholeText = ' REPAINT ALL OF IT: every building, roof, road and tree from corner to corner is painted in the new style, the densest blocks of small houses as fully as the rest. No part of your picture may still look like the flat plain guide with its bright red-tiled and pale grey box houses.';
 // harbour wording only for what is really in this cell (the worker says which): told of warships and sailing ships, the painter made harbours for them on dry land
 const onlyPiers = ' PIERS: the guide draws a few small timber piers: paint each exactly where, and as small as, the guide draws it, on the water only; add NO other pier, dock, basin or marina, and NO boat or ship.';
 const noPiers = ' There is no pier, dock, boat or ship anywhere in this picture.';
 const harbourText = process.env.NOSHIPS ? noShips + noWater : process.env.NOPIERS ? noWater + noPiers : process.env.NOHULLS ? noWater + onlyPiers : noWater + SHIP_SCALE;
 const shipsText = process.env.NOSHIPS || process.env.NOPIERS || process.env.NOHULLS ? '' : PIERS_SHIPS + SHIP_SCALE;
-const parts = [{ text: prompt + thinText + extraText + joinText + waterText + harbourText + ' ' + DETAIL + ' ' + shipsText + roofText + marketText + districtText + creepText + openText + wholeText }, { inlineData: { mimeType: 'image/png', data: guide.toString('base64') } }, ...refs.map((d) => ({ inlineData: { mimeType: 'image/png', data: d } })), ...extraRef, ...neighParts];
+const parts = [{ text: prompt + thinText + extraText + joinText + waterText + harbourText + ' ' + DETAIL + ' ' + shipsText + roofText + marketText + districtText + creepText + wholeText }, { inlineData: { mimeType: 'image/png', data: guide.toString('base64') } }, ...refs.map((d) => ({ inlineData: { mimeType: 'image/png', data: d } })), ...extraRef, ...neighParts];
 // (exit 75: Google is busy, over its rate limit or unreachable. Nothing is wrong with the neighbourhood, so the worker waits and asks again instead of counting it as a failed painting)
 let r, j;
 try {
