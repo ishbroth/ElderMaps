@@ -23,5 +23,11 @@ const { data } = await sharp(guide).ensureAlpha().resize(400, 400, { fit: 'fill'
 const isLand = (c) => { let n = 0; for (let y = 0; y < 100; y++) for (let x = 0; x < 100; x++) if (data[((Math.floor(c / 4) * 100 + y) * 400 + (c % 4) * 100 + x) * 4 + 3] > 128) n++; return n > 1500; };
 const a = JSON.parse(text), land = a.cells.filter((_, c) => c < 16 && isLand(c)), pct = land.length ? Math.round((land.filter(Boolean).length / land.length) * 100) : 100;
 const built = (a.built ?? []).flatMap((b, c) => (b && c < 16 ? [c] : []));   // (cells, 0 to 15, where open land was built on)
+// LEFT AS THE FLAT MAP DRAWING is never accepted, however well the rest follows: the picture is cut in 8 x 8 and a square that is still mostly the guide's own colours counts; more than 6 of them fail it
+const small = async (f) => sharp(f).ensureAlpha().resize(512, 512, { fit: 'fill' }).raw().toBuffer();
+const [ga, pa] = [await small(guide), await small(painted)];
+let flat = 0;
+for (let c = 0; c < 64; c++) { let n = 0, same = 0; for (let y = Math.floor(c / 8) * 64, y1 = y + 64; y < y1; y++) for (let x = (c % 8) * 64, x1 = x + 64; x < x1; x++) { const i = (y * 512 + x) * 4; if (ga[i + 3] < 200) continue; n++; if (Math.abs(ga[i] - pa[i]) + Math.abs(ga[i + 1] - pa[i + 1]) + Math.abs(ga[i + 2] - pa[i + 2]) < 36) same++; } if (n > 1000 && same / n > 0.6) flat++; }
+if (flat > 6) { console.log('LAYOUT 0 STILL-THE-FLAT-DRAWING in ' + flat + ' of 64 squares'); process.exit(1); }
 console.log('LAYOUT', pct, built.length ? 'BUILT-ON-OPEN-LAND cells ' + built.join(',') : '', a.note);
 process.exit(pct < 70 || built.length ? 1 : 0);
