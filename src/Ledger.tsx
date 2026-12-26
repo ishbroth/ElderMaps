@@ -25,6 +25,8 @@ interface Props {
   /** The places discovered, newest last, as marks the map can open. */
   found: Spot[];
   cleared: Set<string>;
+  /** Whether a place has gates, and whether they are shut (App.tsx). */
+  gatesOf: (s: Spot) => 'shut' | 'open' | 'none';
   /** The place whose card is open on the map, for the Herald to share. */
   selected: Spot | null;
   onOpenSpot: (s: Spot) => void;
@@ -117,9 +119,9 @@ function Window({ children, count }: { children: React.ReactNode; count: number 
 const iconOf = (s: Spot): string => (s.kind === 'crest' ? crestSvg(s.real, s.iso2, true) : glyph(s.pic ?? (s.kind === 'landmark' ? glyphForCategory(s.note) : s.kind), true));
 
 /** The foes that hold a place and the spoils it pays. */
-export function questOf(s: Spot): { foes: string; spoils: string } {
+export function questOf(s: Spot, ordinary = false): { foes: string; spoils: string } {
   const worth = worthFor(s.kind, 10);
-  const plan = planFor(s.id, s.kind, worth, s.province);
+  const plan = planFor(s.id, ordinary ? 'village' : s.kind, worth, s.province);   // (a town with no gates is fought like any place: no dragon)
   const foes = [...plan.enemies.map((e) => enemyById(e).plural), ...(plan.boss ? [enemyById(plan.boss).name] : [])];
   const [lo, hi] = lootRangeFor(worth);
   return { foes: [...new Set(foes)].join(', '), spoils: lo + ' to ' + hi + ' pieces of loot' };
@@ -154,7 +156,7 @@ function DeleteLine({ onDeleted }: { onDeleted: () => void }) {
 }
 
 /** The Wayfarer's Ledger: the places found, the traveller's record and what can be shared (the twin of WastelandMaps' Locations, Data and Share tabs). */
-export default function Ledger({ mapSaveBlocked, seenIds, onOpenPlaceId, onOpenGazetteer, mapCenter, account, found, cleared, onOpenSpot, onAccount, onBuy, query: placeQuery, onQuery, suggested = [], onSearch, onPick, following, onToggleFollow, voiceOn, onToggleVoice, hapticsOn, onToggleHaptics, onConscript, homeAddress, region, onTryCity, originName, nearby, legendSpots, legendName, invent, glimpsed, zoom, mapLink, mapWhere, mapTitle }: Props) {
+export default function Ledger({ gatesOf, mapSaveBlocked, seenIds, onOpenPlaceId, onOpenGazetteer, mapCenter, account, found, cleared, onOpenSpot, onAccount, onBuy, query: placeQuery, onQuery, suggested = [], onSearch, onPick, following, onToggleFollow, voiceOn, onToggleVoice, hapticsOn, onToggleHaptics, onConscript, homeAddress, region, onTryCity, originName, nearby, legendSpots, legendName, invent, glimpsed, zoom, mapLink, mapWhere, mapTitle }: Props) {
   const [tab, setTab] = useState<Tab>('quests');
   const tryRow = useRef<HTMLDivElement>(null);
   // the addresses and places Google suggests as you type, a short wait after the last key
@@ -292,7 +294,7 @@ export default function Ledger({ mapSaveBlocked, seenIds, onOpenPlaceId, onOpenG
                       <h4><span>{sec.title}</span>{sec.id === 'done' && sec.rows.length > 1 && <span className="em-sort-toggle em-quest-sort" role="group" aria-label="Order of the completed places"><button type="button" className={doneSort === 'dist' ? 'on' : ''} aria-pressed={doneSort === 'dist'} onClick={() => setDoneSort('dist')}>DIST</button><button type="button" className={doneSort === 'time' ? 'on' : ''} aria-pressed={doneSort === 'time'} onClick={() => setDoneSort('time')}>TIME</button></span>}<span>{sec.rows.length}</span></h4>
                       <Window count={sec.rows.length}>
                         {sec.rows.map((s) => {
-                          const q = questOf(s), pur = cleared.has(s.id), disc = foundIds.has(s.id), gl = !!glimpsed?.has(s.id);
+                          const gates = gatesOf(s), q = questOf(s, gates === 'none'), pur = cleared.has(s.id), disc = foundIds.has(s.id), gl = !!glimpsed?.has(s.id);
                           return (
                             <li key={s.id}>
                               <button type="button" onClick={() => onOpenSpot(s)}>
@@ -304,7 +306,7 @@ export default function Ledger({ mapSaveBlocked, seenIds, onOpenPlaceId, onOpenG
                                   ) : (
                                     <>
                                       <small>In the Old Tongue: <span translate="no">{s.real}</span>{disc ? ' · [FOUND]' : ''}{gl ? ' · [GLIMPSED]' : ''}{pur ? ' · ' + purgedTag(s.kind).toUpperCase() : ''}</small>
-                                      {!pur && <small className="em-quest-line">{s.kind === 'crest' || s.kind === 'town' ? '[GATES UNDER SIEGE]' : `FOES: ${q.foes}`}</small>}
+                                      {!pur && gates !== 'open' && <small className="em-quest-line">{gates === 'shut' ? '[GATES UNDER SIEGE]' : `FOES: ${q.foes}`}</small>}
                                       {!disc && <small className="em-quest-line">{pur ? 'HELD' : 'SPOILS'}: {q.spoils}</small>}
                                     </>
                                   )}

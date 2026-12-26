@@ -60,6 +60,8 @@ interface Props {
   /** The Town Atlas of this city is owned: the gates open at any time, glimpse or not. */
   atlasOwned?: boolean;
   easyHearth?: boolean;
+  /** A town within a city whose gates are open: it has none of its own (no CLEAR GATES, no dragon). */
+  noGates?: boolean;
   /** Open straight into the fight (the place was glimpsed before). */
   autoPurge?: boolean;
   /** The glimpse of this place is on screen: the map remembers it as glimpsed. */
@@ -72,7 +74,7 @@ interface Props {
 }
 
 /** The scene of a place: its story, the glimpse (the paid picture of it, arriving on a wave out of the real photograph) and, for a city, the Town Atlas. */
-export default function SceneView({ placeLineText = '', vacationOffer = false, onEstablish, onEnter, already = false, style = null, purged = false, heldSpoils = '', onPurge, atlasOwned = false, easyHearth = true, autoPurge = false, onGlimpsed, level = 0, homeCity = false, spot, province, icon, signedIn, onNeedsAccount, onSpent, onCleared, onFoggedCity, onHearth, onClose }: Props) {
+export default function SceneView({ noGates = false, placeLineText = '', vacationOffer = false, onEstablish, onEnter, already = false, style = null, purged = false, heldSpoils = '', onPurge, atlasOwned = false, easyHearth = true, autoPurge = false, onGlimpsed, level = 0, homeCity = false, spot, province, icon, signedIn, onNeedsAccount, onSpent, onCleared, onFoggedCity, onHearth, onClose }: Props) {
   // the written lore of the place if it has some (the larger cities and the best-known sites), otherwise the general lines for its kind
   const [written, setWritten] = useState<string[] | null>(null);
   useEffect(() => { let live = true; void loreFor(spot.id, spot.name).then((l) => { if (live) setWritten(l); }); return () => { live = false; }; }, [spot.id, spot.name]);
@@ -126,6 +128,7 @@ export default function SceneView({ placeLineText = '', vacationOffer = false, o
   useEffect(() => { if (auto.current && state === 'ready' && glimpse) { auto.current = false; void clearOut(); } // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state, glimpse]);
 
+  const gated = !noGates && hasTownLegend(spot.kind);
   const clearOut = async () => {
     if (!glimpse) return;
     setProblem(''); setPaidLine('');
@@ -158,7 +161,7 @@ export default function SceneView({ placeLineText = '', vacationOffer = false, o
         {xpLine && <p className="em-fine">{xpLine}</p>}
         {foundSeptims > 0 && <p className="em-fine em-found">Found <Coin size={15} /> {foundSeptims}!</p>}
         {run && glimpse && (
-          <CombatScreen enchants={run.enchants as never} held={heldLoot || heldSpoils} title={spot.name} imageUrl={glimpse.url} plan={spot.pic === 'hearth' && easyHearth ? { worth, enemies: ['rathide'], boss: null, waves: [3], total: 3, exact: true } : planFor(spot.id, spot.kind, worth, province.id)} spawns={{ horizon: 0.56, points: [], buildingM: 20 }} tags={glimpse.spawns ?? null} arsenal={applyLoadout({ ...STARTING_ARSENAL, ...(run.arsenal as Arsenal) }).arsenal} spell={applyLoadout({ ...STARTING_ARSENAL, ...(run.arsenal as Arsenal) }).spell} dual={run.pack.dual} pair={!!run.pack.pair} level={level} homeCity={homeCity} potions={run.pack.potions} shouts={run.pack.shouts}
+          <CombatScreen enchants={run.enchants as never} held={heldLoot || heldSpoils} title={spot.name} imageUrl={glimpse.url} plan={spot.pic === 'hearth' && easyHearth ? { worth, enemies: ['rathide'], boss: null, waves: [3], total: 3, exact: true } : planFor(spot.id, noGates ? 'village' : spot.kind, worth, province.id)} spawns={{ horizon: 0.56, points: [], buildingM: 20 }} tags={glimpse.spawns ?? null} arsenal={applyLoadout({ ...STARTING_ARSENAL, ...(run.arsenal as Arsenal) }).arsenal} spell={applyLoadout({ ...STARTING_ARSENAL, ...(run.arsenal as Arsenal) }).spell} dual={run.pack.dual} pair={!!run.pack.pair} level={level} homeCity={homeCity} potions={run.pack.potions} shouts={run.pack.shouts}
             onDone={async (res) => {
               const end = await finishRun(run.runId, res.won, province.id, spot.kind, res.potionsUsed, res.shoutsUsed, res.kills);
               if (end?.septims) { setFoundSeptims(end.septims); onSpent(); }   // (septims found with the loot: a surprise, shown at the bottom of the spoils)
@@ -178,15 +181,15 @@ export default function SceneView({ placeLineText = '', vacationOffer = false, o
               {state === 'working' ? <span className="em-glimpsing">GLIMPSING…</span> : owned ? <span className="em-nowrap">GLIMPSE <Padlock open size={14} /></span> : <><span className="em-nowrap">GLIMPSE <Padlock size={14} /></span>{cost > 0 ? <span className="em-nowrap"><Coin size={13} /> {cost}</span> : <span className="em-nowrap">FREE</span>}</>}
             </button>
           )}
-          {state !== 'ready' && state !== 'working' && owned && !purged && onPurge && <button type="button" className={'em-btn' + (hasTownLegend(spot.kind) ? ' em-btn-two' : '')} onClick={onPurge}>{hasTownLegend(spot.kind) ? <><span>CLEAR</span><span>GATES</span></> : 'PURGE'}</button>}
-          {hasTownLegend(spot.kind) && onFoggedCity && (atlasOwned || purged) && (
+          {state !== 'ready' && state !== 'working' && owned && !purged && onPurge && <button type="button" className={'em-btn' + (gated ? ' em-btn-two' : '')} onClick={onPurge}>{gated ? <><span>CLEAR</span><span>GATES</span></> : 'PURGE'}</button>}
+          {gated && onFoggedCity && (atlasOwned || purged) && (
             <button type="button" className="em-btn em-btn-two" onClick={() => { if (state === 'ready' || atlasOwned) onFoggedCity(); else setProblem(state === 'working' ? 'THE GLIMPSE IS STILL OPENING' : 'GLIMPSE THE CITY FIRST: THEN ITS TOWN ATLAS OPENS'); }} title="Through the gates to the map of the city, once the gate is cleared (or the Town Atlas is yours)"><span>ENTER</span><span>GATES</span></button>
           )}
           {state === 'ready' && (spot.pic === 'hearth' && onEnter && purged
             ? <button type="button" className="em-btn" onClick={onEnter}>ENTER</button>
             : purged
-            ? (hasTownLegend(spot.kind) ? null : <button type="button" className="em-btn em-btn-ghost em-subdued" disabled>PURGED</button>)
-            : <button type="button" className={'em-btn' + (hasTownLegend(spot.kind) ? ' em-btn-two' : '')} onClick={() => void clearOut()}>{hasTownLegend(spot.kind) ? <><span>CLEAR</span><span>GATES</span></> : 'PURGE'}</button>)}
+            ? (gated ? null : <button type="button" className="em-btn em-btn-ghost em-subdued" disabled>PURGED</button>)
+            : <button type="button" className={'em-btn' + (gated ? ' em-btn-two' : '')} onClick={() => void clearOut()}>{gated ? <><span>CLEAR</span><span>GATES</span></> : 'PURGE'}</button>)}
           {state === 'ready' && vacationOffer && onEstablish && <button type="button" className="em-btn em-btn-ghost" onClick={onEstablish} title="Make a house of your own here (it costs a mix of loot)">ESTABLISH HEARTH</button>}
           {state === 'ready' && spot.kind === 'house' && onHearth && <button type="button" className="em-btn em-btn-ghost" onClick={onHearth} title="Make this address your home hearth">ESTABLISH HEARTH</button>}
         </div>}
