@@ -36,11 +36,9 @@ const fontOf = async (family) => {
 const JOST300 = await fontOf('Jost:wght@300');
 const JOST400 = await fontOf('Jost:wght@400');
 
-// The store crops to the middle and enlarges it, so the writing and the two map cards are one block, fitted into the middle: [width, height, centre height] in pixels for each size
-// (header: iPhone shows the full height and about the middle two thirds; search results: a 3:2 card of the middle; 5244: Apple's much smaller safe area for one picture used for both).
-const SAFE = { '3840x1646': [1646, 1350, 823], '3840x2560': [2168, 1420, 1280], '5244x2950': [1402, 962, 1141] };
-/** How far the city is moved to the right, as a share of the width, so that the tower stands clear of the writing. */
-const SHIFT = { '3840x1646': 0.11, '3840x2560': 0.1, '5244x2950': 0.1 };
+// The writing and the two map cards keep their left-hand layout, nudged in from the edge so the store does not clip them: [left edge, size] as shares of the width / of the full layout.
+// (The search results picture is squarer: there the block is sized by width and set half way down.)
+const PLACE = { '3840x1646': { left: 0.165, k: 0.9 }, '5244x2950': { left: 0.165, k: 0.9 }, '3840x2560': { left: 0.12, wide: 0.62 } };
 
 /** One header, sized from the height (u = 1% of the height). */
 const page = (W, H) => `<!doctype html><meta charset="utf-8"><style>
@@ -49,24 +47,24 @@ const page = (W, H) => `<!doctype html><meta charset="utf-8"><style>
 html, body { margin: 0; width: ${W}px; height: ${H}px; overflow: hidden; background: #0b0d10; }
 :root { --u: ${H / 100}px; }
 .map { position: absolute; inset: 0; background: url(${MAP}) center / cover; filter: saturate(1.1) contrast(1.04); }
-.shade { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(8,11,16,0.74) 0%, rgba(8,11,16,0.46) 30%, rgba(8,11,16,0.02) 52%, rgba(8,11,16,0) 62%), linear-gradient(0deg, rgba(8,11,16,0.55), rgba(8,11,16,0) 40%); }
-.city { position: absolute; top: 0; right: -${SHIFT[W + 'x' + H] * 100}%; width: ${Math.max(58, Math.round(H * 1.05 / W * 100 + 16))}%; height: 100%; background: url(${NYC}) 50% 45% / cover; -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 16%); mask-image: linear-gradient(90deg, transparent 0%, #000 16%); }
+.shade { position: absolute; inset: 0; background: linear-gradient(90deg, rgba(8,11,16,0.74) 0%, rgba(8,11,16,0.46) 40%, rgba(8,11,16,0.02) 62%, rgba(8,11,16,0) 70%), linear-gradient(0deg, rgba(8,11,16,0.55), rgba(8,11,16,0) 40%); }
+.city { position: absolute; top: 0; right: 0; width: ${Math.max(58, Math.round(H * 1.05 / W * 100 + 16))}%; height: 100%; background: url(${NYC}) 50% 45% / cover; -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 16%); mask-image: linear-gradient(90deg, transparent 0%, #000 16%); }
 .brand { position: absolute; left: 6%; top: calc(var(--u) * 9); display: flex; align-items: center; gap: calc(var(--u) * 3.2); }
 .brand img { width: calc(var(--u) * 15); height: calc(var(--u) * 15); border-radius: 22%; box-shadow: 0 0 calc(var(--u) * 3) rgba(0,0,0,0.6); }
 .brand h1 { margin: 0; font: 300 calc(var(--u) * 10.5) 'Jost', sans-serif; letter-spacing: 0.34em; color: #f2f2ee; text-shadow: 0 calc(var(--u) * 0.5) calc(var(--u) * 2.4) rgba(0,0,0,0.85); }
 .tag { position: absolute; left: 6%; top: calc(var(--u) * 27); font: 400 calc(var(--u) * 3.6) 'Jost', sans-serif; white-space: nowrap; text-transform: uppercase; letter-spacing: 0.36em; color: #e6e1cf; text-shadow: 0 calc(var(--u) * 0.4) calc(var(--u) * 2) rgba(0,0,0,0.85); }
 .card { position: absolute; border: calc(var(--u) * 0.45) solid #f1e4bd; border-radius: calc(var(--u) * 1.4); box-shadow: 0 calc(var(--u) * 1.6) calc(var(--u) * 4.5) rgba(0,0,0,0.7); background-size: cover; background-position: center; }
-.legend { left: 6%; top: calc(var(--u) * 37); width: calc(var(--u) * 72); height: calc(var(--u) * 48); background-image: url(${LEG}); }
-.nav { left: calc(6% + var(--u) * 42); top: calc(var(--u) * 52); width: calc(var(--u) * 46); height: calc(var(--u) * 35.4); background-image: url(${NAV}); }
-.wall { position: absolute; top: 0; right: 0; height: 100%; width: ${Math.round(H * 0.2 / W * 100)}%; background: url(${WALL}) 70% 50% / cover; -webkit-mask-image: radial-gradient(ellipse 100% 56% at 0% 50%, transparent 0%, transparent 54%, rgba(0,0,0,0.6) 78%, #000 96%), linear-gradient(90deg, transparent 0%, #000 38%); -webkit-mask-composite: source-in; mask-image: radial-gradient(ellipse 100% 56% at 0% 50%, transparent 0%, transparent 54%, rgba(0,0,0,0.6) 78%, #000 96%), linear-gradient(90deg, transparent 0%, #000 38%); mask-composite: intersect; }
-.wallshade { position: absolute; top: 0; right: 0; height: 100%; width: ${Math.round(H * 0.22 / W * 100)}%; background: radial-gradient(ellipse 100% 56% at 0% 50%, rgba(6,8,12,0) 0%, rgba(6,8,12,0) 54%, rgba(6,8,12,0.5) 90%); -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 45%); mask-image: linear-gradient(90deg, transparent 0%, #000 45%); pointer-events: none; }
+.legend { left: 6%; bottom: calc(var(--u) * 6); width: calc(var(--u) * 72); height: calc(var(--u) * 48); background-image: url(${LEG}); }
+.nav { left: calc(6% + var(--u) * 42); bottom: calc(var(--u) * 3); width: calc(var(--u) * 46); height: calc(var(--u) * 35.4); background-image: url(${NAV}); }
+.wall { position: absolute; top: 0; right: 0; height: 100%; width: ${Math.round(H * 0.34 / W * 100)}%; background: url(${WALL}) 70% 50% / cover; -webkit-mask-image: radial-gradient(ellipse 100% 56% at 0% 50%, transparent 0%, transparent 54%, rgba(0,0,0,0.6) 78%, #000 96%), linear-gradient(90deg, transparent 0%, #000 38%); -webkit-mask-composite: source-in; mask-image: radial-gradient(ellipse 100% 56% at 0% 50%, transparent 0%, transparent 54%, rgba(0,0,0,0.6) 78%, #000 96%), linear-gradient(90deg, transparent 0%, #000 38%); mask-composite: intersect; }
+.wallshade { position: absolute; top: 0; right: 0; height: 100%; width: ${Math.round(H * 0.36 / W * 100)}%; background: radial-gradient(ellipse 100% 56% at 0% 50%, rgba(6,8,12,0) 0%, rgba(6,8,12,0) 54%, rgba(6,8,12,0.5) 90%); -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 45%); mask-image: linear-gradient(90deg, transparent 0%, #000 45%); pointer-events: none; }
 .block { position: absolute; inset: 0; }
-.hush { position: absolute; left: 50%; top: ${SAFE[W + 'x' + H][2]}px; width: ${SAFE[W + 'x' + H][0] * 1.5}px; height: ${SAFE[W + 'x' + H][1] * 1.35}px; transform: translate(-50%, -50%); background: radial-gradient(closest-side, rgba(6,9,14,0.78), rgba(6,9,14,0.6) 60%, rgba(6,9,14,0)); }
-.eart { color: #f4cf6e; }
+.eart { color: #000; text-shadow: 0 0 calc(var(--u) * 1.2) rgba(255,246,220,0.75), 0 0 calc(var(--u) * 0.4) rgba(255,246,220,0.9); }
 .cap { position: absolute; font: 400 calc(var(--u) * 2.1) 'Jost', sans-serif; letter-spacing: 0.28em; color: #f6ecce; text-shadow: 0 0 calc(var(--u) * 1) #000; }
+${H === 2560 ? '.city { top: 24%; right: -13%; height: 76%; -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 22%), linear-gradient(180deg, transparent 0%, #000 24%); -webkit-mask-composite: source-in; mask-image: linear-gradient(90deg, transparent 0%, #000 22%), linear-gradient(180deg, transparent 0%, #000 24%); mask-composite: intersect; } .shade { background: linear-gradient(180deg, rgba(8,11,16,0.78) 0%, rgba(8,11,16,0.55) 24%, rgba(8,11,16,0) 46%), linear-gradient(90deg, rgba(8,11,16,0.74) 0%, rgba(8,11,16,0.46) 40%, rgba(8,11,16,0) 70%); }' : ''}
 </style>
 <div class="map"></div><div class="shade"></div><div class="city"></div><div class="wallshade"></div><div class="wall"></div>
-<div class="hush"></div><div class="block"><div class="brand"><img src="${ICON}"><h1>ELDERMAPS</h1></div>
+<div class="block"><div class="brand"><img src="${ICON}"><h1>ELDERMAPS</h1></div>
 <div class="tag">Traversing the Realm of <span class="eart">Earthriel</span></div>
 <div class="card legend"></div><div class="card nav"></div></div>`;
 
@@ -84,9 +82,8 @@ async function render(W, H, file) {
   const html = path.resolve(OUT, '_page.html'); fs.writeFileSync(html, page(W, H));
   await send('Page.navigate', { url: 'file:///' + html.replace(/\\/g, '/') });
   await wait(9000);
-  // the block is measured, then scaled to fit its safe box and set in the middle
-  const [sw, sh, cy] = SAFE[W + 'x' + H];
-  await send('Runtime.evaluate', { expression: `(() => { const b = document.querySelector('.block'), r = ['.brand img', '.brand h1', '.tag', '.legend', '.nav'].map((q) => document.querySelector(q).getBoundingClientRect()); const x0 = Math.min(...r.map((a) => a.left)), x1 = Math.max(...r.map((a) => a.right)), y0 = Math.min(...r.map((a) => a.top)), y1 = Math.max(...r.map((a) => a.bottom)); const x = (x0 + x1) / 2, y = (y0 + y1) / 2, k = Math.min(${sw} / (x1 - x0), ${sh} / (y1 - y0)); b.style.transformOrigin = x + 'px ' + y + 'px'; b.style.transform = 'translate(' + (${W} / 2 - x) + 'px,' + (${cy} - y) + 'px) scale(' + k + ')'; })()` });
+  // the block is measured, then nudged right (and tightened a little)
+  await send('Runtime.evaluate', { expression: `(() => { const p = ${JSON.stringify(PLACE[W + 'x' + H])}, b = document.querySelector('.block'), r = ['.brand img', '.brand h1', '.tag', '.legend', '.nav'].map((q) => document.querySelector(q).getBoundingClientRect()); const x0 = Math.min(...r.map((a) => a.left)), x1 = Math.max(...r.map((a) => a.right)), y0 = Math.min(...r.map((a) => a.top)), y1 = Math.max(...r.map((a) => a.bottom)); const y = (y0 + y1) / 2, k = p.k || (p.wide * ${W}) / (x1 - x0), to = p.wide ? ${H} / 2 : y; b.style.transformOrigin = x0 + 'px ' + y + 'px'; b.style.transform = 'translate(' + (p.left * ${W} - x0) + 'px,' + (to - y) + 'px) scale(' + k + ')'; })()` });
   await wait(1500);
   const shot = await send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
   fs.writeFileSync(path.join(OUT, file), Buffer.from(shot.data, 'base64'));
