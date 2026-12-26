@@ -51,7 +51,7 @@ for (const [n, p] of big.entries()) {
     if (!fs.existsSync(painted)) {
       await sharp(withSea).extract({ left: p.left, top: p.top, width: p.side, height: p.side }).resize(2048, 2048).png().toFile(guide);
       const note = 'This is a close view of a waterfront. The sea in the guide stays open sea, exactly where it is drawn: build nothing on it. Paint the land, its streets, buildings, trees and piers exactly where and as large as the guide draws them.';
-      const r = spawnSync(process.execPath, ['_tools/atlas-ai-whole.mjs', guide, painted, style, '2K'], { cwd: ROOT, env: { ...process.env, BG: '#3a6a7a', NOTE: note, NOHULLS: '1', NOMARKETS: '1', NEIGHBOURS: '', EXTRA_REF: '', EXTRA_OTHER: '', CREEP: '' }, encoding: 'utf8', timeout: 8 * 60000 });
+      const r = spawnSync(process.execPath, ['_tools/atlas-ai-whole.mjs', guide, painted, style, '2K'], { cwd: ROOT, env: { ...process.env, BG: '#3a6a7a', NOTE: note, NOHULLS: '1', NEIGHBOURS: '', EXTRA_REF: '', EXTRA_OTHER: '', CREEP: '' }, encoding: 'utf8', timeout: 8 * 60000 });
       if (r.status === 75) process.exit(75);
       if (r.status !== 0) continue;
     }

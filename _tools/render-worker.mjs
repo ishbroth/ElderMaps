@@ -148,7 +148,7 @@ function tryCell(dir, h, attempt, notes, refs = {}) {
     if (land < 0.2 && sea.drowned > 0.08) return { ok: false, fails: 99, note: 'sea cut drowned the buildings' };
     // nearly all water: put together in layers (compose-sea.mjs): each piece of land, pier and bridge painted in its own right, the sea left for add-ocean.mjs. Never the plain map drawing: if a piece will not paint, the try fails
     if (land < 0.15) {
-      const c = run(['_tools/compose-sea.mjs', P('guide-shore.png'), P('final.png'), String(S), String(W), String(N), String(E), style]); console.log(' ', c.out.split('\n').filter((l) => /^(town|harbour|FAILED|OK)/.test(l)).join('; '));
+      const c = run(['_tools/compose-sea.mjs', P('guide-shore.png'), P('final.png'), String(S), String(W), String(N), String(E), style], refs.EXAMPLE ? { EXAMPLE: refs.EXAMPLE } : {}); console.log(' ', c.out.split('\n').filter((l) => /^(town|harbour|FAILED|OK)/.test(l)).join('; '));
       if (!c.ok || !fs.existsSync(P('final.png'))) return { ok: false, busy: c.status === 75, fails: 99, note: c.status === 75 ? 'painting service busy' : 'painting failed' };
       return { ok: true, fails: 0, note: 'open water' };
     }
