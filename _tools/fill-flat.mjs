@@ -24,7 +24,7 @@ for (let k = 0, i = 0; k < W * H; k++, i += 4) {
   for (let n = 0; n < KINDS.length; n++) { const q = far(g, i, KINDS[n].rgb); if (q < KINDS[n].tol && q < d) { d = q; best = n; } }
   if (best < 0) continue;
   kind[k] = best;
-  if (Math.abs(g[i] - p[i]) + Math.abs(g[i + 1] - p[i + 1]) + Math.abs(g[i + 2] - p[i + 2]) < 36) flat[k] = 255;
+  if (Math.abs(g[i] - p[i]) + Math.abs(g[i + 1] - p[i + 1]) + Math.abs(g[i + 2] - p[i + 2]) < (KINDS[best].tol === 14 ? 95 : 36)) flat[k] = 255;
 }
 // UNPAINTED BUILDINGS are not covered up, they are counted: in each of 8 x 8 squares, what is neither plain ground nor water (houses, mostly) and how much of it still looks just like the guide.
 // (the fill would otherwise hide them among painted land, so the worker throws a picture away when too many squares have them)
@@ -57,6 +57,8 @@ const at = (l, x, y) => { const m = (v) => { const q = ((v % (2 * l.size)) + 2 *
 const seen = [[], [], []];
 for (let k = 0, i = 0; k < W * H; k += 5, i += 20) if (kind[k] >= 0 && KINDS[kind[k]].tex === 'road' && !flat[k]) for (let c = 0; c < 3; c++) seen[c].push(p[i + c]);
 const street = seen.map((v) => (v.length ? v.sort((x, y) => x - y)[v.length >> 1] : 150));
+// (with next to no painted road to take a colour from, or only cream drawing, the paving is a worn sandstone)
+if (seen[0].length < 500 || street[2] > 185) street.splice(0, 3, 188, 158, 118);
 // where road is, blurred: its rim is the kerb
 const roadMask = Buffer.alloc(W * H);
 for (let k = 0; k < W * H; k++) if (kind[k] >= 0 && KINDS[kind[k]].tex === 'road') roadMask[k] = 255;
