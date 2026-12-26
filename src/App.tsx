@@ -2232,7 +2232,10 @@ export default function App() {
               <div className="em-card-icon" dangerouslySetInnerHTML={{ __html: selected.kind === 'crest' ? crestSvg(selected.real, selected.iso2) : glyph(selected.pic ?? (selected.kind === 'landmark' ? glyphForCategory(selected.note) : selected.kind)) }} />
               <div className="em-card-titles">
                 <h2 onClick={() => cardNameFocus(selected, 'tap')} onDoubleClick={() => cardNameFocus(selected, 'double')} style={{ cursor: 'pointer' }} title="Go to this place"><span translate="no">{selected.name}</span></h2>
-                <p className="em-card-kind">{selected.pic === 'hearth' && selected.id === account.home?.placeId ? (account.home?.hearthName || 'Hearthstile') : cardLine(province.id, world ? world.homeProvinceAt(selected.lat, selected.lng) : undefined)}</p>
+                <p className="em-card-kind">{selected.pic === 'hearth' && selected.id === account.home?.placeId ? (account.home?.hearthName || 'Hearthstile') : local && fogMetro.current
+                  // on a city's own map the land is already known: the card says which city and state
+                  ? [loreName(fogMetro.current.name, province.id, { lat: fogMetro.current.lat, lng: fogMetro.current.lng }), regionName ? loreName(regionName, province.id) : ''].filter(Boolean).join(', ')
+                  : cardLine(province.id, world ? world.homeProvinceAt(selected.lat, selected.lng) : undefined)}</p>
               </div>
             </div>
             <p className="em-card-statusline">{cleared.has(selected.id) ? <span className="em-status">{purgedTag(selected.kind).toUpperCase()}</span> : <>{glimpsed.has(selected.id) ? <span className="em-status">[GLIMPSED]</span> : seen.has(selected.id) ? <span className="em-status">[FOUND]</span> : <span className="em-status">[UNCHARTED]</span>}{gatesOf(selected) === 'shut' && <span className="em-status">[GATES UNDER SIEGE]</span>}</>}</p>

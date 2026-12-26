@@ -144,8 +144,10 @@ function sprite(kind: string, pose: Pose): HTMLImageElement | null {
 
 /** The crowd of each set of neighbourhoods, kept while the app is open: the layer may be taken down and put up again (the map zoomed out, the city left and come back to) and finds everyone where they were. */
 const kept = new Map<string, { nets: Net[]; folk: Walker[] }>();
-/** The farthest zoom at which they are seen: three steps in from where a city opens (they fade in just short of it). */
-export const FOLK_FROM = 17;
+/** The farthest zoom at which they are seen: two steps in from where a city opens (they fade in just short of it). */
+export const FOLK_FROM = 16;
+/** From this zoom their working and sitting is played too; farther out they only walk and stand, so that no more pictures are held than need be (a phone restarts when it runs short of memory). */
+const DEEDS_FROM = FOLK_FROM + 0.6;
 /** Lets go of their pictures and streets (a phone's memory is short): they are read again on the next close look. */
 export const releaseFolk = (): void => { sprites.clear(); kept.clear(); releaseStrips(); releasePictures(); };
 
@@ -197,7 +199,7 @@ export class FolkLayer {
         if (near.length) round = [first, ...near];
       }
       const i = round.length ? round[0].node : ids[Math.floor(Math.random() * ids.length)], to = net.adj[i][Math.floor(Math.random() * net.adj[i].length)];
-      const w: Walker = { net, at: i, to, t: Math.random(), speed: (4.6 + Math.random() * 2.2) * 1.15, kind: this.kindFor(net.style), mode: 'walk', until: 0, since: 0, hold: 0, deed: null, prop: null, face: 1, phase: Math.random() * 4, dist: Math.random() * 20, round, leg: 0, way: [], spot: null, to2: null };
+      const w: Walker = { net, at: i, to, t: Math.random(), speed: (4.6 + Math.random() * 2.2) * 1.5, kind: this.kindFor(net.style), mode: 'walk', until: 0, since: 0, hold: 0, deed: null, prop: null, face: 1, phase: Math.random() * 4, dist: Math.random() * 20, round, leg: 0, way: [], spot: null, to2: null };
       if (round.length) { w.to = i; w.t = 1; }   // (they set out from their first place)
       this.folk.push(w);
     }
@@ -308,10 +310,10 @@ export class FolkLayer {
     drawn.sort((a, b) => a.y - b.y);
     for (const { w, x, y, vis } of drawn) {
       g.globalAlpha = fade * vis;   // (behind a building's body a person fades out, and comes back out of the other side)
-      if (w.mode === 'approach') preloadActs(w.kind, ['sit', 'raise', 'busy']);   // (only for those seen, a moment before they need them)
+      if (w.mode === 'approach' && zoom >= DEEDS_FROM) preloadActs(w.kind, ['sit', 'raise', 'busy']);   // (only for those seen, a moment before they need them)
       const still = w.mode === 'there' || w.mode === 'stand';
       const shadow = (rx: number): void => { g.fillStyle = 'rgba(0,0,0,0.28)'; g.beginPath(); g.ellipse(x, y, rx, hpx * 0.06, 0, 0, Math.PI * 2); g.fill(); };
-      const sh = still && w.deed ? shot(w.kind, w.deed, now - w.since, w.hold) : null;
+      const sh = still && w.deed && zoom >= DEEDS_FROM ? shot(w.kind, w.deed, now - w.since, w.hold) : null;
       if (sh) {   // working or sitting: the strip, with whatever is held drawn in the hands
         const k = hpx / 200, { act } = sh;
         shadow(hpx * 0.16);

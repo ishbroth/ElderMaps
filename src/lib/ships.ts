@@ -41,8 +41,8 @@ async function shieldOf(h: Hood): Promise<HTMLImageElement | null> {
   } catch { return null; }
 }
 
-/** The farthest zoom at which there are ships and waves: one step in from where a city opens. */
-export const SHIPS_FROM = 15;
+/** The farthest zoom at which there are ships and waves: where a city opens. */
+export const SHIPS_FROM = 14;
 
 export class ShipLayer {
   private cv: HTMLCanvasElement;
