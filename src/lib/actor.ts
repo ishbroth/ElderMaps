@@ -73,3 +73,5 @@ export function held(p: Prop, hand: [number, number]): { x: number; y: number; w
   const h = HELD[p];
   return { x: hand[0] - h.x, y: hand[1] - h.y, w: h.w, h: h.h };
 }
+/** Lets go of the pictures read so far (they are read again when next wanted). */
+export const releasePictures = (): void => { images.clear(); };

@@ -193,7 +193,7 @@ export async function zonesOf(id: string, fallback: string): Promise<Zones> {
     const lat = m.lat + (y * 100) / 111320, lng = m.lng + (x * 100) / (111320 * Math.cos((m.lat * Math.PI) / 180));
     circles.push({ style: name(st), lat, lng, r: r * 100 });
   }
-  return { home: name(row[0] as unknown as number), circles, squares };
+  return { home: name(row[0] as unknown as number), circles: squares.length ? [] : circles, squares };
 }
 const metresBetween = (lat: number, lng: number, lat2: number, lng2: number): number => Math.hypot((lng - lng2) * 111320 * Math.cos((lat * Math.PI) / 180), (lat - lat2) * 111320);
 

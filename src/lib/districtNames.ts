@@ -38,7 +38,22 @@ export async function districtLabels(metro: { id: string; lat: number; lng: numb
   if (!row) return [];
   const out: DistrictLabel[] = [];
   const used = new Set<string>();
-  const squares = await hoodsOf(metro.id), taken = new Set<string>();
+  const squares = await hoodsOf(metro.id);
+  if (squares.some((h) => h.style)) {
+    const home = d!.styles[(row[0] as unknown as number) - 1];
+    const touch = (a: (typeof squares)[number], b: (typeof squares)[number]) => a.south <= b.north + 0.002 && b.south <= a.north + 0.002 && a.west <= b.east + 0.002 && b.west <= a.east + 0.002;
+    for (let style = 1; style <= d!.styles.length; style++) {
+      const id = d!.styles[style - 1], pool = NAMES[style];
+      if (id === home || !pool) continue;
+      const left = squares.filter((h) => h.style === id);
+      let best: typeof squares = [];
+      while (left.length) { const patch = [left.pop()!]; for (let i = 0; i < patch.length; i++) for (let k = left.length - 1; k >= 0; k--) if (touch(patch[i], left[k])) patch.push(...left.splice(k, 1)); if (patch.length > best.length) best = patch; }
+      if (!best.length) continue;
+      out.push({ name: pool[hash(`${metro.id}:${style}`) % pool.length], lat: (best[0].south + best[0].north) / 2, lng: (best[0].west + best[0].east) / 2, style, kind: 'district' });
+    }
+    return out;
+  }
+  const taken = new Set<string>();
   for (let i = 1; i < row.length; i++) {
     const [style, x, y] = row[i];
     const pool = NAMES[style];

@@ -67,8 +67,8 @@ import HorseRider from './HorseRider';
 import { aheadLine, distanceSaid, nordify, recalcLine, setVoiceEnabled, speak, stopSpeaking, voiceAvailable, voiceEnabled } from './lib/voice';
 import { loadWorld, type Metro, type World } from './lib/world';
 import { inMetroReach } from './lib/metroReach';
-import { FolkLayer } from './lib/folk';
-import { ShipLayer } from './lib/ships';
+import { FOLK_FROM, FolkLayer, releaseFolk } from './lib/folk';
+import { SHIPS_FROM, ShipLayer } from './lib/ships';
 import TornFrame from './TornFrame';
 import TintLayer from './TintLayer';
 import HoldsButton, { type Hold } from './HoldsButton';
@@ -1140,6 +1140,16 @@ export default function App() {
   // (the banner stays up over the whole city map as it is panned; only the name of the neighbourhood changes)
   const GATE_NOTE = 'A HAZE OF SMOKE AND ASH CLOUDS THIS CITY. SLAY THE DRAGON AT THE GATES, OR MOUNT YOUR STEED AND LET THE VOICE OF THE QUEST GUIDE YOU TO THIS LOCATION.';
   const NAV_NOTE = GATE_NOTE;
+  // out past the open city, in the haze of war, a word says why (for as long as the middle of the map is out there)
+  const [inHaze, setInHaze] = useState(false);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!local || !fogOpen || trip || !map) { setInHaze(false); return; }
+    const look = () => { const c = map.getCenter(); if (c) setInHaze(fogClear.current.length > 0 && !fogClear.current.some((o) => distanceMeters({ lat: c.lat(), lng: c.lng() }, o) / 1000 <= o.r)); };
+    look();
+    const h = map.addListener('center_changed', look);
+    return () => h.remove();
+  }, [local, fogOpen, trip, fogMetro.current?.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const flashNote = (text: string) => { if (fogOpenRef.current) return; const now = Date.now(); if (now - fogCtx.current.lastNote > 3500) { fogCtx.current.lastNote = now; say(text); } };
 
   /** Opens the fogged city: ME (your neighbourhood), a looked-up address, or the city's card. The Town Atlas, if bought, opens the whole city instead. */
@@ -1241,7 +1251,8 @@ export default function App() {
     if (!local || hold === 'all' || !map || !m || trip) return;
     let off = false;
     // by the city's squares (the Gazetteer neighbourhoods), each of which is wholly one people's: the same squares that are painted and sold
-    void Promise.all([zonesOf(m.id, 'imperial'), hoodsOf(m.id)]).then(([z, hoods]) => {
+    const near = world?.metros.filter((x) => x.id !== m.id && fogClear.current.some((c) => c.lat === x.lat && c.lng === x.lng)) ?? [];   // (the neighbours whose haze is lifted too)
+    void Promise.all([zonesOf(m.id, 'imperial'), Promise.all([m, ...near].map((x) => hoodsOf(x.id))).then((l) => l.flat())]).then(([z, hoods]) => {
       if (off || !mapRef.current) return;
       // a square with soft, rounded corners (holes run the other way round from the outer ring). A corner is rounded only where the shape really turns there: two squares of one people side by side stay joined.
       const square = (h: Hood): google.maps.LatLngLiteral[] => {
@@ -1259,7 +1270,7 @@ export default function App() {
       const paths: google.maps.LatLngLiteral[][] = [];
       if (z.home === hold) { for (const h of hoods) if (h.style && h.style !== hold) paths.push(square(h)); }   // (the open land round the city is the home people's)
       else {
-        const R = (m.radiusKm + 8) * 1000, dLat = R / 111320, dLng = R / (111320 * Math.cos((m.lat * Math.PI) / 180));
+        const R = (m.radiusKm + 400) * 1000, dLat = R / 111320, dLng = R / (111320 * Math.cos((m.lat * Math.PI) / 180));
         paths.push([{ lat: m.lat + dLat, lng: m.lng - dLng }, { lat: m.lat + dLat, lng: m.lng + dLng }, { lat: m.lat - dLat, lng: m.lng + dLng }, { lat: m.lat - dLat, lng: m.lng - dLng }]);
         for (const h of hoods) if (h.style === hold) paths.push(square(h));
       }
@@ -1294,20 +1305,31 @@ export default function App() {
     const t = window.setInterval(apply, 1500);   // (marks are added a little after the map settles)
     return () => { hs.forEach((h) => h.remove()); mo.disconnect(); if (raf) cancelAnimationFrame(raf); window.clearInterval(t); };
   }, [local, iconsOff, legendSkin, scribeDone, hoodNow?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  // how close in the map is: the ships and the little folk are not even loaded farther out (a phone runs short of memory and starts the app over)
+  const [folkNear, setFolkNear] = useState(false);
+  const [shipsNear, setShipsNear] = useState(false);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!local || !map) { setFolkNear(false); setShipsNear(false); return; }
+    const look = () => { const z = map.getZoom() ?? 0; setFolkNear(z >= FOLK_FROM - 0.4); setShipsNear(z >= SHIPS_FROM - 0.4); };
+    look();
+    const h = map.addListener('zoom_changed', look);
+    return () => h.remove();
+  }, [local]);
   // THE LITTLE FOLK: while Gazetteer pictures are on the map, small people of the district's own peoples walk their streets (lib/folk.ts). It is not taken down by a zoom or a pan
   useEffect(() => {
     const map = mapRef.current, box = mapBox.current;
-    if (!local || !legendSkin || !drawnKey || !map || !box || !drawnHoods.current.length) return;
+    if (!local || !legendSkin || !drawnKey || !folkNear || !map || !box || !drawnHoods.current.length) return;
     const layer = new FolkLayer(map, box, drawnHoods.current, fogMetro.current?.id ?? null);
-    return () => layer.destroy();
-  }, [local, legendSkin, drawnKey, scribeDone]); // eslint-disable-line react-hooks/exhaustive-deps
+    return () => { layer.destroy(); releaseFolk(); };   // (zoomed out again, their pictures are let go of)
+  }, [local, legendSkin, drawnKey, scribeDone, folkNear]); // eslint-disable-line react-hooks/exhaustive-deps
   // SHIPS: a neighbourhood that is largely water has a few old sailing ships on it (lib/ships.ts)
   useEffect(() => {
     const map = mapRef.current, box = mapBox.current;
-    if (!local || !legendSkin || !drawnKey || !map || !box || !drawnHoods.current.length) return;
+    if (!local || !legendSkin || !drawnKey || !shipsNear || !map || !box || !drawnHoods.current.length) return;
     const layer = new ShipLayer(map, box, drawnHoods.current);
     return () => layer.destroy();
-  }, [local, legendSkin, drawnKey, scribeDone]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [local, legendSkin, drawnKey, scribeDone, shipsNear]); // eslint-disable-line react-hooks/exhaustive-deps
   // the traveller's hearth stays on the city's own map too (when their home is within the city's view)
   const homeLocal = useRef<HtmlMarkerHandle | null>(null);
   const vacationLocal = useRef<HtmlMarkerHandle[]>([]);
@@ -2153,6 +2175,7 @@ export default function App() {
           <button type="button" aria-label="Zoom in" onClick={() => { const m = mapRef.current; if (!m) return; if (!local && !trip && (m.getZoom() ?? 5) >= MAX_ZOOM && (enterAtlas() || flashGateCity())) return; m.setZoom(Math.min(19, (m.getZoom() ?? 5) + 1)); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16" /></svg></button>
           <button type="button" aria-label="Zoom out" onClick={() => { const m = mapRef.current; if (m) m.setZoom(Math.max(3, (m.getZoom() ?? 5) - 1)); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16" /></svg></button>
         </div>
+        {inHaze && <div className="em-haze-note" role="status">The haze of war clouds the nearby villages...clear their gates to reveal the plat of this land.</div>}
         {atlasOffer && fogMetro.current && (
           <div className="em-fog-note"><span>VIEW THE GAZETTEER FOR {hoodNow ? hoodNow.name.toUpperCase() : 'THIS VILLAGE'}!</span><button type="button" className="em-btn em-legend-buy" onClick={() => { const m = fogMetro.current; if (m && hoodNow) { setLegendHood(hoodNow); setLegend(m); } }}><span>GLANCE</span></button></div>
         )}

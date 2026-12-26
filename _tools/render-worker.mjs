@@ -24,10 +24,12 @@ const run = (args, env = {}) => { const r = spawnSync('node', args, { cwd: ROOT,
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function hoodOf(metro, hoodId) {
+  // (the live list first: it holds the districts as they stand now; a local copy only for a neighbourhood it does not have yet)
+  const r = await fetch(`${URL_}/storage/v1/object/public/gazetteer/hoods/${metro}.json?t=${Date.now()}`);
+  const live = r.ok ? unpackHoods(await r.json()).find((x) => x.id === hoodId) : null;
+  if (live) return live;
   const local = path.join(ROOT, '_data', 'hoods2', metro + '.json');
-  if (fs.existsSync(local)) { const h = JSON.parse(fs.readFileSync(local, 'utf8')).hoods.find((x) => x.id === hoodId); if (h) return h; }
-  const r = await fetch(`${URL_}/storage/v1/object/public/gazetteer/hoods/${metro}.json`); if (!r.ok) return null;
-  return unpackHoods(await r.json()).find((x) => x.id === hoodId) ?? null;
+  return fs.existsSync(local) ? JSON.parse(fs.readFileSync(local, 'utf8')).hoods.find((x) => x.id === hoodId) ?? null : null;
 }
 /** Every neighbourhood of a city (from the bucket's list). */
 async function hoodsOfMetro(metro) {

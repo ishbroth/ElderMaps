@@ -3,7 +3,7 @@
 // One canvas over the map, under the little folk; nothing runs where there are no ships.
 
 import type { Hood } from './atlasTiles';
-import { gazetteerStore, GAZETTEER_ZOOM } from './atlasTiles';
+import { gazetteerStore } from './atlasTiles';
 import { crestSvg, loadCrests } from './crests';
 import { loadWorld, type City } from './world';
 
@@ -40,6 +40,9 @@ async function shieldOf(h: Hood): Promise<HTMLImageElement | null> {
     return picture(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`);
   } catch { return null; }
 }
+
+/** The farthest zoom at which there are ships and waves: one step in from where a city opens. */
+export const SHIPS_FROM = 15;
 
 export class ShipLayer {
   private cv: HTMLCanvasElement;
@@ -137,7 +140,7 @@ export class ShipLayer {
     if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
     const g = cv.getContext('2d') as CanvasRenderingContext2D;
     g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
-    if (!proj || !bounds || zoom < GAZETTEER_ZOOM || (map.getHeading?.() ?? 0) !== 0) return;
+    if (!proj || !bounds || zoom < SHIPS_FROM - 0.4 || (map.getHeading?.() ?? 0) !== 0) return;
     const scale = 2 ** zoom, nw = proj.fromLatLngToPoint(new google.maps.LatLng(bounds.getNorthEast().lat(), bounds.getSouthWest().lng()));
     if (!nw) return;
     const mpp = (156543.03392 * Math.cos((bounds.getCenter().lat() * Math.PI) / 180)) / scale;

@@ -131,3 +131,5 @@ export function walkStrip(who: string): HTMLImageElement | null {
   if (!im) { im = new Image(); im.src = `${import.meta.env.BASE_URL}wards/${who}-walking.webp`; strips.set(who, im); }
   return im.complete && im.naturalWidth ? im : null;
 }
+/** Lets go of the walking pictures (they are read again when next wanted). */
+export const releaseStrips = (): void => { strips.clear(); };
