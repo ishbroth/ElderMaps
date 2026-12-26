@@ -1191,7 +1191,6 @@ export default function App() {
     map.setCenter(center); map.setZoom(keepZoom ?? (mode === 'lookup' ? 17 : owned && mode === 'card' ? 14 : 15));
     if (address) setSelected(address);
     if (!canPan) { const who = accountRef.current?.session?.user.id; if (!who || !localStorage.getItem('eldermaps:bearings:' + who)) setBearings(true); }
-    if (false) say('YOUR CURRENT BEARINGS. THE ENEMY AT THE GATES STILL CLOUDS THE CITY WITH ASH AND SMOKE. YOU MAY EMBARK ON A QUEST AND LET THE VOICE GUIDE YOUR PATH, OR PURCHASE THE TOWN ATLAS TO CLEAR THE HAZE OF WAR.');
   };
 
 
@@ -2216,7 +2215,7 @@ export default function App() {
         {!trip && <div className="em-compass" aria-hidden="true"><svg viewBox="0 0 48 48"><path d="M24 3 29 24 24 45 19 24Z" fill="currentColor" /><path d="M3 24 24 19 45 24 24 29Z" fill="currentColor" opacity="0.5" /><text x="24" y="14" textAnchor="middle" fontSize="9" fill="#000">N</text></svg></div>}
         {bearings && (
           <div className="em-bearings" role="dialog" aria-label="Your bearings">
-            <p>YOUR CURRENT BEARINGS. A HAZE OF SMOKE AND ASH CLOUDS THIS CITY. SLAY THE DRAGON AT THE GATES, OR MOUNT YOUR STEED AND LET THE VOICE OF THE QUEST GUIDE YOU TO THIS LOCATION.</p>
+            <p>A HAZE OF SMOKE AND ASH CLOUDS THIS CITY. SLAY THE DRAGON AT THE GATES, OR MOUNT YOUR STEED AND LET THE VOICE OF THE QUEST GUIDE YOU TO THIS LOCATION.</p>
             <button type="button" className="em-btn" onClick={() => { const who = account.session?.user.id; if (who) { try { localStorage.setItem('eldermaps:bearings:' + who, '1'); } catch { /* fine */ } } setBearings(false); }}>YES, M'LORD</button>
           </div>
         )}
