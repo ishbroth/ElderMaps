@@ -12,20 +12,25 @@ const LINE: Record<string, number> = {
 };
 const SHOULDER_KM = 3.2;
 
+/** The lines that trim a metro toward its neighbours: no further than `max` km along the direction (ux east, uy north) from its centre. */
+export function metroCuts(m: MetroPt, all: readonly MetroPt[]): { ux: number; uy: number; max: number; nx: number; ny: number; r: number }[] {
+  const kx = 111.32 * Math.cos((m.lat * Math.PI) / 180), ky = 111.32;
+  const cuts: { ux: number; uy: number; max: number; nx: number; ny: number; r: number }[] = [];
+  for (const n of all) {
+    if (n.id === m.id || Math.abs(n.lat - m.lat) > 1.6 || Math.abs(n.lng - m.lng) > 2.6) continue;
+    const nx = (n.lng - m.lng) * kx, ny = (n.lat - m.lat) * ky, d = Math.hypot(nx, ny);
+    if (d === 0 || d >= m.radiusKm + n.radiusKm) continue;
+    const fromFirst = LINE[m.id < n.id ? `${m.id}|${n.id}` : `${n.id}|${m.id}`];
+    const share = fromFirst !== undefined ? (m.id < n.id ? fromFirst : 1 - fromFirst) : m.radiusKm / (m.radiusKm + n.radiusKm);
+    cuts.push({ ux: nx / d, uy: ny / d, max: share * d + SHOULDER_KM, nx, ny, r: n.radiusKm });
+  }
+  return cuts;
+}
+
 /** Is this point within reach of the metro: at least half a mile (0.8 km) inside its disc, and (toward each overlapping neighbour) no further than the meeting line and its shoulder. */
 export function inMetroReach(lat: number, lng: number, m: MetroPt, all: readonly MetroPt[]): boolean {
   const kx = 111.32 * Math.cos((m.lat * Math.PI) / 180), ky = 111.32;
   const px = (lng - m.lng) * kx, py = (lat - m.lat) * ky;
   if (Math.hypot(px, py) > m.radiusKm - 0.8) return false;
-  for (const n of all) {
-    if (n.id === m.id || Math.abs(n.lat - m.lat) > 1.6 || Math.abs(n.lng - m.lng) > 2.6) continue;
-    const nx = (n.lng - m.lng) * kx, ny = (n.lat - m.lat) * ky, d = Math.hypot(nx, ny);
-    if (d === 0 || d >= m.radiusKm + n.radiusKm) continue;
-    const key = m.id < n.id ? `${m.id}|${n.id}` : `${n.id}|${m.id}`;
-    const fromFirst = LINE[key];
-    const share = fromFirst !== undefined ? (m.id < n.id ? fromFirst : 1 - fromFirst) : m.radiusKm / (m.radiusKm + n.radiusKm);
-    const toward = (px * nx + py * ny) / d;   // how far toward the neighbour the point lies (km along the line between the centres)
-    if (toward > share * d + SHOULDER_KM) return false;
-  }
-  return true;
+  return metroCuts(m, all).every((c) => px * c.ux + py * c.uy <= c.max);
 }

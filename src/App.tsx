@@ -67,6 +67,7 @@ import HorseRider from './HorseRider';
 import { aheadLine, distanceSaid, nordify, recalcLine, setVoiceEnabled, speak, stopSpeaking, voiceAvailable, voiceEnabled } from './lib/voice';
 import { loadWorld, type Metro, type World } from './lib/world';
 import { inMetroReach } from './lib/metroReach';
+import { isClear, openLands, type ClearDisc } from './lib/openLands';
 import { FOLK_FROM, FolkLayer, releaseFolk } from './lib/folk';
 import { SHIPS_FROM, ShipLayer } from './lib/ships';
 import TornFrame from './TornFrame';
@@ -955,8 +956,9 @@ export default function App() {
   const fogCircles = useRef<{ lat: number; lng: number; r: number }[]>([]);
   const fogMetro = useRef<Metro | null>(null);
   /** The metros whose haze is lifted (this one, and any neighbour whose gates are open too): each a clear disc of its own radius. */
-  const fogClear = useRef<{ lat: number; lng: number; r: number }[]>([]);
+  const fogClear = useRef<ClearDisc[]>([]);
   const fogOpenRef = useRef(false);
+  const hazeSheet = useRef<HTMLCanvasElement | null>(null);
   const [fogOpen, setFogOpen] = useState(false);
   const drawFog = useCallback(() => {
     const map = mapRef.current, cv = fogCv.current, box = mapBox.current;
@@ -986,9 +988,26 @@ export default function App() {
         const pt = proj.fromLatLngToPoint(new google.maps.LatLng(c.lat, c.lng));
         if (!pt) continue;
         const x = (pt.x - nw.x) * scale, y = (pt.y - nw.y) * scale, rin = (c.r * 1000) / mpp, rout = rin * 1.18;
-        const gr = g.createRadialGradient(x, y, rin, x, y, rout);
+        // each disc is made on a sheet of its own, trimmed where a neighbour's shut gates begin, and then cut out of the haze
+        const sheet = (hazeSheet.current ??= document.createElement('canvas'));
+        if (sheet.width !== cv.width || sheet.height !== cv.height) { sheet.width = cv.width; sheet.height = cv.height; }
+        const q = sheet.getContext('2d') as CanvasRenderingContext2D;
+        q.setTransform(dpr, 0, 0, dpr, 0, 0); q.globalCompositeOperation = 'source-over'; q.clearRect(0, 0, W, H);
+        const gr = q.createRadialGradient(x, y, rin, x, y, rout);
         gr.addColorStop(0, 'rgba(0,0,0,1)'); gr.addColorStop(1, 'rgba(0,0,0,0)');
-        g.fillStyle = gr; g.beginPath(); g.arc(x, y, rout, 0, Math.PI * 2); g.fill();
+        q.fillStyle = gr; q.beginPath(); q.arc(x, y, rout, 0, Math.PI * 2); q.fill();
+        q.globalCompositeOperation = 'destination-out';
+        for (const k of c.cuts) {
+          const at = (k.max * 1000) / mpp, soft = 600 / mpp, far = rout * 3;
+          const line = q.createLinearGradient(x + k.ux * (at - soft), y - k.uy * (at - soft), x + k.ux * (at + soft), y - k.uy * (at + soft));
+          line.addColorStop(0, 'rgba(0,0,0,0)'); line.addColorStop(1, 'rgba(0,0,0,1)');
+          q.save();
+          q.beginPath(); q.arc(x + (k.nx * 1000) / mpp, y - (k.ny * 1000) / mpp, (k.r * 1000) / mpp, 0, Math.PI * 2); q.clip();   // (only the neighbour's own ground)
+          q.translate(x, y); q.rotate(Math.atan2(-k.uy, k.ux)); q.beginPath(); q.rect(at - soft, -far, far, far * 2); q.setTransform(dpr, 0, 0, dpr, 0, 0);
+          q.fillStyle = line; q.fill();
+          q.restore();
+        }
+        g.drawImage(sheet, 0, 0, W, H);
       }
     }
     for (const c of edgeHaze ? [] : fogCircles.current) {
@@ -1083,14 +1102,9 @@ export default function App() {
 
   /** The shield-city of a metro whose dragon waits at its gates (the nearest one within 30 km). */
   const anchorOf = (metro: Metro): string | null => { let id: string | null = null, gap = 30; for (const c of [...world!.cities.crest, ...world!.cities.town]) { const d = distanceMeters({ lat: c[1], lng: c[2] }, { lat: metro.lat, lng: metro.lng }) / 1000; if (d < gap) { gap = d; id = `c:${c[0]}:${c[1]}`; } } return id; };
-  /** Are the gates of this metro open to the traveller (the dragon slain, or the Town Atlas theirs)? Then the haze is gone and the city map may be entered and left freely. */
-  const metroOpen = (m: Metro): boolean => {
-    if (!world) return false;
-    const a = anchorOf(m);
-    if (a && clearedRef.current.has(a)) return true;
-    for (const c of [...world.cities.crest, ...world.cities.town]) if (clearedRef.current.has(`c:${c[0]}:${c[1]}`) && distanceMeters({ lat: c[1], lng: c[2] }, { lat: m.lat, lng: m.lng }) / 1000 <= m.radiusKm) return true;
-    return false;
-  };
+  /** Are the gates of this metro open to the traveller? Then the haze is gone and the city map may be entered and left freely (the rules: lib/openLands). */
+  const lands = () => openLands(world!.metros, [...world!.cities.crest, ...world!.cities.town], clearedRef.current);
+  const metroOpen = (m: Metro): boolean => !!world && lands().isOpen(m);
   /** How a city or town stands with its gates: 'shut' (under siege), 'open' (the shield of a city whose gates are open) or 'none' (no gates: an ordinary place, which every town within an open city is). */
   const gatesOf = (s: Spot): 'shut' | 'open' | 'none' => {
     if (s.kind !== 'crest' && s.kind !== 'town') return 'none';
@@ -1156,7 +1170,7 @@ export default function App() {
   useEffect(() => {
     const map = mapRef.current;
     if (!local || !fogOpen || trip || !map) { setInHaze(false); return; }
-    const look = () => { const c = map.getCenter(); if (c) setInHaze(fogClear.current.length > 0 && !fogClear.current.some((o) => distanceMeters({ lat: c.lat(), lng: c.lng() }, o) / 1000 <= o.r)); };
+    const look = () => { const c = map.getCenter(); if (c) setInHaze(fogClear.current.length > 0 && !isClear(fogClear.current, c.lat(), c.lng())); };
     look();
     const h = map.addListener('center_changed', look);
     return () => h.remove();
@@ -1188,7 +1202,7 @@ export default function App() {
     const circles = open ? [] : [...(here ? [{ ...here, r: 900 }] : []), ...gate.bubbles, ...(address ? [{ lat: address.lat, lng: address.lng, r: 450 }] : [])];
     fogCircles.current = circles;
     fogMetro.current = metro;
-    fogClear.current = open ? [metro, ...world.metros.filter((x) => x.id !== metro.id && distanceMeters({ lat: x.lat, lng: x.lng }, { lat: metro.lat, lng: metro.lng }) / 1000 < x.radiusKm + metro.radiusKm && metroOpen(x))].map((x) => ({ lat: x.lat, lng: x.lng, r: x.radiusKm })) : [];
+    fogClear.current = open ? lands().discs(metro) : [];
     fogCtx.current = { canPan, lock: canPan ? null : center, mode, lastNote: 0 };
     localRef.current = true; setLocal(true); setLegendSkin(owned);
     map.setCenter(center); map.setZoom(keepZoom ?? (mode === 'lookup' ? 17 : owned && mode === 'card' ? 14 : 15));
