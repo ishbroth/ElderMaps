@@ -2228,7 +2228,7 @@ export default function App() {
           <aside className={'em-card' + (atlasOffer ? ' em-card-fog' : '')} style={{ ['--prov' as string]: readableInk(province) }}>
             <button type="button" className="em-card-x" onClick={() => setSelected(null)} aria-label="Close">×</button>
             <div className="em-card-head">
-              <div className="em-card-icon" dangerouslySetInnerHTML={{ __html: selected.kind === 'crest' ? crestSvg(selected.real, selected.iso2) : glyph(selected.pic ?? (selected.kind === 'landmark' ? glyphForCategory(selected.note) : selected.kind)) }} />
+              <div className={seen.has(selected.id) || selected.pic === 'hearth' || selected.id.startsWith('a:') ? 'em-card-icon' : 'em-card-icon em-unseen'} dangerouslySetInnerHTML={{ __html: selected.kind === 'crest' ? crestSvg(selected.real, selected.iso2, seen.has(selected.id)) : glyph(selected.pic ?? (selected.kind === 'landmark' ? glyphForCategory(selected.note) : selected.kind), seen.has(selected.id) || selected.pic === 'hearth' || selected.id.startsWith('a:')) }} />
               <div className="em-card-titles">
                 <h2 onClick={() => cardNameFocus(selected, 'tap')} onDoubleClick={() => cardNameFocus(selected, 'double')} style={{ cursor: 'pointer' }} title="Go to this place"><span translate="no">{selected.name}</span></h2>
                 <p className="em-card-kind">{selected.pic === 'hearth' && selected.id === account.home?.placeId ? (account.home?.hearthName || 'Hearthstile') : local && fogMetro.current

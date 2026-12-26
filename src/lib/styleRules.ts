@@ -76,9 +76,11 @@ export function styleFor(p: Pt): StyleId {
 
   // ===== the United States
   if (c === 'US') {
-    if (any(a, ['maine', 'massachusetts', 'vermont', 'new hampshire', 'rhode island', 'arkansas', 'iowa', 'kansas', 'west virginia', 'oregon', 'wyoming', 'idaho'])) return 'breton';
+    if (any(a, ['maine', 'massachusetts', 'vermont', 'new hampshire', 'rhode island', 'arkansas', 'iowa', 'nebraska', 'west virginia', 'oregon', 'wyoming', 'idaho'])) return 'breton';
     if (any(a, ['minnesota', 'north dakota', 'south dakota', 'montana', 'wisconsin'])) return 'nordic';
-    if (any(a, ['new york', 'connecticut', 'new jersey', 'pennsylvania', 'delaware', 'maryland', 'district of columbia', 'ohio', 'indiana', 'illinois', 'missouri', 'nebraska', 'colorado', 'oklahoma'])) return 'imperial';
+    if (a === 'illinois' && p.lat >= 37.2 && p.lat <= 37.4 && p.lng <= -89.4) return 'breton';   // (Cape Girardeau's square of the grid is mostly the Illinois bank)
+    if (a === 'missouri' && p.lng >= -90.45 && p.lat <= 37.5) return 'breton';   // Cape Girardeau, Sikeston, Kennett: the way from Arkansas to western Kentucky, clear of orsimer Memphis
+    if (any(a, ['new york', 'connecticut', 'new jersey', 'pennsylvania', 'delaware', 'maryland', 'district of columbia', 'ohio', 'indiana', 'illinois', 'missouri', 'kansas', 'colorado', 'oklahoma'])) return 'imperial';
     if (a === 'michigan') return p.lat >= 45.85 && p.lng <= -83.9 ? 'nordic' : 'imperial';
     if (a === 'kentucky') return p.lat >= 38.15 ? 'imperial' : 'breton';
     if (a === 'tennessee') return p.lng <= -88 ? 'orcish' : 'breton';
