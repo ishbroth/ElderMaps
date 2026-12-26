@@ -1243,6 +1243,7 @@ export default function App() {
     return () => { window.clearTimeout(t); h.remove(); };
   }, [ready, world, local, trip, enterAtlas]);
 
+  useEffect(() => { if (!local && hold === 'dwarven') setHold('all'); }, [local, hold]); // eslint-disable-line react-hooks/exhaustive-deps
   // DISTRICTS on the city maps (PLAT, PARCHMENT and over a GAZETTEER): with a style chosen, the districts of the other styles are veiled and that style's stay clear (a Gazetteer takes no tint of its own: it is veiled or clear like the district it lies in)
   const veilPoly = useRef<google.maps.Polygon | null>(null);
   useEffect(() => {
@@ -2179,7 +2180,7 @@ export default function App() {
         {atlasOffer && fogMetro.current && (
           <div className="em-fog-note"><span>VIEW THE GAZETTEER FOR {hoodNow ? hoodNow.name.toUpperCase() : 'THIS VILLAGE'}!</span><button type="button" className="em-btn em-legend-buy" onClick={() => { const m = fogMetro.current; if (m && hoodNow) { setLegendHood(hoodNow); setLegend(m); } }}><span>GLANCE</span></button></div>
         )}
-        {ready && world && <TintLayer map={mapRef.current} world={world} look={look} styleMap={styleMap} hold={hold} />}
+        {ready && world && <TintLayer map={mapRef.current} world={world} look={look} styleMap={styleMap} hold={hold === 'dwarven' ? 'all' : hold} />}
         {!trip && <HoldsButton hold={hold} onHold={setHold} word={local ? 'Districts' : 'Holds'} icons={local && legendSkin && gazShowing ? { off: iconsOff, onToggle: () => setIconsOff((v) => !v) } : undefined} />}
         <div className="em-vignette" aria-hidden="true" />
         {look === 'oblivion' && !trip && <TornFrame />}
