@@ -1,5 +1,5 @@
 // A square that is nearly all water, put together in layers so the painter never decides where anything is: each piece of land painted close up (kept only where it follows the map), every
-// pier and sliver painted, the real bridges painted on their true lines. The sea is left see-through (it is painted by ocean.mjs). Nothing of the plain map drawing may remain in the result.
+// pier and sliver painted, the real bridges painted on their true lines. The sea is left see-through (it is painted by ocean.mjs). Nothing of the plain map drawing may remain in the result. The piers are painted together on one sheet, good pieces are kept between tries, and a square never costs more than LIMIT paintings.
 //   node _tools/compose-sea.mjs <guide-shore.png> <out.png> <south> <west> <north> <east> <style>     also writes <out>-preview.jpg      (exit 75: painting service busy)
 import fs from 'node:fs';
 import path from 'node:path';
@@ -25,6 +25,11 @@ const art = Buffer.alloc(W * H * 4);   // the painted land and bridges, see-thro
 const done = new Uint8Array(W * H);
 const put = (px, left, top, w, h, keep) => { for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = (top + y) * W + left + x, a = keep(i, x, y); if (a > 0 && !done[i]) { for (let c = 0; c < 3; c++) art[i * 4 + c] = px[(y * w + x) * 4 + c]; art[i * 4 + 3] = a; done[i] = 1; } } };
 
+// the most paintings one square may ever cost (the count is kept beside the pieces, over all the job's tries; a busy service is not counted)
+const LIMIT = 8, tally = `${stem}-spent.txt`, spent = () => (fs.existsSync(tally) ? Number(fs.readFileSync(tally, 'utf8')) : 0);
+const mayPaint = () => { if (spent() >= LIMIT) { console.log('FAILED: the limit of paintings for this square is reached'); process.exit(1); } };
+const paid = () => fs.writeFileSync(tally, String(spent() + 1));
+
 /** Connected pieces of a mask (at 1/20 size), biggest first, with their boxes. */
 async function pieces(mask, min) {
   const G = 200, small = await mask1(mask).resize(G, G, { fit: 'fill' }).extractChannel(0).raw().toBuffer(), seen = new Uint8Array(G * G), found = [];
@@ -49,11 +54,13 @@ for (const [n, p] of big.entries()) {
     const guide = `${stem}-piece${n}-guide.png`, painted = `${stem}-piece${n}.png`;
     if (t) fs.rmSync(painted, { force: true });
     if (!fs.existsSync(painted)) {
+      mayPaint();
       await sharp(withSea).extract({ left: p.left, top: p.top, width: p.side, height: p.side }).resize(2048, 2048).png().toFile(guide);
       const note = 'This is a close view of a waterfront. The sea in the guide stays open sea, exactly where it is drawn: build nothing on it. Paint the land, its streets, buildings, trees and piers exactly where and as large as the guide draws them.';
       const r = spawnSync(process.execPath, ['_tools/atlas-ai-whole.mjs', guide, painted, style, '2K'], { cwd: ROOT, env: { ...process.env, BG: '#3a6a7a', NOTE: note, NOHULLS: '1', NEIGHBOURS: '', EXTRA_REF: '', EXTRA_OTHER: '', CREEP: '' }, encoding: 'utf8', timeout: 8 * 60000 });
       if (r.status === 75) process.exit(75);
       if (r.status !== 0) continue;
+      paid();
     }
     const px = await sharp(painted).resize(p.side, p.side).ensureAlpha().raw().toBuffer();
     const cut = Buffer.from(px); for (let y = 0; y < p.side; y++) for (let x = 0; x < p.side; x++) cut[(y * p.side + x) * 4 + 3] = alpha[(p.top + y) * W + p.left + x];
@@ -62,55 +69,82 @@ for (const [n, p] of big.entries()) {
     await sharp(cut, { raw: { width: p.side, height: p.side, channels: 4 } }).png().toFile(la);
     const lay = spawnSync(process.execPath, ['_tools/layout-check.mjs', lg, la], { cwd: ROOT, encoding: 'utf8', timeout: 5 * 60000 });
     console.log('town piece', n, String(lay.stdout).trim().split('\n').pop());
-    if (lay.status !== 0) continue;
+    if (lay.status !== 0) { fs.rmSync(painted, { force: true }); continue; }
     put(px, p.left, p.top, p.side, p.side, (i) => alpha[i]); ok = true;
   }
   if (!ok) { console.log('FAILED: a piece of land would not paint'); process.exit(1); }
 }
 
-// (painting one thing alone, on a flat magenta sheet: only the thing is taken, so its place and shape stay the map's)
-async function alone(sheet, prompt, keep) {
-  fs.writeFileSync(keep.replace(/\.png$/, '-sheet.png'), sheet);
+// (painting things alone, on a flat magenta sheet: only the things are taken, so their places and shapes stay the map's)
+async function alone(sheet, size, prompt, keep) {
   const ref = fs.existsSync(`${stem}-piece0.png`) ? (await sharp(`${stem}-piece0.png`).resize(1024).png().toBuffer()).toString('base64') : null;
   let r, b64 = null;
   if (fs.existsSync(keep)) b64 = fs.readFileSync(keep).toString('base64');
   else {
-  try { r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3-pro-image:generateContent', { method: 'POST', headers: { 'x-goog-api-key': KEY, 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(300000), body: JSON.stringify({ contents: [{ parts: [{ inlineData: { mimeType: 'image/png', data: sheet.toString('base64') } }, ...(ref ? [{ inlineData: { mimeType: 'image/png', data: ref } }] : []), { text: prompt + (ref ? ' The SECOND picture is only the style to match: its level of detail, linework, light and materials. Copy nothing of its layout.' : '') }] }], generationConfig: { responseModalities: ['IMAGE'], imageConfig: { aspectRatio: '1:1', imageSize: '2K' } } }) }); } catch { process.exit(75); }
-  if (r.status === 429 || r.status >= 500) process.exit(75);
-  const part = (await r.json()).candidates?.[0]?.content?.parts?.find((p) => p.inlineData);
-  if (!part) return null;
-  b64 = part.inlineData.data; fs.writeFileSync(keep, Buffer.from(b64, 'base64'));
+    mayPaint();
+    fs.writeFileSync(keep.replace(/\.png$/, '-sheet.png'), sheet);
+    try { r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-3-pro-image:generateContent', { method: 'POST', headers: { 'x-goog-api-key': KEY, 'Content-Type': 'application/json' }, signal: AbortSignal.timeout(300000), body: JSON.stringify({ contents: [{ parts: [{ inlineData: { mimeType: 'image/png', data: sheet.toString('base64') } }, ...(ref ? [{ inlineData: { mimeType: 'image/png', data: ref } }] : []), { text: prompt + (ref ? ' The SECOND picture is only the style to match: its level of detail, linework, light and materials. Copy nothing of its layout.' : '') }] }], generationConfig: { responseModalities: ['IMAGE'], imageConfig: { aspectRatio: '1:1', imageSize: size > 2048 ? '4K' : '2K' } } }) }); } catch { process.exit(75); }
+    if (r.status === 429 || r.status >= 500) process.exit(75);
+    const part = (await r.json()).candidates?.[0]?.content?.parts?.find((p) => p.inlineData);
+    if (!part) return null;
+    paid(); b64 = part.inlineData.data; fs.writeFileSync(keep, Buffer.from(b64, 'base64'));
   }
-  const px = await sharp(Buffer.from(b64, 'base64')).resize(2048, 2048, { fit: 'fill' }).ensureAlpha().raw().toBuffer();
-  for (let i = 0; i < 2048 * 2048; i++) { const o = i * 4, m = Math.min(px[o], px[o + 2]) - px[o + 1]; if (m > 40) { px[o + 3] = Math.round(255 * Math.max(0, 1 - (m - 40) / 100)); px[o] = Math.max(0, px[o] - m * 0.9); px[o + 2] = Math.max(0, px[o + 2] - m * 0.9); } }
-  return sharp(px, { raw: { width: 2048, height: 2048, channels: 4 } });
+  const px = await sharp(Buffer.from(b64, 'base64')).resize(size, size, { fit: 'fill' }).ensureAlpha().raw().toBuffer();
+  for (let i = 0; i < size * size; i++) { const o = i * 4, m = Math.min(px[o], px[o + 2]) - px[o + 1]; if (m > 40) { px[o + 3] = Math.round(255 * Math.max(0, 1 - (m - 40) / 100)); px[o] = Math.max(0, px[o] - m * 0.9); px[o + 2] = Math.max(0, px[o + 2] - m * 0.9); } }
+  return px;
 }
-const onSheet = async (input, left, top, side) => sharp({ create: { width: W, height: H, channels: 4, background: '#ff00ff' } }).composite([{ input }]).png().toBuffer().then((b) => sharp(b).extract({ left, top, width: side, height: side }).resize(2048, 2048).png().toBuffer());
 
 // 2. EVERY PIER AND SLIVER the town pieces did not cover
 const rest = Buffer.alloc(W * H); let left_ = 0; for (let i = 0; i < W * H; i++) if (alpha[i] > 100 && !done[i]) { rest[i] = 255; left_++; }
 if (left_) {
   const only = Buffer.from(flat); for (let i = 0; i < W * H; i++) only[i * 4 + 3] = rest[i];
   const onlyPng = await sharp(only, { raw: { width: W, height: H, channels: 4 } }).png().toBuffer();
-  for (const [n, p] of (await pieces(rest, 1)).entries()) {
-    let need = 0; for (let y = p.top; y < p.top + p.side; y++) for (let x = p.left; x < p.left + p.side; x++) if (rest[y * W + x] && !done[y * W + x]) need++;
-    if (!need) continue;
-    let ok = false;
-    for (let t = 0; t < 3 && !ok; t++) {
-      const got = await alone(await onSheet(onlyPng, p.left, p.top, p.side), 'Repaint the plain shapes in the FIRST picture as richly detailed harbour works of a fantasy port, seen from above at a slight angle: stone quays with cut blocks, timber piers with planks, posts, bollards, ropes, barrels, crates and lanterns, a little greenery where a shape is wide. Each shape keeps EXACTLY its place, outline and size, filled to its edges. The flat magenta background stays flat magenta everywhere else.', `${stem}-works${n}-${t}.png`);
-      if (!got) continue;
-      const px = await sharp(await got.png().toBuffer()).resize(p.side, p.side).raw().toBuffer();
+  const stamp = (p) => {
+    const todo = [];
+    for (let y = p.top; y < p.top + p.side; y++) for (let x = p.left; x < p.left + p.side; x++) if (rest[y * W + x] && !done[y * W + x]) todo.push([x, y]);
+    if (!todo.length) return true;
+    if (todo.length > 600 * M * M) return false;   // (over about 600 square metres: painted properly)
+    const step = Math.max(8, Math.round(6 * M));
+    for (let r = step; r < W; r += step) for (let k = 0, n = Math.ceil((2 * Math.PI * r) / step); k < n; k++) {
+      const dx = Math.round(r * Math.cos((2 * Math.PI * k) / n)), dy = Math.round(r * Math.sin((2 * Math.PI * k) / n));
+      if (!todo.every(([x, y]) => x + dx >= 0 && y + dy >= 0 && x + dx < W && y + dy < H && done[(y + dy) * W + x + dx] && art[((y + dy) * W + x + dx) * 4 + 3] > 200)) continue;
+      for (const [x, y] of todo) { const i = y * W + x, j = (y + dy) * W + x + dx; for (let c = 0; c < 3; c++) art[i * 4 + c] = art[j * 4 + c]; art[i * 4 + 3] = alpha[i]; }
+      for (const [x, y] of todo) done[y * W + x] = 1;
+      console.log('sliver filled from the painting', todo.length, 'px');
+      return true;
+    }
+    return false;
+  };
+  // all the groups of piers side by side on ONE sheet, one painting for the lot; only those it misses go on a further sheet
+  const needOf = (p) => { let n = 0; for (let y = p.top; y < p.top + p.side; y++) for (let x = p.left; x < p.left + p.side; x++) if (rest[y * W + x] && !done[y * W + x]) n++; return n; };
+  const flatSheet = await sharp({ create: { width: W, height: H, channels: 4, background: '#ff00ff' } }).composite([{ input: onlyPng }]).png().toBuffer();
+  let groups = (await pieces(rest, 1)).filter((p) => needOf(p));
+  for (let t = 0; t < 3 && groups.length; t++) {
+    const cols = Math.ceil(Math.sqrt(groups.length)), cell = Math.max(...groups.map((p) => p.side)), full = cols * cell, size = full <= 2048 ? 2048 : 4096;
+    const cells = await Promise.all(groups.map(async (p, n) => ({ input: await sharp(flatSheet).extract({ left: p.left, top: p.top, width: p.side, height: p.side }).png().toBuffer(), left: (n % cols) * cell, top: Math.floor(n / cols) * cell })));
+    const joined = await sharp({ create: { width: full, height: full, channels: 4, background: '#ff00ff' } }).composite(cells).png().toBuffer();
+    const keep = `${stem}-works-${t}.png`;
+    const got = await alone(await sharp(joined).resize(size, size).png().toBuffer(), size, 'Repaint the plain shapes in the FIRST picture as richly detailed harbour works of a fantasy port, seen from above at a slight angle: stone quays with cut blocks, timber piers with planks, posts, bollards, ropes, barrels, crates and lanterns, a little greenery where a shape is wide. Each shape keeps EXACTLY its place, outline and size, filled to its edges; the shapes are separate close views laid on one sheet, so give every one of them the same full detail. The flat magenta background stays flat magenta everywhere else.', keep);
+    if (!got) continue;
+    const sheetPx = await sharp(got, { raw: { width: size, height: size, channels: 4 } }).resize(full, full).raw().toBuffer();
+    const missed = [];
+    for (const [n, p] of groups.entries()) {
+      const need = needOf(p); if (!need) continue;
+      const px = await sharp(sheetPx, { raw: { width: full, height: full, channels: 4 } }).extract({ left: (n % cols) * cell, top: Math.floor(n / cols) * cell, width: p.side, height: p.side }).raw().toBuffer();
       let have = 0; for (let y = 0; y < p.side; y++) for (let x = 0; x < p.side; x++) { const i = (p.top + y) * W + p.left + x; if (rest[i] && !done[i] && px[(y * p.side + x) * 4 + 3] > 128) have++; }
       console.log('harbour works', n, 'covered', Math.round((have / need) * 100) + '%');
-      if (have / need < 0.7) continue;
+      if (have / need < 0.7) { missed.push(p); continue; }
       // (the few pixels of a shape the painting missed take the colour of the painting round them)
       const pre = Buffer.from(px); for (let i = 0; i < p.side * p.side; i++) if (pre[i * 4 + 3] < 128) pre[i * 4] = pre[i * 4 + 1] = pre[i * 4 + 2] = pre[i * 4 + 3] = 0; else pre[i * 4 + 3] = 255;
       const soft = await sharp(pre, { raw: { width: p.side, height: p.side, channels: 4 } }).blur(6).raw().toBuffer();
       for (let i = 0; i < p.side * p.side; i++) if (pre[i * 4 + 3] === 0) { const a = soft[i * 4 + 3]; for (let c = 0; c < 3; c++) px[i * 4 + c] = a > 4 ? Math.min(255, (soft[i * 4 + c] * 255) / a) : [122, 108, 90][c]; }
-      put(px, p.left, p.top, p.side, p.side, (i) => (rest[i] ? alpha[i] : 0)); ok = true;
+      put(px, p.left, p.top, p.side, p.side, (i) => (rest[i] ? alpha[i] : 0));
     }
-    if (!ok) { console.log('FAILED: a pier would not paint'); process.exit(1); }
+    // (a tiny sliver is not worth a painting of its own: it takes its texture from the nearest painted ground of the same shape)
+    groups = missed.filter((p) => !stamp(p));
+    if (groups.length && t === 2) fs.rmSync(keep, { force: true });   // (a later try of the job paints the stragglers afresh)
   }
+  if (groups.length) { console.log('FAILED: a pier would not paint'); process.exit(1); }
 }
 for (let i = 0; i < W * H; i++) if (alpha[i] > 100 && !done[i]) { console.log('FAILED: flat drawing would remain'); process.exit(1); }
 // (the soft edge of the shore, where the map's outline is only partly land)

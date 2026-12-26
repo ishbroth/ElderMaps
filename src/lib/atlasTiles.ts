@@ -12,7 +12,7 @@ const STORE = import.meta.env.VITE_SUPABASE_URL ? `${import.meta.env.VITE_SUPABA
 /** The farthest city-map zoom at which a neighbourhood's picture shows and the map is held north-up. A city named on a card opens at 14, and the picture is there one level out from that too. */
 export const GAZETTEER_ZOOM = 13;
 /** Changes whenever pictures or lists in the bucket are replaced under the same names (a phone or the CDN would keep showing the old ones for an hour or more otherwise). */
-const ART_V = '20261225b';
+const ART_V = '20261225c';
 
 export interface Hood { id: string; name: string; south: number; west: number; north: number; east: number; dir?: string; style?: string }
 interface Meta { zoom: number; minZoom: number; bounds: { south: number; west: number; north: number; east: number }; tiles: Record<string, [number, number, number, number]>; dir: string; name?: string; /** Who plotted (rendered) this neighbourhood: a small credit at its lower-left corner. */ plottedBy?: string }

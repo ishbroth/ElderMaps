@@ -116,11 +116,13 @@ function unpackHoods(j) {
 // (the sea points are found by atlas-shore.mjs itself from the coastline: 'auto' = points in open water well off every shore, on the sea side of the line, all along it; the flood from them and the side of the coastline must agree)
 const seedsFor = () => 'auto';
 
+/** The painted pieces and the spending count of a watery square (compose-sea.mjs): cleared once for each order, so that its tries keep what already passed. */
+const fresh = (dir) => { for (const f of fs.existsSync(BK) ? fs.readdirSync(BK) : []) if (f.startsWith(`${dir}-final-`)) fs.rmSync(path.join(BK, f), { force: true }); };
+
 /** One try at one cell. Returns { ok, fails, note }. */
 function tryCell(dir, h, attempt, notes, refs = {}) {
   const [S, W, N, E] = [h.south, h.west, h.north, h.east], style = h.style ?? 'imperial', P = (n) => path.join(BK, `${dir}-${n}`);
   for (const f of ['ai.png', 'final.png', 'guide.png', 'guide-shore.png', 'pier-guide.png', 'guide.png.coast.json', 'guide.png.piers.json', 'ai.png.coast.json', 'plain.png', 'plain.png.coast.json']) fs.rmSync(P(f), { force: true });
-  for (const f of fs.existsSync(BK) ? fs.readdirSync(BK) : []) if (f.startsWith(`${dir}-final-`)) fs.rmSync(path.join(BK, f), { force: true });
   const sEnv = { SEA_MODE: 'auto', MAX_SEA: '0.995', COAST_W: '7' };   // (a square may be nearly all water: a harbour crossing. A cut that leaked over land is caught below, by the buildings it drowned)
   let pk = false, sparse = false;   // (sparse: the map was read and has next to nothing in it, as over open water)
   for (let t = 0; t < 3 && !pk; t++) {
@@ -236,6 +238,7 @@ async function work(job) {
   const refs = await referencesFor(job, h, dir, h.style ?? 'imperial');
   console.log(`${dir}: references`, refs.NEIGHBOURS ? 'neighbours ' + refs.NEIGHBOURS.split(',').length : 'no neighbours', refs.EXTRA_REF ? '+ ' + refs.EXTRA_REF.split(',').length + ' guide(s)' : '');
   let last = '';
+  fresh(dir);
   for (let a = 1; a <= TRIES; a++) {
     await patch(job.id, { attempt: a });
     await put(`status/${dir}.json`, JSON.stringify({ attempt: a }), 'application/json');
@@ -260,7 +263,7 @@ async function work(job) {
 // node _tools/render-worker.mjs --refs <metro> <hood id>: shows which finished pictures a neighbourhood would be given (nothing is painted or charged)
 if (process.argv.includes('--refs')) { const [m, hid] = process.argv.slice(process.argv.indexOf('--refs') + 1); const hh = await hoodOf(m, hid); if (!hh) { console.log('no such neighbourhood'); process.exit(1); } const r = await referencesFor({ metro: m }, hh, `${m}-${hid}`, hh.style ?? 'imperial'); console.log(JSON.stringify(r, null, 1)); process.exit(0); }
 // node _tools/render-worker.mjs --try <metro> <hood id>: ONE try of a neighbourhood exactly as the worker does it (the references, the painting, the checks), written to _data/atlas-bake/<dir>-final.png and NOT uploaded (one painting, about $0.24)
-if (process.argv.includes('--try')) { const [m, hid] = process.argv.slice(process.argv.indexOf('--try') + 1); const hh = await hoodOf(m, hid); if (!hh) { console.log('no such neighbourhood'); process.exit(1); } const dir = `${m}-${hid}`, notes = fs.existsSync(path.join(ROOT, '_tools', 'gazetteer-notes.json')) ? JSON.parse(fs.readFileSync(path.join(ROOT, '_tools', 'gazetteer-notes.json'), 'utf8')) : {}; const refs = await referencesFor({ metro: m }, hh, dir, hh.style ?? 'imperial'); console.log('references', JSON.stringify(refs)); const r = tryCell(dir, hh, 1, notes, refs); console.log('result', JSON.stringify(r)); process.exit(0); }
+if (process.argv.includes('--try')) { const [m, hid] = process.argv.slice(process.argv.indexOf('--try') + 1); const hh = await hoodOf(m, hid); if (!hh) { console.log('no such neighbourhood'); process.exit(1); } const dir = `${m}-${hid}`, notes = fs.existsSync(path.join(ROOT, '_tools', 'gazetteer-notes.json')) ? JSON.parse(fs.readFileSync(path.join(ROOT, '_tools', 'gazetteer-notes.json'), 'utf8')) : {}; const refs = await referencesFor({ metro: m }, hh, dir, hh.style ?? 'imperial'); console.log('references', JSON.stringify(refs)); fresh(dir); const r = tryCell(dir, hh, 1, notes, refs); console.log('result', JSON.stringify(r)); process.exit(0); }
 // node _tools/render-worker.mjs --publish <metro> <hood id>: put up the picture already in _data/atlas-bake/<dir>-final.png (from a --try that was looked over), with its walkers and gathering places; nothing is painted
 if (process.argv.includes('--publish')) { const [m, hid] = process.argv.slice(process.argv.indexOf('--publish') + 1); const h = await hoodOf(m, hid), dir = `${m}-${hid}`; if (!h || !fs.existsSync(path.join(BK, dir + '-final.png'))) { console.log('no such neighbourhood or picture'); process.exit(1); } await publish(dir, h, { metro: m }); const fk = run(['_tools/folk-publish.mjs', dir]); console.log('published', dir, 'walkers', fk.ok ? 'ready' : 'failed ' + fk.out.slice(-200)); ships(dir); await gatherSpots(dir); process.exit(0); }
 // --drain (the live renderer): paint order after order until none is waiting. No new order is taken after 4 1/2 hours (the run would be cut off); --once paints one.
