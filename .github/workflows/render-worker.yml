@@ -1,8 +1,8 @@
-# The Gazetteer renderer for players: draws the neighbourhoods people have bought that have no picture yet (see _tools/render-worker.mjs).
+# The Livograph renderer for players: draws the neighbourhoods people have bought that have no picture yet (see _tools/render-worker.mjs).
 # A purchase starts it at once (supabase/functions/town-legend); a timer catches anything left over (GitHub runs timers hours late when it is busy).
 # Six painters run side by side, and each takes order after order (up to 3 tries each, each checked and uploaded) until none is waiting.
 # Needs two secrets in the repository's settings (Settings > Secrets and variables > Actions): SUPABASE_SERVICE_KEY and GEMINI_API_KEY. Without them it stops at once and spends nothing.
-name: Gazetteer renderer
+name: Livograph renderer
 on:
   schedule:
     - cron: '*/5 * * * *'

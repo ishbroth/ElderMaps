@@ -1,4 +1,4 @@
-// Option B: the land of one finished Gazetteer picture with the PIERS and SHIPS of another (both cut from the same guide, so the same size and place).
+// Option B: the land of one finished Livograph picture with the PIERS and SHIPS of another (both cut from the same guide, so the same size and place).
 //   node _tools/pier-swap.mjs <dir> <land-final.png> <piers-final.png> <out.png> S W N E
 // Only inside the piers' and ships' own outlines (and the room round each ship) the second picture is used; everywhere else the first one. Stray sails left on a wide pier slab are painted out with the slab's own planks.
 import fs from 'node:fs';

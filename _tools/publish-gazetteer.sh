@@ -1,5 +1,5 @@
 #!/bin/bash
-# Cuts a finished Gazetteer painting into tiles and puts the folder in the bucket (removing the old one first: the bucket will not overwrite), then puts its walking-paths file back.
+# Cuts a finished Livograph painting into tiles and puts the folder in the bucket (removing the old one first: the bucket will not overwrite), then puts its walking-paths file back.
 #   bash _tools/publish-gazetteer.sh <dir> <final.png> <south> <west> <north> <east> "<name>" <style>
 # Run it as a plain command (the storage tool refuses to run from a program started in the background).
 cd "$(dirname "$0")/.."

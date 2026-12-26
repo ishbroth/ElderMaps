@@ -1,4 +1,4 @@
-// The Gazetteer renderer for players: draws a neighbourhood somebody has bought that has no picture yet.
+// The Livograph renderer for players: draws a neighbourhood somebody has bought that has no picture yet.
 //   node _tools/render-worker.mjs [--once]          (loops forever, polling every 20 s; --once = take at most one job)
 // Needs in the environment: SUPABASE_URL (default: the ElderMaps project), SUPABASE_SERVICE_KEY, and the keys the painting steps already use (GEMINI_API_KEY ...).
 // For each job taken from render_jobs (claim_render_job, one at a time):
@@ -66,6 +66,9 @@ async function referencesFor(job, h, dir, style) {
     // A DISTRICT OF ANOTHER PEOPLE takes in a little of the city's own (the people of the territory, as its downtown is built), creeping over from the sides that face them, and a little of any
     // other people's district it borders (which takes in a little of this one in turn), so that districts run into one another. A downtown, and every district of the city's own people, stays wholly its own.
     const home = all.find((x) => x.id === 'downtown')?.style;
+    // THE GROUND AND ROADS BELONG TO THE CITY: every district is painted on the ground of the city's own people, whatever people build there
+    if (home) env.CITY = home;
+    if (home && home !== style) { const f = await refPicture(`${job.metro}-downtown`); if (f) env.GROUND = f; }
     if (home && h.id !== 'downtown' && home !== style) {
       const side = (x) => { const c = centre(x), dLat = (c.lat - me.lat) * 111.32, dLng = (c.lng - me.lng) * 111.32 * cs; return { d: Math.hypot(dLat, dLng), at: Math.abs(dLat) > Math.abs(dLng) ? (dLat > 0 ? 'north' : 'south') : (dLng > 0 ? 'east' : 'west') }; };
       const creep = new Map([[home, new Set()]]);
@@ -154,7 +157,8 @@ function tryCell(dir, h, attempt, notes, refs = {}) {
     if (land < 0.15) {
       const c = run(['_tools/compose-sea.mjs', P('guide-shore.png'), P('final.png'), String(S), String(W), String(N), String(E), style], refs.EXAMPLE ? { EXAMPLE: refs.EXAMPLE } : {}); console.log(' ', c.out.split('\n').filter((l) => /^(town|harbour|FAILED|OK)/.test(l)).join('; '));
       if (!c.ok || !fs.existsSync(P('final.png'))) return { ok: false, busy: c.status === 75, fails: 99, note: c.status === 75 ? 'painting service busy' : 'painting failed' };
-      if (!run(['_tools/fill-flat.mjs', P('guide-shore.png'), P('final.png'), P('final.png'), style]).ok) return { ok: false, fails: 99, note: 'fill failed' };
+      if (!run(['_tools/fill-flat.mjs', P('guide-shore.png'), P('final.png'), P('final.png'), refs.CITY ?? style]).ok) return { ok: false, fails: 99, note: 'fill failed' };
+      const br = run(['_tools/add-bridges.mjs', P('final.png'), P('guide-shore.png'), String(S), String(W), String(N), String(E)]); if (!br.ok) return { ok: false, busy: true, fails: 99, note: 'bridges unknown: map servers busy' };
       return { ok: true, fails: 0, note: 'open water' };
     }
     if (run(['_tools/atlas-piers.mjs', 'ring', P('guide.png'), String(S), String(W), String(N), String(E)]).ok) { const pa = run(['_tools/atlas-pier-art.mjs', 'prep', dir, String(S), String(W), String(N), String(E)], { SEEDS: seeds, ...sEnv }); if (pa.ok && fs.existsSync(P('pier-guide.png'))) aiGuide = P('pier-guide.png'); }
@@ -163,15 +167,21 @@ function tryCell(dir, h, attempt, notes, refs = {}) {
   let inCell = [];
   try { inCell = JSON.parse(fs.readFileSync(P('guide.png.piers.json'), 'utf8')).elements.filter((e) => (e.geometry ?? []).some((g) => g.lat > S && g.lat < N && g.lon > W && g.lon < E)); } catch { /* (no list: no piers) */ }
   const harbour = !shore ? { NOSHIPS: '1' } : !inCell.length ? { NOPIERS: '1' } : !inCell.some((e) => e.tags?.historic === 'ship') ? { NOHULLS: '1' } : {};
+  // buildings cut by the edge of the square: the style each must have, so that it matches its other half (edge-styles.mjs)
+  const marks = run(['_tools/edge-marks.mjs', dir, JSON.stringify(h), P('marks.json')]); console.log(' ', marks.out.split('\n').slice(-1)[0]);
+  if (marks.ok) refs = { ...refs, MARKS: P('marks.json') };
   const ai = run(['_tools/atlas-ai-whole.mjs', aiGuide, P('ai.png'), style, '4K'], { BG: '#86bfcb', NOTE: notes[dir] ?? '', ...refs, ...harbour });
   if (!ai.ok || !fs.existsSync(P('ai.png'))) return { ok: false, busy: ai.status === 75, fails: 99, note: ai.status === 75 ? 'painting service busy' : 'painting failed' };
   // ground or road the painter left as the flat map drawing is painted over with land and paving (fill-flat.mjs), as the sea is painted under the water
-  const fill = run(['_tools/fill-flat.mjs', aiGuide, P('ai.png'), P('ai.png'), style]); console.log(' ', fill.out.split('\n').slice(-1)[0]);
+  const fill = run(['_tools/fill-flat.mjs', aiGuide, P('ai.png'), P('ai.png'), refs.CITY ?? style]); console.log(' ', fill.out.split('\n').slice(-1)[0]);
   if (!fill.ok) return { ok: false, fails: 99, note: 'fill failed' };
   if (Number(/BARE (\d+)/.exec(fill.out)?.[1] ?? 0) > 6) return { ok: false, fails: 60, note: 'buildings left unpainted' };
   // the streets must be where the guide has them (see layout-check.mjs); a picture that fails is painted again
   const lay = run(['_tools/layout-check.mjs', aiGuide, P('ai.png')]); console.log(' ', lay.out.split('\n').slice(-1)[0]);
   if (!lay.ok) return { ok: false, fails: 50, note: 'streets or open land do not match the map' };
+  // and the streets are measured against the guide (grid-check.mjs): a pasted block of another town's plan looks fine to the eye that judged it
+  const grid = run(['_tools/grid-check.mjs', aiGuide, P('ai.png')]); console.log(' ', grid.out.split('\n').slice(-1)[0]);
+  if (!grid.ok) return { ok: false, fails: 55, note: 'streets are not where the map has them' };
   if (shore) {
     if (fs.existsSync(P('guide.png.coast.json'))) fs.copyFileSync(P('guide.png.coast.json'), P('ai.png.coast.json'));
     if (!run(['_tools/atlas-shore.mjs', P('ai.png'), String(S), String(W), String(N), String(E), '18', seeds, '0', P('final.png')], { ...sEnv, SEA_COLOUR: '1' }).ok) return { ok: false, fails: 99, note: 'final cut failed' };
@@ -182,7 +192,9 @@ function tryCell(dir, h, attempt, notes, refs = {}) {
       for (const edge of cut) run(['_tools/atlas-piers.mjs', 'sink', P('final.png'), P('guide.png'), String(S), String(W), String(N), String(E), edge, '60']);
     } catch { /* (no pier list: nothing to sink) */ }
   } else fs.copyFileSync(P('ai.png'), P('final.png'));
+  const spanIt = () => { if (!shore) return true; const br = run(['_tools/add-bridges.mjs', P('final.png'), P('guide-shore.png'), String(S), String(W), String(N), String(E)]); console.log(' ', br.out.split('\n').slice(-1)[0]); return br.ok; };
   { const sh = run(['_tools/ship-shrink.mjs', P('final.png'), P('guide.png'), String(S), String(W), String(N), String(E), P('final-shrunk.png')]); if (sh.ok && fs.existsSync(P('final-shrunk.png'))) { fs.copyFileSync(P('final-shrunk.png'), P('final.png')); fs.rmSync(P('final-shrunk.png'), { force: true }); } }
+  if (!spanIt()) return { ok: false, busy: true, fails: 99, note: 'bridges unknown: map servers busy' };
   const refDirs = [path.join(ROOT, '_tools', 'style-refs'), path.join(ROOT, '_data', 'style-refs')], ref = refDirs.map((d) => path.join(d, `${style}.json`)).find((f) => fs.existsSync(f)) ?? path.join(refDirs[0], `${style}.json`), refArg = fs.existsSync(ref) ? ref : (refDirs.map((d) => path.join(d, '_sd-v7.json')).find((f) => fs.existsSync(f)) ?? path.join(refDirs[0], '_sd-v7.json'));
   const thin = fs.existsSync(P('guide.png.thin'));   // (open country: see bake-qa.mjs; its colours are its fields', so tone and greenery are not held against it)
   const qa = run(['_tools/bake-qa.mjs', 'qa', dir, P('final.png'), refArg, String(S), String(W), String(N), String(E)], thin ? { THIN: '1' } : {});
@@ -208,9 +220,13 @@ async function publish(dir, h, job) {
   fs.rmSync(tiles, { recursive: true, force: true });
   const t = run(['_tools/atlas-tiles.mjs', path.join(BK, `${dir}-final.png`), String(S), String(W), String(N), String(E), '18', tiles, '15']);
   if (!t.ok) throw new Error('tiles failed ' + t.out.slice(-120));
-  const mf = path.join(tiles, 'meta.json'), meta = JSON.parse(fs.readFileSync(mf, 'utf8')); meta.name = h.name; meta.look = style; meta.plottedBy = await creditFor(job.unlock_key ?? `${job.metro}:${h.id}`, job.requested_by); fs.writeFileSync(mf, JSON.stringify(meta));
+  const mf = path.join(tiles, 'meta.json'), meta = JSON.parse(fs.readFileSync(mf, 'utf8')); meta.seam = 1; meta.name = h.name; meta.look = style; meta.plottedBy = await creditFor(job.unlock_key ?? `${job.metro}:${h.id}`, job.requested_by); fs.writeFileSync(mf, JSON.stringify(meta));
   const files = []; (function walk(d, rel) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.isDirectory()) walk(path.join(d, e.name), rel + e.name + '/'); else files.push(rel + e.name); } })(tiles, '');
   files.sort((a, b) => (a === 'meta.json') - (b === 'meta.json'));   // (meta.json last: the picture appears only once every tile is there)
+  // A PICTURE PAINTED AGAIN starts clean: the old water outline (add-ocean.mjs would lay the sea by it, and leave the new water bare) and any old tile the new picture has nothing in are taken away first
+  const stale = ['sea.png'];
+  for (const [z, [x0, y0, x1, y1]] of Object.entries(meta.tiles)) for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) if (!files.includes(`${z}/${x}/${y}.webp`)) stale.push(`${z}/${x}/${y}.webp`);
+  for (const k of stale) await fetch(`${URL_}/storage/v1/object/gazetteer/${dir}/${k}`, { method: 'DELETE', headers: { apikey: KEY, ...AUTH } }).catch(() => undefined);
   for (const f of files) await put(`${dir}/${f}`, fs.readFileSync(path.join(tiles, f)), f.endsWith('.json') ? 'application/json' : 'image/webp');
 }
 

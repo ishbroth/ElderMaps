@@ -1,4 +1,4 @@
-// Checks a finished Gazetteer painting against the REAL water of its cell, in both directions (read-only: it never changes the picture, so it costs nothing in size, load time or money):
+// Checks a finished Livograph painting against the REAL water of its cell, in both directions (read-only: it never changes the picture, so it costs nothing in size, load time or money):
 //   node _tools/atlas-check.mjs <final.png> <packId> <south> <west> <north> <east> [debug.png]
 //   - real water painted as land (sand, pavement, ground): the share of the real water that does not look like water in the painting
 //   - land painted as water (a lake or pond where there is none): large connected patches of water-looking paint that are not real water

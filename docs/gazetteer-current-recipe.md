@@ -1,4 +1,4 @@
-# The Gazetteer picture of a neighbourhood: the CURRENT recipe (the one that gives the renders the owner calls "very very very good")
+# The Livograph picture of a neighbourhood: the CURRENT recipe (the one that gives the renders the owner calls "very very very good")
 
 One neighbourhood = one picture = ONE image-model call (about $0.24). Do not go back to painting it in 1024 px squares (the old docs/atlas-neighbourhood-recipe.md): the squares disagreed on tint and building size.
 

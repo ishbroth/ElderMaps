@@ -1,5 +1,5 @@
 // Packs each animated ward's walking loop (_data/walker/walk-loops/<race-sex>/NN.png, one full stride, facing right) into a strip,
-// public/wards/<race-sex>-walking.webp, and writes src/lib/walkSheets.ts. The house wards and the Gazetteer's street folk both play these.
+// public/wards/<race-sex>-walking.webp, and writes src/lib/walkSheets.ts. The house wards and the Livograph's street folk both play these.
 import fs from 'node:fs';
 import sharp from 'sharp';
 sharp.cache(false);

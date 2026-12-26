@@ -1,6 +1,6 @@
 // What a ward or a street-walker is doing where they have stopped: easing down to sit or lie and up again, or lifting the hands, working, and lowering them.
 // The motion is in strips made from video (_tools/build-action-sheets.mjs; lib/actSheets). What is held in the hands is drawn here, by code.
-// Used by the house (Wards.tsx) and the Gazetteer's streets (lib/folk.ts).
+// Used by the house (Wards.tsx) and the Livograph's streets (lib/folk.ts).
 
 import { ACT_SHEETS, type Act, type ActName } from './actSheets';
 

@@ -1,5 +1,5 @@
 // Does a painting follow its map guide? A painter that copies the layout of a reference picture still passes every colour and tone check, so a vision model is asked.
-//   node _tools/layout-check.mjs <guide.png> <painted.png>     prints "LAYOUT <percent of the picture that follows the guide> <note>"; exit 1 when it is under 70, or when buildings were put on open land
+//   node _tools/layout-check.mjs <guide.png> <painted.png>     prints "LAYOUT <percent of the picture that follows the guide> <note>"; exit 1 when it is under 85 (a pasted block of another street plan passed at 75), or when buildings were put on open land
 import fs from 'node:fs';
 import path from 'node:path';
 import sharp from 'sharp';
@@ -30,4 +30,4 @@ let flat = 0;
 for (let c = 0; c < 64; c++) { let n = 0, same = 0; for (let y = Math.floor(c / 8) * 64, y1 = y + 64; y < y1; y++) for (let x = (c % 8) * 64, x1 = x + 64; x < x1; x++) { const i = (y * 512 + x) * 4; if (ga[i + 3] < 200) continue; n++; if (Math.abs(ga[i] - pa[i]) + Math.abs(ga[i + 1] - pa[i + 1]) + Math.abs(ga[i + 2] - pa[i + 2]) < 36) same++; } if (n > 1000 && same / n > 0.6) flat++; }
 if (flat > 6) { console.log('LAYOUT 0 STILL-THE-FLAT-DRAWING in ' + flat + ' of 64 squares'); process.exit(1); }
 console.log('LAYOUT', pct, built.length ? 'BUILT-ON-OPEN-LAND cells ' + built.join(',') : '', a.note);
-process.exit(pct < 70 || built.length ? 1 : 0);
+process.exit(pct < 85 || built.length ? 1 : 0);

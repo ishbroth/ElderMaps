@@ -1,4 +1,4 @@
-// Piers and moored museum ships for a Gazetteer cell (the world pack does not carry them, so the guide missed them, and the sea cut trimmed whatever stood out on the water).
+// Piers and moored museum ships for a Livograph cell (the world pack does not carry them, so the guide missed them, and the sea cut trimmed whatever stood out on the water).
 //   node _tools/atlas-piers.mjs ring <guide.png> S W N E      adds their outlines to the guide's coast cache (<guide>.coast.json), so the sea cut keeps them
 //   node _tools/atlas-piers.mjs draw <guide-shore.png> <guide.png> S W N E   paints them onto the guide the painting is made from (piers: weathered wood, the carrier: steel grey, sailing ships: dark wood)
 // The shapes are asked once from OpenStreetMap and kept in <guide>.piers.json.

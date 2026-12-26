@@ -1,4 +1,4 @@
-// Redoes only the PIERS and SHIPS of a finished Gazetteer picture (everything else stays as it is).
+// Redoes only the PIERS and SHIPS of a finished Livograph picture (everything else stays as it is).
 //   node _tools/atlas-pier-art.mjs prep  <dir> S W N E      the guide of each cluster of piers/ships, drawn in 3D (a slab with sides, posts, hulls with masts), cut as square crops
 //   node _tools/atlas-pier-art.mjs paint <dir> S W N E style [n]   paints each crop (paid: one 4K image-model call each, about $0.24)
 //   node _tools/atlas-pier-art.mjs swap  <dir> S W N E      lays the new art over the picture, only inside the piers' and ships' own outlines

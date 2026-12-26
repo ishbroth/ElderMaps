@@ -8,7 +8,7 @@ export type Hold = 'all' | StyleId | 'dwarven';
 const ORDER: Hold[] = ['all', 'imperial', 'nordic', 'breton', 'redguard', 'orcish', 'argonian', 'khajiit', 'bosmer', 'altmer', 'telvanni', 'velothi', 'hlaalu', 'redoran', 'oblivion'];
 
 /** "Holds: All": a single-line selector, up and down through the realms one at a time (like the style picker of the building game), by the two small arrows or by a thumb: slide a finger up or down on the words and it steps to the next realm, one step for each short slide, and it cycles round. At "All" it is plain black; on any realm it is lit like a switched-on button, and that realm's lands show on the map in their own colours under a heavy shadow over the rest. */
-export default function HoldsButton({ hold, onHold, word = 'Holds', icons }: { hold: Hold; onHold: (h: Hold) => void; /** 'Holds' on the large map, 'Districts' inside a city. */ word?: string; /** Over a Gazetteer of the traveller's own: the toggle that takes the icons off the picture. */ icons?: { off: boolean; onToggle: () => void } }) {
+export default function HoldsButton({ hold, onHold, word = 'Holds', icons }: { hold: Hold; onHold: (h: Hold) => void; /** 'Holds' on the large map, 'Districts' inside a city. */ word?: string; /** Over a Livograph of the traveller's own: the toggle that takes the icons off the picture. */ icons?: { off: boolean; onToggle: () => void } }) {
   const order: Hold[] = word === 'Districts' ? [...ORDER, 'dwarven'] : ORDER;
   const at = Math.max(0, order.indexOf(hold));
   const label = hold === 'all' ? 'All' : hold === 'dwarven' ? 'Dwarven' : STYLES.find((s) => s.id === hold)?.name ?? 'All';

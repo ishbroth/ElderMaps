@@ -1,4 +1,4 @@
-// Adds the little street life (market stalls, carts, wells, washing places) to a FINISHED Gazetteer painting without repainting it: the old painting is the picture the model is given, with the order to return it exactly
+// Adds the little street life (market stalls, carts, wells, washing places) to a FINISHED Livograph painting without repainting it: the old painting is the picture the model is given, with the order to return it exactly
 // as it is and add only those small things on open paved ground. One 4K image-model call (about $0.24).
 //   node _tools/atlas-add-stalls.mjs <finished painting.png> <out.png> <style>
 // (The sea of a finished painting is see-through: it is laid on the same flat colour the paintings are made on, so nothing is invented there; the caller cuts the sea out again afterwards.)

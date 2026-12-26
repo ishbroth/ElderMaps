@@ -111,7 +111,7 @@ export function surfaceTile(pattern: Pattern, kit: RoadKit): HTMLCanvasElement {
 /** What the page holds of a street layer: its only job is to be taken off the map. */
 export interface StreetLayer { detach(): void }
 
-/** Rendered Gazetteer squares the street grid must not lie over (shown while the Gazetteer toggle is on): the streets are cut away inside them, however much of the square is in view. */
+/** Rendered Livograph squares the street grid must not lie over (shown while the Livograph toggle is on): the streets are cut away inside them, however much of the square is in view. */
 export interface StreetHole { south: number; west: number; north: number; east: number }
 let HOLES: StreetHole[] = [];
 let repaintStreets: (() => void) | null = null;
@@ -350,7 +350,7 @@ return class StreetLayerImpl extends google.maps.OverlayView implements StreetLa
       g.strokeStyle = px >= 4 && fillPattern ? fillPattern : this.kit.roadFill;
       g.lineWidth = px; trace(r); g.stroke();
     }
-    // the rendered Gazetteer squares: no streets over them
+    // the rendered Livograph squares: no streets over them
     if (HOLES.length) {
       g.globalCompositeOperation = 'destination-out'; g.fillStyle = '#000';
       for (const hole of HOLES) {
