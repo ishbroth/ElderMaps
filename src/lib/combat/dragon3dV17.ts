@@ -275,11 +275,18 @@ async function buildMouth(T: THREE, put: (geo: Geo, mat: import('three').Materia
   for (const low of [0, 1]) put(mergeGeometries(teeth[low]) as Geo, bone, low);
 }
 
+let armAxis: [number, number, number] | null = null;
+
 /** The game's flap number (about -1.8 lowest downstroke, -0.85 glide, -0.3 highest upstroke) as the turn of the whole wing from the model's raised rest. */
 export const wingAngle = (flap: number): number => Math.max(-0.93, Math.min(0.17, -0.38 + (flap + 0.85) * 0.75));
 
 export function poseDragon3(q: Pose3, time: number): void {
   const p = parts; if (!p) return;
+  // FLYING AWAY AND CIRCLING each wing is turned 15 degrees about its own arm, so the back of the membrane rides lower while the arm, at the front, stays where it was (q.tilt: 0 to 1, set by dragon3d.ts)
+  const tilt = Math.max(0, Math.min(1, (q as Pose3 & { tilt?: number }).tilt ?? 0)) * (15 * Math.PI) / 180;
+  if (tilt && !armAxis) { const { orig, w } = p.meshes[0]; let top = -1;   // (the arm runs from the shoulder to the highest point of the wing at rest: found once, on the right wing)
+    for (let i = 0; i < orig.length / 3; i++) if (w[i * 5] > 0.9 && orig[i * 3] > 0 && (top < 0 || orig[i * 3 + 1] > orig[top * 3 + 1])) top = i;
+    if (top >= 0) { const v = [orig[top * 3] - SH.x, orig[top * 3 + 1] - SH.y, orig[top * 3 + 2] - SH.z], n = Math.hypot(v[0], v[1], v[2]) || 1; armAxis = [v[0] / n, v[1] / n, v[2] / n]; } }
   const rear = Math.max(0, Math.min(1, q.rear ?? 0));
   const a = wingAngle(q.flap), stroke = a + 0.38, tuck = Math.max(0, Math.min(1, q.legs)) * (1 - rear), facing = Math.cos(q.yaw) ** 2;
   const nk = (q.neck || 0) * (1 - ((q.neck || 0) < 0 ? 0.8 : 0.45) * facing) * (1 - 0.6 * rear) + 0.75 * rear;   // (reared, the head comes forward and looks at you)
@@ -293,6 +300,10 @@ export function poseDragon3(q: Pose3, time: number): void {
       const wing = w[i * 5], neck = w[i * 5 + 1], tail = w[i * 5 + 2], jaw = w[i * 5 + 3], leg = w[i * 5 + 4], side = x >= 0 ? 1 : -1;
       if (wing > 0.001) {
         let dx = x - side * SH.x, dy = y - SH.y, dz = z - SH.z;
+        if (tilt && armAxis) {   // (turned about the arm: the left wing's axis is the right's mirrored, and it turns the other way)
+          const ux = side * armAxis[0], uy = armAxis[1], uz = armAxis[2], th = -side * tilt * wing, ct = Math.cos(th), st = Math.sin(th), dot = dx * ux + dy * uy + dz * uz;
+          [dx, dy, dz] = [dx * ct + (uy * dz - uz * dy) * st + ux * dot * (1 - ct), dy * ct + (uz * dx - ux * dz) * st + uy * dot * (1 - ct), dz * ct + (ux * dy - uy * dx) * st + uz * dot * (1 - ct)];
+        }
         const flapT = side * (a * (1 - rear) - 0.12 * rear) * wing, c = Math.cos(flapT), s = Math.sin(flapT);   // up and down (flight)
         [dx, dy] = [dx * c - dy * s, dx * s + dy * c];
         if (rear > 0.001) {   // forward and back, round the upright spine (the attack)
