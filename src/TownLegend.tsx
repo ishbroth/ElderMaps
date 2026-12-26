@@ -27,13 +27,13 @@ export default function TownLegend({ metro, hood, province, signedIn, septims, o
   const [status, setStatus] = useState<LegendStatus | null>(null);
   const [problem, setProblem] = useState('');
   const [busy, setBusy] = useState(false);
-  const cost = status?.cost ?? 18;
+  const cost = status?.cost ?? 12;
   const [border, setBorder] = useState<string | null>(null);
   useEffect(() => { setBorder(null); if (!signedIn || !hood) return; let off = false; void legendBorder(key).then((t) => { if (!off) setBorder(t); }); return () => { off = true; }; }, [signedIn, key]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     // (while developing, ?legendtest opens the map without the server, to look at it)
-    if (import.meta.env.DEV && new URLSearchParams(window.location.search).has('legendtest')) { setStatus({ unlocked: true, count: 0, cost: 18 }); return; }
+    if (import.meta.env.DEV && new URLSearchParams(window.location.search).has('legendtest')) { setStatus({ unlocked: true, count: 0, cost: 12 }); return; }
     if (!signedIn) return;
     let off = false;
     void legendStatus(key).then((r) => { if (!off) { if (r.ok) setStatus(r.data); else setProblem('THE MAP COULD NOT BE READ RIGHT NOW. TRY AGAIN IN A MOMENT'); } });

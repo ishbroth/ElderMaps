@@ -1,4 +1,4 @@
-// The Livograph: the rendered picture of ONE NEIGHBOURHOOD of a city and every place travellers have rendered in it. Bought once per neighbourhood for 18 credits (1,800 septims).
+// The Livograph: the rendered picture of ONE NEIGHBOURHOOD of a city and every place travellers have rendered in it. Bought once per neighbourhood for 12 credits (1,200 septims).
 // The id is '<metro id>:<neighbourhood id>' (see public/atlas/hoods/<metro>.json); a plain metro id still works (the old whole-city Town Atlas, kept for those who bought it).
 //
 // POST { action: 'status', metroId }  ->  { unlocked, count, cost }      (count: how many glimpsed places there are in that metro)
@@ -9,7 +9,7 @@
 
 import { callerId, corsHeaders, reply, serviceClient } from '../_shared/common.ts';
 
-const COST = 18;
+const COST = 12;
 const SITE = 'https://eldermaps.com';
 
 let known: Set<string> | null = null;
