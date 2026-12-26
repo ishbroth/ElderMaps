@@ -116,7 +116,7 @@ function Window({ children, count }: { children: React.ReactNode; count: number 
   return <ul className="em-ledger-list em-quest-window" ref={ref} style={h ? { height: h } : undefined}>{children}</ul>;
 }
 
-const iconOf = (s: Spot): string => (s.kind === 'crest' ? crestSvg(s.real, s.iso2, true) : glyph(s.pic ?? (s.kind === 'landmark' ? glyphForCategory(s.note) : s.kind), true));
+const iconOf = (s: Spot, seen: boolean): string => (s.kind === 'crest' ? crestSvg(s.real, s.iso2, seen) : glyph(s.pic ?? (s.kind === 'landmark' ? glyphForCategory(s.note) : s.kind), seen));
 
 /** The foes that hold a place and the spoils it pays. */
 export function questOf(s: Spot, ordinary = false): { foes: string; spoils: string } {
@@ -200,6 +200,8 @@ export default function Ledger({ gatesOf, mapSaveBlocked, seenIds, onOpenPlaceId
   }, [legendSpots, nearby, query]);
   // (every id the traveller has found, not only the ones the map's catalogue can name: an address, a hearth or another place of their own has no catalogue entry, and was left out, so a place found, glimpsed and purged still sat under ACTIVE with its loot 'held')
   const foundIds = useMemo(() => new Set([...found.map((s) => s.id), ...(seenIds ?? [])]), [found, seenIds]);
+  // (filled in the lists only once discovered, as on the map and its cards: a glimpse or a purge alone leaves it hollow)
+  const discovered = (s: Spot): boolean => !!seenIds?.has(s.id) || s.pic === 'hearth' || s.id.startsWith('a:');
   // the quests of what is about, in four lists: undiscovered ones are AVAILABLE; ACTIVE are the discovered but unfinished, then the purged but undiscovered, then the glimpsed only; COMPLETED are discovered, glimpsed and purged
   const sections = useMemo(() => {
     const far = (zoom ?? 5) < 8;
@@ -298,7 +300,7 @@ export default function Ledger({ gatesOf, mapSaveBlocked, seenIds, onOpenPlaceId
                           return (
                             <li key={s.id}>
                               <button type="button" onClick={() => onOpenSpot(s)}>
-                                <span className="em-ledger-ico" dangerouslySetInnerHTML={{ __html: iconOf(s) }} />
+                                <span className={discovered(s) ? 'em-ledger-ico' : 'em-ledger-ico em-unseen'} dangerouslySetInnerHTML={{ __html: iconOf(s, discovered(s)) }} />
                                 <span className="em-ledger-name">
                                   <b translate="no">{s.name}</b>
                                   {sec.id === 'done' ? (
@@ -329,7 +331,7 @@ export default function Ledger({ gatesOf, mapSaveBlocked, seenIds, onOpenPlaceId
                   {list.map((s) => (
                     <li key={s.id}>
                       <button type="button" onClick={() => onOpenSpot(s)}>
-                        <span className="em-ledger-ico" dangerouslySetInnerHTML={{ __html: iconOf(s) }} />
+                        <span className={discovered(s) ? 'em-ledger-ico' : 'em-ledger-ico em-unseen'} dangerouslySetInnerHTML={{ __html: iconOf(s, discovered(s)) }} />
                         <span className="em-ledger-name"><b>{s.name}</b><small>{kindTitle(s.kind, s.province, s.real)}{cleared.has(s.id) ? ` · ${purgedTag(s.kind).toUpperCase()}` : ''}</small></span>
                       </button>
                     </li>

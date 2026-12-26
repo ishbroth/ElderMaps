@@ -1097,6 +1097,9 @@ export default function App() {
     if (cleared.has(s.id)) return 'open';
     if (!world) return 'shut';
     const within = world.metros.filter((m) => distanceMeters({ lat: s.lat, lng: s.lng }, { lat: m.lat, lng: m.lng }) / 1000 <= m.radiusKm * 1.05 && metroOpen(m));
+    // (a city or town with a metro of its own keeps its gates until that metro is open: a suburb of a neighbouring city, open by that city's victory, must not open them for it)
+    const own = metroForSpot(world, s);
+    if (own && anchorOf(own) === s.id && !metroOpen(own)) return 'shut';
     return !within.length ? 'shut' : within.some((m) => anchorOf(m) === s.id) ? 'open' : 'none';
   };
   /** The rules of the fogged city for this person: the Town Atlas bought; the city's own glimpse paid and its guard (the dragon or foes it gave) cleared; and the bubbles of what they have paid to have pictured. */
