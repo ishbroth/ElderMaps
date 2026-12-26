@@ -171,7 +171,7 @@ function tryCell(dir, h, attempt, notes, refs = {}) {
   if (!ai.ok || !fs.existsSync(P('ai.png'))) return { ok: false, busy: ai.status === 75, fails: 99, note: ai.status === 75 ? 'painting service busy' : 'painting failed' };
   // the streets must be where the guide has them (see layout-check.mjs); a picture that fails is painted again
   const lay = run(['_tools/layout-check.mjs', aiGuide, P('ai.png')]); console.log(' ', lay.out.split('\n').slice(-1)[0]);
-  if (!lay.ok) return { ok: false, fails: 50, note: 'streets do not match the map' };
+  if (!lay.ok) return { ok: false, fails: 50, note: 'streets or open land do not match the map' };
   if (shore) {
     if (fs.existsSync(P('guide.png.coast.json'))) fs.copyFileSync(P('guide.png.coast.json'), P('ai.png.coast.json'));
     if (!run(['_tools/atlas-shore.mjs', P('ai.png'), String(S), String(W), String(N), String(E), '18', seeds, '0', P('final.png')], { ...sEnv, SEA_COLOUR: '1' }).ok) return { ok: false, fails: 99, note: 'final cut failed' };
