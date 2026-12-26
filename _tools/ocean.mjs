@@ -1,6 +1,9 @@
 // The painted sea of the Gazetteer: one painting of open water (_tools/art/ocean.jpg) laid as soft-edged patches so nothing repeats, placed by WORLD position so that neighbouring squares' waves
 // run on across their border, with shallows and surf along the real shore, fading into the map's own water at the outer edges.
+import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
+import { spawnSync } from 'node:child_process';
 import sharp from 'sharp';
 const WANT = [58, 106, 122];   // (the colour of the map's own water)
 const hash = (a, b, k) => { let h = Math.imul(a, 374761393) ^ Math.imul(b, 668265263) ^ Math.imul(k, 2147483647); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
@@ -33,3 +36,16 @@ export async function seaUnder({ W, H, x0, y0, M, land, open = { n: true, s: tru
   return out;
 }
 export const worldOf = (lat, lng, z = 18) => { const w = 256 * 2 ** z, s = Math.sin((lat * Math.PI) / 180); return [((lng + 180) / 360) * w, (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * w]; };
+
+/** The sea of a wider square, from the coastline: a blank sheet is put through atlas-shore.mjs, and what it cuts away is sea. */
+export async function seaAround([s, w, n, e], W, H) {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ships-')), Z = 16, WORLD = 256 * 2 ** Z, wx = (lng) => ((lng + 180) / 360) * WORLD, wy = (lat) => { const q = Math.sin((lat * Math.PI) / 180); return (0.5 - Math.log((1 + q) / (1 - q)) / (4 * Math.PI)) * WORLD; };
+  try {
+    const blank = path.join(tmp, 'blank.png'), out = path.join(tmp, 'sea.png');
+    await sharp({ create: { width: Math.ceil(wx(e) - wx(w)), height: Math.ceil(wy(s) - wy(n)), channels: 4, background: '#888888' } }).png().toFile(blank);
+    const r = spawnSync(process.execPath, ['_tools/atlas-shore.mjs', blank, String(s), String(w), String(n), String(e), String(Z), 'auto', '0', out], { cwd: path.resolve(import.meta.dirname, '..'), env: { ...process.env, SEA_MODE: 'auto', MAX_SEA: '1', COAST_W: '3' }, encoding: 'utf8', timeout: 6 * 60000 });
+    if (r.status !== 0) throw new Error('the sea around is unknown: ' + String(r.stdout).trim().split('\n').pop());
+    return await sharp(out).ensureAlpha().extractChannel(3).resize(W, H, { fit: 'fill' }).raw().toBuffer();
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+}
+

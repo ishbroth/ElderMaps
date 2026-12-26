@@ -8,6 +8,9 @@ import { crestSvg, loadCrests } from './crests';
 import { loadWorld, type City } from './world';
 
 const BASE = `${import.meta.env.BASE_URL}ships/`;
+/** Cresting waves: one strip of seven frames (public/waves/wave.webp), played where a picture's open sea is (gazetteer/<dir>/sea.png, made by _tools/add-ocean.mjs). */
+const WAVE = { src: `${import.meta.env.BASE_URL}waves/wave.webp`, frames: 7, w: 320, h: 140, metres: 60, every: 11, lasts: 3.6 };
+interface Swell { lat: number; lng: number; /** where in its turn it starts, 0..1 */ o: number }
 type View = 'e' | 'se' | 's' | 'ne' | 'n';
 type Kind = 'galleon' | 'cog';
 /** size of the picture, and where on it the sail that carries the shield is, and how wide the shield */
@@ -46,6 +49,8 @@ export class ShipLayer {
   /** each picture with its shield painted on, one for each heading */
   private dressed = new Map<string, HTMLCanvasElement>();
   private raf = 0;
+  private swells: Swell[] = [];
+  private wave: HTMLImageElement | null = null;
   private dead = false;
   private map: google.maps.Map;
   private box: HTMLElement;
@@ -62,8 +67,11 @@ export class ShipLayer {
     const lists = await Promise.all(hoods.filter((h) => h.dir).map(async (h) => {
       try { const r = await fetch(`${gazetteerStore}${h.dir}/ships.json`, { cache: 'no-cache' }); return r.ok ? { h, ships: ((await r.json()) as { ships: Course[] }).ships } : null; } catch { return null; }
     }));
+    await Promise.all(hoods.filter((h) => h.dir).map((h) => this.loadSea(h)));
     const found = lists.filter((l): l is { h: Hood; ships: Course[] } => !!l && l.ships.length > 0);
-    if (this.dead || !found.length) return;   // (no open water anywhere: the layer does nothing)
+    if (this.swells.length) this.wave = await picture(WAVE.src);
+    if (this.dead || (!found.length && !this.swells.length)) return;   // (no open water anywhere: the layer does nothing)
+    if (!found.length) { this.raf = requestAnimationFrame(this.frame); return; }
     this.art = (await (await fetch(`${BASE}ships.json`)).json()) as Record<string, Record<View, Art>>;
     await Promise.all(Object.entries(this.art).flatMap(([kind, views]) => Object.keys(views).map(async (v) => { const im = await picture(`${BASE}${kind}-${v}.webp`); if (im) this.pics.set(`${kind}-${v}`, im); })));
     for (const { h, ships } of found) {
@@ -75,6 +83,24 @@ export class ShipLayer {
       }
     }
     if (!this.dead) this.raf = requestAnimationFrame(this.frame);
+  }
+
+  /** Places for waves on a picture's sea: about one in each 100 m square of water that is well off every shore, the same ones every time. */
+  private async loadSea(h: Hood): Promise<void> {
+    try {
+      const r = await fetch(`${gazetteerStore}${h.dir}/sea.png`, { cache: 'no-cache' }); if (!r.ok) return;
+      const bmp = await createImageBitmap(await r.blob()), N = 200, cv = document.createElement('canvas'); cv.width = N; cv.height = N;
+      const g = cv.getContext('2d', { willReadFrequently: true }); if (!g) return;
+      g.drawImage(bmp, 0, 0, N, N); const d = g.getImageData(0, 0, N, N).data;
+      const wet = (x: number, y: number): boolean => x >= 0 && y >= 0 && x < N && y < N && d[(y * N + x) * 4] > 200;
+      const step = 10;   // (ten of the 200 cells of a 2 km square are about 100 m)
+      for (let y = 0; y < N; y += step) for (let x = 0; x < N; x += step) {
+        const a = Math.abs(Math.sin((h.south + y) * 9131.7 + (h.west + x) * 7717.3) * 43758.5453) % 1, b = (a * 97.13) % 1, c = (a * 53.71) % 1;
+        const cx = x + Math.floor(a * step), cy = y + Math.floor(b * step);
+        if (![[0, 0], [5, 0], [-5, 0], [0, 4], [0, -4]].every(([dx, dy]) => wet(cx + dx, cy + dy))) continue;
+        this.swells.push({ lat: h.north - ((cy + 0.5) / N) * (h.north - h.south), lng: h.west + ((cx + 0.5) / N) * (h.east - h.west), o: c });
+      }
+    } catch { /* a picture without the file has still water */ }
   }
 
   private dress(s: Ship, heading: number): HTMLCanvasElement | null {
@@ -117,6 +143,18 @@ export class ShipLayer {
     const mpp = (156543.03392 * Math.cos((bounds.getCenter().lat() * Math.PI) / 180)) / scale;
     const screen = ([lat, lng]: [number, number]): [number, number] => { const p = proj.fromLatLngToPoint(new google.maps.LatLng(lat, lng)) as google.maps.Point; return [(p.x - nw.x) * scale, (p.y - nw.y) * scale]; };
     const now = Date.now() / 1000;
+    // the waves first, under the ships: each rises, breaks and fades, drifting a little, then rests until its turn comes again
+    if (this.wave && zoom >= 15) {
+      const w = Math.max(14, Math.min(320, WAVE.metres / mpp)), hh = (w * WAVE.h) / WAVE.w;
+      for (const q of this.swells) {
+        const t = (now + q.o * WAVE.every) % WAVE.every; if (t > WAVE.lasts) continue;
+        const [x, y] = screen([q.lat, q.lng]); if (x < -w || y < -w || x > W + w || y > H + w) continue;
+        const k = t / WAVE.lasts, at = Math.min(WAVE.frames - 1, Math.floor(k * WAVE.frames));
+        g.globalAlpha = Math.min(1, k * 5, (1 - k) * 4) * 0.95;
+        g.drawImage(this.wave, at * WAVE.w, 0, WAVE.w, WAVE.h, x - w / 2 + (k * 14) / mpp, y - hh / 2 + (k * 5) / mpp, w, hh);
+      }
+      g.globalAlpha = 1;
+    }
     // (one that passes through is away for half a minute or so between crossings, and fades in at the start of its course and out at the end of it)
     const drawn = this.ships.flatMap((s) => {
       const period = s.loop ? s.round : s.round + s.v * 35, d = (s.o * period + now * s.v) % period;

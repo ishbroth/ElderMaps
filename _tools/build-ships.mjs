@@ -5,8 +5,7 @@
 //   node _tools/build-ships.mjs <dir> [dir ...]      node _tools/build-ships.mjs --all      (DRY=1: nothing is uploaded)
 import fs from 'node:fs';
 import path from 'node:path';
-import os from 'node:os';
-import { spawnSync } from 'node:child_process';
+import { seaAround } from './ocean.mjs';
 import sharp from 'sharp';
 const ROOT = path.resolve(import.meta.dirname, '..');
 const file = path.join(ROOT, '.env.local'), env = fs.existsSync(file) ? Object.fromEntries(fs.readFileSync(file, 'utf8').split(/\r?\n/).filter((l) => l.includes('=') && !l.startsWith('#')).map((l) => [l.slice(0, l.indexOf('=')).trim(), l.slice(l.indexOf('=') + 1).trim()])) : {};
@@ -29,18 +28,6 @@ async function bridges([s, w, n, e]) {
     await new Promise((z) => setTimeout(z, 6000));
   }
   throw new Error('bridges unknown: map servers busy');
-}
-
-/** The sea of a wider square, from the coastline: a blank sheet is put through atlas-shore.mjs, and what it cuts away is sea. */
-async function seaAround([s, w, n, e], W, H) {
-  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ships-')), Z = 16, WORLD = 256 * 2 ** Z, wx = (lng) => ((lng + 180) / 360) * WORLD, wy = (lat) => { const q = Math.sin((lat * Math.PI) / 180); return (0.5 - Math.log((1 + q) / (1 - q)) / (4 * Math.PI)) * WORLD; };
-  try {
-    const blank = path.join(tmp, 'blank.png'), out = path.join(tmp, 'sea.png');
-    await sharp({ create: { width: Math.ceil(wx(e) - wx(w)), height: Math.ceil(wy(s) - wy(n)), channels: 4, background: '#888888' } }).png().toFile(blank);
-    const r = spawnSync(process.execPath, ['_tools/atlas-shore.mjs', blank, String(s), String(w), String(n), String(e), String(Z), 'auto', '0', out], { cwd: ROOT, env: { ...process.env, SEA_MODE: 'auto', MAX_SEA: '1', COAST_W: '3' }, encoding: 'utf8', timeout: 6 * 60000 });
-    if (r.status !== 0) throw new Error('the sea around is unknown: ' + String(r.stdout).trim().split('\n').pop());
-    return await sharp(out).ensureAlpha().extractChannel(3).resize(W, H, { fit: 'fill' }).raw().toBuffer();
-  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
 }
 
 /** The cheapest way over free squares from one square to another (cheap = well out in open water); null when they are not joined. */
@@ -80,6 +67,8 @@ async function build(dir) {
     if (r.ok) tiles.set(`${tx}:${ty}`, await sharp(Buffer.from(await r.arrayBuffer())).ensureAlpha().raw().toBuffer());
     else if (r.status !== 400 && r.status !== 404) throw new Error(`tile ${r.status}`);   // (a missing tile is open sea; any other trouble is not)
   })));
+  const sm = await fetch(`${PUB}${dir}/sea.png?t=${Date.now()}`), mask = sm.ok ? await sharp(Buffer.from(await sm.arrayBuffer())).extractChannel(0).raw().toBuffer({ resolveWithObject: true }) : null, deep = 2 ** (18 - z), mx0 = Math.floor(wx(b.west) * deep), my0 = Math.floor(wy(b.north) * deep);
+  const seaAt = (px, py) => { if (!mask) return false; const X = Math.floor(px * deep - mx0), Y = Math.floor(py * deep - my0); return X >= 0 && Y >= 0 && X < mask.info.width && Y < mask.info.height && mask.data[Y * mask.info.width + X] > 128; };
   const mpp = (40075016.686 * Math.cos((((b.south + b.north) / 2) * Math.PI) / 180)) / WORLD, k = CELL / mpp;
   const M = Math.round(AROUND / CELL), inW = Math.floor((wx(b.east) - wx(b.west)) / k), inH = Math.floor((wy(b.south) - wy(b.north)) / k), W = inW + 2 * M, H = inH + 2 * M, x0 = wx(b.west) - M * k, y0 = wy(b.north) - M * k;
   const inside = (x, y) => x >= M && y >= M && x < M + inW && y < M + inH;
@@ -88,7 +77,7 @@ async function build(dir) {
     let land = 0;
     for (const [fx, fy] of [[0.25, 0.25], [0.75, 0.25], [0.5, 0.5], [0.25, 0.75], [0.75, 0.75]]) {
       const px = Math.floor(x0 + (x + fx) * k), py = Math.floor(y0 + (y + fy) * k), t = tiles.get(`${Math.floor(px / 256)}:${Math.floor(py / 256)}`);
-      if (t && t[((py % 256) * 256 + (px % 256)) * 4 + 3] > 100) land++;
+      if (t && t[((py % 256) * 256 + (px % 256)) * 4 + 3] > 100 && !seaAt(px, py)) land++;
     }
     if (!land) { water[y * W + x] = 1; wet++; }
   }

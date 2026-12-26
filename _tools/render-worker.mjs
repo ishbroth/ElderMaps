@@ -120,6 +120,7 @@ const seedsFor = () => 'auto';
 function tryCell(dir, h, attempt, notes, refs = {}) {
   const [S, W, N, E] = [h.south, h.west, h.north, h.east], style = h.style ?? 'imperial', P = (n) => path.join(BK, `${dir}-${n}`);
   for (const f of ['ai.png', 'final.png', 'guide.png', 'guide-shore.png', 'pier-guide.png', 'guide.png.coast.json', 'guide.png.piers.json', 'ai.png.coast.json', 'plain.png', 'plain.png.coast.json']) fs.rmSync(P(f), { force: true });
+  for (const f of fs.existsSync(BK) ? fs.readdirSync(BK) : []) if (f.startsWith(`${dir}-final-`)) fs.rmSync(path.join(BK, f), { force: true });
   const sEnv = { SEA_MODE: 'auto', MAX_SEA: '0.995', COAST_W: '7' };   // (a square may be nearly all water: a harbour crossing. A cut that leaked over land is caught below, by the buildings it drowned)
   let pk = false, sparse = false;   // (sparse: the map was read and has next to nothing in it, as over open water)
   for (let t = 0; t < 3 && !pk; t++) {
@@ -145,13 +146,10 @@ function tryCell(dir, h, attempt, notes, refs = {}) {
     if (!sc.ok) return { ok: false, fails: 99, note: 'sea check failed' };
     const sea = JSON.parse(sc.out.split('\n').pop()); land = sea.land;
     if (land < 0.2 && sea.drowned > 0.08) return { ok: false, fails: 99, note: 'sea cut drowned the buildings' };
-    // all but open water: there is nothing to paint
-    if (land < 0.02) { fs.copyFileSync(P('guide-shore.png'), P('final.png')); return { ok: true, fails: 0, note: 'open water' }; }
-    // nearly all water: not given to the painter at all (with so little on the map it paints a town of its own over the sea). The map's own drawing is the picture: exact, and it cannot fail
+    // nearly all water: put together in layers (compose-sea.mjs): each piece of land, pier and bridge painted in its own right, the sea left for add-ocean.mjs. Never the plain map drawing: if a piece will not paint, the try fails
     if (land < 0.15) {
-      if (!run(['_tools/atlas-paint.mjs', P('plain.png'), dir, String(S), String(W), String(N), String(E), '18'], { PLAIN: '1' }).ok) return { ok: false, fails: 99, note: 'no guide' };   // (no field patterns on a breakwater)
-      fs.copyFileSync(P('guide.png.coast.json'), P('plain.png.coast.json'));
-      if (!run(['_tools/atlas-shore.mjs', P('plain.png'), String(S), String(W), String(N), String(E), '18', seeds, '0', P('final.png')], sEnv).ok) return { ok: false, fails: 99, note: 'final cut failed' };
+      const c = run(['_tools/compose-sea.mjs', P('guide-shore.png'), P('final.png'), String(S), String(W), String(N), String(E), style]); console.log(' ', c.out.split('\n').filter((l) => /^(town|harbour|FAILED|OK)/.test(l)).join('; '));
+      if (!c.ok || !fs.existsSync(P('final.png'))) return { ok: false, busy: c.status === 75, fails: 99, note: c.status === 75 ? 'painting service busy' : 'painting failed' };
       return { ok: true, fails: 0, note: 'open water' };
     }
     if (run(['_tools/atlas-piers.mjs', 'ring', P('guide.png'), String(S), String(W), String(N), String(E)]).ok) { const pa = run(['_tools/atlas-pier-art.mjs', 'prep', dir, String(S), String(W), String(N), String(E)], { SEEDS: seeds, ...sEnv }); if (pa.ok && fs.existsSync(P('pier-guide.png'))) aiGuide = P('pier-guide.png'); }
@@ -216,7 +214,7 @@ async function gatherSpots(dir) {
   } catch (e) { console.log(`${dir}: gathering places failed`, String(e.message ?? e).slice(0, 100)); }
 }
 /** The sailing ships of a picture with much open water (build-ships.mjs); a failure changes nothing for the buyer. */
-const ships = (dir) => { const r = run(['_tools/build-ships.mjs', dir]); console.log(' ', r.out.trim().split('\n').pop()); };
+const ships = (dir) => { const o = run(['_tools/add-ocean.mjs', dir]); console.log(' ', o.out.trim().split('\n').pop()); const r = run(['_tools/build-ships.mjs', dir]); console.log(' ', r.out.trim().split('\n').pop()); };
 const WAITS = [1, 3, 8], BACKS = 8;   // (minutes to wait while a service is busy; how many times an order may go back in the queue before it is given up)
 /** Puts an order back in the queue after trouble that is not its own. False once it has been put back too often. */
 async function putBack(job, why) {
