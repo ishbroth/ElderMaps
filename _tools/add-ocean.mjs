@@ -72,6 +72,8 @@ async function lay(dir) {
   // the sea's place first, so that a run cut short can be laid again from it
   const mask = Buffer.alloc(W * H); for (let i = 0; i < W * H; i++) mask[i] = land[i] === 255 ? 0 : 255 - land[i];
   await put(`${dir}/sea.png`, await sharp(mask, { raw: { width: W, height: H, channels: 1 } }).png({ compressionLevel: 9 }).toBuffer(), 'image/png');
+  // (the app reads a small copy of it for the waves: the full one is some 60 MB once unpacked, which restarts a phone)
+  await put(`${dir}/swell.png`, await sharp(mask, { raw: { width: W, height: H, channels: 1 } }).resize(400, 400, { fit: 'fill' }).png({ compressionLevel: 9 }).toBuffer(), 'image/png');
   // only the tiles with sea in them are replaced: the rest stay exactly as they were
   let n = 0;
   for (const z of Object.keys(made.tiles)) {

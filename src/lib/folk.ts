@@ -45,7 +45,7 @@ function clearToward(from: [number, number], to: [number, number], hide: Hide | 
 
 /** Where a building's body hides a person (see _tools/build-folk-hide.mjs): a small grey picture over the neighbourhood, white = hidden. */
 interface Hide { w: number; h: number; d: Uint8ClampedArray; /** the buildings alone, solid where they stand: laid over the walkers to cut away whatever of them would show on top of a building */ cut: HTMLCanvasElement }
-interface Net { o: [number, number]; lat: Float64Array; lng: Float64Array; adj: number[][]; bounds: [number, number, number, number]; name: string; style: string; hide: Hide | null; spots: Spot[]; /** how many walk here (_tools/crowd.mjs), where it has been measured */ crowd?: number }
+interface Net { o: [number, number]; lat: Float64Array; lng: Float64Array; adj: number[][]; bounds: [number, number, number, number]; dir: string; noHide?: boolean; name: string; style: string; hide: Hide | null; spots: Spot[]; /** how many walk here (_tools/crowd.mjs), where it has been measured */ crowd?: number }
 interface Walker {
   net: Net; at: number; to: number; t: number; speed: number; kind: string; face: 1 | -1; phase: number; dist: number;
   /** walking the streets; stepping off to a place; there; stepping back; or stopped in the street */
@@ -74,6 +74,25 @@ function choose(all: Spot[]): Spot[] {
   return out;
 }
 
+async function loadHide(dir: string): Promise<Hide | null> {
+  try {
+    const r = await fetch(`${gazetteerStore}${dir}/hide.png`); if (!r.ok) return null;
+    const bmp = await createImageBitmap(await r.blob()), w = bmp.width, h = bmp.height;
+    const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+    const cx = cv.getContext('2d', { willReadFrequently: true }); if (!cx) { bmp.close(); return null; }
+    cx.drawImage(bmp, 0, 0); bmp.close();
+    const px = cx.getImageData(0, 0, w, h).data, d = new Uint8ClampedArray(w * h);
+    for (let i = 0; i < d.length; i++) d[i] = px[i * 4];
+    cv.width = 0; cv.height = 0;
+    const cut = document.createElement('canvas'); cut.width = w; cut.height = h;
+    const kx = cut.getContext('2d');
+    if (kx) { const img = kx.createImageData(w, h); for (let i = 0; i < d.length; i++) img.data[i * 4 + 3] = (d[i] - 60) * 2; kx.putImageData(img, 0, 0); }
+    return { w, h, d, cut };
+  } catch { return null; }   // (a neighbourhood without the file shows everyone all the time)
+}
+/** Gives a hiding picture's memory back at once (a phone does not wait to be asked twice). */
+const dropHide = (n: Net): void => { if (!n.hide) return; n.hide.cut.width = 0; n.hide.cut.height = 0; n.hide = null; };
+
 async function loadNet(h: Hood, metro: string | null): Promise<Net | null> {
   try {
     const r = await fetch(`${gazetteerStore}${h.dir}/folk.json`);
@@ -93,8 +112,7 @@ async function loadNet(h: Hood, metro: string | null): Promise<Net | null> {
         prev = cur;
       }
     }
-    let hide: Hide | null = null;
-    try { const hr = await fetch(`${gazetteerStore}${h.dir}/hide.png`); if (hr.ok) { const bmp = await createImageBitmap(await hr.blob()); const cv = document.createElement('canvas'); cv.width = bmp.width; cv.height = bmp.height; const cx = cv.getContext('2d', { willReadFrequently: true }); if (cx) { cx.drawImage(bmp, 0, 0); const px = cx.getImageData(0, 0, bmp.width, bmp.height).data, d = new Uint8ClampedArray(bmp.width * bmp.height); for (let i = 0; i < d.length; i++) d[i] = px[i * 4]; const cut = document.createElement('canvas'); cut.width = bmp.width; cut.height = bmp.height; const kx = cut.getContext('2d'); if (kx) { const img = kx.createImageData(bmp.width, bmp.height); for (let i = 0; i < d.length; i++) img.data[i * 4 + 3] = (d[i] - 60) * 2; kx.putImageData(img, 0, 0); } hide = { w: bmp.width, h: bmp.height, d, cut }; } } } catch { /* a neighbourhood without the file shows everyone all the time */ }
+    const hide = await loadHide(h.dir as string);
     // the places people go: the plotted ones and the painted ones, each tied to the nearest street corner, and a scattering of the crossings where people meet
     const spots: Spot[] = [];
     const bounds: [number, number, number, number] = [h.south, h.west, h.north, h.east];
@@ -111,7 +129,7 @@ async function loadNet(h: Hood, metro: string | null): Promise<Net | null> {
       if (sr.ok) for (const [a, b, kind] of ((await sr.json()) as { spots: [number, number, number][] }).spots) add(a, b, kind, 45, false);
     } catch { /* a neighbourhood without the list: people meet at crossings */ }
     for (let i = 0; i < lat.length; i++) if (adj[i].length > 2 && (((i + 1) * 2654435761) >>> 0) % 23 === 0) spots.push({ crossing: true, kind: -1, lat: lat[i], lng: lng[i], toLat: lat[i], toLng: lng[i], node: i, here: 0, plotted: false });
-    return { o: j.o, lat: Float64Array.from(lat), lng: Float64Array.from(lng), adj, crowd: j.crowd, spots: choose(spots), bounds, name: `${h.name} ${h.dir}`, style: h.style ?? 'imperial', hide };
+    return { o: j.o, lat: Float64Array.from(lat), lng: Float64Array.from(lng), adj, crowd: j.crowd, spots: choose(spots), bounds, dir: h.dir as string, name: `${h.name} ${h.dir}`, style: h.style ?? 'imperial', hide };
   } catch { return null; }
 }
 
@@ -157,6 +175,10 @@ export class FolkLayer {
   private gone = false;
   private cv: HTMLCanvasElement;
   private nets: Net[] = [];
+  private hoods: Hood[];
+  private metro: string | null;
+  private looked = 0;
+  private busy = false;
   private folk: Walker[] = [];
   private raf = 0;
   private last = 0;
@@ -164,16 +186,33 @@ export class FolkLayer {
   private map: google.maps.Map;
   private box: HTMLElement;
   constructor(map: google.maps.Map, box: HTMLElement, hoods: Hood[], metro: string | null = null) {
-    this.map = map; this.box = box;
+    this.map = map; this.box = box; this.metro = metro;
+    this.hoods = hoods.filter((h) => h.dir);
     this.cv = document.createElement('canvas'); this.cv.className = 'em-folk'; this.cv.setAttribute('aria-hidden', 'true');
     this.cv.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;z-index:4;pointer-events:none';
     box.appendChild(this.cv);
     this.key = `${metro}|${hoods.map((h) => h.dir).filter(Boolean).sort().join(',')}`;
     const was = kept.get(this.key);
-    if (was) { this.nets = was.nets; this.folk = was.folk; this.raf = requestAnimationFrame(this.frame); return; }
-    void Promise.all(hoods.filter((h) => h.dir).map((h) => loadNet(h, metro))).then((n) => { if (!this.dead) { this.nets = n.filter((x): x is Net => !!x); for (const net of this.nets) this.populate(net); this.raf = requestAnimationFrame(this.frame); } });
+    if (was) { this.nets = was.nets; this.folk = was.folk; }
+    this.raf = requestAnimationFrame(this.frame);
   }
-  destroy(): void { this.dead = true; cancelAnimationFrame(this.raf); this.cv.remove(); if (this.folk.length) kept.set(this.key, { nets: this.nets, folk: this.folk }); }
+  destroy(): void { this.dead = true; cancelAnimationFrame(this.raf); this.cv.remove(); for (const n of this.nets) dropHide(n); if (this.folk.length) kept.set(this.key, { nets: this.nets, folk: this.folk }); }
+  /** ONLY THE SQUARES ON THE SCREEN ARE HELD: their streets are read when first looked at, their hiding pictures dropped again once they are out of view. One at a time. */
+  private look(s: number, w: number, n: number, e: number): void {
+    const padLat = (n - s) * 0.15, padLng = (e - w) * 0.15;
+    for (const h of this.hoods) {
+      const near = !(h.north < s - padLat || h.south > n + padLat || h.east < w - padLng || h.west > e + padLng), net = this.nets.find((x) => x.dir === h.dir);
+      if (!near) { if (net) dropHide(net); continue; }
+      if (this.busy) continue;
+      if (!net) {
+        this.busy = true;
+        void loadNet(h, this.metro).then((got) => { this.busy = false; if (!got) { this.hoods = this.hoods.filter((x) => x !== h); return; } if (this.dead) { dropHide(got); return; } this.nets.push(got); if (!this.gone) this.populate(got); });
+      } else if (!net.hide && !net.noHide) {
+        this.busy = true;
+        void loadHide(net.dir).then((hide) => { this.busy = false; net.hide = hide; net.noHide = !hide; if (this.dead) dropHide(net); });
+      }
+    }
+  }
 
   private kindFor(style: string): string {
     const home = PEOPLE[style] ?? PEOPLE.imperial;
@@ -282,10 +321,11 @@ export class FolkLayer {
     const g = cv.getContext('2d') as CanvasRenderingContext2D;
     g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
     if (!proj || !bounds) return;
+    if (zoom >= FOLK_FROM - 0.4 && ms - this.looked > 400) { this.looked = ms; const a = bounds.getSouthWest(), b = bounds.getNorthEast(); this.look(a.lat(), a.lng(), b.lat(), b.lng()); }
     const now = ms / 1000, dt = Math.min(0.1, this.last ? now - this.last : 0.016); this.last = now;
     // only going right away from every drawn neighbourhood, close in, into ground with no picture, ends their day: a zoom or a pan never does
     if (zoom >= FOLK_FROM) {
-      const a = bounds.getSouthWest(), b = bounds.getNorthEast(), here = this.nets.some((n) => !(n.bounds[2] < a.lat() || n.bounds[0] > b.lat() || n.bounds[3] < a.lng() || n.bounds[1] > b.lng()));
+      const a = bounds.getSouthWest(), b = bounds.getNorthEast(), here = this.hoods.some((h) => !(h.north < a.lat() || h.south > b.lat() || h.east < a.lng() || h.west > b.lng()));
       if (!here) { if (!this.gone) { this.gone = true; this.folk = []; kept.delete(this.key); for (const n of this.nets) for (const q of n.spots) q.here = 0; } return; }
       if (this.gone) { this.gone = false; for (const n of this.nets) this.populate(n); }
     }

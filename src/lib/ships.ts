@@ -91,10 +91,11 @@ export class ShipLayer {
   /** Places for waves on a picture's sea: about one in each 100 m square of water that is well off every shore, the same ones every time. */
   private async loadSea(h: Hood): Promise<void> {
     try {
-      const r = await fetch(`${gazetteerStore}${h.dir}/sea.png`, { cache: 'no-cache' }); if (!r.ok) return;
+      const r = await fetch(`${gazetteerStore}${h.dir}/swell.png`, { cache: 'no-cache' }); if (!r.ok) return;
       const bmp = await createImageBitmap(await r.blob()), N = 200, cv = document.createElement('canvas'); cv.width = N; cv.height = N;
       const g = cv.getContext('2d', { willReadFrequently: true }); if (!g) return;
-      g.drawImage(bmp, 0, 0, N, N); const d = g.getImageData(0, 0, N, N).data;
+      g.drawImage(bmp, 0, 0, N, N); bmp.close(); const d = g.getImageData(0, 0, N, N).data;
+      cv.width = 0; cv.height = 0;
       const wet = (x: number, y: number): boolean => x >= 0 && y >= 0 && x < N && y < N && d[(y * N + x) * 4] > 200;
       const step = 10;   // (ten of the 200 cells of a 2 km square are about 100 m)
       for (let y = 0; y < N; y += step) for (let x = 0; x < N; x += step) {
