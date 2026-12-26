@@ -154,6 +154,7 @@ function tryCell(dir, h, attempt, notes, refs = {}) {
     if (land < 0.15) {
       const c = run(['_tools/compose-sea.mjs', P('guide-shore.png'), P('final.png'), String(S), String(W), String(N), String(E), style], refs.EXAMPLE ? { EXAMPLE: refs.EXAMPLE } : {}); console.log(' ', c.out.split('\n').filter((l) => /^(town|harbour|FAILED|OK)/.test(l)).join('; '));
       if (!c.ok || !fs.existsSync(P('final.png'))) return { ok: false, busy: c.status === 75, fails: 99, note: c.status === 75 ? 'painting service busy' : 'painting failed' };
+      if (!run(['_tools/fill-flat.mjs', P('guide-shore.png'), P('final.png'), P('final.png'), style]).ok) return { ok: false, fails: 99, note: 'fill failed' };
       return { ok: true, fails: 0, note: 'open water' };
     }
     if (run(['_tools/atlas-piers.mjs', 'ring', P('guide.png'), String(S), String(W), String(N), String(E)]).ok) { const pa = run(['_tools/atlas-pier-art.mjs', 'prep', dir, String(S), String(W), String(N), String(E)], { SEEDS: seeds, ...sEnv }); if (pa.ok && fs.existsSync(P('pier-guide.png'))) aiGuide = P('pier-guide.png'); }
@@ -164,6 +165,10 @@ function tryCell(dir, h, attempt, notes, refs = {}) {
   const harbour = !shore ? { NOSHIPS: '1' } : !inCell.length ? { NOPIERS: '1' } : !inCell.some((e) => e.tags?.historic === 'ship') ? { NOHULLS: '1' } : {};
   const ai = run(['_tools/atlas-ai-whole.mjs', aiGuide, P('ai.png'), style, '4K'], { BG: '#86bfcb', NOTE: notes[dir] ?? '', ...refs, ...harbour });
   if (!ai.ok || !fs.existsSync(P('ai.png'))) return { ok: false, busy: ai.status === 75, fails: 99, note: ai.status === 75 ? 'painting service busy' : 'painting failed' };
+  // ground or road the painter left as the flat map drawing is painted over with land and paving (fill-flat.mjs), as the sea is painted under the water
+  const fill = run(['_tools/fill-flat.mjs', aiGuide, P('ai.png'), P('ai.png'), style]); console.log(' ', fill.out.split('\n').slice(-1)[0]);
+  if (!fill.ok) return { ok: false, fails: 99, note: 'fill failed' };
+  if (Number(/BARE (\d+)/.exec(fill.out)?.[1] ?? 0) > 6) return { ok: false, fails: 60, note: 'buildings left unpainted' };
   // the streets must be where the guide has them (see layout-check.mjs); a picture that fails is painted again
   const lay = run(['_tools/layout-check.mjs', aiGuide, P('ai.png')]); console.log(' ', lay.out.split('\n').slice(-1)[0]);
   if (!lay.ok) return { ok: false, fails: 50, note: 'streets or open land do not match the map' };
