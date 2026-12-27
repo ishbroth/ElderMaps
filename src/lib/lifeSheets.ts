@@ -1,0 +1,2 @@
+// Made by _tools/build-life-walk.mjs: the walking strips of public/life.
+export const LIFE_SHEETS: Record<string, { n: number; w: number; h: number; seconds: number }> = {"cart-away":{"n":20,"w":110,"h":180,"seconds":1.44},"cart-toward":{"n":20,"w":94,"h":180,"seconds":1.69},"cart":{"n":20,"w":282,"h":180,"seconds":1.25},"cat":{"n":15,"w":220,"h":180,"seconds":0.94},"child":{"n":20,"w":112,"h":180,"seconds":2.25},"dog":{"n":20,"w":314,"h":180,"seconds":1.81}};

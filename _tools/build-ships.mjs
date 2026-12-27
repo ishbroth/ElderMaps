@@ -17,7 +17,7 @@ const MIN_SHARE = 0.3, CELL = 10 /* metres to a square of the working grid */, O
 
 async function bridges([s, w, n, e]) {
   const bb = `${s - 0.003},${w - 0.004},${n + 0.003},${e + 0.004}`;
-  const q = `[out:json][timeout:60];(way["bridge"]["bridge"!="no"]["highway"](${bb});way["bridge"]["bridge"!="no"]["railway"](${bb});way["man_made"="bridge"](${bb});way["man_made"="pier"](${bb}););out geom;`;
+  const q = `[out:json][timeout:60];(way["bridge"]["bridge"!="no"]["highway"](${bb});way["bridge"]["bridge"!="no"]["railway"](${bb});way["man_made"="bridge"](${bb});way["man_made"="pier"](${bb});way["historic"="ship"](${bb}););out geom;`;
   for (let t = 0; t < 6; t++) {
     const url = ['https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'][t % 3];
     try {
@@ -81,13 +81,14 @@ async function build(dir) {
     }
     if (!land) { water[y * W + x] = 1; wet++; }
   }
-  const share = wet / (inW * inH), ships = [];
-  if (share >= MIN_SHARE) {
+  const share = wet / (inW * inH), ships = [], boats = [];
+  if (share >= 0.08) {   // (little boats and ships calling at docks need only some water; ships merely passing need a good part of the square)
     const wide = [latOf(y0 + H * k), lngOf(x0), latOf(y0), lngOf(x0 + W * k)];
     const sea = await seaAround(wide, W, H);
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (!inside(x, y)) water[y * W + x] = sea[y * W + x] < 40 ? 1 : 0;
     const span = new Uint8Array(W * H), pier = new Uint8Array(W * H);
-    for (const el of await bridges(wide)) for (let i = 0; i + 1 < el.geometry.length; i++) {
+    const shapes = await bridges(wide);
+    for (const el of shapes) if (el.tags?.historic !== 'ship') for (let i = 0; i + 1 < el.geometry.length; i++) {
       const p = el.geometry[i], q = el.geometry[i + 1], ax = (wx(p.lon) - x0) / k, ay = (wy(p.lat) - y0) / k, bx = (wx(q.lon) - x0) / k, by = (wy(q.lat) - y0) / k, n = Math.ceil(Math.hypot(bx - ax, by - ay) * 2) + 1, onto = el.tags?.man_made === 'pier' ? pier : span;
       for (let s = 0; s <= n; s++) { const x = Math.round(ax + ((bx - ax) * s) / n), y = Math.round(ay + ((by - ay) * s) / n); if (x >= 0 && y >= 0 && x < W && y < H) onto[y * W + x] = 1; }
     }
@@ -98,7 +99,7 @@ async function build(dir) {
       free[i] = 1; cost[i] = 1 + 6 * Math.max(0, 1 - (shore[i] * CELL - OFF_SHORE) / 250);
       if (inside(x, y)) heart.push(i); if (x === 0 || y === 0 || x === W - 1 || y === H - 1) gates.push(i);
     }
-    const want = heart.length * CELL * CELL < 40000 ? 0 : Math.max(1, Math.min(4, Math.round((heart.length * CELL * CELL) / 450000)));
+    const want = share < MIN_SHARE || heart.length * CELL * CELL < 40000 ? 0 : Math.max(1, Math.min(4, Math.round((heart.length * CELL * CELL) / 450000)));
     let seed = [...dir].reduce((a, c) => (Math.imul(a, 31) + c.charCodeAt(0)) >>> 0, 7); const rnd = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
     const pick = (list) => list[Math.floor(rnd() * list.length)], xy = (i) => [i % W, (i - (i % W)) / W];
     const clear = (x, y) => { const X = Math.round(x), Y = Math.round(y); return X >= 0 && Y >= 0 && X < W && Y < H && free[Y * W + X] === 1; };
@@ -125,6 +126,50 @@ async function build(dir) {
       if (sharpest < -0.2 || pts.filter(([x, y]) => inside(x, y)).length < 6) continue;   // (no turning back on itself)
       lay(pts, false); wear([...first, ...second], 5);
     }
+    // CALLING AT A DOCK: a pier with no ship of the map's own at it is put into, nose to its seaward end: in from open water, a while alongside, backed out, and away
+    const wet_ = (x, y) => { const X = Math.round(x), Y = Math.round(y); return X >= 0 && Y >= 0 && X < W && Y < H && water[Y * W + X] === 1; };
+    const grid = (p) => [(wx(p.lon) - x0) / k, (wy(p.lat) - y0) / k];
+    const moored = shapes.filter((e) => e.tags?.historic === 'ship').flatMap((e) => e.geometry.map(grid));
+    const calls = [];
+    for (const el of shapes.filter((e) => e.tags?.man_made === 'pier')) {
+      const pts = el.geometry.map(grid); if (pts.some(([x, y]) => moored.some(([mx, my]) => Math.hypot(mx - x, my - y) * CELL < 60))) continue;
+      const cx = pts.reduce((a, p) => a + p[0], 0) / pts.length, cy = pts.reduce((a, p) => a + p[1], 0) / pts.length;
+      const off = ([x, y]) => (x >= 0 && y >= 0 && x < W && y < H ? shore[Math.round(y) * W + Math.round(x)] ?? 0 : 0);
+      const far = Math.max(...pts.map(([x, y]) => Math.hypot(x - cx, y - cy))), end = pts.filter(([x, y]) => Math.hypot(x - cx, y - cy) > far * 0.85);
+      // (the seaward end is the one with the most water beyond it)
+      const tips = end.map((t) => { const l = Math.hypot(t[0] - cx, t[1] - cy) || 1, u = [(t[0] - cx) / l, (t[1] - cy) / l]; let n = 0; while (n < 45 && wet_(t[0] + u[0] * (n + 2), t[1] + u[1] * (n + 2))) n++; return { t, u, n }; }).sort((a, b) => b.n - a.n);
+      const best = tips[0]; if (!best || best.n * CELL < 320 || far * CELL < 60 || !inside(Math.round(best.t[0]), Math.round(best.t[1]))) continue;
+      // the sides of the end averaged, so that she comes in at the middle of it
+      const same = end.filter((p) => Math.hypot(p[0] - best.t[0], p[1] - best.t[1]) * CELL < 70), tip = [same.reduce((a, p) => a + p[0], 0) / same.length, same.reduce((a, p) => a + p[1], 0) / same.length];
+      const at = (m) => [tip[0] + best.u[0] * (m / CELL), tip[1] + best.u[1] * (m / CELL)];
+      // (the whole of her, bow to stern and her beam either side, on open water: she never lies across another dock)
+      const clearHull = () => { for (let m = 14; m <= 300; m += 8) for (const side of m <= 190 ? [-55, -28, 0, 28, 55] : [0]) { const [px, py] = at(m); if (!wet_(px - best.u[1] * (side / CELL), py + best.u[0] * (side / CELL))) return false; } return true; };
+      if (!clearHull()) continue;
+      calls.push({ far, berth: at(96), roads: at(300), off });
+    }
+    calls.sort((a, b) => b.far - a.far);
+    let called = 0;
+    for (const c of calls) {
+      if (called >= 2 || gates.length < 2) break;
+      const r = [Math.round(c.roads[0]), Math.round(c.roads[1])]; let near = null;
+      for (let dy = -12; dy <= 12; dy++) for (let dx = -12; dx <= 12; dx++) { const x = r[0] + dx, y = r[1] + dy; if (clear(x, y) && (!near || Math.hypot(dx, dy) < near.d)) near = { i: y * W + x, d: Math.hypot(dx, dy) }; }
+      if (!near) continue;
+      for (let t = 0; t < 30; t++) {
+        const from = pick(gates), to = pick(gates), a = way(free, used, W, H, from, near.i), z_ = a && way(free, used, W, H, near.i, to); if (!a || !z_) continue;
+        const thin = (p) => p.map(xy).filter((_, i) => i % 9 === 0 || i === p.length - 1);
+        const inbound = thin(a), outbound = thin(z_), pts = [...inbound, c.roads, c.berth, c.roads, ...outbound];
+        ships.push({ k: 'cog', loop: false, v: 7, o: +rnd().toFixed(3), stop: inbound.length + 1, back: inbound.length + 2, wait: 40, p: pts.map(([x, y]) => [+latOf(y0 + y * k).toFixed(6), +lngOf(x0 + x * k).toFixed(6)]) });
+        wear([...a, ...z_], 3); called++; break;
+      }
+    }
+    // LITTLE BOATS about the docks: rowing boats and small sails that come out of nothing, potter a little way and are gone again
+    const by = []; for (let y = M; y < M + inH; y++) for (let x = M; x < M + inW; x++) { const i = y * W + x; if (water[i] && toPier[i] * CELL < 90 && toPier[i] * CELL >= 20 && shore[i] * CELL >= 25) by.push([x, y]); }
+    for (let t = 0; t < 1500 && boats.length < 14 && by.length; t++) {
+      const [x, y] = pick(by), th = rnd() * Math.PI * 2, len = (35 + rnd() * 45) / CELL, end = [x + Math.cos(th) * len, y + Math.sin(th) * len * 0.5];
+      if (![0.25, 0.5, 0.75, 1].every((s) => { const X = x + (end[0] - x) * s, Y = y + (end[1] - y) * s; return wet_(X, Y) && shore[Math.round(Y) * W + Math.round(X)] * CELL >= 20; })) continue;
+      if (boats.some((q) => Math.hypot(q.g[0] - x, q.g[1] - y) * CELL < 110)) continue;
+      boats.push({ g: [x, y], k: boats.length % 3 ? 'rowboat' : 'skiff', o: +rnd().toFixed(3), a: [+latOf(y0 + y * k).toFixed(6), +lngOf(x0 + x * k).toFixed(6)], b: [+latOf(y0 + end[1] * k).toFixed(6), +lngOf(x0 + end[0] * k).toFixed(6)] });
+    }
     // water with no way in or out (or not enough courses through it): slow loops
     const taken = [];
     while (ships.length < want) {
@@ -143,7 +188,8 @@ async function build(dir) {
     }
   }
   console.log(dir, 'water', (share * 100).toFixed(0) + '%', 'ships', ships.length, ships.length ? `(${ships.filter((c) => !c.loop).length} passing through)` : '');
-  const body = JSON.stringify({ v: 1, ships });
+  console.log(dir, 'calling at docks', ships.filter((c) => c.stop).length, 'little boats', boats.length);
+  const body = JSON.stringify({ v: 1, ships, boats: boats.map(({ g, ...q }) => q) });
   if (DRY) { fs.mkdirSync(path.join(ROOT, '_data', 'ships'), { recursive: true }); fs.writeFileSync(path.join(ROOT, '_data', 'ships', dir + '.json'), body); return; }
   const up = await fetch(`${URL_}/storage/v1/object/gazetteer/${dir}/ships.json`, { method: 'POST', headers: { ...auth, 'Content-Type': 'application/json', 'x-upsert': 'true' }, body });
   if (!up.ok) throw new Error(`upload ${up.status}`);

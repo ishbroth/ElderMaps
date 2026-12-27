@@ -20,8 +20,10 @@ const HEADINGS: [View, boolean][] = [['e', false], ['se', false], ['s', false], 
 /** A ship's length in metres as drawn on the map (larger than life, so it reads among buildings drawn as they are). */
 const LENGTH: Record<Kind, number> = { galleon: 200, cog: 165 };
 
-interface Course { k: Kind; /** round and round; otherwise from one end to the other */ loop: boolean; /** metres a second */ v: number; /** where on the loop it starts, 0..1 */ o: number; p: [number, number][] }
-interface Ship { k: Kind; loop: boolean; v: number; o: number; p: [number, number][]; /** metres along the loop at each point, and all the way round */ at: number[]; round: number; shield: HTMLImageElement | null; bounds: Hood }
+interface Course { k: Kind; /** round and round; otherwise from one end to the other */ loop: boolean; /** metres a second */ v: number; /** where on the loop it starts, 0..1 */ o: number; p: [number, number][]; /** one that calls at a dock: the point where she lies, the point she backs out to, and how long she lies there (seconds) */ stop?: number; back?: number; wait?: number }
+/** A little boat about the docks: from here to there, seen for a while and gone. */
+interface Boat { k: 'rowboat' | 'skiff'; o: number; a: [number, number]; b: [number, number] }
+interface Ship { k: Kind; loop: boolean; v: number; o: number; p: [number, number][]; stop?: number; back?: number; wait?: number; /** metres along the loop at each point, and all the way round */ at: number[]; round: number; shield: HTMLImageElement | null; bounds: Hood }
 
 const metres = (a: [number, number], b: [number, number]): number => Math.hypot((b[0] - a[0]) * 111320, (b[1] - a[1]) * 111320 * Math.cos((a[0] * Math.PI) / 180));
 const picture = (src: string): Promise<HTMLImageElement | null> => new Promise((done) => { const im = new Image(); im.onload = () => done(im); im.onerror = () => done(null); im.src = src; });
@@ -47,6 +49,7 @@ export const SHIPS_FROM = 14;
 export class ShipLayer {
   private cv: HTMLCanvasElement;
   private ships: Ship[] = [];
+  private boats: Boat[] = [];
   private art: Record<string, Record<View, Art>> = {};
   private pics = new Map<string, HTMLImageElement>();
   /** each picture with its shield painted on, one for each heading */
@@ -68,12 +71,13 @@ export class ShipLayer {
 
   private async load(hoods: Hood[]): Promise<void> {
     const lists = await Promise.all(hoods.filter((h) => h.dir).map(async (h) => {
-      try { const r = await fetch(`${gazetteerStore}${h.dir}/ships.json`, { cache: 'no-cache' }); return r.ok ? { h, ships: ((await r.json()) as { ships: Course[] }).ships } : null; } catch { return null; }
+      try { const r = await fetch(`${gazetteerStore}${h.dir}/ships.json`, { cache: 'no-cache' }); if (!r.ok) return null; const j = (await r.json()) as { ships: Course[]; boats?: Boat[] }; this.boats.push(...(j.boats ?? [])); return { h, ships: j.ships }; } catch { return null; }
     }));
     await Promise.all(hoods.filter((h) => h.dir).map((h) => this.loadSea(h)));
     const found = lists.filter((l): l is { h: Hood; ships: Course[] } => !!l && l.ships.length > 0);
     if (this.swells.length) this.wave = await picture(WAVE.src);
-    if (this.dead || (!found.length && !this.swells.length)) return;   // (no open water anywhere: the layer does nothing)
+    for (const k of ['rowboat', 'skiff']) if (this.boats.some((q) => q.k === k)) { const im = await picture(`${BASE}${k}.webp`); if (im) this.pics.set(k, im); }
+    if (this.dead || (!found.length && !this.swells.length && !this.boats.length)) return;   // (no open water anywhere: the layer does nothing)
     if (!found.length) { this.raf = requestAnimationFrame(this.frame); return; }
     this.art = (await (await fetch(`${BASE}ships.json`)).json()) as Record<string, Record<View, Art>>;
     await Promise.all(Object.entries(this.art).flatMap(([kind, views]) => Object.keys(views).map(async (v) => { const im = await picture(`${BASE}${kind}-${v}.webp`); if (im) this.pics.set(`${kind}-${v}`, im); })));
@@ -159,13 +163,26 @@ export class ShipLayer {
       }
       g.globalAlpha = 1;
     }
+    // the little boats about the docks: each fades in, potters along and fades out, then is away a while
+    if (zoom >= 15) for (const q of this.boats) {
+      const im = this.pics.get(q.k); if (!im) continue;
+      const t = (now + q.o * 34) % 34; if (t > 20) continue;
+      const s = t / 20, at: [number, number] = [q.a[0] + (q.b[0] - q.a[0]) * s, q.a[1] + (q.b[1] - q.a[1]) * s], [x, y] = screen(at);
+      const w = Math.max(5, Math.min(110, 34 / mpp)), hh = (w * im.height) / im.width;
+      if (x < -w || y < -w || x > W + w || y > H + w) continue;
+      g.globalAlpha = Math.max(0, Math.min(1, t / 3, (20 - t) / 3));
+      g.save(); g.translate(x, y + Math.sin(now * 2 + q.o * 30) * w * 0.02); if (q.b[1] < q.a[1]) g.scale(-1, 1); g.drawImage(im, -w / 2, -hh * 0.7, w, hh); g.restore();
+    }
+    g.globalAlpha = 1;
     // (one that passes through is away for half a minute or so between crossings, and fades in at the start of its course and out at the end of it)
     const drawn = this.ships.flatMap((s) => {
-      const period = s.loop ? s.round : s.round + s.v * 35, d = (s.o * period + now * s.v) % period;
+      const lies = s.stop !== undefined ? s.v * (s.wait ?? 0) : 0, period = s.loop ? s.round : s.round + lies + s.v * 35;
+      let d = (s.o * period + now * s.v) % period, still = false;
+      if (s.stop !== undefined && d > s.at[s.stop]) { still = d < s.at[s.stop] + lies; d = still ? s.at[s.stop] : d - lies; }
       if (!s.loop && d > s.round) return [];
-      return [{ s, d, here: screen(this.along(s, d)), seen: s.loop ? 1 : Math.max(0, Math.min(1, d / 160, (s.round - d) / 160)) }];
+      return [{ s, d, still, here: screen(this.along(s, d)), seen: s.loop ? 1 : Math.max(0, Math.min(1, d / 160, (s.round - d) / 160)) }];
     }).sort((a, b) => a.here[1] - b.here[1]);
-    for (const { s, d, seen, here: [x, y] } of drawn) {
+    for (const { s, d, still, seen, here: [x, y] } of drawn) {
       const art = this.art[s.k]?.e; if (!art) continue;
       const len = Math.max(11, Math.min(520, LENGTH[s.k] / mpp)), k = len / art.w;
       if (x < -len * 1.5 || y < -len || x > W + len * 1.5 || y > H + len * 1.5) continue;
@@ -173,14 +190,16 @@ export class ShipLayer {
       g.globalAlpha = seen;
       g.lineCap = 'butt'; g.lineJoin = 'round';
       let [bx, by] = screen(this.along(s, d - LENGTH[s.k] * 0.2));
-      for (let i = 1; i <= 24; i++) {
+      // (lying at her dock, or backing away from it, she keeps the way she came in and leaves no wake)
+      const docking = s.stop !== undefined && (still || (d >= s.at[s.stop - 1] && d <= s.at[s.back as number]));
+      for (let i = 1; i <= 24 && !docking; i++) {
         const back = LENGTH[s.k] * (0.2 + i * 0.05);
         if (!s.loop && d < back) break;
         const [wx, wy] = screen(this.along(s, d - back));
         g.strokeStyle = `rgba(226,241,240,${0.26 * (1 - i / 25)})`; g.lineWidth = len * (0.09 + i * 0.008);
         g.beginPath(); g.moveTo(bx, by); g.lineTo(wx, wy); g.stroke(); bx = wx; by = wy;
       }
-      const [px, py] = screen(this.along(s, d - 8)), [ax, ay] = screen(this.along(s, d + 12)), angle = Math.atan2(ay - py, ax - px), heading = ((Math.round(angle / (Math.PI / 4)) % 8) + 8) % 8;
+      const [px, py] = screen(docking ? s.p[(s.stop as number) - 1] : this.along(s, d - 8)), [ax, ay] = screen(docking ? s.p[s.stop as number] : this.along(s, d + 12)), angle = Math.atan2(ay - py, ax - px), heading = ((Math.round(angle / (Math.PI / 4)) % 8) + 8) % 8;
       const pic = this.dress(s, heading); if (!pic) continue;
       g.fillStyle = 'rgba(8,28,36,0.3)';   // (the hull's shadow on the water)
       g.beginPath(); g.ellipse(x + len * 0.05, y + len * 0.02, len * (0.16 + 0.24 * Math.abs(Math.cos(angle))), len * (0.11 + 0.15 * Math.abs(Math.sin(angle))), 0, 0, Math.PI * 2); g.fill();

@@ -9,5 +9,19 @@ const j = await (await fetch(`${BUCKET}/hoods/${metro}.json?t=${Date.now()}`)).j
 const hoods = j.h.map((r) => { const s = (j.o[0] + r[1]) / U, w = (j.o[1] + r[2]) / U; return { id: r[7] || r[0].toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''), south: s, west: w, north: s + r[3] / U, east: w + r[4] / U, style: j.st[r[5]], dir: r[6] }; });
 const pack = JSON.parse(fs.readFileSync(path.resolve(import.meta.dirname, '..', '_data', 'world-packs', dir + '.json'), 'utf8'));
 const marks = await edgeStyles(pack, h, hoods, metro, BUCKET);
+// NEIGHBOURS CREEPING IN (CREEP = "style:side+side,..."): a few buildings toward each of those sides are marked for the neighbouring people, the same ones every time
+const creep = (process.env.CREEP ?? '').split(',').filter(Boolean).map((c) => { const [s, at] = c.split(':'); return { s, at: at.split('+') }; }).filter((c) => c.s !== h.style);
+const UNITS = pack.u ?? U, merc = (lat) => Math.log(Math.tan(Math.PI / 4 + (lat * Math.PI) / 360)), top = merc(h.north), span = top - merc(h.south);
+const rings = pack.bldg.map((b, id) => { const ring = []; for (let i = 2, x = 0, y = 0; i + 1 < b.length; i += 2) { x += b[i]; y += b[i + 1]; ring.push([((x + pack.o[1]) / UNITS - h.west) / (h.east - h.west), (top - merc((y + pack.o[0]) / UNITS)) / span]); }
+  const xs = ring.map((p) => p[0]), ys = ring.map((p) => p[1]); return { id, ring, x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2, size: (Math.max(...xs) - Math.min(...xs)) * (Math.max(...ys) - Math.min(...ys)) }; })
+  .filter((r) => r.ring.length >= 3 && r.x > 0.02 && r.x < 0.98 && r.y > 0.02 && r.y < 0.98);
+const taken = new Set(), hash = (n) => (Math.imul(n + 1, 2654435761) >>> 0);
+for (const [ci, c] of creep.entries()) for (const side of c.at) {
+  const depth = (r) => (side === 'north' ? r.y : side === 'south' ? 1 - r.y : side === 'west' ? r.x : 1 - r.x);
+  // (among the larger buildings near that side, so that the change can be seen)
+  const band = rings.filter((r) => depth(r) < 0.28 && !taken.has(r.id)).sort((a, b) => b.size - a.size), big = band.slice(0, Math.ceil(band.length * 0.4));
+  const want = Math.min(big.length, Math.max(3, Math.min(ci === 0 ? 14 : 8, Math.round(band.length * (ci === 0 ? 0.08 : 0.05)))));
+  for (const r of big.sort((a, b) => hash(a.id) - hash(b.id)).slice(0, want)) { taken.add(r.id); marks.push({ s: c.s, creep: true, pts: r.ring.map(([x, y]) => [+x.toFixed(5), +y.toFixed(5)]) }); }
+}
 fs.writeFileSync(out, JSON.stringify(marks));
 console.log('EDGE buildings in another style', marks.length);

@@ -44,4 +44,4 @@ export const MARKETS = {
 };
 
 // SHIP SCALE: in every painting. Real moored ships (from the guide) keep their size; every other boat is small.
-export const SHIP_SCALE = ' SHIP SCALE (very important): any boat or ship you add on a river or in a harbour that is NOT one of the ships drawn in the guide is a modest sailing vessel, at most about 60 metres long (about three city blocks), always far smaller than the towers of the bridges and than the large buildings beside the water; never one huge ship, never a ship beside, under or across a bridge; two or three small boats are better than one big ship.';
+export const SHIP_SCALE = ' SHIPS (strict): the only ships and boats in the picture are the ones drawn in the guide, which are real ships of the real place. Add NO other ship, boat, barge, raft or hull anywhere: not at a pier or dock, not in a harbour or marina, not on a river, not in open water. A pier or dock with no ship in the guide is painted as the bare pier alone, and water stays empty water. No ship is ever drawn on top of a pier, dock or land.';

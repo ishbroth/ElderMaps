@@ -9,7 +9,7 @@ import { gazetteerStore } from './atlasTiles';
 import { WALK_SHEETS, releaseStrips, walkStrip } from './walkSheets';
 import { held, holdFor, lasts, preloadActs, picture, propUrl, releasePictures, shot, type Deed, type Prop } from './actor';
 
-import { BEASTS, ENDWAYS, banner, lifePicture, releaseLife, type Beast, type Deco, type Look } from './life';
+import { BEASTS, CART_END_TALL, banner, lifePicture, lifeStrip, releaseLife, type Beast, type Deco } from './life';
 
 const BASE = import.meta.env.BASE_URL;
 const UNIT = 1e5;
@@ -59,6 +59,8 @@ interface Walker {
   beast?: Beast;
   /** a cat leaves its path behind it, and a dog runs along it a moment later */
   trail?: { t: number; lat: number; lng: number; face: 1 | -1 }[]; chases?: Walker;
+  /** a child who runs with balloons */
+  balloons?: boolean;
 }
 
 const km = (aLat: number, aLng: number, bLat: number, bLng: number): number => {
@@ -260,7 +262,7 @@ export class FolkLayer {
     // and among them: a few carts, vendors and children, and here and there a dog after a cat
     const beast = (kind: Beast): Walker => {
       const i = ids[Math.floor(Math.random() * ids.length)], to = net.adj[i][Math.floor(Math.random() * net.adj[i].length)];
-      const w: Walker = { net, at: i, to, t: Math.random(), speed: (4.6 + Math.random() * 2.2) * 1.5 * BEASTS[kind].pace, kind: 'aurelian-m', beast: kind, mode: 'walk', until: 0, since: 0, hold: 0, deed: null, prop: null, face: 1, phase: Math.random() * 4, dist: Math.random() * 20, round: [], leg: 0, way: [], spot: null, to2: null };
+      const w: Walker = { net, at: i, to, t: Math.random(), speed: (4.6 + Math.random() * 2.2) * 1.5 * BEASTS[kind].pace, kind: kind === 'vendor' ? this.kindFor(net.style) : 'aurelian-m', beast: kind, mode: 'walk', until: 0, since: 0, hold: 0, deed: null, prop: null, face: 1, phase: Math.random() * 4, dist: Math.random() * 20, round: [], leg: 0, way: [], spot: null, to2: null };
       this.folk.push(w); return w;
     };
     for (let k = 0; k < Math.max(3, Math.round(count * 0.07)); k++) beast('cart');
@@ -269,7 +271,8 @@ export class FolkLayer {
       const w = beast('vendor'); if (pitches.length < 2) continue;
       w.round = [pitches[k % pitches.length], pitches[(k + 1) % pitches.length]]; w.at = w.to = w.round[0].node; w.t = 1;   // (most stand about the market, trading)
     }
-    for (let k = 0; k < Math.max(3, Math.round(count * 0.08)); k++) beast('child');
+    for (let k = 0; k < Math.max(3, Math.round(count * 0.05)); k++) beast('child').balloons = true;
+    for (let k = 0; k < Math.max(2, Math.round(count * 0.025)); k++) { const first = beast('child'); first.trail = []; beast('child').chases = first; }   // (children playing chase)
     for (let k = 0; k < Math.max(2, Math.round(count * 0.03)); k++) { const cat = beast('cat'); cat.trail = []; beast('dog').chases = cat; }
   }
   /** On to the next place of the round; a place that cannot be reached is struck off it. */
@@ -399,16 +402,36 @@ export class FolkLayer {
       if (w.mode === 'approach' && zoom >= DEEDS_FROM) preloadActs(w.kind, ['sit', 'raise', 'busy'], true);   // (only for those seen, a moment before they need them)
       const still = w.mode === 'there' || w.mode === 'stand';
       if (w.beast) {
-        // a cart on a street that runs up and down the screen is shown from the front or from behind
+        // on a street that runs up and down the screen a cart is shown from the front or from behind
         const up = w.net.lat[w.to] - w.net.lat[w.at], across = (w.net.lng[w.to] - w.net.lng[w.at]) * Math.cos((w.net.lat[w.at] * Math.PI) / 180);
-        const end = ENDWAYS[w.beast] && Math.abs(up) > Math.abs(across) * 1.2 ? (up > 0 ? 'away' : 'toward') : null;
-        const im = lifePicture(end ? (`${w.beast}-${end}` as Look) : w.beast); if (!im) continue;
-        const b = BEASTS[w.beast], tall = hpx * (end ? (ENDWAYS[w.beast] as number) : b.tall), wide = tall * (im.naturalWidth / im.naturalHeight);
-        const beat = still ? 0 : Math.abs(Math.sin(w.dist * b.bounce + w.phase));
-        g.fillStyle = 'rgba(0,0,0,0.26)'; g.beginPath(); g.ellipse(x, y, wide * 0.36, hpx * 0.07, 0, 0, Math.PI * 2); g.fill();
-        g.save(); g.translate(x, y - beat * tall * b.hop); if (w.face < 0 && !end) g.scale(-1, 1);
-        if (w.beast === 'dog' || w.beast === 'cat') g.rotate((beat - 0.5) * 0.16);   // (a gallop rocks them)
-        g.drawImage(im, -wide / 2, -tall, wide, tall); g.restore();
+        const end = !w.chases && (w.beast === 'cart' || w.beast === 'vendor') && Math.abs(up) > Math.abs(across) * 1.2 ? (up > 0 ? 'away' : 'toward') : null;
+        const b = BEASTS[w.beast], shade = (rx: number): void => { g.fillStyle = 'rgba(0,0,0,0.26)'; g.beginPath(); g.ellipse(x, y, rx, hpx * 0.07, 0, 0, Math.PI * 2); g.fill(); };
+        if (w.beast === 'vendor') {   // one of the townsfolk, walking, with the handcart pushed ahead
+          const cart = lifePicture(end ? `handcart-${end}` : 'handcart'), strip = walkStrip(w.kind, true), s = WALK_SHEETS[w.kind];
+          if (!cart || !strip || !s) continue;
+          const tall = hpx * b.tall, wide = tall * (cart.naturalWidth / cart.naturalHeight), fw = hpx * (s.w / s.h);
+          const f = still ? 0 : Math.floor((w.dist / (s.cycle * hpx * mpp) + w.phase / 4) * s.n) % s.n;
+          const man = (dx: number, dy: number): void => { g.drawImage(strip, f * Math.round(s.w / 2), 0, Math.round(s.w / 2), Math.round(s.h / 2), dx - fw / 2, dy - hpx, fw, hpx); };
+          shade(wide * 0.45);
+          g.save(); g.translate(x, y); if (w.face < 0) g.scale(-1, 1);
+          if (end === 'toward') { man(0, -hpx * 0.3); g.drawImage(cart, -wide / 2, -tall, wide, tall); }
+          else if (end === 'away') { g.drawImage(cart, -wide / 2, -tall - hpx * 0.25, wide, tall); man(0, hpx * 0.12); }
+          else { g.drawImage(cart, -wide * 0.3, -tall, wide, tall); man(-wide * 0.34, 0); }
+          g.restore();
+          continue;
+        }
+        const strip = lifeStrip(end ? `${w.beast}-${end}` : w.beast); if (!strip) continue;
+        const tall = hpx * (end ? CART_END_TALL : b.tall), wide = tall * (strip.w / strip.h);
+        const f = still ? 0 : Math.floor((w.dist / (b.stride * hpx * mpp) + w.phase / 4) * strip.n) % strip.n;
+        shade(wide * 0.36);
+        g.save(); g.translate(x, y); if (w.face < 0 && !end) g.scale(-1, 1);
+        g.drawImage(strip.im, f * strip.w, 0, strip.w, strip.h, -wide / 2, -tall, wide, tall);
+        const bunch = w.balloons ? lifePicture('balloons') : null;
+        if (bunch) {   // (the bunch bobs on its strings above the raised hand)
+          const bh = hpx * 0.8, bw = bh * (bunch.naturalWidth / bunch.naturalHeight), sway = Math.sin(now * 2.3 + w.phase * 3) * hpx * 0.05;
+          g.drawImage(bunch, wide * 0.3 - bw * 0.85 + sway, -tall * 0.93 - bh, bw, bh);
+        }
+        g.restore();
         continue;
       }
       const shadow = (rx: number): void => { g.fillStyle = 'rgba(0,0,0,0.28)'; g.beginPath(); g.ellipse(x, y, rx, hpx * 0.06, 0, 0, Math.PI * 2); g.fill(); };

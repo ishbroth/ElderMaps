@@ -41,6 +41,10 @@ const PAL = {
   tiles: ['#cf7a4b', '#c4673f', '#d98f5a', '#b85d3a', '#d4824f'], flat: ['#e3dcc9', '#d5cebc', '#cdd5d0', '#ddd1b8', '#c9c6b8'],
 };
 
+// (a district inside another people's city: its ground and roads in the city's colours, for the painter to keep: _tools/atlas-ground.mjs)
+{ const q = new URLSearchParams(location.search), road = q.get('road'), ground = q.get('ground');
+  if (road) Object.assign(PAL, { road: hex('#' + road), lane: hex('#' + road), plaza: hex('#' + road), ground: hex('#' + ground), block: hex('#' + ground), lot: hex('#' + ground) }); }
+
 function paintGround(d) {
   g.fillStyle = rgb(PAL.ground); g.fillRect(0, 0, CW, CH);
   // soft mottling: broad, faint patches of a warmer and a cooler tone (painted, not photographed)

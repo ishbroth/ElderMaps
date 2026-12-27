@@ -6,6 +6,7 @@
 //   a try that passes the structural checks is graded to the style's colour reference (when one exists), tiled and uploaded, and the job is 'done'
 //   three tries that all fail: the best picture is NOT shown; the job is 'needs_look' and the buyer is refunded (refund_gazetteer)
 // The same steps as _tools/render-downtowns-2km.mjs (which is the by-hand version for the approved downtowns).
+import { GROUND } from './atlas-ground.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -169,7 +170,9 @@ function tryCell(dir, h, attempt, notes, refs = {}) {
   try { inCell = JSON.parse(fs.readFileSync(P('guide.png.piers.json'), 'utf8')).elements.filter((e) => (e.geometry ?? []).some((g) => g.lat > S && g.lat < N && g.lon > W && g.lon < E)); } catch { /* (no list: no piers) */ }
   const harbour = !shore ? { NOSHIPS: '1' } : !inCell.length ? { NOPIERS: '1' } : !inCell.some((e) => e.tags?.historic === 'ship') ? { NOHULLS: '1' } : {};
   // buildings cut by the edge of the square: the style each must have, so that it matches its other half (edge-styles.mjs)
-  const marks = run(['_tools/edge-marks.mjs', dir, JSON.stringify(h), P('marks.json')]); console.log(' ', marks.out.split('\n').slice(-1)[0]);
+  const kit = refs.CITY && refs.CITY !== style ? GROUND[refs.CITY] : null;
+  if (kit && run(['_tools/atlas-paint.mjs', P('guide-city.png'), dir, String(S), String(W), String(N), String(E), '18'], { CITY_ROAD: kit.road, CITY_GROUND: kit.ground }).ok) refs = { ...refs, CITY_GUIDE: P('guide-city.png') };
+  const marks = run(['_tools/edge-marks.mjs', dir, JSON.stringify(h), P('marks.json')], { CREEP: refs.CREEP ?? '' }); console.log(' ', marks.out.split('\n').slice(-1)[0]);
   if (marks.ok) refs = { ...refs, MARKS: P('marks.json') };
   const ai = run(['_tools/atlas-ai-whole.mjs', aiGuide, P('ai.png'), style, '4K'], { BG: '#86bfcb', NOTE: notes[dir] ?? '', ...refs, ...harbour });
   if (!ai.ok || !fs.existsSync(P('ai.png'))) return { ok: false, busy: ai.status === 75, fails: 99, note: ai.status === 75 ? 'painting service busy' : 'painting failed' };
