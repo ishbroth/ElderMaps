@@ -33,3 +33,12 @@ Source: `public/data/world/<metro>.json` (OpenStreetMap roads, land areas, build
 - `node _tools/build-gazetteer-hoods.mjs [metro ...]` divides every city into cells of about 3.1 km (centred on the core; the middle cell is "Downtown <city>"), kept only near a named neighbourhood (`public/data/hoods.json`) or a suburb town of 40,000+ (`public/data/cities.json`). Each cell is named for the most famous one nearest its middle and takes its district style (`public/data/districts.json`). Output: `public/atlas/hoods/<metro>.json` (3,757 metros, 33,525 cells). Countryside has no cells, so no offer. Hand-made cells (the rendered downtowns) are in `_tools/gazetteer-hand.json`.
 - `_tools/atlas-styles.mjs` holds the architecture prompt for all 15 styles; `atlas-ai.mjs <guide> <out> <style>` uses it.
 - `node _tools/build-hood-places.mjs <metro> <hood id> ...` finds 4 to 6 shops, taverns, markets, inns, guild halls and herbalists per neighbourhood from OpenStreetMap, keeping only places with a free Wikimedia Commons picture (own tag, Wikidata image, a name-matching photo taken within 45 m, or a Commons name search), and gives them lore names. Output: `public/data/hoodplaces/<metro>.json`. Run it slowly (Commons throttles).
+
+## The look of a painting (settled Dec 27 on the Balmora Downtown)
+
+These are written into the painter (`_tools/atlas-ai-whole.mjs`, `atlas-styles.mjs`, `atlas-variety.mjs`, `atlas-detail.mjs`) and hold for every people:
+
+- Highly realistic, richly detailed, crisp. Not cartoonish, soft or toy-like.
+- No blank roofs: laundry lines, potted plants, loungers, tables and chairs, an awning here and there, in the people's own materials.
+- The style is told in words alone. No pictures of rooms or of finished maps go with the guide.
+- Hlaalu is Balmora: ash stucco, crowned parapets, buttressed arched doors, wind towers, brown-grey flagstones; no tiles, domes or timber.

@@ -12,7 +12,7 @@ export const VARIETY = {
   altmer: 'slender white-and-gold SPIRES with golden finials, CRYSTAL-domed pavilions, curved colonnaded halls, domed garden houses with fountains, and a few glassy sweeping towers',
   telvanni: 'TREE-BARKED PODS, huge twisting VINES and roots that climb up to an ORCHID-LIKE wooden pod or bloom (as in Sadrith Mora), tall slender wizard TOWERS grown from fungus and chitin, hollowed great SHELLS used as homes, glowing spore-lanterns, and only some of the buildings the classic giant mushroom',
   velothi: 'tall smooth-domed TEMPLES, ancestral tombs with stepped roofs and braziers, tent-like pilgrim lodgings, ash-brick houses, obelisks and shrines, and buildings with a great curving shell-like dome',
-  hlaalu: 'carved stone ARCADES and counting-houses with little domes, merchant TOWERS with cupolas, stilted plank warehouses over the water, striped-awning market halls, and bridges between buildings',
+  hlaalu: 'long halls with vaulted ash-stucco roofs, merchant houses with two or three stepped-back storeys, square corner wind towers, arcaded counting-houses with flat parapeted roofs, awning-shaded market halls',
   redoran: 'dark carapace-ribbed TOWERS, bone-framed barracks, stone fortress walls, mudbrick houses with horned gables, and a few great domed halls of shell',
   oblivion: 'obsidian SPIRES with glowing seams, forge towers fed by lava, spiked bone-and-iron fortresses, bubbling cauldron pits, twisted iron arches, and brazier obelisks',
   dwarven: 'tall square stone towers with faceted golden-bronze caps, great rock-cut halls with arched bronze doors, stepped stone terraces with stairs and small bridges, and a few old vaulted gatehouses carved from the bedrock',
