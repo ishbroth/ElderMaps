@@ -1520,3 +1520,14 @@ button { font: inherit; }
    so they are set at twice the size and shrunk to half, which no setting overrides */
 .em-plotted { font-size: 16px; transform: translate(5px, -15px) scale(0.5); transform-origin: left top; }
 .em-discovered-by, .em-reveal-frame .em-discovered-by { font-size: 14px !important; letter-spacing: 1px !important; white-space: nowrap; transform: scale(0.5); transform-origin: left bottom; }
+
+/* the small print at the very end of the page, placed as WastelandMaps places its own: never in view at rest, only on scrolling to it (upright it follows the ledger; sideways it lies just below the screen) */
+.em-foot { flex: 0 0 auto; padding: 16px 16px calc(20px + env(safe-area-inset-bottom)); color: var(--sky-dim, #9aa3a8); font-size: 11px; line-height: 1.6; text-align: center; background: #0b0d10; }
+.em-ledger:has(+ .em-foot) { padding-bottom: 0; }
+@media (orientation: landscape) and (min-width: 700px) {
+  .em-app:has(> .em-foot) { flex-wrap: wrap; align-content: flex-start; overflow-x: hidden; overflow-y: auto; }
+  .em-app:has(> .em-foot) > .em-stage { flex: 1 1 0; height: 100%; }
+  .em-app:has(> .em-foot) > .em-ledger { height: 100%; }
+  .em-app:has(> .em-foot) > .em-foot { flex: 0 0 100%; padding-bottom: 20px; }
+  .em-app:has(> .em-foot) > .em-count { position: absolute; }
+}

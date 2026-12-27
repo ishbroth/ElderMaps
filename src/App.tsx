@@ -2344,6 +2344,12 @@ export default function App() {
           following={following} onToggleFollow={() => { if (following) { setFollowing(false); rememberFollow(false); } else { say('KEEP AUTO-DISCOVER ON ALL THE TIME: THE REALM IS BEST PLAYED THAT WAY, WITH PLACES FOUND AS YOU TRAVEL'); void locate(); } }} voiceOn={voiceOn} onToggleVoice={() => { setVoiceEnabled(!voiceOn); setVoiceOn(!voiceOn); }}
           onConscript={accountsEnabled && !account.session ? () => { buzz('tap'); setAccountOpen(true); } : undefined} onHouse={() => setHouseOpen(true)} nearby={local && cityQuests.length ? cityShown : nearby} legendSpots={local && fogMetro.current ? [...legendSpots, ...cityQuests] : null} legendName={local && fogMetro.current && world ? loreName(fogMetro.current.name, world.provinceOfSpot('', fogMetro.current.lat, fogMetro.current.lng, fogMetro.current.country)) : null} invent={(name, iso, at) => { if (!world) return ''; if (at) { for (const tier of ['crest', 'town', 'village'] as const) { const m = world.cities[tier].find((x) => x[0] === name && Math.abs(x[1] - at.lat) < 0.5); if (m) return loreName(m[0], world.provinceOfSpot(`c:${m[0]}:${m[1]}`, m[1], m[2], m[5]), { lat: m[1], lng: m[2] }); } } return loreName(name, world.provinceOfCountry(iso)); }} originName={originName} homeAddress={homeAddress} region={region} hapticsOn={hapticsOn} onToggleHaptics={() => { setHapticsEnabled(!hapticsOn); setHapticsOn(!hapticsOn); }} onTryCity={(c) => { const m = mapRef.current; if (!m) return; m.panTo({ lat: c.lat, lng: c.lng }); m.setZoom(Math.min(MAX_ZOOM, 9)); }} />
       )}
+      {!trip && (
+        <footer className="em-foot">
+          ElderMaps is an unofficial fan project, not affiliated with, endorsed or sponsored by any game publisher or developer.
+          Map © Google. Places and streets include data from Wikidata (CC0) and © OpenStreetMap contributors (ODbL); city sizes from GeoNames (CC BY 4.0). Pictures are made from free-licensed photos from Wikimedia Commons, adapted with credit.
+        </footer>
+      )}
     </div>
   );
 }
