@@ -16,6 +16,41 @@ const loader = new THREE.TextureLoader();
 const load = async (url: string, repeat = true): Promise<THREE.Texture> => { const t = await loader.loadAsync(BASE + url); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; };
 const time = { value: 0 };
 
+interface Painted { l: number; r: number; b: number; t: number; foot: number }
+/** The test block of painted buildings (/citytrial.html?painted): each building is one painting set upright on its spot, like a piece on a
+ * game board; four real towers painted from their own shapes, and six houses repeated over the other real lots. */
+async function board(city: City, scene: THREE.Scene): Promise<void> {
+  const dir = 'city3d/hlaalu/painted/', index = (await (await fetch(BASE + dir + 'index.json', { cache: 'no-cache' })).json()) as Record<string, Painted>;
+  const mats = new Map(await Promise.all(Object.keys(index).map(async (n) => [n, new THREE.MeshBasicMaterial({ map: await load(`${dir}${n}.webp`, false), alphaTest: 0.5, side: THREE.DoubleSide })] as const)));
+  const soft = document.createElement('canvas'); soft.width = soft.height = 64; const sg = soft.getContext('2d') as CanvasRenderingContext2D, fade = sg.createRadialGradient(32, 32, 8, 32, 32, 32);
+  fade.addColorStop(0, 'rgba(20,12,4,0.55)'); fade.addColorStop(1, 'rgba(20,12,4,0)'); sg.fillStyle = fade; sg.fillRect(0, 0, 64, 64);
+  const shade = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(soft), transparent: true, depthWrite: false });
+  const place = (name: string, x: number, y: number, s: number): void => {
+    const m = index[name], y0 = y + m.foot * s, g = new THREE.BufferGeometry();
+    const at = (X: number, Y: number): number[] => { const z = (Y - y0) / LEAN + 0.3; return [X - SIDE * z, y0, z]; };
+    const x0 = x + m.l * s, x1 = x + m.r * s, lo = y + m.b * s, hi = y + m.t * s;
+    g.setAttribute('position', new THREE.Float32BufferAttribute([...at(x0, lo), ...at(x1, lo), ...at(x1, hi), ...at(x0, hi)], 3));
+    g.setAttribute('uv', new THREE.Float32BufferAttribute([0, 0, 1, 0, 1, 1, 0, 1], 2)); g.setIndex([0, 1, 2, 0, 2, 3]);
+    scene.add(new THREE.Mesh(g, mats.get(name)!));
+    const w = (x1 - x0) * 0.86, shadow = new THREE.Mesh(new THREE.PlaneGeometry(w * 1.35, Math.min(w, 14) * 0.85), shade);
+    shadow.position.set((x0 + x1) / 2 + 1.6, y0 + Math.min(w, 14) * 0.3, 0.16); scene.add(shadow);
+  };
+  city.bldg.forEach((b, i) => {
+    const xs = b.p.map((p) => p[0]), ys = b.p.map((p) => p[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+    const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+    if (Math.abs(cx - 900) > 110 || Math.abs(cy - 1500) > 150) return;
+    if (index[`tower-${i}`]) { place(`tower-${i}`, b.p.reduce((a, p) => a + p[0], 0) / b.p.length, b.p.reduce((a, p) => a + p[1], 0) / b.p.length, 1); return; }
+    if ((x1 - x0) * (y1 - y0) < 30) return;
+    const inside = (x: number, y: number): boolean => b.p.reduce((c, [ax, ay], k) => { const [bx, by] = b.p[(k + 1) % b.p.length]; return ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax ? !c : c; }, false);
+    const cols = Math.max(1, Math.round((x1 - x0) / 13)), rows = Math.max(1, Math.round((y1 - y0) / 12)), cw = (x1 - x0) / cols, ch = (y1 - y0) / rows;
+    for (let r = rows - 1; r >= 0; r--) for (let c = 0; c < cols; c++) {
+      const x = x0 + (c + 0.5) * cw, y = y0 + (r + 0.5) * ch; if (cols * rows > 1 && !inside(x, y)) continue;
+      const pick = hash(i * 7.3 + r * 3.1 + c), name = cw > 17 ? 'house-row' : ['house-cottage', 'house-twostorey', 'house-manor', 'house-stair', 'house-windtower', 'house-cottage', 'house-twostorey'][Math.floor(pick * 7)];
+      const m = index[name]; place(name, x, y, Math.max(0.7, Math.min(1.15, cw / (m.r - m.l))));
+    }
+  });
+}
+
 async function main(): Promise<void> {
   const city = (await (await fetch(`${BASE}city3d/${DIR}.json`)).json()) as City;
   const [W, H] = city.size;
@@ -50,7 +85,7 @@ async function main(): Promise<void> {
     return batch;
   };
   const flatMesh = (b: Batch, m: THREE.Material): void => { if (b.pos.length) scene.add(b.mesh(m, false)); };
-  flatMesh(ground([[0, 0], [W, 0], [W, H], [0, H]], 0, 22), broken(mat(roofing, 0xb4bcae, { emissive: 0xdde4d4, emissiveMap: roofing, emissiveIntensity: 0.14 })));
+  flatMesh(ground([[0, 0], [W, 0], [W, H], [0, H]], 0, 22), broken(q.has('painted') ? mat(roofing, 0xfff0d4, { emissive: 0xffe8c0, emissiveMap: roofing, emissiveIntensity: 0.3 }) : mat(roofing, 0xb4bcae, { emissive: 0xdde4d4, emissiveMap: roofing, emissiveIntensity: 0.14 })));
   const lawns = new Batch(); for (const p of city.parks) if (p.length > 2) ground(p, 0.03, 16, lawns); flatMesh(lawns, mat(grass, 0xd8e0b0));
   const ROAD: Record<string, number> = { motorway: 18, trunk: 17, primary: 14, secondary: 12, tertiary: 11, residential: 9, unclassified: 9, living_street: 8, pedestrian: 7, service: 5, footway: 2.6, path: 2.6, cycleway: 2.6, steps: 2.6, track: 3 };
   const ribbon = (b: Batch, p: P[], w: number, z: number, every: number, k: THREE.Color): void => {
@@ -85,13 +120,16 @@ async function main(): Promise<void> {
   // ---- the buildings
   const BLOCK = 260, kits = new Map<string, ReturnType<typeof newKit>>();
   const afloat = (b: Bldg): boolean => b.t === 'ship' || /^(USS|HMS) /.test(b.n ?? '');   // (museum ships are ships, not houses)
-  city.bldg.forEach((b, i) => { if (afloat(b)) return; const k = Math.floor(b.p[0][0] / BLOCK) + ':' + Math.floor(b.p[0][1] / BLOCK); raise(kits.get(k) ?? kits.set(k, newKit()).get(k)!, b, i * 1.37 + 1); });
+  const painted = q.has('painted');
+  city.bldg.forEach((b, i) => { if (painted || afloat(b)) return; const k = Math.floor(b.p[0][0] / BLOCK) + ':' + Math.floor(b.p[0][1] / BLOCK); raise(kits.get(k) ?? kits.set(k, newKit()).get(k)!, b, i * 1.37 + 1); });
   const canvas = document.createElement('canvas'); canvas.width = canvas.height = 64; const cg = canvas.getContext('2d') as CanvasRenderingContext2D;
   for (let i = 0; i < 4; i++) { cg.fillStyle = i % 2 ? '#e8d9b4' : '#b0533c'; cg.fillRect(i * 16, 0, 16, 64); }
   const stripes = new THREE.CanvasTexture(canvas); stripes.wrapS = stripes.wrapT = THREE.RepeatWrapping; stripes.colorSpace = THREE.SRGBColorSpace;
   const smooth = ((): THREE.Texture => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d') as CanvasRenderingContext2D; g.filter = 'blur(5px)'; g.drawImage(stucco.image as HTMLImageElement, -12, -12, 152, 152); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t; })();
   const skin = { trim: mat(smooth, 0xfff6e4, { emissive: 0xfff0d8, emissiveMap: smooth, emissiveIntensity: 0.16 }), wall: mat(atlas, 0xffffff, { emissive: 0xffffff, emissiveMap: atlas, emissiveIntensity: 0.14 }), stucco: mat(stucco, 0xfff2dc, { emissive: 0xfff2dc, emissiveMap: stucco, emissiveIntensity: 0.1 }), roof: broken(mat(roofing, 0xfff4e0, { emissive: 0xffffff, emissiveMap: roofing, emissiveIntensity: 0.42 })), footing: mat(footing), wood: mat(null, 0x74513a), cloth: mat(stripes) };
   for (const kit of kits.values()) for (const [name, m] of Object.entries(skin)) { const batch = kit[name as keyof typeof kit]; if (batch.n) scene.add(batch.mesh(m)); }
+
+  if (painted) await board(city, scene);
 
   // ---- trees that sway
   const leaf = new THREE.IcosahedronGeometry(1, 0), trunk = new THREE.CylinderGeometry(0.22, 0.34, 1, 5).rotateX(Math.PI / 2);
@@ -219,7 +257,7 @@ async function main(): Promise<void> {
 
   // ---- the view: straight down, with height leaning up the screen; drag to move, pinch or wheel to come closer
   const camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 4000);
-  let cx = Number(q.get('x') ?? W * 0.45), cy = Number(q.get('y') ?? H * 0.5), mpp = Number(q.get('mpp') ?? 0.24);   // (metres of ground per screen point)
+  let cx = Number(q.get('x') ?? (painted ? 900 : W * 0.45)), cy = Number(q.get('y') ?? (painted ? 1500 : H * 0.5)), mpp = Number(q.get('mpp') ?? 0.24);   // (metres of ground per screen point)
   let shadowAt = [1e9, 1e9, 0];
   const place = (): void => {
     mpp = Math.max(0.08, Math.min(2.2, mpp)); cx = Math.max(0, Math.min(W, cx)); cy = Math.max(0, Math.min(H, cy));
