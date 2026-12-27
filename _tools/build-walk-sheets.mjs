@@ -36,11 +36,12 @@ fs.writeFileSync('src/lib/walkSheets.ts', `// Made by _tools/build-walk-sheets.m
 export const WALK_SHEETS: Record<string, { n: number; w: number; h: number; cycle: number }> = ${JSON.stringify(out, null, 2)};
 
 const strips = new Map<string, HTMLImageElement>();
-/** The walking strip of a people (null if they have none, or until it has loaded). */
-export function walkStrip(who: string): HTMLImageElement | null {
+/** The walking strip of a people (null if they have none, or until it has loaded). small: the half-size copy, for the Livograph's streets. */
+export function walkStrip(who: string, small = false): HTMLImageElement | null {
   if (!WALK_SHEETS[who]) return null;
-  let im = strips.get(who);
-  if (!im) { im = new Image(); im.src = \`\${import.meta.env.BASE_URL}wards/\${who}-walking.webp\`; strips.set(who, im); }
+  const file = \`\${small ? 'small/' : ''}\${who}-walking.webp\`;
+  let im = strips.get(file);
+  if (!im) { im = new Image(); im.src = \`\${import.meta.env.BASE_URL}wards/\${file}\`; strips.set(file, im); }
   return im.complete && im.naturalWidth ? im : null;
 }
 `);

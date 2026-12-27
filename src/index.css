@@ -1531,3 +1531,9 @@ button { font: inherit; }
   .em-app:has(> .em-foot) > .em-foot { flex: 0 0 100%; padding-bottom: 20px; }
   .em-app:has(> .em-foot) > .em-count { position: absolute; }
 }
+
+/* the travel buttons always fit a narrow phone: the voice name gives way, never the END button */
+.em-nav-bottom .em-nav-buttons { gap: 8px; min-width: 0; }
+.em-nav-bottom .em-nav-buttons > .em-btn { flex: 0 0 auto; padding-left: 12px; padding-right: 12px; min-width: 0; }
+.em-nav-bottom .em-nav-buttons > .em-voice { flex: 0 1 auto; min-width: 0; }
+.em-nav-bottom .em-voice-btn { max-width: 100%; overflow: hidden; text-overflow: ellipsis; padding-left: 10px; padding-right: 10px; letter-spacing: 0.08em; }

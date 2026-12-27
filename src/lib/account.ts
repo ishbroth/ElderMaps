@@ -159,8 +159,11 @@ export async function saveSetup(userId: string, p: { characterName: string; char
   if (prof.error) return prof.error.code === '22023' ? 'That name will show on the leaderboard: choose another.' : prof.error.code === '23505' ? 'That name is taken. Choose another.' : 'The character could not be saved. Try again.';
   const home = await db().from('user_home').upsert({ user_id: userId, address: p.placeId ? p.address : null, lat: p.placeId ? p.lat : null, lng: p.placeId ? p.lng : null, place_id: p.placeId ?? null, home_metro: p.placeId ? (p.homeMetro ?? null) : null, hearth_number: p.hearthNumber, skipped: !p.placeId, updated_at: new Date().toISOString() });
   if (home.error) return home.error.code === '23505' ? `Serf number ${String(p.hearthNumber).padStart(4, '0')} already belongs to someone else. Pick a different number.` : 'The home could not be saved. Try again.';
+  const email = (await db().auth.getSession()).data.session?.user.email;
   const { error } = await db().functions.invoke('set-hearth-password', { body: {} });
-  return error ? 'Saved, but the number could not be set as your password. Open the account again to retry.' : null;
+  if (error) return 'Saved, but the number could not be set as your password. Open the account again to retry.';
+  // setting the password ends every session of the account, this one too: sign straight back in with the new number
+  return email ? signInWithHearth(email, String(p.hearthNumber).padStart(4, '0')) : null;
 }
 
 // ---- discoveries ----

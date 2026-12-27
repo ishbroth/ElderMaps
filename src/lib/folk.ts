@@ -162,8 +162,8 @@ function sprite(kind: string, pose: Pose): HTMLImageElement | null {
 
 /** The crowd of each set of neighbourhoods, kept while the app is open: the layer may be taken down and put up again (the map zoomed out, the city left and come back to) and finds everyone where they were. */
 const kept = new Map<string, { nets: Net[]; folk: Walker[] }>();
-/** The farthest zoom at which they are seen: two steps in from where a city opens (they fade in just short of it). */
-export const FOLK_FROM = 16;
+/** The farthest zoom at which they are seen: three steps in from where a city opens (they fade in just short of it). Their strips are the half-size copies (public/wards/small). */
+export const FOLK_FROM = 17;
 /** From this zoom their working and sitting is played too; farther out they only walk and stand, so that no more pictures are held than need be (a phone restarts when it runs short of memory). */
 const DEEDS_FROM = FOLK_FROM + 0.6;
 /** Lets go of their pictures and streets (a phone's memory is short): they are read again on the next close look. */
@@ -350,24 +350,25 @@ export class FolkLayer {
     drawn.sort((a, b) => a.y - b.y);
     for (const { w, x, y, vis } of drawn) {
       g.globalAlpha = fade * vis;   // (behind a building's body a person fades out, and comes back out of the other side)
-      if (w.mode === 'approach' && zoom >= DEEDS_FROM) preloadActs(w.kind, ['sit', 'raise', 'busy']);   // (only for those seen, a moment before they need them)
+      if (w.mode === 'approach' && zoom >= DEEDS_FROM) preloadActs(w.kind, ['sit', 'raise', 'busy'], true);   // (only for those seen, a moment before they need them)
       const still = w.mode === 'there' || w.mode === 'stand';
       const shadow = (rx: number): void => { g.fillStyle = 'rgba(0,0,0,0.28)'; g.beginPath(); g.ellipse(x, y, rx, hpx * 0.06, 0, 0, Math.PI * 2); g.fill(); };
-      const sh = still && w.deed && zoom >= DEEDS_FROM ? shot(w.kind, w.deed, now - w.since, w.hold) : null;
+      const sh = still && w.deed && zoom >= DEEDS_FROM ? shot(w.kind, w.deed, now - w.since, w.hold, true) : null;
       if (sh) {   // working or sitting: the strip, with whatever is held drawn in the hands
         const k = hpx / 200, { act } = sh;
         shadow(hpx * 0.16);
         g.save(); g.translate(x, y); if (w.face < 0) g.scale(-1, 1);
-        g.drawImage(sh.img, sh.frame * act.w, 0, act.w, act.h, -act.ax * k, -act.ay * k, act.w * k, act.h * k);
+        const sw = Math.round(act.w / 2), sheetH = Math.round(act.h / 2);   // (a frame of the half-size strip)
+        g.drawImage(sh.img, sh.frame * sw, 0, sw, sheetH, -act.ax * k, -act.ay * k, act.w * k, act.h * k);
         if (w.prop && sh.hand) { const im = picture(propUrl(w.prop)), at = held(w.prop, sh.hand); if (im) g.drawImage(im, (at.x - act.ax) * k, (at.y - act.ay) * k, at.w * k, at.h * k); }
         g.restore();
         continue;
       }
-      const strip = still ? null : walkStrip(w.kind);
+      const strip = still ? null : walkStrip(w.kind, true);
       if (strip) {   // (a real walk: the frame follows the ground covered, so the feet hold the road instead of gliding over it)
         const s = WALK_SHEETS[w.kind], f = Math.floor((w.dist / (s.cycle * hpx * mpp) + w.phase / 4) * s.n) % s.n, fw = hpx * (s.w / s.h);
         shadow(hpx * 0.14);
-        g.save(); g.translate(x, y); if (w.face < 0) g.scale(-1, 1); g.drawImage(strip, f * s.w, 0, s.w, s.h, -fw / 2, -hpx, fw, hpx); g.restore();
+        g.save(); g.translate(x, y); if (w.face < 0) g.scale(-1, 1); g.drawImage(strip, f * Math.round(s.w / 2), 0, Math.round(s.w / 2), Math.round(s.h / 2), -fw / 2, -hpx, fw, hpx); g.restore();
         continue;
       }
       const im = sprite(w.kind, still && (w.deed === 'work' || w.deed === 'sit') ? w.deed : 'stand'); if (!im) continue;   // (a people whose strips are not made yet show their stills)

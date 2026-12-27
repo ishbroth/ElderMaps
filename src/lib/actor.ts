@@ -25,26 +25,26 @@ export function picture(url: string): HTMLImageElement | null {
   if (!im) { im = new Image(); im.src = url; images.set(url, im); }
   return im.complete && im.naturalWidth ? im : null;
 }
-export const actUrl = (who: string, act: ActName): string => `${BASE}wards/${who}-act-${act}.webp`;
+export const actUrl = (who: string, act: ActName, small = false): string => `${BASE}wards/${small ? 'small/' : ''}${who}-act-${act}.webp`;
 
 export interface Shot { url: string; img: HTMLImageElement; act: Act; frame: number; /** 0 standing .. 1 wholly in it */ p: number; /** where the hands are while working, in strip pixels from the frame's corner */ hand: [number, number] | null }
 
 /** The picture to show `t` seconds after stopping to do something for `hold` seconds; null when there is no strip for it, or it has not come yet (show a still then). */
-export function shot(who: string, deed: Deed, t: number, hold: number): Shot | null {
+export function shot(who: string, deed: Deed, t: number, hold: number, small = false): Shot | null {
   const sheets = ACT_SHEETS[who]; if (!sheets) return null;
   const inT = IN[deed], p = Math.max(0, Math.min(1, Math.min(t / inT, (lasts(deed, hold) - t) / inT)));
   const working = deed === 'work' && t >= inT && t < inT + hold;
   const name: ActName = deed === 'sit' ? 'sit' : deed === 'lie' ? 'lie' : working ? 'busy' : 'raise';
   const act = sheets[name]; if (!act) return null;
   const frame = working ? Math.floor((t - inT) * BUSY_FPS) % act.n : Math.round(p * (act.n - 1));
-  const url = actUrl(who, name), img = picture(url);
-  if (working) { picture(actUrl(who, 'raise')); }
+  const url = actUrl(who, name, small), img = picture(url);
+  if (working) { picture(actUrl(who, 'raise', small)); }
   if (!img) return null;
   return { url, img, act, frame, p, hand: working && act.hands ? [act.hands[frame * 2], act.hands[frame * 2 + 1]] : null };
 }
 
 /** Starts a ward's strips coming (all of them, or those named), so that the first time they sit down it does not jump. */
-export function preloadActs(who: string, names = Object.keys(ACT_SHEETS[who] ?? {}) as ActName[]): void { for (const name of names) if (ACT_SHEETS[who]?.[name]) picture(actUrl(who, name)); }
+export function preloadActs(who: string, names = Object.keys(ACT_SHEETS[who] ?? {}) as ActName[], small = false): void { for (const name of names) if (ACT_SHEETS[who]?.[name]) picture(actUrl(who, name, small)); }
 
 // ---- what is held ----
 export type Prop = 'plate' | 'cloth' | 'spoon' | 'brush' | 'hammer' | 'book' | 'goods' | 'bucket' | 'balloon' | 'can';
