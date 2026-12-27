@@ -46,6 +46,14 @@ async function pieces(mask, min) {
   });
 }
 
+// A PATCH OF LAND IN OPEN WATER IS PART OF THE NEIGHBOURHOOD BESIDE IT: each piece is built in the style of the nearest other square (NEARBY: that city's squares around this one, as JSON), else in this square's own
+const NEARBY = JSON.parse(process.env.NEARBY || '[]').filter((h) => !(Math.abs(h.south - south) < 1e-4 && Math.abs(h.west - west) < 1e-4));
+const styleOf = (p) => {
+  const lat = north - ((p.top + p.side / 2) / H) * (north - south), lng = west + ((p.left + p.side / 2) / W) * (east - west), k = Math.cos((lat * Math.PI) / 180);
+  const gap = (h) => Math.hypot(Math.max(h.south - lat, 0, lat - h.north), Math.max(h.west - lng, 0, lng - h.east) * k);
+  return NEARBY.map((h) => [gap(h), h]).sort((a, b) => a[0] - b[0])[0]?.[1].style ?? style;
+};
+
 // 1. THE TOWN, each big piece of land close up
 const big = (await pieces(alpha, 150)).slice(0, 4);
 for (const [n, p] of big.entries()) {
@@ -57,7 +65,8 @@ for (const [n, p] of big.entries()) {
       mayPaint();
       await sharp(withSea).extract({ left: p.left, top: p.top, width: p.side, height: p.side }).resize(2048, 2048).png().toFile(guide);
       const note = 'This is a close view of a waterfront. The sea in the guide stays open sea, exactly where it is drawn: build nothing on it. Paint the land, its streets, buildings, trees and piers exactly where and as large as the guide draws them.';
-      const r = spawnSync(process.execPath, ['_tools/atlas-ai-whole.mjs', guide, painted, style, '2K'], { cwd: ROOT, env: { ...process.env, BG: '#3a6a7a', NOTE: note, NOHULLS: '1', NEIGHBOURS: '', EXTRA_REF: '', EXTRA_OTHER: '', CREEP: '' }, encoding: 'utf8', timeout: 8 * 60000 });
+      const its = styleOf(p); console.log('town piece', n, 'is built', its);
+      const r = spawnSync(process.execPath, ['_tools/atlas-ai-whole.mjs', guide, painted, its, '2K'], { cwd: ROOT, env: { ...process.env, BG: '#3a6a7a', NOTE: note, NOHULLS: '1', NEIGHBOURS: '', EXTRA_REF: '', EXTRA_OTHER: '', CREEP: '', ...(its === style ? {} : { EXAMPLE: '' }) }, encoding: 'utf8', timeout: 8 * 60000 });
       if (r.status === 75) process.exit(75);
       if (r.status !== 0) continue;
       paid();

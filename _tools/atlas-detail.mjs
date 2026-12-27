@@ -21,7 +21,7 @@ export const ROOFS = {
   hlaalu: 'stacked crates and bales, rooftop cafes with striped umbrellas, potted plants, laundry lines, lounge chairs, rain barrels, merchant-house pennants, small pulley cranes',
   redoran: 'weapon racks, banner poles with house banners, small herb pots, bone-and-chitin chimneys with smoke, laundry lines, stacked firewood, barrels',
   oblivion: 'braziers with flames, spiked iron planters with thorny plants, hanging chains, glowing lava vents, iron grills, house banners, piles of ash, small cauldrons',
-  dwarven: 'steam pipes and valves, brass chimneys with puffs of steam, pressure gauges, copper water tanks, gear-driven weather vanes, coal piles, laundry lines with leather aprons, workshop skylights',
+  dwarven: 'carved stone parapets with geometric key-pattern bands, faceted golden-bronze roof caps, square stone skylights, a few bronze pipes set into the stonework, moss in the joints',
 };
 
 // MARKETS: the little everyday life of the streets, added to the end of the prompt (nothing above it is changed). Tiny market stalls, carts, wells and washing places, in the style's own look, only on open ground.
@@ -40,7 +40,7 @@ export const MARKETS = {
   hlaalu: 'small striped-umbrella market stalls with crates, bales and spices, dock handcarts, a well, wash-tubs with laundry on lines',
   redoran: 'small chitin-roofed stalls with weapons, pots and banners, handcarts, a stone well, wash-tubs with laundry on lines',
   oblivion: 'small spiked-iron stalls with oddities and ash goods, iron carts, a brazier pit, wash-troughs with dark laundry on chains',
-  dwarven: 'small brass-roofed stalls with gears, tools and lamps, steam-powered handcarts, a pump, wash-troughs with leather aprons on lines',
+  dwarven: 'small stone-and-bronze stalls with tools and lamps, handcarts of ore and cut stone, a carved stone fountain, stone benches',
 };
 
 // SHIP SCALE: in every painting. Real moored ships (from the guide) keep their size; every other boat is small.

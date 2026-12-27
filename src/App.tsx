@@ -1491,8 +1491,8 @@ export default function App() {
       void tilesOfHoods(ownedHoods).then((tiles) => {
         if (off || !tiles.length) return;
         skinLayer.current = createTileLayer(map, tiles);
-        // "Plotted by ...": a tiny fixed-size credit at the lower-left corner of each neighbourhood's picture (map markers do not grow as the map is zoomed, so it stays the same size)
-        const credits = tiles.filter((x) => x.plottedBy).map((x) => { const el = document.createElement('div'); el.className = 'em-plotted'; el.textContent = 'Plotted by ' + x.plottedBy; const h = createHtmlMarker({ position: { lat: x.bounds.south, lng: x.bounds.west }, element: el, zIndex: 5 }); h.setMap(map); skinPins.current.push(h); return el; });
+        // "<neighbourhood>, plotted by ...": a tiny fixed-size credit at the lower-left corner of each neighbourhood's picture, from the third zoom in after the pictures appear (map markers do not grow as the map is zoomed, so it stays the same size)
+        const credits = tiles.filter((x) => x.plottedBy).map((x) => { const el = document.createElement('div'); el.className = 'em-plotted'; el.textContent = x.name ? `${x.name}, plotted by ${x.plottedBy}` : 'Plotted by ' + x.plottedBy; const h = createHtmlMarker({ position: { lat: x.bounds.south, lng: x.bounds.west }, element: el, zIndex: 5 }); h.setMap(map); skinPins.current.push(h); return el; });
         const drawn = ownedHoods.filter((h) => h.dir);
         drawnHoods.current = drawn; setDrawnKey(drawn.map((h) => h.dir).join(','));
         // over a Livograph the closest zoom is one level back (18). The plat's own closest (19) opens only when what would be seen at 19 is all plat, and the pictures are mostly off the screen.
@@ -1511,7 +1511,7 @@ export default function App() {
           const z = map.getZoom() ?? 0, c = map.getCenter(), inside = !!c && z >= GAZETTEER_ZOOM && !!hoodAt(drawn, c.lat(), c.lng());
           const was = tilesOn.current; tilesOn.current = inside; setGazShowing((p) => (p === inside ? p : inside)); map.getDiv().classList.toggle('em-world-on', inside);
           if (was !== inside && tripRef.current) window.setTimeout(() => navSettleRef.current?.(), 0);   // (over a neighbourhood of one's own the turned, heading-up map turns back to north; off it, it turns up again)
-          credits.forEach((el) => { el.style.display = z >= GAZETTEER_ZOOM ? '' : 'none'; });
+          credits.forEach((el) => { el.style.display = z >= GAZETTEER_ZOOM + 3 ? '' : 'none'; });
           if (inside && (map.getHeading?.() ?? 0) !== 0) map.setHeading?.(0);
         };
         lockL.push(map.addListener('idle', lock), map.addListener('zoom_changed', lock), map.addListener('center_changed', lock)); lock();

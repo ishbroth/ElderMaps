@@ -15,5 +15,5 @@ export const VARIETY = {
   hlaalu: 'carved stone ARCADES and counting-houses with little domes, merchant TOWERS with cupolas, stilted plank warehouses over the water, striped-awning market halls, and bridges between buildings',
   redoran: 'dark carapace-ribbed TOWERS, bone-framed barracks, stone fortress walls, mudbrick houses with horned gables, and a few great domed halls of shell',
   oblivion: 'obsidian SPIRES with glowing seams, forge towers fed by lava, spiked bone-and-iron fortresses, bubbling cauldron pits, twisted iron arches, and brazier obelisks',
-  dwarven: 'steam-venting brass TOWERS, copper-domed halls, tall gear-and-cog turrets, stone-brick foundries with chimneys, and a few great engine-halls',
+  dwarven: 'tall square stone towers with faceted golden-bronze caps, great rock-cut halls with arched bronze doors, stepped stone terraces with stairs and small bridges, and a few old vaulted gatehouses carved from the bedrock',
 };

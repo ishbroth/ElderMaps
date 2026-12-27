@@ -68,6 +68,7 @@ async function referencesFor(job, h, dir, style) {
     const home = all.find((x) => x.id === 'downtown')?.style;
     // THE GROUND AND ROADS BELONG TO THE CITY: every district is painted on the ground of the city's own people, whatever people build there
     if (home) env.CITY = home;
+    env.NEARBY = JSON.stringify(all.filter((x) => x.id !== h.id && Math.abs(centre(x).lat - me.lat) < 0.05 && Math.abs(centre(x).lng - me.lng) < 0.06).map((x) => ({ south: x.south, west: x.west, north: x.north, east: x.east, style: x.style })));
     if (home && home !== style) { const f = await refPicture(`${job.metro}-downtown`); if (f) env.GROUND = f; }
     if (home && h.id !== 'downtown' && home !== style) {
       const side = (x) => { const c = centre(x), dLat = (c.lat - me.lat) * 111.32, dLng = (c.lng - me.lng) * 111.32 * cs; return { d: Math.hypot(dLat, dLng), at: Math.abs(dLat) > Math.abs(dLng) ? (dLat > 0 ? 'north' : 'south') : (dLng > 0 ? 'east' : 'west') }; };
@@ -155,7 +156,7 @@ function tryCell(dir, h, attempt, notes, refs = {}) {
     if (land < 0.2 && sea.drowned > 0.08) return { ok: false, fails: 99, note: 'sea cut drowned the buildings' };
     // nearly all water: put together in layers (compose-sea.mjs): each piece of land, pier and bridge painted in its own right, the sea left for add-ocean.mjs. Never the plain map drawing: if a piece will not paint, the try fails
     if (land < 0.15) {
-      const c = run(['_tools/compose-sea.mjs', P('guide-shore.png'), P('final.png'), String(S), String(W), String(N), String(E), style], refs.EXAMPLE ? { EXAMPLE: refs.EXAMPLE } : {}); console.log(' ', c.out.split('\n').filter((l) => /^(town|harbour|FAILED|OK)/.test(l)).join('; '));
+      const c = run(['_tools/compose-sea.mjs', P('guide-shore.png'), P('final.png'), String(S), String(W), String(N), String(E), style], { NEARBY: refs.NEARBY ?? '[]', ...(refs.CITY ? { CITY: refs.CITY } : {}), ...(refs.EXAMPLE ? { EXAMPLE: refs.EXAMPLE } : {}) }); console.log(' ', c.out.split('\n').filter((l) => /^(town|harbour|FAILED|OK)/.test(l)).join('; '));
       if (!c.ok || !fs.existsSync(P('final.png'))) return { ok: false, busy: c.status === 75, fails: 99, note: c.status === 75 ? 'painting service busy' : 'painting failed' };
       if (!run(['_tools/fill-flat.mjs', P('guide-shore.png'), P('final.png'), P('final.png'), refs.CITY ?? style]).ok) return { ok: false, fails: 99, note: 'fill failed' };
       const br = run(['_tools/add-bridges.mjs', P('final.png'), P('guide-shore.png'), String(S), String(W), String(N), String(E)]); if (!br.ok) return { ok: false, busy: true, fails: 99, note: 'bridges unknown: map servers busy' };
