@@ -121,6 +121,11 @@ for (const [la, lo] of [[15.05, -23.6], [16.85, -25.0], [16.75, -22.9], [17.05, 
   const r0 = Math.floor((90 - la) / STEP), c0 = Math.floor((lo + 180) / STEP), id = INDEX.get('altmer') as number;
   for (let dr = -2; dr <= 2; dr++) for (let dc = -2; dc <= 2; dc++) if (dr * dr + dc * dc <= 4) grid[(r0 + dr) * W + c0 + dc] = id;
 }
+// the United States' Pacific islands (Altmer), most of them too small for the outlines: Guam and the Marianas, American Samoa, Wake, Midway, Johnston, Palmyra, Howland and Baker, Jarvis
+for (const [la, lo] of [[13.45, 144.78], [14.15, 145.2], [15.18, 145.75], [-14.3, -170.7], [-14.23, -169.5], [19.28, 166.62], [28.21, -177.37], [16.73, -169.53], [5.88, -162.08], [0.8, -176.6], [0.2, -176.5], [-0.37, -160.0]]) {
+  const r0 = Math.floor((90 - la) / STEP), c0 = Math.floor((lo + 180) / STEP), id = INDEX.get('altmer') as number;
+  for (let dr = -2; dr <= 2; dr++) for (let dc = -2; dc <= 2; dc++) if (dr * dr + dc * dc <= 4) grid[(r0 + dr) * W + c0 + dc] = id;
+}
 // Ibiza and Santorini (Oblivion): the islands are painted from the rule's boxes, cell by cell, over the sea round them
 for (let r = 0; r < H; r++) for (let c = 0; c < W; c++) {
   const lat = 90 - (r + 0.5) * STEP, lng = -180 + (c + 0.5) * STEP;

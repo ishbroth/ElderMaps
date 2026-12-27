@@ -43,6 +43,11 @@ const BANGKOK_VIENTIANE: [number, number][] = [[99.6, 12.8], [101.4, 12.6], [101
 /** The Lower Mainland of British Columbia: Vancouver, Burnaby, Richmond, the North Shore, Surrey, Langley, Coquitlam, Maple Ridge (the water of the Strait of Georgia and Vancouver Island lie west of it). */
 const LOWER_MAINLAND: [number, number][] = [[-123.3, 49.0], [-122.45, 49.0], [-122.45, 49.42], [-123.3, 49.42]];
 
+/** The Redoran way east from El Paso: by the Guadalupe Mountains and Hobbs up to Lubbock. */
+const ELPASO_TO_PANHANDLE: [number, number][] = [[-106.65, 31.7], [-106.65, 32.15], [-104.9, 32.5], [-103.4, 33.1], [-102.8, 33.45], [-101.3, 33.45], [-102.4, 32.55], [-103.0, 32.05], [-104.7, 31.35], [-106.3, 31.3]];
+/** From the Texas panhandle over to Santa Fe, north of Albuquerque. */
+const PANHANDLE_TO_SANTA_FE: [number, number][] = [[-103.0, 34.8], [-103.0, 35.9], [-105.9, 36.1], [-106.35, 35.75], [-105.9, 35.3], [-104.5, 35.05]];
+
 /** The style of a place. */
 export function styleFor(p: Pt): StyleId {
   const { iso2: c, adm1: a } = p;
@@ -54,7 +59,8 @@ export function styleFor(p: Pt): StyleId {
   if (near(p, 38.08, 46.29, 250) && c === 'IR') return 'hlaalu';     // Tabriz
   if (near(p, -12.97, -38.5, 230) || near(p, -2.53, -44.3, 230) || near(p, -1.46, -48.5, 230)) return 'orcish'; // Salvador, Sao Luis and Belem, Brazil
   if (near(p, 35.69, -105.94, 75)) return 'redoran';                // Santa Fe
-  if (near(p, 31.76, -106.49, 130)) return 'hlaalu';                 // El Paso
+  if (c === 'US' && (inPoly(p, ELPASO_TO_PANHANDLE) || inPoly(p, PANHANDLE_TO_SANTA_FE))) return 'redoran';   // El Paso, by the Guadalupes and Hobbs to Lubbock and Amarillo, and over to Santa Fe (Juarez and Albuquerque stay Redguard)
+  if (c === 'US' && a === 'tennessee' && p.lng >= -85.75 && p.lng <= -84.9 && p.lat <= 35.4) return 'orcish';   // Chattanooga, in with the Orsimer holds below it
   if (near(p, 43.12, 131.9, 380) || near(p, 53.04, 158.65, 420)) return 'velothi'; // Vladivostok and Petropavlovsk
   if (near(p, 49.9, -97.14, 230) || near(p, 48.38, -89.25, 230)) return 'nordic';  // Winnipeg and Thunder Bay
   if (near(p, 61.2, -149.9, 70) && c === 'US') return 'oblivion';      // Anchorage
@@ -126,8 +132,8 @@ export function styleFor(p: Pt): StyleId {
     if (any(a, ['yucatan', 'quintana roo', 'campeche', 'tabasco', 'veracruz', 'tamaulipas', 'chiapas'])) return 'argonian';
     return 'redguard';
   }
-  if (any(c, ['BZ', 'HN', 'NI', 'PA', 'GT', 'SV', 'CR', 'CU', 'BS', 'DO', 'KY', 'TC'])) return 'argonian';
-  if (c === 'PR') return 'khajiit';
+  if (any(c, ['BZ', 'HN', 'NI', 'PA', 'GT', 'SV', 'CR', 'CU', 'BS', 'KY', 'TC'])) return 'argonian';
+  if (c === 'PR' || c === 'DO') return 'khajiit';                        // Puerto Rico and the Dominican Republic
   if (any(c, ['JM', 'HT'])) return 'orcish';
   if (box(p, -66, 10, -58, 19.5) || any(c, ['VI', 'VG', 'AG', 'KN', 'AI', 'MF', 'SX', 'BL', 'MS', 'GP', 'MQ', 'DM', 'LC', 'VC', 'BB', 'GD', 'TT'])) {
     if (any(c, ['VI', 'VG', 'AG', 'KN', 'AI', 'MF', 'SX', 'BL', 'MS']) || (p.lat >= 16.7 && p.lng > -67)) return 'orcish';  // the Virgin Islands through Antigua
@@ -239,7 +245,8 @@ export function styleFor(p: Pt): StyleId {
   }
   if (c === 'NZ') return p.lng < 174.5 && p.lat < -40.3 ? 'breton' : p.lat < -43 ? 'breton' : 'imperial';
   if (c === 'AQ' || p.lat < -60) return 'nordic';
-  if (any(c, ['PG', 'FJ', 'SB', 'VU', 'NC', 'WS', 'TO', 'KI', 'FM', 'MH', 'PW', 'NR', 'TV', 'GU', 'MP', 'PF', 'CK', 'NU', 'TL'])) return 'oblivion';
+  if (any(c, ['GU', 'MP', 'AS', 'UM'])) return 'altmer';                // the United States' own islands in the Pacific
+  if (any(c, ['PG', 'FJ', 'SB', 'VU', 'NC', 'WS', 'TO', 'KI', 'FM', 'MH', 'PW', 'NR', 'TV', 'PF', 'CK', 'NU', 'TL'])) return 'oblivion';
 
   // ===== anything left: the older layout
   return p.legacy;
