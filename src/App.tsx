@@ -1495,6 +1495,26 @@ export default function App() {
         const credits = tiles.filter((x) => x.plottedBy).map((x) => { const el = document.createElement('div'); el.className = 'em-plotted'; el.textContent = x.name ? `${x.name}, plotted by ${x.plottedBy}` : 'Plotted by ' + x.plottedBy; const h = createHtmlMarker({ position: { lat: x.bounds.south, lng: x.bounds.west }, element: el, zIndex: 5 }); h.setMap(map); skinPins.current.push(h); return el; });
         const drawn = ownedHoods.filter((h) => h.dir);
         drawnHoods.current = drawn; setDrawnKey(drawn.map((h) => h.dir).join(','));
+        // Over a Livograph the closest RESTING zoom is one level back (18): the painting blurs beyond it. A pinch may still go on in for a look; when the fingers lift it springs back.
+        // The plat's own closest (19) holds only when what would be seen at 19 is all plat, and the pictures are mostly off the screen.
+        const cap = () => {
+          const z = map.getZoom() ?? 0, b = map.getBounds()?.toJSON(), c = map.getCenter();
+          if (!b || !c) return 19;
+          const latSpan = b.north - b.south, lngSpan = b.east - b.west, k = Math.min(1, 2 ** (z - 19));   // (k: how much of this view would still be seen at 19)
+          const overlap = (s: number, n: number, w: number, e: number) => drawn.reduce((sum, h) => sum + Math.max(0, Math.min(n, h.north) - Math.max(s, h.south)) * Math.max(0, Math.min(e, h.east) - Math.max(w, h.west)), 0);
+          const near = overlap(c.lat() - (latSpan * k) / 2, c.lat() + (latSpan * k) / 2, c.lng() - (lngSpan * k) / 2, c.lng() + (lngSpan * k) / 2) > 0;
+          return near || overlap(b.south, b.north, b.west, b.east) > latSpan * lngSpan * 0.25 ? 18 : 19;
+        };
+        let fingers = 0, back = 0;
+        const settle = (wait: number) => {
+          window.clearTimeout(back);
+          if (fingers > 0 || (map.getZoom() ?? 0) <= 18.02) return;
+          back = window.setTimeout(() => { const to = cap(); if (fingers === 0 && (map.getZoom() ?? 0) > to + 0.02) map.setZoom(to); }, wait);
+        };
+        const box = map.getDiv(), touch = (e: TouchEvent) => { fingers = e.touches.length; if (fingers > 0) window.clearTimeout(back); else settle(600); };
+        for (const t of ['touchstart', 'touchend', 'touchcancel'] as const) box.addEventListener(t, touch, { capture: true, passive: true });
+        lockL.push({ remove: () => { window.clearTimeout(back); for (const t of ['touchstart', 'touchend', 'touchcancel'] as const) box.removeEventListener(t, touch, { capture: true }); } } as google.maps.MapsEventListener);
+        lockL.push(map.addListener('zoom_changed', () => settle(900)), map.addListener('idle', () => settle(900)));
         const lock = () => {
           const z = map.getZoom() ?? 0, c = map.getCenter(), inside = !!c && z >= GAZETTEER_ZOOM && !!hoodAt(drawn, c.lat(), c.lng());
           const was = tilesOn.current; tilesOn.current = inside; setGazShowing((p) => (p === inside ? p : inside)); map.getDiv().classList.toggle('em-world-on', inside);
@@ -1502,7 +1522,7 @@ export default function App() {
           credits.forEach((el) => { el.style.display = z >= GAZETTEER_ZOOM + 3 ? '' : 'none'; });
           if (inside && (map.getHeading?.() ?? 0) !== 0) map.setHeading?.(0);
         };
-        lockL.push(map.addListener('idle', lock), map.addListener('zoom_changed', lock), map.addListener('center_changed', lock)); lock();
+        lockL.push(map.addListener('idle', lock), map.addListener('zoom_changed', lock), map.addListener('center_changed', lock)); lock(); settle(900);
       });
     }
     });
