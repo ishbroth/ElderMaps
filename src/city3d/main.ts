@@ -30,7 +30,7 @@ async function main(): Promise<void> {
 
   // ---- the art
   const hl = 'city3d/hlaalu/';
-  const [cobble, flat, tile, waterMask, grass] = await Promise.all([load(hl + 'cobble.webp'), load(hl + 'flat.webp'), load(hl + 'tile.webp'), load(`city3d/${DIR}-water.png`, false), load('ground/hlaalu/grass.webp')]);
+  const [stucco, roofing, flagstones, footing, waterMask, grass] = await Promise.all([load(hl + 'skin0.webp'), load(hl + 'skin1.webp'), load(hl + 'skin2.webp'), load(hl + 'skin3.webp'), load(`city3d/${DIR}-water.png`, false), load('ground/hlaalu/grass.webp')]);
   const atlas = await (async (): Promise<THREE.Texture> => {
     const c = document.createElement('canvas'); c.width = 2048; c.height = 1024; const g = c.getContext('2d') as CanvasRenderingContext2D;
     await Promise.all(['ground', 'upper'].flatMap((row, j) => [0, 1, 2, 3].map(async (i) => { const im = (await load(`${hl}${row}${i}.webp`, false)).image as HTMLImageElement; g.drawImage(im, i * 512, j * 512, 512, 512); })));
@@ -40,13 +40,7 @@ async function main(): Promise<void> {
 
   /** Breaks up the repeat of a ground texture: a second, much wider reading of it, turned, lightens and darkens the first. */
   const broken = <T extends THREE.Material>(m: T): T => { m.onBeforeCompile = (s) => { s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', '#include <map_fragment>\n float wide=texture2D(map,vMapUv.yx*.137+.31).g, wider=texture2D(map,vMapUv*.029).g; diffuseColor.rgb*=clamp(1.+(wide-texture2D(map,vec2(.5),9.).g)*.9+(wider-texture2D(map,vec2(.5),9.).g)*.8,.7,1.25);'); }; return m; };
-  /** The same stone with most of the orange taken out, for what is trodden on: the warm buildings stand off it. */
-  const ashen = (t: THREE.Texture, keep = 0.25): THREE.Texture => {
-    const im = t.image as HTMLImageElement, c = document.createElement('canvas'); c.width = im.width; c.height = im.height; const g = c.getContext('2d') as CanvasRenderingContext2D;
-    g.filter = `saturate(${keep}) brightness(1.12)`; g.drawImage(im, 0, 0);
-    const o = new THREE.CanvasTexture(c); o.wrapS = o.wrapT = THREE.RepeatWrapping; o.colorSpace = THREE.SRGBColorSpace; o.anisotropy = 8; return o;
-  };
-  const paving = ashen(flat), setts = ashen(cobble);
+  for (const t of [roofing, flagstones]) t.wrapS = t.wrapT = THREE.RepeatWrapping;
   // ---- the ground: paving, the parks' grass, the cobbled streets, the water
   const ground = (p: P[], z: number, every: number, batch = new Batch(), k = new THREE.Color(1, 1, 1)): Batch => {
     for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(p.map(([x, y]) => new THREE.Vector2(x, y)), [])) {
@@ -56,7 +50,7 @@ async function main(): Promise<void> {
     return batch;
   };
   const flatMesh = (b: Batch, m: THREE.Material): void => { if (b.pos.length) scene.add(b.mesh(m, false)); };
-  flatMesh(ground([[0, 0], [W, 0], [W, H], [0, H]], 0, 22), broken(mat(paving, 0xc9c6b4)));
+  flatMesh(ground([[0, 0], [W, 0], [W, H], [0, H]], 0, 22), broken(mat(roofing, 0xb4bcae, { emissive: 0xdde4d4, emissiveMap: roofing, emissiveIntensity: 0.14 })));
   const lawns = new Batch(); for (const p of city.parks) if (p.length > 2) ground(p, 0.03, 16, lawns); flatMesh(lawns, mat(grass, 0xd8e0b0));
   const ROAD: Record<string, number> = { motorway: 18, trunk: 17, primary: 14, secondary: 12, tertiary: 11, residential: 9, unclassified: 9, living_street: 8, pedestrian: 7, service: 5, footway: 2.6, path: 2.6, cycleway: 2.6, steps: 2.6, track: 3 };
   const ribbon = (b: Batch, p: P[], w: number, z: number, every: number, k: THREE.Color): void => {
@@ -70,8 +64,8 @@ async function main(): Promise<void> {
   };
   const kerb = new Batch(), lanes = new Batch(), street = new Batch(), white = new THREE.Color(1, 1, 1);
   for (const r of city.roads) { const w = ROAD[r.k]; if (!w) continue; if (w >= 5) { ribbon(kerb, r.p, w + 1.3, 0.05, 8, white); ribbon(street, r.p, w, 0.09 + w / 2000, 9, white); } else ribbon(lanes, r.p, w, 0.07, 6, white); }
-  flatMesh(kerb, mat(setts, 0x66645c)); flatMesh(lanes, broken(mat(setts, 0xeee8d8))); flatMesh(street, broken(mat(setts, 0xb4bab8)));
-  const tracks = new Batch(); for (const p of city.rail) ribbon(tracks, p, 0.8, 0.14, 4, white); flatMesh(tracks, mat(null, 0x8a7a66));
+  flatMesh(kerb, mat(footing, 0xb4aa98)); flatMesh(lanes, broken(mat(flagstones, 0xfff0d8, { emissive: 0xfff0d0, emissiveMap: flagstones, emissiveIntensity: 0.35 }))); flatMesh(street, broken(mat(flagstones, 0xf4ece0, { emissive: 0xe8e4dc, emissiveMap: flagstones, emissiveIntensity: 0.22 })));
+  const tracks = new Batch(); for (const p of city.rail) ribbon(tracks, p, 0.8, 0.14, 4, white); flatMesh(tracks, mat(null, 0x52463a));
   // water, with slow moving swell and glints, only where the sea is
   const sea = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.ShaderMaterial({
     transparent: true, uniforms: { mask: { value: waterMask }, time },
@@ -86,7 +80,7 @@ async function main(): Promise<void> {
         gl_FragColor=vec4(mix(c,vec3(.85,.92,.9),shore*.45),1.); }`,
   }));
   sea.position.set(W / 2, H / 2, 0.2); scene.add(sea);
-  const planks = new Batch(); for (const p of city.piers) if (p.area) ground(p.p, 0.5, 5, planks); else ribbon(planks, p.p, 5, 0.5, 5, white); flatMesh(planks, mat(cobble, 0xc4ad8c));
+  const planks = new Batch(); for (const p of city.piers) if (p.area) ground(p.p, 0.5, 5, planks); else ribbon(planks, p.p, 5, 0.5, 5, white); flatMesh(planks, mat(flagstones, 0xc4ad8c));
 
   // ---- the buildings
   const BLOCK = 260, kits = new Map<string, ReturnType<typeof newKit>>();
@@ -95,7 +89,8 @@ async function main(): Promise<void> {
   const canvas = document.createElement('canvas'); canvas.width = canvas.height = 64; const cg = canvas.getContext('2d') as CanvasRenderingContext2D;
   for (let i = 0; i < 4; i++) { cg.fillStyle = i % 2 ? '#e8d9b4' : '#b0533c'; cg.fillRect(i * 16, 0, 16, 64); }
   const stripes = new THREE.CanvasTexture(canvas); stripes.wrapS = stripes.wrapT = THREE.RepeatWrapping; stripes.colorSpace = THREE.SRGBColorSpace;
-  const skin = { wall: mat(atlas, 0xffffff, { emissive: 0xffffff, emissiveMap: atlas, emissiveIntensity: 0.16 }), plaster: mat(flat, 0xf2c480), flat: broken(mat(flat, 0xfff6e2)), tile: mat(tile, 0xffffff, { emissive: 0xffffff, emissiveMap: tile, emissiveIntensity: 0.22 }), wood: mat(null, 0x74513a), stone: mat(flat, 0x8a7a68), bronze: mat(tile, 0xe0c070, { emissive: 0x2a2408 }), cloth: mat(stripes, 0xffffff) };
+  const smooth = ((): THREE.Texture => { const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d') as CanvasRenderingContext2D; g.filter = 'blur(5px)'; g.drawImage(stucco.image as HTMLImageElement, -12, -12, 152, 152); const t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.MirroredRepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; return t; })();
+  const skin = { trim: mat(smooth, 0xfff6e4, { emissive: 0xfff0d8, emissiveMap: smooth, emissiveIntensity: 0.16 }), wall: mat(atlas, 0xffffff, { emissive: 0xffffff, emissiveMap: atlas, emissiveIntensity: 0.14 }), stucco: mat(stucco, 0xfff2dc, { emissive: 0xfff2dc, emissiveMap: stucco, emissiveIntensity: 0.1 }), roof: broken(mat(roofing, 0xfff4e0, { emissive: 0xffffff, emissiveMap: roofing, emissiveIntensity: 0.42 })), footing: mat(footing), wood: mat(null, 0x74513a), cloth: mat(stripes) };
   for (const kit of kits.values()) for (const [name, m] of Object.entries(skin)) { const batch = kit[name as keyof typeof kit]; if (batch.n) scene.add(batch.mesh(m)); }
 
   // ---- trees that sway

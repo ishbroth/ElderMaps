@@ -1,4 +1,5 @@
-// The standing things of the game-style city: every real footprint becomes a building made of the style's wall pieces, at one uniform scale
+// The standing things of the game-style city, after House Hlaalu's Balmora (Morrowind): smooth ash stucco, raised curved parapet fronts, flared
+// buttresses beside arched doors, rooftop pavilions, outside stairs and square wind towers; no timber framing, no tiles. One uniform scale
 // (a storey is STOREY metres and a wall bay BAY metres everywhere, so no street has bigger doors than the next).
 import * as THREE from 'three';
 
@@ -33,39 +34,49 @@ export class Batch {
   static bytes = 0;
 }
 
-export interface Kit { cloth: Batch; wall: Batch; flat: Batch; tile: Batch; wood: Batch; stone: Batch; plaster: Batch; bronze: Batch }
-export const newKit = (): Kit => ({ cloth: new Batch(), wall: new Batch(), flat: new Batch(), tile: new Batch(), wood: new Batch(), stone: new Batch(), plaster: new Batch(), bronze: new Batch() });
+export interface Kit { trim: Batch; wall: Batch; stucco: Batch; roof: Batch; footing: Batch; wood: Batch; cloth: Batch }
+export const newKit = (): Kit => ({ trim: new Batch(), wall: new Batch(), stucco: new Batch(), roof: new Batch(), footing: new Batch(), wood: new Batch(), cloth: new Batch() });
 
-// the wall atlas is 4 wide, 2 high: ground bays on top (door, windows, plain, shop), upper bays below (window, three small, plain, balcony)
+// the wall atlas is 4 wide, 2 high: ground bays on top (door, small window, plain, shop door), upper bays below (window, square panels, plain, niche)
 const cell = (upper: boolean, i: number): number[] => { const u = i / 4, v = upper ? 0 : 0.5; return [u + 0.002, v + 0.002, u + 0.248, v + 0.498]; };
-const tone = (s: number, lo = 0.9, hi = 1.08): THREE.Color => { const k = lo + hash(s) * (hi - lo); return new THREE.Color(k, k * (0.97 + hash(s + 1) * 0.05), k * (0.93 + hash(s + 2) * 0.1)); };
-const WHITE = new THREE.Color(1, 1, 1);
+/** The shades of Balmora's ash: olive grey, sand, tan, a warmer ochre. */
+const SHADES = [[1.02, 1, 0.94], [1.12, 1.04, 0.9], [0.94, 0.94, 0.9], [1.16, 1.02, 0.84], [1.06, 0.99, 0.9]];
+const tone = (n: number): THREE.Color => { const [r, g, b] = SHADES[Math.floor(hash(n) * SHADES.length)], k = 0.95 + hash(n + 1) * 0.1; return new THREE.Color(r * k, g * k, b * k); };
+const pale = (c: THREE.Color): THREE.Color => c.clone().multiplyScalar(1.22);
+const WHITE = new THREE.Color(1, 1, 1), DARK = new THREE.Color(0.22, 0.2, 0.18), CLAY = new THREE.Color(0.95, 0.6, 0.42), LEAF = new THREE.Color(0.5, 1.6, 0.45);
 
-/** The walls of one tier: whole bays, never stretched by more than a little. */
-function walls(k: Kit, p: P[], z0: number, storeys: number, seed: number, shop: boolean, tint: THREE.Color): void {
-  let doorEdge = -1, best = 0;
-  p.forEach(([x, y], i) => { const [u, v] = p[(i + 1) % p.length], len = Math.hypot(u - x, v - y), south = -(u - x) / (len || 1); if (south > 0.3 && len * south > best) { best = len * south; doorEdge = i; } });
-  p.forEach(([x, y], i) => {
-    const [u, v] = p[(i + 1) % p.length], len = Math.hypot(u - x, v - y); if (len < 0.6) return;
-    const n = Math.max(1, Math.round(len / BAY));
+interface Edge { a: P; e: P; len: number; d: P; n: P; south: number }
+const edges = (p: P[]): Edge[] => p.map((a, i) => { const e = p[(i + 1) % p.length], dx = e[0] - a[0], dy = e[1] - a[1], len = Math.hypot(dx, dy) || 1; return { a, e, len, d: [dx / len, dy / len] as P, n: [dy / len, -dx / len] as P, south: dx / len }; });   // (how squarely it faces us: the outward side of an anticlockwise wall is (dy, -dx))
+const on = (g: Edge, s: number, out = 0): P => [g.a[0] + g.d[0] * s + g.n[0] * out, g.a[1] + g.d[1] * s + g.n[1] * out];
+/** The front of a house: the longest wall that looks toward us. */
+const front = (p: P[]): Edge | null => edges(p).reduce<Edge | null>((b, g) => (g.south > 0.3 && g.len > 4 && (!b || g.len * g.south > b.len * b.south) ? g : b), null);
+
+/** The walls of one tier: whole bays, never stretched by more than a little. `only` makes every bay the same panel. */
+function walls(k: Kit, p: P[], z0: number, storeys: number, seed: number, shop: boolean, tint: THREE.Color, only = -1): void {
+  const f0 = front(p);
+  edges(p).forEach(({ a, e, len, south }, i) => {
+    if (len < 0.6) return;
+    const n = Math.max(1, Math.round(len / BAY)), isFront = !!f0 && f0.a === a;
     for (let j = 0; j < n; j++) {
-      const ax = x + ((u - x) * j) / n, ay = y + ((v - y) * j) / n, bx = x + ((u - x) * (j + 1)) / n, by = y + ((v - y) * (j + 1)) / n;
+      const ax = a[0] + ((e[0] - a[0]) * j) / n, ay = a[1] + ((e[1] - a[1]) * j) / n, bx = a[0] + ((e[0] - a[0]) * (j + 1)) / n, by = a[1] + ((e[1] - a[1]) * (j + 1)) / n;
       for (let f = 0; f < storeys; f++) {
-        const ground = f === 0 && z0 === 0, col = hash(seed + i * 31 + j * 7), r = ground || storeys < 4 ? hash(seed + i * 31 + j * 7 + f * 3) : hash(seed + i + f * 13 + j * 0.01) < 0.05 ? 0.95 : col;
-        const c = ground ? (i === doorEdge && j === Math.floor(n / 2) ? 0 : shop && r < 0.45 ? 3 : r < 0.12 ? 0 : r < 0.62 ? 1 : 2) : r < 0.3 ? 0 : r < 0.58 ? 1 : r < 0.92 ? 2 : 3;
-        const a = z0 + f * STOREY, b = a + STOREY, t = cell(!ground, c), w = len / n < 2.2 ? [t[0] + 0.06, t[1], t[2] - 0.06, t[3]] : t;
-        k.wall.quad([ax, ay, a], [bx, by, a], [bx, by, b], [ax, ay, b], w, tint);
+        const ground = f === 0 && z0 === 0, column = hash(seed + i * 31 + j * 7), r = storeys >= 4 ? column : hash(seed + i * 31 + j * 7 + f * 3);
+        let c: number;
+        if (ground) c = isFront && doorBays(len).includes(j) ? 0 : (shop && south > 0 && r < 0.3) ? 3 : r < 0.45 ? 1 : 2;
+        else c = only >= 0 ? only : r < 0.34 ? 0 : r < 0.42 ? 3 : f === storeys - 1 && r > 0.8 ? 1 : 2;
+        const z = z0 + f * STOREY, t = cell(!ground, c), w = len / n < 2.4 ? [t[0] + 0.05, t[1], t[2] - 0.05, t[3]] : t;
+        k.wall.quad([ax, ay, z], [bx, by, z], [bx, by, z + STOREY], [ax, ay, z + STOREY], w, tint);
       }
     }
   });
 }
 
-/** A box laid along a line: a moulding, a parapet, a beam. */
+/** A box laid along a line: a moulding, a step, a parapet. */
 function bar(b: Batch, a: P, c: P, out: number, z0: number, z1: number, k: THREE.Color, inset = 0): void {
   const dx = c[0] - a[0], dy = c[1] - a[1], len = Math.hypot(dx, dy); if (len < 0.3) return;
   const nx = dy / len, ny = -dx / len;                       // (outward, for an anticlockwise ring)
   const o = (q: P, d: number, z: number): number[] => [q[0] + nx * d, q[1] + ny * d, z];
-  const i0 = -inset, t = [0, 0, len / 4, (z1 - z0) / 4];
+  const i0 = -inset, t = [0, 0, len / 8, (z1 - z0) / 8];
   b.quad(o(a, out, z0), o(c, out, z0), o(c, out, z1), o(a, out, z1), t, k);
   b.quad(o(a, out, z1), o(c, out, z1), o(c, i0, z1), o(a, i0, z1), t, k);
   b.quad(o(c, i0, z0), o(a, i0, z0), o(a, i0, z1), o(c, i0, z1), t, k);
@@ -73,42 +84,80 @@ function bar(b: Batch, a: P, c: P, out: number, z0: number, z1: number, k: THREE
   b.quad(o(a, i0, z0), o(a, out, z0), o(a, out, z1), o(a, i0, z1), t, k);
 }
 
-/** The swooping raised front of a Hlaalu parapet: low at the ends, lifting into a rounded crown, with a dark timber coping. */
-function swoop(k: Kit, a: P, c: P, z: number, rise: number, tint: THREE.Color): void {
-  const dx = c[0] - a[0], dy = c[1] - a[1], len = Math.hypot(dx, dy), nx = dy / len, ny = -dx / len, N = 14;
-  const h = (t: number): number => { const m = Math.max(0, 1 - Math.abs(t - 0.5) / 0.36); return 0.35 + rise * m * m * (3 - 2 * m); };
-  const q = (t: number, d: number, zz: number): number[] => [a[0] + dx * t + nx * d, a[1] + dy * t + ny * d, zz];
+/** The Hlaalu front: level shoulders that sweep up in an S to a broad, gently rounded crown. */
+function crown(k: Kit, g: Edge, z: number, rise: number, tint: THREE.Color): void {
+  const N = 16, lip = pale(tint);
+  const h = (t: number): number => { const m = Math.max(0, Math.min(1, (Math.min(t, 1 - t) - 0.1) / 0.2)); return 0.8 + rise * (m * m * (3 - 2 * m)) * (0.82 + 0.18 * Math.sin(Math.PI * t)); };
+  const q = (t: number, out: number, zz: number): number[] => { const [x, y] = on(g, t * g.len, out); return [x, y, zz]; };
   for (let i = 0; i < N; i++) {
-    const s = i / N, e = (i + 1) / N, hs = h(s), he = h(e), tx = [s * len / 4, 0, e * len / 4, 1];
-    k.plaster.quad(q(s, 0.12, z), q(e, 0.12, z), q(e, 0.12, z + he), q(s, 0.12, z + hs), tx, tint);
-    k.plaster.quad(q(e, -0.35, z), q(s, -0.35, z), q(s, -0.35, z + hs), q(e, -0.35, z + he), tx, tint);
-    k.wood.quad(q(s, 0.34, z + hs), q(e, 0.34, z + he), q(e, -0.5, z + he), q(s, -0.5, z + hs), tx, WHITE);
-    k.wood.quad(q(s, 0.34, z + hs - 0.28), q(e, 0.34, z + he - 0.28), q(e, 0.34, z + he), q(s, 0.34, z + hs), tx, WHITE);
+    const s = i / N, e = (i + 1) / N, a = h(s), b = h(e), tx = [(s * g.len) / 8, 0, (e * g.len) / 8, 0.4];
+    k.stucco.quad(q(s, 0.14, z), q(e, 0.14, z), q(e, 0.14, z + b), q(s, 0.14, z + a), tx, tint);
+    k.stucco.quad(q(e, -0.5, z), q(s, -0.5, z), q(s, -0.5, z + a), q(e, -0.5, z + b), tx, tint);
+    k.trim.quad(q(s, 0.36, z + a), q(e, 0.36, z + b), q(e, -0.7, z + b), q(s, -0.7, z + a), tx, lip);
+    k.trim.quad(q(s, 0.36, z + a - 0.34), q(e, 0.36, z + b - 0.34), q(e, 0.36, z + b), q(s, 0.36, z + a), tx, lip);
   }
 }
 
-/** A flared buttress beside a door or at a corner: the curved "rib" of the rooms, on the outside. */
-function fin(k: Kit, at: P, dir: P, n: P, tall: number, tint: THREE.Color): void {
-  const prof: [number, number][] = [[1.5, 0], [0.95, tall * 0.18], [0.55, tall * 0.5], [0.36, tall * 0.82], [0.55, tall + 0.35]], w = 0.28;
-  const q = (s: number, d: number, z: number): number[] => [at[0] + dir[0] * s + n[0] * d, at[1] + dir[1] * s + n[1] * d, z];
-  for (let i = 0; i + 1 < prof.length; i++) {
-    const [d0, z0] = prof[i], [d1, z1] = prof[i + 1], t = [0, z0 / 4, 0.3, z1 / 4];
-    k.wood.quad(q(-w, d0, z0), q(w, d0, z0), q(w, d1, z1), q(-w, d1, z1), t, WHITE);
-    k.plaster.quad(q(w, d0, z0), q(w, 0, z0), q(w, 0, z1), q(w, d1, z1), t, tint);
-    k.plaster.quad(q(-w, 0, z0), q(-w, d0, z0), q(-w, d1, z1), q(-w, 0, z1), t, tint);
+/** The heavy stone moulding under the roof line, the parapet, and the flat roof. Long walls toward us (or all long walls) get the raised curve. */
+function cap(k: Kit, p: P[], z: number, tint: THREE.Color, rise: number, all = false, top: Batch = k.roof, light = 1.3): void {
+  const f0 = front(p);
+  for (const g of edges(p)) {
+    bar(k.trim, g.a, g.e, 0.45, z - 0.35, z + 0.12, pale(tint));
+    if (rise > 0 && g.len > 6 && (all || (f0 && g.a === f0.a))) crown(k, g, z + 0.12, Math.min(rise, g.len * 0.2), tint);
+    else { bar(k.stucco, g.a, g.e, 0.1, z + 0.12, z + 0.85, tint, 0.45); bar(k.trim, g.a, g.e, 0.24, z + 0.85, z + 1.08, pale(tint), 0.6); }
   }
+  roof(top, p, z + 0.1, 21, tint.clone().multiplyScalar(light));
 }
 
-function pier(k: Kit, at: P, d: P, n: P, z0: number, tall: number, tint: THREE.Color): void {
-  const prof: [number, number][] = [[1.3, 0], [0.7, Math.min(5, tall * 0.2)], [0.45, tall * 0.6], [0.45, tall - 1.5], [0.85, tall + 0.6]], w = 0.45;
+/** A buttress sweeping out of the wall to the ground, as beside every Balmora door. */
+function buttress(k: Kit, at: P, d: P, n: P, z0: number, tall: number, tint: THREE.Color, deep = 1, w = 0.42): void {
+  const prof: [number, number][] = [[2.1 * deep, 0], [1.25 * deep, tall * 0.14], [0.65 * deep, tall * 0.45], [0.42 * deep, tall * 0.8], [0.7 * deep, tall + 0.3]];
   const q = (s: number, o: number, z: number): number[] => [at[0] + d[0] * s + n[0] * o, at[1] + d[1] * s + n[1] * o, z0 + z];
-  const pale = tint.clone().multiplyScalar(1.18);
+  const lip = pale(tint), side = tint.clone().multiplyScalar(0.92);
   for (let i = 0; i + 1 < prof.length; i++) {
-    const [o0, h0] = prof[i], [o1, h1] = prof[i + 1], t = [0, h0 / 6, 0.2, h1 / 6];
-    k.plaster.quad(q(-w, o0, h0), q(w, o0, h0), q(w, o1, h1), q(-w, o1, h1), t, pale);
-    k.wood.quad(q(w, o0, h0), q(w, 0, h0), q(w, 0, h1), q(w, o1, h1), t, WHITE);
-    k.wood.quad(q(-w, 0, h0), q(-w, o0, h0), q(-w, o1, h1), q(-w, 0, h1), t, WHITE);
+    const [o0, h0] = prof[i], [o1, h1] = prof[i + 1], t = [0, h0 / 8, 0.15, h1 / 8];
+    k.stucco.quad(q(-w, o0, h0), q(w, o0, h0), q(w, o1, h1), q(-w, o1, h1), t, lip);
+    k.stucco.quad(q(w, o0, h0), q(w, 0, h0), q(w, 0, h1), q(w, o1, h1), t, side);
+    k.stucco.quad(q(-w, 0, h0), q(-w, o0, h0), q(-w, o1, h1), q(-w, 0, h1), t, side);
   }
+  const [o, h] = prof[prof.length - 1];
+  k.stucco.quad(q(-w, o, h), q(w, o, h), q(w, -0.1, h), q(-w, -0.1, h), [0, 0, 0.1, 0.1], lip);
+}
+
+/** Which bays of a front have a door: one in the middle, or one every fourth bay along a long one. */
+const doorBays = (len: number): number[] => { const n = Math.max(1, Math.round(len / BAY)); if (n < 6) return [Math.floor(n / 2)]; const many = Math.floor(n / 4); return Array.from({ length: many }, (_, i) => Math.floor(((i + 0.5) * n) / many)); };
+
+/** Buttresses either side of each door and the steps up to it. */
+function doorway(k: Kit, g: Edge, tall: number, tint: THREE.Color): void {
+  const n = Math.max(1, Math.round(g.len / BAY)), w = g.len / n;
+  for (const bay of doorBays(g.len)) {
+    const mid = (bay + 0.5) * w, side = Math.min(2.3, w * 0.58);
+    for (const s of [-1, 1]) buttress(k, on(g, mid + s * side), g.d, g.n, 0, tall, tint, 1.25, 0.5);
+    [[2, 0.2], [1.4, 0.4], [0.8, 0.6]].forEach(([out, h]) => bar(k.trim, on(g, mid - side + 0.5), on(g, mid + side - 0.5), out, 0, h, tint));
+  }
+}
+
+/** A stone stair climbing the outside of a wall to the roof, with its solid cheek. */
+function stair(k: Kit, g: Edge, z: number, tint: THREE.Color): boolean {
+  const run = z * 1.15; if (g.len < run + 1) return false;
+  const N = Math.ceil(z / 0.45), from = g.len - run - 0.5;
+  for (let i = 0; i < N; i++) bar(k.stucco, on(g, from + (run * i) / N), on(g, from + (run * (i + 1)) / N), 1.9, 0, (z * (i + 1)) / N, i % 2 ? tint : pale(tint));
+  return true;
+}
+
+/** A tall square wind tower: tapering shaft, dark slots high up, heavy cornice and cap. */
+function windtower(k: Kit, c: P, u: P, half: number, z0: number, high: number, tint: THREE.Color): void {
+  const v: P = [-u[1], u[0]];
+  const square = (h: number): P[] => [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([i, j]) => [c[0] + (u[0] * i + v[0] * j) * h, c[1] + (u[1] * i + v[1] * j) * h] as P);
+  const low = square(half), up = square(half * 0.84), z = z0 + high;
+  low.forEach((a, i) => {
+    const e = low[(i + 1) % 4], A = up[i], E = up[(i + 1) % 4];
+    k.stucco.quad([a[0], a[1], z0], [e[0], e[1], z0], [E[0], E[1], z], [A[0], A[1], z], [0, 0, (half * 2) / 8, high / 8], tint);
+    const at = (s: number, h: number): number[] => { const t = (h - z0) / high, x = a[0] + (A[0] - a[0]) * t, y = a[1] + (A[1] - a[1]) * t, X = e[0] + (E[0] - e[0]) * t, Y = e[1] + (E[1] - e[1]) * t, len = Math.hypot(X - x, Y - y) || 1; return [x + (X - x) * s + ((Y - y) / len) * 0.07, y + (Y - y) * s - ((X - x) / len) * 0.07, h]; };
+    for (const s of [0.24, 0.5, 0.76]) k.wood.quad(at(s - 0.07, z - 3.6), at(s + 0.07, z - 3.6), at(s + 0.07, z - 1.1), at(s - 0.07, z - 1.1), [0, 0, 1, 1], DARK);
+  });
+  for (const [ring, a, b, out] of [[up, z - 4.4, z - 4, 0.3], [up, z - 0.5, z + 0.25, 0.55], [square(half * 0.6), z + 0.25, z + 1.3, 0]] as [P[], number, number, number][]) ring.forEach((q, i) => bar(k.trim, q, ring[(i + 1) % 4], out, a, b, pale(tint), 0.25));
+  roof(k.roof, square(half * 0.6), z + 1.28, 12, WHITE); roof(k.roof, up, z + 0.2, 12, WHITE);
 }
 
 const roof = (b: Batch, p: P[], z: number, scale: number, k: THREE.Color): void => {
@@ -132,68 +181,44 @@ function box(p: P[]): { c: P; u: P; v: P; L: number; W: number; fill: number } {
   return best;
 }
 
-/** A rounded tiled vault over a long hall, with timber ribs. */
-function vault(k: Kit, c: P, u: P, v: P, L: number, W: number, z: number, high: number, tint: THREE.Color): void {
-  const N = 10, q = (s: number, a: number, grow = 1): number[] => { const o = Math.cos(a) * W * grow, up = Math.sin(a) * high * grow; return [c[0] + u[0] * s + v[0] * o, c[1] + u[1] * s + v[1] * o, z + up]; };
-  for (let i = 0; i < N; i++) {
-    const a = (i / N) * Math.PI, b = ((i + 1) / N) * Math.PI;
-    k.tile.quad(q(L, a), q(L, b), q(-L, b), q(-L, a), [0, (i * W) / 14, L / 4, ((i + 1) * W) / 14], tint);
-    for (let s = -L; s <= L + 0.1; s += (2 * L) / Math.max(1, Math.round(L / 3))) k.wood.quad(q(s + 0.3, a, 1.07), q(s + 0.3, b, 1.07), q(s - 0.3, b, 1.07), q(s - 0.3, a, 1.07), [0, 0, 0.2, 0.2], WHITE);
-    for (const s of [L, -L]) { const m: number[] = [c[0] + u[0] * s, c[1] + u[1] * s, z]; if (s > 0) k.plaster.tri(m, q(s, a), q(s, b), [0, 0], [1, 0], [1, 1], tint); else k.plaster.tri(m, q(s, b), q(s, a), [0, 0], [1, 1], [1, 0], tint); }
-  }
-}
-
-/** A dome, or (with few sides) the faceted cap of a tower. */
 function dome(b: Batch, c: P, r: number, z: number, high: number, sides: number, k: THREE.Color): void {
   const R = 4, q = (i: number, j: number): number[] => { const a = (i / sides) * Math.PI * 2 + Math.PI / sides, t = (j / R) * (Math.PI / 2); return [c[0] + Math.cos(a) * Math.cos(t) * r, c[1] + Math.sin(a) * Math.cos(t) * r, z + Math.sin(t) * high]; };
   for (let i = 0; i < sides; i++) for (let j = 0; j < R; j++) b.quad(q(i, j), q(i + 1, j), q(i + 1, j + 1), q(i, j + 1), [i / 2, j / 4, (i + 1) / 2, (j + 1) / 4], k);
 }
-const ring = (c: P, r: number, sides: number): P[] => Array.from({ length: sides }, (_, i) => { const a = (i / sides) * Math.PI * 2; return [c[0] + Math.cos(a) * r, c[1] + Math.sin(a) * r] as P; });
-function finial(k: Kit, c: P, z: number, h: number): void { dome(k.bronze, c, 0.7, z, 0.9, 8, WHITE); bar(k.bronze, [c[0] - 0.12, c[1]], [c[0] + 0.12, c[1]], 0.12, z + 0.6, z + h, WHITE); }
-
-/** A tower of its own, round or many-sided, with a tiled or bronze crown. */
-function turret(k: Kit, c: P, r: number, storeys: number, seed: number, tint: THREE.Color, crown: 'tile' | 'bronze' = 'tile'): void {
-  const p = ring(c, r, 8); walls(k, p, 0, storeys, seed, false, tint);
-  const z = storeys * STOREY; p.forEach((a, i) => bar(k.wood, a, p[(i + 1) % 8], 0.5, z - 0.2, z + 0.5, WHITE, 0.3));
-  dome(crown === 'tile' ? k.tile : k.bronze, c, r + 0.9, z + 0.5, r * 0.95 + 1.5, 8, WHITE); finial(k, c, z + r * 0.95 + 1.8, 3.5);
-}
-
 const inset = (p: P[], by: number): P[] => { const c = centre(p); return p.map(([x, y]) => { const d = Math.hypot(x - c[0], y - c[1]) || 1, f = Math.max(0.5, 1 - by / d); return [c[0] + (x - c[0]) * f, c[1] + (y - c[1]) * f] as P; }); };
 
 const within = (p: P[], x: number, y: number): boolean => p.reduce((c, [ax, ay], i) => { const [bx, by] = p[(i + 1) % p.length]; return ay > y !== by > y && x < ((bx - ax) * (y - ay)) / (by - ay) + ax ? !c : c; }, false);
 
-/** A broad roof is a little town of its own: rooms, vaults, domes, gardens, awnings and jars, set out on a grid that follows the building. */
-function crowd(k: Kit, p: P[], z: number, seed: number, tint: THREE.Color): void {
-  const bx = box(p), S = 11;
-  for (let s = -bx.L + S / 2; s < bx.L; s += S) for (let t = -bx.W + S / 2; t < bx.W; t += S) {
-    const jx = (hash(seed + s * 3.1 + t) - 0.5) * 3, jy = (hash(seed + t * 2.7 + s) - 0.5) * 3;
-    const at = (ds: number, dt: number): P => [bx.c[0] + bx.u[0] * (s + jx + ds) + bx.v[0] * (t + jy + dt), bx.c[1] + bx.u[1] * (s + jx + ds) + bx.v[1] * (t + jy + dt)];
-    const h = S * (0.3 + hash(seed + s + t * 9) * 0.1), corners = [at(-h, -h), at(h, -h), at(h, h), at(-h, h)];
-    if (!corners.every(([x, y]) => within(p, x, y))) continue;
-    const r = hash(seed * 3 + s * 17 + t * 5), c = at(0, 0);
-    if (r < 0.2) { walls(k, corners, z, 1, seed + s, false, tint); const top = z + STOREY, mid: number[] = [c[0], c[1], top + 2.6]; corners.forEach((a, i) => { const e = corners[(i + 1) % 4]; k.tile.tri([a[0], a[1], top], [e[0], e[1], top], mid, [0, 0], [1.6, 0], [0.8, 1], WHITE); bar(k.wood, a, e, 0.35, top - 0.15, top + 0.15, WHITE, 0.2); }); }
-    else if (r < 0.34) vault(k, c, bx.u, bx.v, h, h * 0.75, z, 2.8, WHITE);
-    else if (r < 0.46) { walls(k, ring(c, h * 0.8, 8), z, 1, seed + t, false, tint); dome(r < 0.37 ? k.bronze : k.tile, c, h * 0.95, z + STOREY, h * 0.7, 12, WHITE); finial(k, c, z + STOREY + h * 0.65, 2); }
-    else if (r < 0.6) for (let i = 0; i < 4; i++) { const q = at((hash(seed + i + s) - 0.5) * h * 1.6, (hash(seed + i + t) - 0.5) * h * 1.6); dome(k.stone, q, 1.1, z, 0.9, 8, WHITE); dome(k.wood, q, 0.95, z + 0.8, 1.5, 7, new THREE.Color(0.5, 1.6, 0.45)); }
-    else if (r < 0.66) { const dye = [new THREE.Color(1, 0.62, 0.55), new THREE.Color(0.62, 0.82, 1), new THREE.Color(1, 0.9, 0.6)][Math.floor(r * 97) % 3]; corners.forEach((a, i) => bar(k.wood, a, [a[0] + 0.3, a[1]], 0.15, z, z + (i < 2 ? 2 : 2.8), WHITE)); k.cloth.quad([corners[0][0], corners[0][1], z + 2], [corners[1][0], corners[1][1], z + 2], [corners[2][0], corners[2][1], z + 2.8], [corners[3][0], corners[3][1], z + 2.8], [0, 0, 2, 1], dye); }
-    else if (r < 0.88) for (let i = 0; i < 5; i++) { const q = at((hash(seed + i * 3 + s) - 0.5) * h * 1.7, (hash(seed + i * 5 + t) - 0.5) * h * 1.7); dome(k.tile, q, 0.6 + hash(i + s) * 0.4, z, 1 + hash(i + t), 8, WHITE); }
-  }
+/** A small flat-roofed room on a roof: the upper pavilion with its row of square recesses. */
+function pavilion(k: Kit, p: P[], z: number, seed: number, tint: THREE.Color, rise = 0, panels = 1): number {
+  walls(k, p, z, 1, seed, false, tint, panels);
+  cap(k, p, z + STOREY, tint, rise);
+  return z + STOREY;
 }
 
-/** One tier: walls, the timber cornice, the parapet and the roof. */
-function tier(k: Kit, p: P[], z0: number, storeys: number, seed: number, shop: boolean, tint: THREE.Color, dress = true): number {
-  const z = z0 + storeys * STOREY;
-  walls(k, p, z0, storeys, seed, shop, tint);
-  for (let f = 4; f < storeys - 1; f += 4) p.forEach((a, i) => bar(k.wood, a, p[(i + 1) % p.length], 0.75, z0 + f * STOREY - 0.35, z0 + f * STOREY + 0.35, WHITE, 0));
-  if (storeys >= 5) p.forEach((a, i) => {
-    const e = p[(i + 1) % p.length], dx = e[0] - a[0], dy = e[1] - a[1], len = Math.hypot(dx, dy); if (len < 3) return;
-    const d: P = [dx / len, dy / len], n: P = [dy / len, -dx / len], many = Math.max(1, Math.round(len / (BAY * 3)));
-    for (let j = 0; j < many; j++) { const s = (len * j) / many + 0.3; pier(k, [a[0] + d[0] * s, a[1] + d[1] * s], d, n, z0, z - z0, tint); }
-  });
-  p.forEach((a, i) => { const c = p[(i + 1) % p.length]; bar(k.wood, a, c, 0.35, z - 0.15, z + 0.3, WHITE); bar(k.plaster, a, c, 0.1, z + 0.3, z + 0.95, tint, 0.45); bar(k.wood, a, c, 0.22, z + 0.95, z + 1.15, WHITE, 0.55); });
-  roof(k.flat, p, z + 0.28, 17, tone(seed + 4, 0.8, 1.06));
-  if (dress && Math.abs(area(p)) > 420) crowd(k, p, z + 0.3, seed, tint);
-  return z;
+const jar = (k: Kit, q: P, z: number, r: number): void => dome(k.stucco, q, r, z, r * 1.7, 7, CLAY);
+const shrub = (k: Kit, q: P, z: number): void => { dome(k.stucco, q, 1.1, z, 0.9, 8, CLAY); dome(k.wood, q, 0.95, z + 0.8, 1.5, 7, LEAF); };
+
+/** A broad roof is a quarter of its own: houses stacked on it, as Balmora stacks them, with wind towers, planters and jars between. */
+function crowd(k: Kit, p: P[], z: number, seed: number): void {
+  const bx = box(p), S = 13;
+  for (let s = -bx.L + S / 2; s < bx.L; s += S) for (let t = -bx.W + S / 2; t < bx.W; t += S) {
+    const jx = (hash(seed + s * 3.1 + t) - 0.5) * 2.4, jy = (hash(seed + t * 2.7 + s) - 0.5) * 2.4;
+    const at = (ds: number, dt: number): P => [bx.c[0] + bx.u[0] * (s + jx + ds) + bx.v[0] * (t + jy + dt), bx.c[1] + bx.u[1] * (s + jx + ds) + bx.v[1] * (t + jy + dt)];
+    const h = S * (0.32 + hash(seed + s + t * 9) * 0.12), w = h * (0.72 + hash(s - t) * 0.25);
+    let corners = [at(-h, -w), at(h, -w), at(h, w), at(-h, w)];
+    if (area(corners) < 0) corners = corners.reverse();
+    if (!corners.every(([x, y]) => within(p, x, y))) continue;
+    const r = hash(seed * 3 + s * 17 + t * 5), c = at(0, 0), tint = tone(seed + s * 5 + t), f = front(corners);
+    if (r < 0.66) {
+      const high = r < 0.2 ? 2 : 1, top = z + high * STOREY;
+      walls(k, corners, z, high, seed + s + t, false, tint); cap(k, corners, top, tint, r < 0.5 ? 2.2 : 0, false, k.stucco, 1.12);
+      if (f) { const mid = f.len / 2; for (const side of [-1.9, 1.9]) buttress(k, on(f, mid + side), f.d, f.n, z, 3.4, tint, 0.8); k.wall.quad([...on(f, mid - 1.8, 0.06), z], [...on(f, mid + 1.8, 0.06), z], [...on(f, mid + 1.8, 0.06), z + 3.7], [...on(f, mid - 1.8, 0.06), z + 3.7], cell(false, 0), tint); }
+    } else if (r < 0.73) windtower(k, c, bx.u, h * 0.5, z, 8 + hash(t + s) * 3, tint);
+    else if (r < 0.82) for (let i = 0; i < 3; i++) shrub(k, at((hash(seed + i + s) - 0.5) * h * 1.6, (hash(seed + i + t) - 0.5) * w * 1.6), z);
+    else if (r < 0.85) { const dye = [new THREE.Color(1, 0.62, 0.55), new THREE.Color(0.62, 0.82, 1), new THREE.Color(1, 0.9, 0.6)][Math.floor(r * 970) % 3]; corners.forEach((q, i) => bar(k.wood, q, [q[0] + 0.3, q[1]], 0.15, z, z + (i < 2 ? 2 : 2.8), WHITE)); k.cloth.quad([corners[0][0], corners[0][1], z + 2], [corners[1][0], corners[1][1], z + 2], [corners[2][0], corners[2][1], z + 2.8], [corners[3][0], corners[3][1], z + 2.8], [0, 0, 2, 1], dye); }
+    else for (let i = 0; i < 5; i++) jar(k, at((hash(seed + i * 3 + s) - 0.5) * h * 1.7, (hash(seed + i * 5 + t) - 0.5) * w * 1.7), z, 0.5 + hash(i + s) * 0.35);
+  }
 }
 
 /** Puts one real footprint up. */
@@ -202,44 +227,65 @@ export function raise(k: Kit, b: Bldg, seed: number): void {
   if (p.length < 3) return;
   if (area(p) < 0) p = [...p].reverse();
   const A = area(p); if (A < 14) return;
-  const tint = tone(seed, 0.88, 1.1), r = hash(seed + 9), bx = box(p), c = centre(p), name = b.n ?? '';
+  const tint = tone(seed), r = hash(seed + 9), bx = box(p), c = centre(p), name = b.n ?? '', f0 = front(p);
   const storeys = b.h ? Math.max(1, Math.round(b.h / STOREY)) : A < 90 ? 1 : A < 500 ? 1 + Math.floor(hash(seed + 5) * 2.4) : 2 + Math.floor(hash(seed + 5) * 2);
   const shop = /commercial|retail|hotel/.test(b.t) || hash(seed + 7) < 0.3;
   const simple = p.length <= 8 && bx.fill > 0.78;
+  const footing = (): void => { for (const g of edges(p)) if (g.len > 2) bar(k.footing, g.a, g.e, 0.22, 0, 0.55, new THREE.Color(1.35, 1.3, 1.22)); };
+  const tier = (q: P[], z0: number, n: number, s: number, t: THREE.Color, rise: number, dress = true): number => {
+    const z = z0 + n * STOREY;
+    walls(k, q, z0, n, s, shop, t); cap(k, q, z, t, rise);
+    if (dress && Math.abs(area(q)) > 420) crowd(k, q, z + 0.12, s);
+    return z;
+  };
 
-  // ---- landmarks, recognised by their real names
-  if (/Central Library/i.test(name)) { const z = tier(k, p, 0, 4, seed, false, tint); const R = Math.min(bx.W, 24); walls(k, ring(c, R, 12), z, 2, seed, false, tint); dome(k.bronze, c, R + 1.5, z + 2 * STOREY, R * 0.85, 12, WHITE); for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; fin(k, [c[0] + Math.cos(a) * R, c[1] + Math.sin(a) * R], [-Math.sin(a), Math.cos(a)], [Math.cos(a), Math.sin(a)], 2 * STOREY + R * 0.5, tint); } finial(k, c, z + 2 * STOREY + R * 0.85, 6); return; }
-  if (/Santa Fe Depot|Santa Fe Station|Union Station/i.test(name)) { const z = tier(k, p, 0, 2, seed, false, tint); vault(k, bx.c, bx.u, bx.v, bx.L * 0.82, bx.W * 0.6, z + 0.3, bx.W * 0.45, tint); for (const s of [-4.5, 4.5]) turret(k, [bx.c[0] + bx.u[0] * bx.L * 0.86 + bx.v[0] * s, bx.c[1] + bx.u[1] * bx.L * 0.86 + bx.v[1] * s], 3.6, 7, seed + s, tint, 'bronze'); return; }
-
-  // ---- towers: they step in as they climb, with their real height
-  if (storeys >= 8) {
-    const a = Math.round(storeys * 0.5), bb = Math.round(storeys * 0.3), cc = storeys - a - bb;
-    let z = tier(k, p, 0, a, seed, true, tint); const p2 = inset(p, 3); z = tier(k, p2, z + 0.3, bb, seed + 1, false, tint); const p3 = inset(p2, 3); z = tier(k, p3, z + 0.3, Math.max(1, cc), seed + 2, false, tone(seed + 3));
-    const top = box(p3), R = Math.max(3, Math.min(top.W, top.L) * 0.8);
-    for (const q of p.filter((_, i) => i % Math.max(1, Math.floor(p.length / 4)) === 0)) fin(k, q, [1, 0], [(q[0] - c[0]) / (Math.hypot(q[0] - c[0], q[1] - c[1]) || 1), (q[1] - c[1]) / (Math.hypot(q[0] - c[0], q[1] - c[1]) || 1)], a * STOREY * 0.7, tint);
-    if (/Symphony|America Plaza|Electra/i.test(name) || r < 0.3) { walls(k, ring(top.c, R * 0.7, 8), z, 2, seed, false, tint); dome(k.bronze, top.c, R * 0.85, z + 2 * STOREY, R * 1.6, 8, WHITE); finial(k, top.c, z + 2 * STOREY + R * 1.55, 9); }
-    else if (r < 0.65) { dome(k.tile, top.c, R * 1.15, z + 0.4, R * 0.9, 4, WHITE); finial(k, top.c, z + R * 0.9, 4); }
-    else vault(k, top.c, top.u, top.v, top.L * 0.8, top.W * 0.7, z + 0.3, Math.min(9, top.W * 0.6), tint);
+  // ---- the depot, known by its real name: a long hall crowned on every side, its two square towers at the end
+  if (/Santa Fe Depot|Santa Fe Station|Union Station/i.test(name)) {
+    footing(); const z = tier(p, 0, 2, seed, tint, 0, false); if (f0) doorway(k, f0, z - 1, tint);
+    const hw = bx.W * 0.55, hl = bx.L * 0.8, hall = [[-hl, -hw], [hl, -hw], [hl, hw], [-hl, hw]].map(([s, t]) => [bx.c[0] + bx.u[0] * s + bx.v[0] * t, bx.c[1] + bx.u[1] * s + bx.v[1] * t] as P);
+    walls(k, hall, z, 2, seed, false, tint, 1); cap(k, hall, z + 2 * STOREY, tint, 5, true);
+    for (const s of [-6, 6]) windtower(k, [bx.c[0] + bx.u[0] * bx.L * 0.88 + bx.v[0] * s, bx.c[1] + bx.u[1] * bx.L * 0.88 + bx.v[1] * s], bx.u, 3.6, 0, 30, tint);
     return;
   }
 
-  // ---- ordinary houses, shops and halls: a dozen shapes on the same wall pieces
-  const kind = simple && A > 120 && bx.L > bx.W * 1.7 && r < 0.45 ? 'hall' : simple && A > 90 && A < 700 && r < 0.16 ? 'dome' : simple && A > 70 && r < 0.46 ? 'tiled' : A > 140 && r < 0.62 ? 'loft' : A > 260 && r < 0.7 ? 'tower' : A > 500 && r < 0.82 ? 'garden' : 'plain';
-  const z = tier(k, p, 0, kind === 'hall' ? Math.max(1, storeys - 1) : storeys, seed, shop, tint, kind !== 'hall' && kind !== 'tiled' && kind !== 'dome');
-  if (kind === 'hall') vault(k, bx.c, bx.u, bx.v, bx.L * 0.92, bx.W * 0.8, z + 0.35, Math.min(8, bx.W * 0.65), tint);
-  else if (kind === 'dome') { const R = bx.W * 0.72; walls(k, ring(bx.c, R, 8), z, 1, seed, false, tint); dome(r < 0.08 ? k.bronze : k.tile, bx.c, R + 0.6, z + STOREY, R * 0.75, 12, WHITE); finial(k, bx.c, z + STOREY + R * 0.7, 2.5); }
-  else if (kind === 'tiled') { const q = inset(p, 1.2), top: number[] = [bx.c[0], bx.c[1], z + Math.min(5, bx.W * 0.55)]; q.forEach((a, i) => { const e = q[(i + 1) % q.length], len = Math.hypot(e[0] - a[0], e[1] - a[1]); k.tile.tri([a[0], a[1], z + 0.45], [e[0], e[1], z + 0.45], top, [0, 0], [len / 5, 0], [len / 10, 1.2], WHITE); bar(k.wood, a, e, 0.2, z + 0.35, z + 0.6, WHITE, 0.2); }); }
-  else if (kind === 'loft') { const q = inset(p, Math.max(2.5, bx.W * 0.4)); tier(k, q, z + 0.3, 1, seed + 11, false, tone(seed + 12)); }
-  else if (kind === 'tower') { const q = p[Math.floor(hash(seed + 13) * p.length)], d = Math.hypot(q[0] - c[0], q[1] - c[1]) || 1; turret(k, [q[0] - ((q[0] - c[0]) / d) * 3.5, q[1] - ((q[1] - c[1]) / d) * 3.5], 3.2, storeys + 2, seed, tint); }
-  else if (kind === 'garden') for (let i = 0; i < 7; i++) { const s = (hash(seed + i) - 0.5) * bx.L * 1.2, t = (hash(seed + i + 40) - 0.5) * bx.W * 1.2, q: P = [bx.c[0] + bx.u[0] * s + bx.v[0] * t, bx.c[1] + bx.u[1] * s + bx.v[1] * t]; dome(k.stone, q, 1.3, z + 0.3, 1, 8, WHITE); dome(k.wood, q, 0.9, z + 1.1, 1.3, 6, new THREE.Color(0.55, 1.5, 0.5)); }
-  if (kind === 'plain' || kind === 'loft') for (let i = 0; i < 1 + Math.floor(hash(seed + 21) * 3); i++) { const s = (hash(seed + i + 22) - 0.5) * bx.L, t = (hash(seed + i + 30) - 0.5) * bx.W, q: P = [bx.c[0] + bx.u[0] * s + bx.v[0] * t, bx.c[1] + bx.u[1] * s + bx.v[1] * t]; if (i % 2) dome(k.tile, q, 0.9, z + 0.3, 0.9, 10, WHITE); else { bar(k.plaster, [q[0] - 0.8, q[1]], [q[0] + 0.8, q[1]], 0.8, z + 0.3, z + 1.7, tint); bar(k.wood, [q[0] - 1, q[1]], [q[0] + 1, q[1]], 1, z + 1.7, z + 1.95, WHITE); } }
-  // the street fronts (those that face us): a swooping crown, and flared ribs beside the door
-  let done = false;
-  p.forEach((a, i) => {
-    const e = p[(i + 1) % p.length], dx = e[0] - a[0], dy = e[1] - a[1], len = Math.hypot(dx, dy), south = -dx / (len || 1);
-    if (south < 0.6 || len < 7 || done || kind === 'hall' || kind === 'tiled') return;
-    done = true; const d: P = [dx / len, dy / len], n: P = [dy / len, -dx / len];
-    if (hash(seed + 31) < 0.7) swoop(k, a, e, z + 0.9, Math.min(3.2, len * 0.16), tint);
-    if (A < 900) for (const s of [0.6, len - 0.6]) fin(k, [a[0] + d[0] * s, a[1] + d[1] * s], d, n, Math.min(z, 2 * STOREY), tint);
-  });
+  // ---- towers: they step in as they climb, with their real height, ribbed with buttresses and crowned with wind towers
+  if (storeys >= 8) {
+    const a = Math.round(storeys * 0.5), bb = Math.round(storeys * 0.3), cc = Math.max(1, storeys - a - bb);
+    footing();
+    let q = p, z = 0;
+    [a, bb, cc].forEach((n, step) => {
+      if (step) q = inset(q, 3);
+      const z0 = z; walls(k, q, z0, n, seed + step, shop && !step, tint); z = z0 + n * STOREY;
+      for (const g of edges(q)) {
+        for (let f = 5; f < n - 2; f += 5) bar(k.trim, g.a, g.e, 0.55, z0 + f * STOREY - 0.3, z0 + f * STOREY + 0.3, pale(tint));
+        if (g.len < 5) continue;
+        const many = Math.max(1, Math.round(g.len / (BAY * 3)));
+        for (let j = 0; j < many; j++) buttress(k, on(g, (g.len * j) / many + 0.5), g.d, g.n, z0, n * STOREY, tint, step ? 0.7 : 1.5, 0.55);
+      }
+      cap(k, q, z, tint, 4);
+    });
+    if (f0) doorway(k, f0, 2 * STOREY, tint);
+    const t = box(q), R = Math.max(2.5, Math.min(t.W, t.L) * 0.34);
+    if (r < 0.55) { windtower(k, t.c, t.u, R, z, 10 + R, tint); if (t.L > t.W * 1.4) for (const s of [-0.62, 0.62]) windtower(k, [t.c[0] + t.u[0] * t.L * s, t.c[1] + t.u[1] * t.L * s], t.u, R * 0.7, z, 7, tint); }
+    else { const top = inset(q, Math.max(3, t.W * 0.45)); const zz = pavilion(k, top, z, seed, tint, 3); if (r < 0.8) pavilion(k, inset(top, 2.5), zz, seed + 1, tint); }
+    return;
+  }
+
+  // ---- ordinary houses, shops and halls
+  const kind = A > 120 && r < 0.16 ? 'manor' : A > 70 && r < 0.3 ? 'stair' : A > 220 && r < 0.4 ? 'wind' : A > 140 && r < 0.62 ? 'loft' : simple && bx.L > bx.W * 1.7 && r < 0.75 ? 'hall' : A > 120 && r < 0.84 ? 'terrace' : 'house';
+  footing();
+  const rise = kind === 'hall' ? 4 : hash(seed + 31) < 0.8 ? 2.6 : 0;
+  const z = tier(p, 0, storeys, seed, tint, kind === 'manor' ? 0 : rise, kind !== 'manor' && kind !== 'loft');
+  if (kind === 'hall') for (const g of edges(p)) if (g.len > 10 && (!f0 || g.a !== f0.a)) crown(k, g, z + 0.12, Math.min(3.5, g.len * 0.15), tint);
+  if (kind === 'manor') { const q = inset(p, Math.max(2, bx.W * 0.35)); pavilion(k, q, z + 0.12, seed, tint); }
+  else if (kind === 'loft') { const q = inset(p, Math.max(2.5, bx.W * 0.4)); tier(q, z + 0.12, 1, seed + 11, tint, 2.2); }
+  else if (kind === 'wind') { const q = p[Math.floor(hash(seed + 13) * p.length)], d = Math.hypot(q[0] - c[0], q[1] - c[1]) || 1; windtower(k, [q[0] - ((q[0] - c[0]) / d) * 3.4, q[1] - ((q[1] - c[1]) / d) * 3.4], bx.u, 2.4, 0, z + 7, tint); }
+  else if (kind === 'terrace') { for (let i = 0; i < 5; i++) { const s = (hash(seed + i) - 0.5) * bx.L * 1.1, t = (hash(seed + i + 40) - 0.5) * bx.W * 1.1, q: P = [bx.c[0] + bx.u[0] * s + bx.v[0] * t, bx.c[1] + bx.u[1] * s + bx.v[1] * t]; if (within(p, q[0], q[1])) (i % 2 ? shrub(k, q, z + 0.12) : jar(k, q, z + 0.12, 0.6)); } }
+  if (kind === 'stair') { const side = edges(p).filter((g) => g.south > -0.5 && (!f0 || g.a !== f0.a)).sort((a, b) => b.len - a.len)[0]; if (side) stair(k, side, z, tint); }
+  // the front: the door between its buttresses, more buttresses along a long wall, a jar or two
+  if (f0) {
+    doorway(k, f0, Math.min(z - 0.4, 2 * STOREY), tint);
+    for (const s of [0.55, f0.len - 0.55]) buttress(k, on(f0, s), f0.d, f0.n, 0, Math.min(z - 0.4, 2 * STOREY), tint, 0.75);
+    if (hash(seed + 33) < 0.35) for (let i = 0; i < 3; i++) jar(k, on(f0, 1.6 + i * 0.9, 1), 0, 0.42);
+  }
 }
