@@ -37,6 +37,19 @@ for (let k = 0, i = 0; k < W * H; k++, i += 4) {
 const bare = cells.filter(([n, same]) => n > (W * H) / 64 / 12 && same / n > 0.55).length;
 // only places that are flat over a little distance (a stray painted pixel that happens to match is left alone), with a soft edge
 const r = Math.max(2, Math.round(W / 700));
+// SMALL SPOTS ARE LEFT ALONE: a bit of pale wall that happens to be the guide's road colour was stamped with little squares of cobbles. Real unpainted ground or road is a large piece.
+{
+  const least = Math.round((W / 90) ** 2), seenAt = new Uint8Array(W * H), stack = new Int32Array(W * H), part = new Int32Array(W * H);
+  for (let k0 = 0; k0 < W * H; k0++) {
+    if (!flat[k0] || seenAt[k0]) continue;
+    let top = 0, n = 0; stack[top++] = k0; seenAt[k0] = 1;
+    while (top) {
+      const k = stack[--top]; part[n++] = k; const x = k % W;
+      for (const q of [x > 0 ? k - 1 : -1, x < W - 1 ? k + 1 : -1, k - W, k + W]) if (q >= 0 && q < W * H && flat[q] && !seenAt[q]) { seenAt[q] = 1; stack[top++] = q; }
+    }
+    if (n < least) for (let j = 0; j < n; j++) flat[part[j]] = 0;
+  }
+}
 const soft = await sharp(flat, { raw: { width: W, height: H, channels: 1 } }).blur(r).toColourspace('b-w').raw().toBuffer();
 // LAND is grass, bare earth and scrub in uneven patches (never a tiled floor); ROADS are paved in the colour of the streets the painter did paint, with a kerb, so they stay roads.
 // (the dwarven grounds are worked metal floors, which over a whole field look like wallpaper: it takes the Imperial earth)
