@@ -9,7 +9,7 @@ import { gazetteerStore } from './atlasTiles';
 import { WALK_SHEETS, releaseStrips, walkStrip } from './walkSheets';
 import { held, holdFor, lasts, preloadActs, picture, propUrl, releasePictures, shot, type Deed, type Prop } from './actor';
 
-import { BEASTS, banner, lifePicture, releaseLife, type Beast, type Deco } from './life';
+import { BEASTS, ENDWAYS, banner, lifePicture, releaseLife, type Beast, type Deco, type Look } from './life';
 
 const BASE = import.meta.env.BASE_URL;
 const UNIT = 1e5;
@@ -399,11 +399,14 @@ export class FolkLayer {
       if (w.mode === 'approach' && zoom >= DEEDS_FROM) preloadActs(w.kind, ['sit', 'raise', 'busy'], true);   // (only for those seen, a moment before they need them)
       const still = w.mode === 'there' || w.mode === 'stand';
       if (w.beast) {
-        const im = lifePicture(w.beast); if (!im) continue;
-        const b = BEASTS[w.beast], tall = hpx * b.tall, wide = tall * (im.naturalWidth / im.naturalHeight);
+        // a cart on a street that runs up and down the screen is shown from the front or from behind
+        const up = w.net.lat[w.to] - w.net.lat[w.at], across = (w.net.lng[w.to] - w.net.lng[w.at]) * Math.cos((w.net.lat[w.at] * Math.PI) / 180);
+        const end = ENDWAYS[w.beast] && Math.abs(up) > Math.abs(across) * 1.2 ? (up > 0 ? 'away' : 'toward') : null;
+        const im = lifePicture(end ? (`${w.beast}-${end}` as Look) : w.beast); if (!im) continue;
+        const b = BEASTS[w.beast], tall = hpx * (end ? (ENDWAYS[w.beast] as number) : b.tall), wide = tall * (im.naturalWidth / im.naturalHeight);
         const beat = still ? 0 : Math.abs(Math.sin(w.dist * b.bounce + w.phase));
         g.fillStyle = 'rgba(0,0,0,0.26)'; g.beginPath(); g.ellipse(x, y, wide * 0.36, hpx * 0.07, 0, 0, Math.PI * 2); g.fill();
-        g.save(); g.translate(x, y - beat * tall * b.hop); if (w.face < 0) g.scale(-1, 1);
+        g.save(); g.translate(x, y - beat * tall * b.hop); if (w.face < 0 && !end) g.scale(-1, 1);
         if (w.beast === 'dog' || w.beast === 'cat') g.rotate((beat - 0.5) * 0.16);   // (a gallop rocks them)
         g.drawImage(im, -wide / 2, -tall, wide, tall); g.restore();
         continue;

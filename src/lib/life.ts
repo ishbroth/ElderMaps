@@ -14,8 +14,12 @@ export const BEASTS: Record<Beast, { tall: number; pace: number; hop: number; bo
 };
 
 const images = new Map<string, HTMLImageElement>();
+/** Carts and vendors going up or down the screen have their own pictures, seen from behind and from the front (and stand taller so: the length of them runs away from us). */
+export const ENDWAYS: Partial<Record<Beast, number>> = { cart: 2, vendor: 1.7 };
+export type Look = Beast | 'stall' | 'cart-toward' | 'cart-away' | 'vendor-toward' | 'vendor-away';
+
 /** A picture of public/life, once it has come. */
-export function lifePicture(name: Beast | 'stall'): HTMLImageElement | null {
+export function lifePicture(name: Look): HTMLImageElement | null {
   let im = images.get(name);
   if (!im) { im = new Image(); im.src = `${BASE}${name}.webp`; images.set(name, im); }
   return im.complete && im.naturalWidth ? im : null;
