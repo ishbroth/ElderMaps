@@ -295,6 +295,10 @@ export default function App() {
   const legendSkinRef = useRef(false);
   /** A pre-rendered tile atlas is on the map: it is locked in position (no heading-up turning). */
   const tilesOn = useRef(false);
+  /** The Livograph alone is showing (see gazOnly below). */
+  const gazRef = useRef(false);
+  /** Counts the times a city map has been opened (each lays the plat's streets anew). */
+  const [cityOpened, setCityOpened] = useState(0);
   legendSkinRef.current = legendSkin;
   const skinLayer = useRef<BuildingLayer | null>(null);
   const skinPins = useRef<HtmlMarkerHandle[]>([]);
@@ -965,6 +969,7 @@ export default function App() {
     if (!map || !cv || !box) return;
     // when no haze is wanted the canvas is wiped (it kept the last haze drawn on it, which showed as a dark large map when a journey began from inside a city)
     if (!localRef.current && !navFogRef.current) { cv.getContext('2d')?.clearRect(0, 0, cv.width, cv.height); return; }
+    if (gazRef.current) { cv.width = 0; cv.height = 0; return; }   // (over a Livograph the rest of the city is darkened by its own shade)
     const edgeHaze = localRef.current && fogOpenRef.current;   // (the gates cleared: the city and its suburbs are clear, the haze of war waits beyond its edge)
     if (edgeHaze && !fogClear.current.length) { cv.getContext('2d')?.clearRect(0, 0, cv.width, cv.height); return; }
     const proj = map.getProjection(), bounds = map.getBounds();
@@ -1087,7 +1092,7 @@ export default function App() {
     const scale = 2 ** (map.getZoom() ?? 15), wc = proj.fromLatLngToPoint(c);
     if (!wc) return;
     const pt = proj.fromPointToLatLng(new google.maps.Point(wc.x + (clientX - r.left - r.width / 2) / scale, wc.y + (clientY - r.top - r.height / 2) / scale));
-    if (!pt) return;
+    if (!pt || (gazRef.current && !hoodAt(drawnHoods.current, pt.lat(), pt.lng()))) return;
     const { results } = await new google.maps.Geocoder().geocode({ location: pt }).catch(() => ({ results: [] as google.maps.GeocoderResult[] }));
     const hit = results.find((x) => x.types.includes('street_address') || x.types.includes('premise')) ?? results[0];
     if (!hit) { say('NOTHING IS KNOWN OF THAT SPOT'); return; }
@@ -1204,7 +1209,7 @@ export default function App() {
     fogMetro.current = metro;
     fogClear.current = open ? lands().discs(metro) : [];
     fogCtx.current = { canPan, lock: canPan ? null : center, mode, lastNote: 0 };
-    localRef.current = true; setLocal(true); setLegendSkin(owned);
+    localRef.current = true; setLocal(true); setLegendSkin(owned); setCityOpened((n) => n + 1);
     map.setCenter(center); map.setZoom(keepZoom ?? (mode === 'lookup' ? 17 : owned && mode === 'card' ? 14 : 15));
     if (address) setSelected(address);
     if (!canPan) { const who = accountRef.current?.session?.user.id; if (!who || !localStorage.getItem('eldermaps:bearings:' + who)) setBearings(true); }
@@ -1270,10 +1275,18 @@ export default function App() {
   useEffect(() => { if (!local && hold === 'dwarven') setHold('all'); }, [local, hold]); // eslint-disable-line react-hooks/exhaustive-deps
   // DISTRICTS on the city maps (PLAT, PARCHMENT and over a LIVOGRAPH): with a style chosen, the districts of the other styles are veiled and that style's stay clear (a Livograph takes no tint of its own: it is veiled or clear like the district it lies in)
   const veilPoly = useRef<google.maps.Polygon | null>(null);
+  /** Which neighbourhood pictures are laid on the map (the little folk are there as long as these are). */
+  const [drawnKey, setDrawnKey] = useState('');
+  /** A Livograph is chosen and its pictures are down: they are the whole of the city map (the plat's own drawing is put away and the rest lies dark). A journey brings the live map back. */
+  const gazOnly = !!local && legendSkin && !trip && !!drawnKey;
+  gazRef.current = gazOnly;
+  // a journey takes the pictures off the map; after it they are laid again
+  const rode = useRef(false);
+  useEffect(() => { if (trip) rode.current = true; else if (rode.current) { rode.current = false; setScribeDone((n) => n + 1); } }, [!!trip]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     veilPoly.current?.setMap(null); veilPoly.current = null;
     const map = mapRef.current, m = fogMetro.current;
-    if (!local || hold === 'all' || !map || !m || trip) return;
+    if (!local || hold === 'all' || !map || !m || trip || (legendSkin && drawnKey)) return;
     let off = false;
     // by the city's squares (the Livograph neighbourhoods), each of which is wholly one people's: the same squares that are painted and sold
     const near = world?.metros.filter((x) => x.id !== m.id && fogClear.current.some((c) => c.lat === x.lat && c.lng === x.lng)) ?? [];   // (the neighbours whose haze is lifted too)
@@ -1303,14 +1316,12 @@ export default function App() {
       veilPoly.current = new google.maps.Polygon({ map: mapRef.current, paths, fillColor: '#06080c', fillOpacity: 0.5, strokeWeight: 0, clickable: false, zIndex: 1 });
     });
     return () => { off = true; veilPoly.current?.setMap(null); veilPoly.current = null; };
-  }, [local, legendSkin, hold, trip, fogMetro.current?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [local, legendSkin, hold, trip, fogMetro.current?.id, drawnKey]); // eslint-disable-line react-hooks/exhaustive-deps
   // ICONS: ALL / NONE over a Livograph: with the icons off, the marks that stand on a drawn neighbourhood of the traveller's own (the pre-plotted ones and the ones rendered into it) are hidden so the picture can be seen clean
   const [iconsOff, setIconsOff] = useState(false);
   /** Is a Livograph picture showing right now (the map is close enough and its middle is over a drawn neighbourhood of the traveller's own)? The Icons button is there only then. */
   const [gazShowing, setGazShowing] = useState(false);
   const drawnHoods = useRef<Hood[]>([]);
-  /** Which neighbourhood pictures are laid on the map (the little folk are there as long as these are). */
-  const [drawnKey, setDrawnKey] = useState('');
   useEffect(() => {
     const map = mapRef.current;
     if (!local || !map) return;
@@ -1318,8 +1329,8 @@ export default function App() {
       const box = mapBox.current; if (!box) return;
       box.querySelectorAll<HTMLElement>('.em-pin[data-ll]').forEach((el) => {
         const [la, lo] = (el.dataset.ll ?? '').split(',').map(Number);
-        const inside = iconsOff && !!hoodAt(drawnHoods.current, la, lo);
-        if (inside) { if (el.style.display !== 'none') el.style.display = 'none'; } else if (el.style.display === 'none') el.style.display = '';
+        const inside = !!hoodAt(drawnHoods.current, la, lo);
+        if (gazOnly ? !inside || iconsOff : iconsOff && inside) { if (el.style.display !== 'none') el.style.display = 'none'; } else if (el.style.display === 'none') el.style.display = '';
       });
     };
     apply();
@@ -1329,7 +1340,35 @@ export default function App() {
     if (mapBox.current) mo.observe(mapBox.current, { childList: true, subtree: true });
     const t = window.setInterval(apply, 1500);   // (marks are added a little after the map settles)
     return () => { hs.forEach((h) => h.remove()); mo.disconnect(); if (raf) cancelAnimationFrame(raf); window.clearInterval(t); };
-  }, [local, iconsOff, legendSkin, scribeDone, hoodNow?.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [local, iconsOff, legendSkin, scribeDone, hoodNow?.id, gazOnly]); // eslint-disable-line react-hooks/exhaustive-deps
+  // THE LIVOGRAPH ALONE: with it chosen, the plat's live drawing (its streets, haze, district names, labels and marks) is put away, and everything outside the traveller's own neighbourhoods lies in darkness
+  useEffect(() => {
+    const map = mapRef.current, m = fogMetro.current;
+    if (!gazOnly || !map || !m || !world) { drawFog(); return; }
+    const region = world.provinceAt(m.lat, m.lng);
+    streets.current?.detach(); streets.current = null;
+    map.setOptions({ styles: [...localStyleFor(region), { elementType: 'labels', stylers: [{ visibility: 'off' }] }] });
+    setSelected(null);
+    drawFog();
+    // one dark sheet with a window for each neighbourhood (cut on a grid of their own edges, so squares that overlap still make clean windows)
+    const own = drawnHoods.current;
+    const lats = [...new Set(own.flatMap((h) => [h.south, h.north]))].sort((a, b) => a - b), lngs = [...new Set(own.flatMap((h) => [h.west, h.east]))].sort((a, b) => a - b);
+    const R = (m.radiusKm + 400) * 1000, dLat = R / 111320, dLng = R / (111320 * Math.cos((m.lat * Math.PI) / 180));
+    const paths: google.maps.LatLngLiteral[][] = [[{ lat: m.lat + dLat, lng: m.lng - dLng }, { lat: m.lat + dLat, lng: m.lng + dLng }, { lat: m.lat - dLat, lng: m.lng + dLng }, { lat: m.lat - dLat, lng: m.lng - dLng }]];
+    for (let i = 0; i + 1 < lats.length; i++) for (let j = 0; j + 1 < lngs.length; j++) {
+      const s = lats[i], n = lats[i + 1], w = lngs[j], e = lngs[j + 1];
+      if (hoodAt(own, (s + n) / 2, (w + e) / 2)) paths.push([{ lat: n, lng: w }, { lat: s, lng: w }, { lat: s, lng: e }, { lat: n, lng: e }]);
+    }
+    const shade = new google.maps.Polygon({ map, paths, fillColor: '#06080c', fillOpacity: 0.6, strokeWeight: 0, clickable: false, zIndex: 1 });
+    return () => {
+      shade.setMap(null);
+      // back to the live map (a journey or the large map lays its own)
+      if (!localRef.current || tripRef.current) return;
+      map.setOptions({ styles: localStyleFor(region) });
+      if (!streets.current) streets.current = createStreetLayer(map, roadKitFor(region), roadKitName(region));
+      drawFog();
+    };
+  }, [gazOnly, drawnKey, cityOpened, world]); // eslint-disable-line react-hooks/exhaustive-deps
   // how close in the map is: the ships and the little folk are not even loaded farther out (a phone runs short of memory and starts the app over)
   const [folkNear, setFolkNear] = useState(false);
   const [shipsNear, setShipsNear] = useState(false);
@@ -2188,7 +2227,7 @@ export default function App() {
   const hint = '';
 
   return (
-    <div className={`em-app em-${look}${local && !trip ? ' em-citymap' : ''}${trip ? (look === 'oblivion' ? ' em-trip em-road' : ' em-trip') : ''}`} style={{ background: pal.backdrop, ['--zoom-lift' as string]: trip ? navLift + 'px' : '17px' /* 17px on every map: half what the Livograph line used to push the buttons, so they no longer move when it appears */ }}>
+    <div className={`em-app em-${look}${local && !trip ? ' em-citymap' : ''}${gazOnly ? ' em-gazonly' : ''}${trip ? (look === 'oblivion' ? ' em-trip em-road' : ' em-trip') : ''}`} style={{ background: pal.backdrop, ['--zoom-lift' as string]: trip ? navLift + 'px' : '17px' /* 17px on every map: half what the Livograph line used to push the buttons, so they no longer move when it appears */ }}>
       <div className="em-stage">
         {roadSearch && <div className="em-haze" role="status" aria-live="polite" onPointerDown={(e) => e.stopPropagation()}><span>FINDING THE ROAD…</span></div>}
         {atlasLoad !== null && <div className="em-atlas-load" role="status" aria-live="polite"><span>LOADING THE ATLAS…</span><div className="em-atlas-bar"><i style={{ width: `${Math.round(atlasLoad * 100)}%` }} /></div></div>}
@@ -2200,7 +2239,7 @@ export default function App() {
           <button type="button" aria-label="Zoom in" onClick={() => { const m = mapRef.current; if (!m) return; if (!local && !trip && (m.getZoom() ?? 5) >= MAX_ZOOM && (enterAtlas() || flashGateCity())) return; m.setZoom(Math.min(19, (m.getZoom() ?? 5) + 1)); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v16M4 12h16" /></svg></button>
           <button type="button" aria-label="Zoom out" onClick={() => { const m = mapRef.current; if (m) m.setZoom(Math.max(3, (m.getZoom() ?? 5) - 1)); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16" /></svg></button>
         </div>
-        {inHaze && <div className="em-haze-note" role="status">The haze of war clouds the nearby villages...clear their gates to reveal the plat of this land.</div>}
+        {inHaze && !gazOnly && <div className="em-haze-note" role="status">The haze of war clouds the nearby villages...clear their gates to reveal the plat of this land.</div>}
         {atlasOffer && fogMetro.current && (
           <div className="em-fog-note"><span>VIEW THE LIVOGRAPH FOR {hoodNow ? hoodNow.name.toUpperCase() : 'THIS VILLAGE'}!</span><button type="button" className="em-btn em-legend-buy" onClick={() => { const m = fogMetro.current; if (m && hoodNow) { setLegendHood(hoodNow); setLegend(m); } }}><span>GLANCE</span></button></div>
         )}

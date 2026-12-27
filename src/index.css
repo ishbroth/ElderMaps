@@ -1537,3 +1537,8 @@ button { font: inherit; }
 .em-nav-bottom .em-nav-buttons > .em-btn { flex: 0 0 auto; padding-left: 12px; padding-right: 12px; min-width: 0; }
 .em-nav-bottom .em-nav-buttons > .em-voice { flex: 0 1 auto; min-width: 0; }
 .em-nav-bottom .em-voice-btn { max-width: 100%; overflow: hidden; text-overflow: ellipsis; padding-left: 10px; padding-right: 10px; letter-spacing: 0.08em; }
+
+/* the Livograph alone: no district picker or district names, only the pictures, their marks and the Icons button */
+.em-gazonly .em-holds-label, .em-gazonly .em-holds-arrows, .em-gazonly .em-district { display: none !important; }
+.em-gazonly .em-holds:not(:has(.em-holds-icons)) { display: none; }
+.em-gazonly .em-holds { border: none !important; background: none !important; }
