@@ -2211,7 +2211,7 @@ export default function App() {
 
         {!trip && (
           <header className="em-head">
-            <div className="em-title"><h1>ELDERMAPS</h1><small>Traversing the Realm of Earthriel</small></div>
+            <div className="em-title"><h1>ELDERMAPS</h1><small>Explore the Realm of Earthriel</small></div>
             <div className="em-tools">
               {look === 'vivid' && !local && <button type="button" className={'em-cloud' + (cloudsOn ? ' on' : '')} aria-pressed={cloudsOn} aria-label={cloudsOn ? 'Clouds on' : 'Clouds off'} onClick={() => setCloudsOn(!cloudsOn)} title="Clouds over the map (yesterday's, from a satellite)"><svg viewBox="0 0 24 24" width="20" height="20" fill={cloudsOn ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.8" strokeLinejoin="round" aria-hidden="true"><path d="M7 18a4 4 0 0 1-.6-7.96A5.5 5.5 0 0 1 17 8.5a4.5 4.5 0 0 1 .5 9.5Z" /></svg></button>}
                             <div className="em-look-switch" role="group" aria-label="Look of the map">

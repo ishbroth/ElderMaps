@@ -9,6 +9,8 @@ import { gazetteerStore } from './atlasTiles';
 import { WALK_SHEETS, releaseStrips, walkStrip } from './walkSheets';
 import { held, holdFor, lasts, preloadActs, picture, propUrl, releasePictures, shot, type Deed, type Prop } from './actor';
 
+import { BEASTS, banner, lifePicture, releaseLife, type Beast, type Deco } from './life';
+
 const BASE = import.meta.env.BASE_URL;
 const UNIT = 1e5;
 /** The people each district style is home to (its own first), and the others met there now and then. */
@@ -45,7 +47,7 @@ function clearToward(from: [number, number], to: [number, number], hide: Hide | 
 
 /** Where a building's body hides a person (see _tools/build-folk-hide.mjs): a small grey picture over the neighbourhood, white = hidden. */
 interface Hide { w: number; h: number; d: Uint8ClampedArray; /** the buildings alone, solid where they stand: laid over the walkers to cut away whatever of them would show on top of a building */ cut: HTMLCanvasElement }
-interface Net { o: [number, number]; lat: Float64Array; lng: Float64Array; adj: number[][]; bounds: [number, number, number, number]; dir: string; noHide?: boolean; name: string; style: string; hide: Hide | null; spots: Spot[]; /** how many walk here (_tools/crowd.mjs), where it has been measured */ crowd?: number }
+interface Net { o: [number, number]; lat: Float64Array; lng: Float64Array; adj: number[][]; bounds: [number, number, number, number]; dir: string; noHide?: boolean; name: string; style: string; hide: Hide | null; spots: Spot[]; /** how many walk here (_tools/crowd.mjs), where it has been measured */ crowd?: number; /** market stalls and banners, which stay put */ decos: Deco[] }
 interface Walker {
   net: Net; at: number; to: number; t: number; speed: number; kind: string; face: 1 | -1; phase: number; dist: number;
   /** walking the streets; stepping off to a place; there; stepping back; or stopped in the street */
@@ -53,6 +55,10 @@ interface Walker {
   until: number; since: number; hold: number; deed: Deed | null; prop: Prop | null;
   /** the places of their round, the one they are bound for, and the corners still to pass on the way */
   round: Spot[]; leg: number; way: number[]; spot: Spot | null; to2: { lat: number; lng: number } | null;
+  /** not a person: a cart, a vendor, a child, a dog or a cat */
+  beast?: Beast;
+  /** a cat leaves its path behind it, and a dog runs along it a moment later */
+  trail?: { t: number; lat: number; lng: number; face: 1 | -1 }[]; chases?: Walker;
 }
 
 const km = (aLat: number, aLng: number, bLat: number, bLng: number): number => {
@@ -129,7 +135,16 @@ async function loadNet(h: Hood, metro: string | null): Promise<Net | null> {
       if (sr.ok) for (const [a, b, kind] of ((await sr.json()) as { spots: [number, number, number][] }).spots) add(a, b, kind, 45, false);
     } catch { /* a neighbourhood without the list: people meet at crossings */ }
     for (let i = 0; i < lat.length; i++) if (adj[i].length > 2 && (((i + 1) * 2654435761) >>> 0) % 23 === 0) spots.push({ crossing: true, kind: -1, lat: lat[i], lng: lng[i], toLat: lat[i], toLng: lng[i], node: i, here: 0, plotted: false });
-    return { o: j.o, lat: Float64Array.from(lat), lng: Float64Array.from(lng), adj, crowd: j.crowd, spots: choose(spots), bounds, dir: h.dir as string, name: `${h.name} ${h.dir}`, style: h.style ?? 'imperial', hide };
+    // stalls stand at the plotted markets only, banners fly beside the other plotted places (and a few street meetings): each on ground no building covers
+    const clear = (a: number, b: number): boolean => { if (!hide) return true; const x = Math.floor(((b - h.west) / (h.east - h.west)) * hide.w), y = Math.floor(((h.north - a) / (h.north - h.south)) * hide.h); return x >= 0 && y >= 0 && x < hide.w && y < hide.h && hide.d[y * hide.w + x] < 60; };
+    const decos: Deco[] = [];
+    const put = (q: Spot, kind: Deco['kind'], east: number, north: number): void => {
+      const a = q.lat + north / 111320, b = q.lng + east / (111320 * Math.cos((q.lat * Math.PI) / 180));
+      if (clear(a, b) && !decos.some((d) => km(d.lat, d.lng, a, b) < (kind === 'banner' ? 0.06 : 0.014))) decos.push({ lat: a, lng: b, kind, seed: Math.abs(Math.sin(a * 9131.7 + b * 7717.3)) });
+    };
+    for (const q of spots) if (q.plotted && q.kind === 0) for (const [east, north] of [[-24, 4], [24, -3], [2, -22]]) put(q, 'stall', east, north);
+    for (const q of [...spots.filter((x) => x.plotted), ...spots.filter((x) => x.crossing)]) if (decos.filter((d) => d.kind === 'banner').length < 22) put(q, 'banner', 9, 6);
+    return { decos, o: j.o, lat: Float64Array.from(lat), lng: Float64Array.from(lng), adj, crowd: j.crowd, spots: choose(spots), bounds, dir: h.dir as string, name: `${h.name} ${h.dir}`, style: h.style ?? 'imperial', hide };
   } catch { return null; }
 }
 
@@ -167,7 +182,7 @@ export const FOLK_FROM = 17;
 /** From this zoom their working and sitting is played too; farther out they only walk and stand, so that no more pictures are held than need be (a phone restarts when it runs short of memory). */
 const DEEDS_FROM = FOLK_FROM + 0.6;
 /** Lets go of their pictures and streets (a phone's memory is short): they are read again on the next close look. */
-export const releaseFolk = (): void => { sprites.clear(); kept.clear(); releaseStrips(); releasePictures(); };
+export const releaseFolk = (): void => { sprites.clear(); kept.clear(); releaseStrips(); releasePictures(); releaseLife(); };
 
 export class FolkLayer {
   private key: string;
@@ -242,6 +257,20 @@ export class FolkLayer {
       if (round.length) { w.to = i; w.t = 1; }   // (they set out from their first place)
       this.folk.push(w);
     }
+    // and among them: a few carts, vendors and children, and here and there a dog after a cat
+    const beast = (kind: Beast): Walker => {
+      const i = ids[Math.floor(Math.random() * ids.length)], to = net.adj[i][Math.floor(Math.random() * net.adj[i].length)];
+      const w: Walker = { net, at: i, to, t: Math.random(), speed: (4.6 + Math.random() * 2.2) * 1.5 * BEASTS[kind].pace, kind: 'aurelian-m', beast: kind, mode: 'walk', until: 0, since: 0, hold: 0, deed: null, prop: null, face: 1, phase: Math.random() * 4, dist: Math.random() * 20, round: [], leg: 0, way: [], spot: null, to2: null };
+      this.folk.push(w); return w;
+    };
+    for (let k = 0; k < Math.max(3, Math.round(count * 0.07)); k++) beast('cart');
+    const pitches = net.spots.filter((q) => q.kind === 0 || q.kind === 1);   // (the stalls and carts of the painting and its markets)
+    for (let k = 0; k < Math.max(4, Math.round(count * 0.09)); k++) {
+      const w = beast('vendor'); if (pitches.length < 2) continue;
+      w.round = [pitches[k % pitches.length], pitches[(k + 1) % pitches.length]]; w.at = w.to = w.round[0].node; w.t = 1;   // (most stand about the market, trading)
+    }
+    for (let k = 0; k < Math.max(3, Math.round(count * 0.08)); k++) beast('child');
+    for (let k = 0; k < Math.max(2, Math.round(count * 0.03)); k++) { const cat = beast('cat'); cat.trail = []; beast('dog').chases = cat; }
   }
   /** On to the next place of the round; a place that cannot be reached is struck off it. */
   private onward(w: Walker): void {
@@ -270,6 +299,8 @@ export class FolkLayer {
   }
   private step(w: Walker, dt: number, now: number): void {
     const n = w.net;
+    if (w.chases) { w.dist += w.speed * dt; return; }
+    if (w.trail) { const p = this.at(w); w.trail.push({ t: now, ...p, face: w.face }); while (w.trail.length > 2 && now - w.trail[1].t > 0.8) w.trail.shift(); }
     if (w.mode === 'there' || w.mode === 'stand') {
       if (now < w.until) return;
       if (w.mode === 'there' && w.spot) w.spot.here = Math.max(0, w.spot.here - 1);
@@ -309,7 +340,7 @@ export class FolkLayer {
       const opts = n.adj[here].filter((k) => k !== w.at);
       const next = opts.length ? opts[Math.floor(Math.random() * opts.length)] : w.at;
       w.at = here; w.to = next;
-      if (Math.random() < 0.06) { w.t = 0; this.stop(w, 'stand', Math.random() < 0.4 ? 'work' : null, 4 + Math.random() * 7, now); return; }   // (a pause, a word with someone)
+      if (Math.random() < (!w.beast ? 0.06 : w.beast === 'vendor' ? 0.2 : 0)) { w.t = 0; this.stop(w, 'stand', Math.random() < 0.4 ? 'work' : null, 4 + Math.random() * 7, now); return; }   // (a pause, a word with someone)
     }
   }
   private frame = (ms: number): void => {
@@ -348,10 +379,35 @@ export class FolkLayer {
       if (vis > 0.04 && x > -hpx && y > -hpx && x < W + hpx && y < H + hpx) drawn.push({ w, x, y, vis });
     }
     drawn.sort((a, b) => a.y - b.y);
+    const stands: { d: Deco; x: number; y: number; style: string }[] = [];
+    for (const n of inView) for (const d of n.decos) {
+      const pt = proj.fromLatLngToPoint(new google.maps.LatLng(d.lat, d.lng)); if (!pt) continue;
+      const x = (pt.x - nw.x) * scale, y = (pt.y - nw.y) * scale;
+      if (x > -hpx * 3 && y > -hpx && x < W + hpx * 3 && y < H + hpx * 3) stands.push({ d, x, y, style: n.style });
+    }
+    stands.sort((a, b) => a.y - b.y);
+    const stand = (): void => {
+      const { d, x, y, style } = stands.shift() as (typeof stands)[number];
+      g.globalAlpha = fade;
+      if (d.kind === 'banner') { banner(g, x, y, hpx, now, d.seed, style); return; }
+      const im = lifePicture('stall'); if (!im) return;
+      const tall = hpx * 1.7, wide = tall * (im.naturalWidth / im.naturalHeight);
+      g.save(); g.translate(x, y); if (d.seed < 0.5) g.scale(-1, 1); g.drawImage(im, -wide / 2, -tall, wide, tall); g.restore();
+    };
     for (const { w, x, y, vis } of drawn) {
       g.globalAlpha = fade * vis;   // (behind a building's body a person fades out, and comes back out of the other side)
       if (w.mode === 'approach' && zoom >= DEEDS_FROM) preloadActs(w.kind, ['sit', 'raise', 'busy'], true);   // (only for those seen, a moment before they need them)
       const still = w.mode === 'there' || w.mode === 'stand';
+      if (w.beast) {
+        const im = lifePicture(w.beast); if (!im) continue;
+        const b = BEASTS[w.beast], tall = hpx * b.tall, wide = tall * (im.naturalWidth / im.naturalHeight);
+        const beat = still ? 0 : Math.abs(Math.sin(w.dist * b.bounce + w.phase));
+        g.fillStyle = 'rgba(0,0,0,0.26)'; g.beginPath(); g.ellipse(x, y, wide * 0.36, hpx * 0.07, 0, 0, Math.PI * 2); g.fill();
+        g.save(); g.translate(x, y - beat * tall * b.hop); if (w.face < 0) g.scale(-1, 1);
+        if (w.beast === 'dog' || w.beast === 'cat') g.rotate((beat - 0.5) * 0.16);   // (a gallop rocks them)
+        g.drawImage(im, -wide / 2, -tall, wide, tall); g.restore();
+        continue;
+      }
       const shadow = (rx: number): void => { g.fillStyle = 'rgba(0,0,0,0.28)'; g.beginPath(); g.ellipse(x, y, rx, hpx * 0.06, 0, 0, Math.PI * 2); g.fill(); };
       const sh = still && w.deed && zoom >= DEEDS_FROM ? shot(w.kind, w.deed, now - w.since, w.hold, true) : null;
       if (sh) {   // working or sitting: the strip, with whatever is held drawn in the hands
@@ -385,6 +441,7 @@ export class FolkLayer {
       if (a && b) g.drawImage(n.hide.cut, (a.x - nw.x) * scale, (a.y - nw.y) * scale, (b.x - a.x) * scale, (b.y - a.y) * scale);
     }
     g.globalCompositeOperation = 'source-over';
+    while (stands.length) stand();   // (stalls and banners stand on clear ground: they go on after the cut, so a banner's cloth is never sliced by the roof behind it)
   };
   /** How hidden a walker is by the buildings (0 clear .. 1 behind a building's body): read from the neighbourhood's hide picture. */
   private hidden(w: Walker, p: { lat: number; lng: number }): number {
@@ -393,6 +450,8 @@ export class FolkLayer {
     return x < 0 || y < 0 || x >= hd.w || y >= hd.h ? 0 : hd.d[y * hd.w + x] / 255;
   }
   private at(w: Walker): { lat: number; lng: number } {
+    const was = w.chases?.trail?.[0];
+    if (was) { w.face = was.face; return was; }
     const n = w.net, a = w.at, b = w.to, q = w.to2;
     if (q && w.mode !== 'walk' && w.mode !== 'stand') { const t = Math.max(0, Math.min(1, w.t)); return { lat: n.lat[b] + (q.lat - n.lat[b]) * t, lng: n.lng[b] + (q.lng - n.lng[b]) * t }; }
     return { lat: n.lat[a] + (n.lat[b] - n.lat[a]) * w.t, lng: n.lng[a] + (n.lng[b] - n.lng[a]) * w.t };

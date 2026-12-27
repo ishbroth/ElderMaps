@@ -65,7 +65,7 @@ ${H === 2560 ? '.city { top: 24%; right: -13%; height: 76%; -webkit-mask-image: 
 </style>
 <div class="map"></div><div class="shade"></div><div class="city"></div><div class="wallshade"></div><div class="wall"></div>
 <div class="block"><div class="brand"><img src="${ICON}"><h1>ELDERMAPS</h1></div>
-<div class="tag">Traversing the Realm of <span class="eart">Earthriel</span></div>
+<div class="tag">Explore the Realm of <span class="eart">Earthriel</span></div>
 <div class="card legend"></div><div class="card nav"></div></div>`;
 
 async function render(W, H, file) {

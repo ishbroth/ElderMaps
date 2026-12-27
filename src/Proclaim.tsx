@@ -66,7 +66,7 @@ async function posterOf(title: string, where: string, link: string): Promise<Blo
   g.lineWidth = 2; g.strokeRect(62, 62, 1076, 1476);
   g.fillStyle = '#f2f2ee'; g.textAlign = 'center';
   g.font = '300 84px serif'; g.fillText('ELDERMAPS', 600, 300);
-  g.font = '300 38px serif'; g.fillStyle = '#c9c2b0'; g.fillText('Traversing the Realm of Earthriel', 600, 370);
+  g.font = '300 38px serif'; g.fillStyle = '#c9c2b0'; g.fillText('Explore the Realm of Earthriel', 600, 370);
   g.fillStyle = '#f2f2ee'; g.font = '300 76px serif'; g.fillText(title.slice(0, 28), 600, 760);
   g.font = '300 36px serif'; g.fillStyle = '#c9c2b0'; g.fillText(where, 600, 840);
   g.font = '28px monospace'; g.fillStyle = '#f2f2ee';

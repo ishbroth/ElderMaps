@@ -16,7 +16,7 @@ export function mailHtml(p: MailParts): string {
   return `<div style="background:#1b140d;padding:28px 12px;font-family:${serif};">
   <div style="max-width:520px;margin:0 auto;background:${PARCH};border:2px solid ${LINE};border-radius:6px;padding:28px;color:${INK};">
     <p style="margin:0;line-height:0;text-align:center;"><img src="${SITE}/email/wordmark.png" width="464" height="65" alt="ELDERMAPS" style="display:block;border:0;width:100%;max-width:464px;height:auto;font-family:${serif};font-size:30px;font-weight:bold;letter-spacing:6px;color:${INK};"></p>
-    <p style="margin:0 0 18px;line-height:0;text-align:center;"><img src="${SITE}/email/tagline.png" width="464" height="32" alt="Traversing the Realm of Earthriel" style="display:block;border:0;width:100%;max-width:464px;height:auto;font-family:${serif};font-style:italic;font-size:15px;color:${DIM};"></p>
+    <p style="margin:0 0 18px;line-height:0;text-align:center;"><img src="${SITE}/email/tagline.png" width="464" height="32" alt="Explore the Realm of Earthriel" style="display:block;border:0;width:100%;max-width:464px;height:auto;font-family:${serif};font-style:italic;font-size:15px;color:${DIM};"></p>
     <p style="margin:0 0 18px;text-align:center;font-size:14px;color:${GOLD};letter-spacing:.6em;line-height:1;">&#9670; &#9670; &#9670;</p>
     ${head}${paras}
     ${btn}${fall}${small}

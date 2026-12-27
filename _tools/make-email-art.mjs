@@ -9,7 +9,7 @@ const page = (w, h, css, text) => `<!doctype html><meta charset="utf-8"><link hr
 <style>html,body{margin:0;background:${PARCH}}.f{width:${w}px;height:${h}px;display:flex;align-items:center;justify-content:center;background:${PARCH}}${css}</style><div class="f"><div class="t">${text}</div></div>`;
 const jobs = [
   { name: 'wordmark', w: 928, h: 130, text: 'ELDERMAPS', css: ".t{font-family:'Cinzel',serif;font-weight:700;font-size:96px;letter-spacing:.2em;padding-left:.55em;color:#2f2316;text-shadow:0 2px 0 rgba(255,246,214,.7);white-space:nowrap}", wait: "document.fonts.load('700 96px Cinzel')" },
-  { name: 'tagline', w: 928, h: 64, text: 'Traversing the Realm of Earthriel', css: ".t{font-family:'IM Fell English',Georgia,serif;font-style:italic;font-size:40px;letter-spacing:.08em;color:#6b563a;white-space:nowrap}", wait: "document.fonts.load('italic 40px \"IM Fell English\"')" },
+  { name: 'tagline', w: 928, h: 64, text: 'Explore the Realm of Earthriel', css: ".t{font-family:'IM Fell English',Georgia,serif;font-style:italic;font-size:40px;letter-spacing:.08em;color:#6b563a;white-space:nowrap}", wait: "document.fonts.load('italic 40px \"IM Fell English\"')" },
 ];
 for (const j of jobs) {
   const file = path.join(process.env.TEMP, `em-email-${j.name}.html`); fs.writeFileSync(file, page(j.w, j.h, j.css, j.text));
