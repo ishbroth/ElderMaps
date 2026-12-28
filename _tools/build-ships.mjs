@@ -30,6 +30,42 @@ async function bridges([s, w, n, e]) {
   throw new Error('bridges unknown: map servers busy');
 }
 
+/** RIVERS AND CITY LAKES: they are painted water (not see-through as the sea is), so their place is read from the map. Returns a grid of W x H squares, 1 on any body of water of 4 hectares or more
+ *  (ponds and fountains are left still). `toGrid` turns a map point into grid squares. */
+async function rivers([s, w, n, e], W, H, toGrid) {
+  const bb = `${s},${w},${n},${e}`;
+  const q = `[out:json][timeout:90];(way["natural"="water"](${bb});relation["natural"="water"](${bb});way["waterway"="riverbank"](${bb});relation["waterway"="riverbank"](${bb}););out geom;`;
+  let els = null;
+  for (let t = 0; t < 10 && !els; t++) {
+    const url = ['https://maps.mail.ru/osm/tools/overpass/api/interpreter', 'https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter', 'https://overpass.kumi.systems/api/interpreter'][t % 4];
+    try {
+      const r = await fetch(url, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'User-Agent': 'atlas-ships/1.0' }, signal: AbortSignal.timeout(100000) });
+      const j = r.ok ? await r.json() : null;
+      if (j && !j.remark) els = j.elements;
+    } catch { /* the next mirror */ }
+    if (!els) await new Promise((z) => setTimeout(z, 6000));
+  }
+  if (!els) throw new Error('rivers unknown: map servers busy');
+  const wet = new Uint8Array(W * H);
+  for (const el of els) {
+    // (every edge of its outline and of its islands: a square inside an odd number of them is water)
+    const lines = el.type === 'relation' ? (el.members ?? []).filter((m) => m.geometry).map((m) => m.geometry) : el.geometry ? [el.geometry] : [];
+    const edges = lines.flatMap((g) => g.slice(1).map((p, i) => [toGrid(g[i]), toGrid(p)]));
+    for (let y = 0; y < H; y++) {
+      const cy = y + 0.5, xs = edges.filter(([a, b]) => (a[1] > cy) !== (b[1] > cy)).map(([a, b]) => a[0] + ((cy - a[1]) * (b[0] - a[0])) / (b[1] - a[1])).sort((p, r) => p - r);
+      for (let i = 0; i + 1 < xs.length; i += 2) for (let x = Math.max(0, Math.ceil(xs[i] - 0.5)); x <= Math.min(W - 1, Math.floor(xs[i + 1] - 0.5)); x++) wet[y * W + x] = 1;
+    }
+  }
+  const seen = new Uint8Array(W * H);
+  for (let i0 = 0; i0 < W * H; i0++) {
+    if (!wet[i0] || seen[i0]) continue;
+    const part = [i0]; seen[i0] = 1;
+    for (let k = 0; k < part.length; k++) { const i = part[k], x = i % W; for (const j of [x ? i - 1 : -1, x < W - 1 ? i + 1 : -1, i - W, i + W]) if (j >= 0 && j < W * H && wet[j] && !seen[j]) { seen[j] = 1; part.push(j); } }
+    if (part.length * CELL * CELL < 40000) for (const i of part) wet[i] = 0;
+  }
+  return wet;
+}
+
 /** The cheapest way over free squares from one square to another (cheap = well out in open water); null when they are not joined. */
 function way(free, cost, W, H, from, to) {
   const best = new Float64Array(W * H).fill(Infinity), came = new Int32Array(W * H).fill(-1), heap = [[0, from]]; best[from] = 0;
@@ -81,8 +117,12 @@ async function build(dir) {
     }
     if (!land) { water[y * W + x] = 1; wet++; }
   }
+  // the rivers and lakes inside the picture, which the sea outline does not hold
+  const inland = await rivers([b.south, b.west, b.north, b.east], W, H, (p) => [(wx(p.lon) - x0) / k, (wy(p.lat) - y0) / k]);
+  let fresh = 0;
+  for (let y = M; y < M + inH; y++) for (let x = M; x < M + inW; x++) { const i = y * W + x; if (water[i]) inland[i] = 0; else if (inland[i]) { water[i] = 1; fresh++; wet++; } }
   const share = wet / (inW * inH), ships = [], boats = [];
-  if (share >= 0.08) {   // (little boats and ships calling at docks need only some water; ships merely passing need a good part of the square)
+  if (share >= 0.08 || fresh * CELL * CELL >= 40000) {   // (little boats and ships calling at docks need only some water; ships merely passing need a good part of the square)
     const wide = [latOf(y0 + H * k), lngOf(x0), latOf(y0), lngOf(x0 + W * k)];
     const sea = await seaAround(wide, W, H);
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (!inside(x, y)) water[y * W + x] = sea[y * W + x] < 40 ? 1 : 0;
@@ -93,6 +133,17 @@ async function build(dir) {
       for (let s = 0; s <= n; s++) { const x = Math.round(ax + ((bx - ax) * s) / n), y = Math.round(ay + ((by - ay) * s) / n); if (x >= 0 && y >= 0 && x < W && y < H) onto[y * W + x] = 1; }
     }
     const shore = distance(water.map((v) => 1 - v), W, H), toSpan = distance(span, W, H), toPier = distance(pier, W, H);
+  // (the waves' small copy of the sea, with the river water added in its own shade: the game lays smaller waves there)
+  if (fresh * CELL * CELL >= 40000) {
+    const open = (m, i) => m[i] && toSpan[i] * CELL >= 30;   // (no waves on a bridge)
+    const N = 400, out = Buffer.alloc(N * N);
+    const old = mask ? await sharp(Buffer.from(mask.data), { raw: { width: mask.info.width, height: mask.info.height, channels: mask.info.channels } }).extractChannel(0).resize(N, N, { fit: 'fill' }).raw().toBuffer() : null;
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) out[y * N + x] = old && old[y * N + x] > 200 ? 255 : open(inland, (M + Math.floor(((y + 0.5) / N) * inH)) * W + M + Math.floor(((x + 0.5) / N) * inW)) ? 220 : 0;
+    const png = await sharp(out, { raw: { width: N, height: N, channels: 1 } }).png({ compressionLevel: 9 }).toBuffer();
+    if (DRY) { fs.mkdirSync(path.join(ROOT, '_data', 'ships'), { recursive: true }); fs.writeFileSync(path.join(ROOT, '_data', 'ships', dir + '-swell.png'), png); }
+    else { const up = await fetch(`${URL_}/storage/v1/object/gazetteer/${dir}/swell.png`, { method: 'POST', headers: { ...auth, 'Content-Type': 'image/png', 'x-upsert': 'true' }, body: png }); if (!up.ok) throw new Error(`upload ${up.status}`); }
+    console.log(dir, 'river and lake water', (fresh * CELL * CELL / 1e4).toFixed(0), 'hectares');
+  }
     const free = new Uint8Array(W * H), cost = new Float32Array(W * H), heart = [], gates = [];
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
       const i = y * W + x; if (!water[i] || shore[i] * CELL < OFF_SHORE || toSpan[i] * CELL < OFF_BRIDGE || toPier[i] * CELL < OFF_PIER) continue;
@@ -163,7 +214,7 @@ async function build(dir) {
       }
     }
     // LITTLE BOATS about the docks: rowing boats and small sails that come out of nothing, potter a little way and are gone again
-    const by = []; for (let y = M; y < M + inH; y++) for (let x = M; x < M + inW; x++) { const i = y * W + x; if (water[i] && toPier[i] * CELL < 90 && toPier[i] * CELL >= 20 && shore[i] * CELL >= 25) by.push([x, y]); }
+    const by = []; for (let y = M; y < M + inH; y++) for (let x = M; x < M + inW; x++) { const i = y * W + x; if (water[i] && ((toPier[i] * CELL < 90 && toPier[i] * CELL >= 20 && shore[i] * CELL >= 25) || (inland[i] && shore[i] * CELL >= 20 && toSpan[i] * CELL >= 40))) by.push([x, y]); }
     for (let t = 0; t < 1500 && boats.length < 14 && by.length; t++) {
       const [x, y] = pick(by), th = rnd() * Math.PI * 2, len = (35 + rnd() * 45) / CELL, end = [x + Math.cos(th) * len, y + Math.sin(th) * len * 0.5];
       if (![0.25, 0.5, 0.75, 1].every((s) => { const X = x + (end[0] - x) * s, Y = y + (end[1] - y) * s; return wet_(X, Y) && shore[Math.round(Y) * W + Math.round(X)] * CELL >= 20; })) continue;

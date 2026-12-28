@@ -10,7 +10,7 @@ import { loadWorld, type City } from './world';
 const BASE = `${import.meta.env.BASE_URL}ships/`;
 /** Cresting waves: one strip of seven frames (public/waves/wave.webp), played where a picture's open sea is (gazetteer/<dir>/sea.png, made by _tools/add-ocean.mjs). */
 const WAVE = { src: `${import.meta.env.BASE_URL}waves/wave.webp`, frames: 7, w: 320, h: 140, metres: 60, every: 11, lasts: 3.6 };
-interface Swell { lat: number; lng: number; /** where in its turn it starts, 0..1 */ o: number }
+interface Swell { lat: number; lng: number; /** where in its turn it starts, 0..1 */ o: number; /** on a river or city lake: a smaller wave */ river?: boolean }
 type View = 'e' | 'se' | 's' | 'ne' | 'n';
 type Kind = 'galleon' | 'cog';
 /** size of the picture, and where on it the sail that carries the shield is, and how wide the shield */
@@ -100,13 +100,16 @@ export class ShipLayer {
       const g = cv.getContext('2d', { willReadFrequently: true }); if (!g) return;
       g.drawImage(bmp, 0, 0, N, N); bmp.close(); const d = g.getImageData(0, 0, N, N).data;
       cv.width = 0; cv.height = 0;
-      const wet = (x: number, y: number): boolean => x >= 0 && y >= 0 && x < N && y < N && d[(y * N + x) * 4] > 200;
-      const step = 10;   // (ten of the 200 cells of a 2 km square are about 100 m)
-      for (let y = 0; y < N; y += step) for (let x = 0; x < N; x += step) {
-        const a = Math.abs(Math.sin((h.south + y) * 9131.7 + (h.west + x) * 7717.3) * 43758.5453) % 1, b = (a * 97.13) % 1, c = (a * 53.71) % 1;
-        const cx = x + Math.floor(a * step), cy = y + Math.floor(b * step);
-        if (![[0, 0], [5, 0], [-5, 0], [0, 4], [0, -4]].every(([dx, dy]) => wet(cx + dx, cy + dy))) continue;
-        this.swells.push({ lat: h.north - ((cy + 0.5) / N) * (h.north - h.south), lng: h.west + ((cx + 0.5) / N) * (h.east - h.west), o: c });
+      // (the sea is white in the file; rivers and city lakes are a shade darker, and are narrow: their waves are smaller and need less room)
+      const wet = (x: number, y: number, least: number): boolean => x >= 0 && y >= 0 && x < N && y < N && d[(y * N + x) * 4] > least;
+      for (const [step, least, reach, river] of [[10, 240, 5, false], [6, 200, 2, true]] as const) {   // (ten of the 200 cells of a 2 km square are about 100 m)
+        for (let y = 0; y < N; y += step) for (let x = 0; x < N; x += step) {
+          const a = Math.abs(Math.sin((h.south + y) * 9131.7 + (h.west + x) * 7717.3) * 43758.5453) % 1, b = (a * 97.13) % 1, c = (a * 53.71) % 1;
+          const cx = x + Math.floor(a * step), cy = y + Math.floor(b * step);
+          if (river && wet(cx, cy, 240)) continue;   // (open sea has its waves already)
+          if (![[0, 0], [reach, 0], [-reach, 0], [0, reach - 1], [0, 1 - reach]].every(([dx, dy]) => wet(cx + dx, cy + dy, least))) continue;
+          this.swells.push({ lat: h.north - ((cy + 0.5) / N) * (h.north - h.south), lng: h.west + ((cx + 0.5) / N) * (h.east - h.west), o: c, river });
+        }
       }
     } catch { /* a picture without the file has still water */ }
   }
@@ -159,7 +162,8 @@ export class ShipLayer {
         const [x, y] = screen([q.lat, q.lng]); if (x < -w || y < -w || x > W + w || y > H + w) continue;
         const k = t / WAVE.lasts, at = Math.min(WAVE.frames - 1, Math.floor(k * WAVE.frames));
         g.globalAlpha = Math.min(1, k * 5, (1 - k) * 4) * 0.95;
-        g.drawImage(this.wave, at * WAVE.w, 0, WAVE.w, WAVE.h, x - w / 2 + (k * 14) / mpp, y - hh / 2 + (k * 5) / mpp, w, hh);
+        const f = q.river ? 0.5 : 1;
+        g.drawImage(this.wave, at * WAVE.w, 0, WAVE.w, WAVE.h, x - (w * f) / 2 + (k * 14 * f) / mpp, y - (hh * f) / 2 + (k * 5 * f) / mpp, w * f, hh * f);
       }
       g.globalAlpha = 1;
     }

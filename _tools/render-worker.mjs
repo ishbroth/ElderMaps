@@ -44,6 +44,22 @@ async function hoodOf(metro, hoodId) {
 async function hoodsOfMetro(metro) {
   try { const r = await fetch(`${URL_}/storage/v1/object/public/gazetteer/hoods/${metro}.json`); if (!r.ok) return []; return unpackHoods(await r.json()); } catch { return []; }
 }
+/** THE SKYLINE of this people, shown to the painter for the design of its buildings: the city's own rendered skyline when it is in the same style, else that of the nearest city that has one. Returns a file, or null (painted from words alone). */
+async function skylineFor(metro, h, dir, style) {
+  try {
+    const r = await fetch(`${URL_}/rest/v1/renders?select=metro_id,place_name,storage_path,lat,lng&status=eq.ready&kind=in.(crest,town)&kit=eq.${style}`, { headers: H });
+    if (!r.ok) return null;
+    const lat = (h.south + h.north) / 2, lng = (h.west + h.east) / 2, away = (x) => (x.metro_id === metro ? -1 : Math.hypot((x.lat ?? 99) - lat, ((x.lng ?? 999) - lng) * Math.cos((lat * Math.PI) / 180)));
+    const best = (await r.json()).filter((x) => x.storage_path).sort((a, b) => away(a) - away(b))[0];
+    if (!best) { console.log('  no skyline in this style yet:', style); return null; }
+    const p = await fetch(`${URL_}/storage/v1/object/renders/${best.storage_path}`, { headers: H });
+    if (!p.ok) return null;
+    const file = path.join(BK, `${dir}-skyline.png`);
+    fs.writeFileSync(file, Buffer.from(await p.arrayBuffer()));
+    console.log('  skyline shown:', best.place_name);
+    return file;
+  } catch { return null; }
+}
 /** A reference picture of a painted neighbourhood, put together again from its tiles in the bucket (the level-16 tiles, laid in their grid; the see-through sea stays see-through). Cached in _data/atlas-bake/ref-<dir>.png. */
 async function refPicture(dir) {
   const out = path.join(BK, `ref-${dir}.png`);
@@ -67,7 +83,8 @@ const EXEMPLAR = { imperial: 'us-dc-washington-downtown', argonian: 'us-fl-miami
 /** What a new neighbourhood is shown of what is already painted: the finished neighbours of its own city (up to three, the nearest, as the pictures to continue from: the ones that touch it by their side) and
  *  the best downtown of its style in another city (tone and motif). Returns { NEIGHBOURS, EXTRA_REF } for the painter (either may be missing). */
 async function referencesFor(job, h, dir, style) {
-  const env = {}, centre = (x) => ({ lat: (x.south + x.north) / 2, lng: (x.west + x.east) / 2 });
+  const sky = await skylineFor(job.metro, h, dir, style);
+  const env = sky ? { SKYLINE: sky } : {}, centre = (x) => ({ lat: (x.south + x.north) / 2, lng: (x.west + x.east) / 2 });
   try {
     const all = await hoodsOfMetro(job.metro), me = centre(h), cs = Math.cos((me.lat * Math.PI) / 180);
     const painted = all.filter((x) => x.dir && x.dir !== dir).map((x) => { const c = centre(x); return { x, c, d: Math.hypot((c.lat - me.lat) * 111.32, (c.lng - me.lng) * 111.32 * cs) }; }).sort((a, b) => a.d - b.d);
