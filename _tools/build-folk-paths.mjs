@@ -9,16 +9,47 @@ fs.mkdirSync(OUT, { recursive: true });
 const hand = JSON.parse(fs.readFileSync(path.join(ROOT, '_tools', 'gazetteer-hand.json'), 'utf8'));
 const cells = Object.values(hand).flat().filter((c) => c.dir);
 const only = process.argv.slice(2);
+// DOWN THE MIDDLE OF THE ROAD: the map lists every sidewalk as a path of its own beside its street (and paths straight through buildings); walkers on those hug one side of the painted road or climb the roofs.
+// So they walk the streets' centre lines, and a footpath only where it goes somewhere of its own (a park, a quayside, a square): well away from every street and through no building.
+function streetsFor(pack) {
+  const kx = Math.cos(((pack.o[0] / 1e5) * Math.PI) / 180) * 1.11320, ky = 1.11320;   // metres in one unit (1e-5 deg)
+  const line = (row, skip) => { const pts = []; let x = 0, y = 0; for (let i = skip; i + 1 < row.length; i += 2) { x += row[i]; y += row[i + 1]; pts.push([x, y]); } return pts; };
+  const NEAR = 20, CELL = 100, grid = new Map(), cellsOf = (x0, y0, x1, y1) => { const out = []; for (let i = Math.floor(Math.min(x0, x1) / CELL) - 1; i <= Math.floor(Math.max(x0, x1) / CELL) + 1; i++) for (let j = Math.floor(Math.min(y0, y1) / CELL) - 1; j <= Math.floor(Math.max(y0, y1) / CELL) + 1; j++) out.push(i + ',' + j); return out; };
+  const at = (k) => grid.get(k) ?? grid.set(k, { seg: [], bld: [] }).get(k);
+  const streets = [], paths = [];
+  for (const r of pack.roads) {
+    const cls = r[0]; if (cls === 1 || cls === 6 || r.length < 5) continue;   // (no motorways, and none of the service lanes, parking aisles and tracks that run through the blocks)
+    if (cls === 7) { paths.push(line(r, 1)); continue; }
+    streets.push(r.slice(1));
+    const p = line(r, 1); for (let i = 1; i < p.length; i++) for (const k of cellsOf(...p[i - 1], ...p[i])) at(k).seg.push([p[i - 1], p[i]]);
+  }
+  for (const b of pack.bldg) { const p = line(b, 2); if (p.length < 3) continue; const xs = p.map((q) => q[0]), ys = p.map((q) => q[1]); for (const k of cellsOf(Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys))) at(k).bld.push(p); }
+  const clear = (x, y) => {
+    const c = grid.get(Math.floor(x / CELL) + ',' + Math.floor(y / CELL)); if (!c) return true;
+    for (const [[ax, ay], [bx, by]] of c.seg) { const dx = (bx - ax) * kx, dy = (by - ay) * ky, px = (x - ax) * kx, py = (y - ay) * ky, t = Math.max(0, Math.min(1, (px * dx + py * dy) / (dx * dx + dy * dy || 1))); if (Math.hypot(px - dx * t, py - dy * t) < NEAR) return false; }
+    // (painted roofs stand up the picture, north of their footprints: a footpath just behind a building would show on its roof)
+    for (const d of [0, 8, 16]) for (const p of c.bld) { const yy = y - d / ky; let inside = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if ((p[i][1] > yy) !== (p[j][1] > yy) && x < ((p[j][0] - p[i][0]) * (yy - p[i][1])) / (p[j][1] - p[i][1]) + p[i][0]) inside = !inside; if (inside) return false; }
+    return true;
+  };
+  for (const p of paths) {
+    let run = [], len = 0;
+    const end = () => { if (run.length > 1 && len > 60) { const out = [run[0][0], run[0][1]]; for (let i = 1; i < run.length; i++) out.push(run[i][0] - run[i - 1][0], run[i][1] - run[i - 1][1]); streets.push(out); } run = []; len = 0; };
+    for (let i = 1; i < p.length; i++) {
+      const [ax, ay] = p[i - 1], [bx, by] = p[i], d = Math.hypot((bx - ax) * kx, (by - ay) * ky), n = Math.max(1, Math.ceil(d / 5));
+      let ok = true; for (let k = 0; k <= n && ok; k++) ok = clear(ax + ((bx - ax) * k) / n, ay + ((by - ay) * k) / n);
+      if (!ok) { end(); continue; }
+      if (!run.length) run.push(p[i - 1]); run.push(p[i]); len += d;
+    }
+    end();
+  }
+  return streets;
+}
+
 const dirs = (only.length ? only : cells.map((c) => c.dir)).filter((d) => fs.existsSync(path.join(ROOT, '_data', 'world-packs', d + '.json')));
 for (const dir of dirs) {
   const pack = JSON.parse(fs.readFileSync(path.join(ROOT, '_data', 'world-packs', dir + '.json'), 'utf8'));
   const cell = cells.find((c) => c.dir === dir);
-  const roads = [];
-  for (const r of pack.roads) {
-    const cls = r[0]; if (cls === 1 || cls === 6) continue;   // (no motorways, and none of the service lanes, parking aisles and tracks that run through the blocks)
-    if (r.length < 5) continue;
-    roads.push(r.slice(1));
-  }
+  const roads = streetsFor(pack);
   // thin out the points of long roads a little (every point is kept for short ones)
   const o = pack.o;
   const out = { v: 1, o, roads };
