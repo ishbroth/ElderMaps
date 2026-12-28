@@ -4,6 +4,7 @@
 // File: { v: 1, o: [south, west] (1e-5 deg), roads: [[x0, y0, dx, dy, ...]] } with x = longitude, y = latitude, like the pack.
 import fs from 'node:fs';
 import path from 'node:path';
+import { shifter } from './route-shift.mjs';
 const ROOT = path.resolve(import.meta.dirname, '..'), OUT = path.join(ROOT, '_data', 'folk');
 fs.mkdirSync(OUT, { recursive: true });
 const hand = JSON.parse(fs.readFileSync(path.join(ROOT, '_tools', 'gazetteer-hand.json'), 'utf8'));
@@ -49,7 +50,17 @@ const dirs = (only.length ? only : cells.map((c) => c.dir)).filter((d) => fs.exi
 for (const dir of dirs) {
   const pack = JSON.parse(fs.readFileSync(path.join(ROOT, '_data', 'world-packs', dir + '.json'), 'utf8'));
   const cell = cells.find((c) => c.dir === dir);
-  const roads = streetsFor(pack);
+  // the streets as the painting shows them (align-routes.mjs), with a point every 30 m or so, so that they follow it all the way along
+  const move = shifter(dir);
+  const roads = streetsFor(pack).map((r) => {
+    const pts = []; let x = 0, y = 0;
+    for (let i = 0; i + 1 < r.length; i += 2) {
+      const nx = x + r[i], ny = y + r[i + 1], n = i ? Math.max(1, Math.ceil(Math.hypot(r[i], r[i + 1]) * 1.11 / 30)) : 1;
+      for (let k = 1; k <= n; k++) { const px = x + ((nx - x) * k) / n, py = y + ((ny - y) * k) / n, [la, lo] = move((pack.o[0] + py) / 1e5, (pack.o[1] + px) / 1e5); pts.push([Math.round(lo * 1e5 - pack.o[1]), Math.round(la * 1e5 - pack.o[0])]); }
+      x = nx; y = ny;
+    }
+    return pts.flatMap(([px, py], i) => (i ? [px - pts[i - 1][0], py - pts[i - 1][1]] : [px, py]));
+  });
   // thin out the points of long roads a little (every point is kept for short ones)
   const o = pack.o;
   const out = { v: 1, o, roads };

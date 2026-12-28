@@ -49,6 +49,9 @@ for (const dir of dirs) {
     const pack = path.join(ROOT, '_data', 'world-packs', dir + '.json');
     if (!fs.existsSync(pack) && !run(['_tools/build-world-pack.mjs', dir, String(h.south - 0.0025), String(h.west - 0.0025), String(h.north + 0.0025), String(h.east + 0.0025)])) throw new Error('no shapes');
     const json = path.join(OUT, dir + '.json');
+    // where the painted roads lie (a painting may sit a few metres off its map): the walkers and their hiding places go by it
+    fs.rmSync(path.join(OUT, dir + '-shift.json'), { force: true });
+    run(['_tools/align-routes.mjs', dir]);
     if (!run(['_tools/build-folk-paths.mjs', dir]) || !fs.existsSync(json)) throw new Error('paths failed');
     const j = JSON.parse(fs.readFileSync(json, 'utf8')); j.bounds = [h.south, h.west, h.north, h.east]; j.crowd = (await crowdOf(dir, j.bounds)).crowd; fs.writeFileSync(json, JSON.stringify(j));
     if (!run(['_tools/build-folk-hide.mjs', dir])) throw new Error('hiding picture failed');

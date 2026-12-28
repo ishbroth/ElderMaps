@@ -5,6 +5,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import sharp from 'sharp';
+import { shifter } from './route-shift.mjs';
 const ROOT = path.resolve(import.meta.dirname, '..'), OUT = path.join(ROOT, '_data', 'folk');
 const only = process.argv.slice(2);
 const dirs = (only.length ? only : fs.readdirSync(OUT).filter((f) => f.endsWith('.json')).map((f) => f.slice(0, -5))).filter((d) => fs.existsSync(path.join(ROOT, '_data', 'world-packs', d + '.json')));
@@ -27,7 +28,8 @@ for (const dir of dirs) {
   const lat0 = (S + N) / 2, kx = 111320 * Math.cos((lat0 * Math.PI) / 180), ky = 111320;
   const wM = (E - Wl) * kx, hM = (N - S) * ky, W = Math.ceil(wM / M), H = Math.ceil(hM / M), mask = new Uint8Array(W * H);
   // a point of the pack (1e-5 degrees from its origin) in mask pixels: x to the right, y down (north at the top)
-  const toPx = (x, y) => [((pack.o[1] + x) / 1e5 - Wl) * kx / M, (N - (pack.o[0] + y) / 1e5) * ky / M];
+  const move = shifter(dir);   // (where the painting shows it)
+  const toPx = (x, y) => { const [la, lo] = move((pack.o[0] + y) / 1e5, (pack.o[1] + x) / 1e5); return [(lo - Wl) * kx / M, (N - la) * ky / M]; };
   let n = 0;
   pack.bldg.forEach((r, id) => {
     const levels = r[0], pts = []; let x = r[2], y = r[3]; pts.push([x, y]);
