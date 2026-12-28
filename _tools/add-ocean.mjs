@@ -50,7 +50,7 @@ async function lay(dir) {
   else {
     for (let i = 0; i < W * H; i++) { land[i] = pic[i * 4 + 3]; if (land[i] < 100) open++; }
   }
-  if (open < W * H * 0.01) return console.log(dir, 'no sea in it');
+  if (open < W * H * 0.0002) return console.log(dir, 'no sea in it');   // (even a few small gaps are filled: the map must never show through)
   // only what the coastline calls sea (a picture may be see-through for other reasons)
   let guard = null;
   if (!before) {
