@@ -269,7 +269,6 @@ export function ShopBody({ onBought, region, preview, septims = 0 }: { onBought:
         {state.pack.dual && (Number(state.arsenal.onehand) || 1) >= 2 && (() => {
           const pair = itemOf('pair'); const can = !!pair && !state.pack.pair && canPay(pair.cost, state.loot);
           const wp = weaponAt('onehand', Math.max(1, Number(state.arsenal.onehand) || 1) as 1 | 2 | 3 | 4);
-          const wurl = `url(${BASE}combat/weapons/${wp.art}.webp)`, furl = `url(${BASE}combat/weapons/firehand.webp)`;
           return (
             <div className={`em-gun-card em-dual ${state.pack.pair ? 'have' : can ? 'can' : 'dim'}`}>
               <div className="em-gun-main">
@@ -277,10 +276,7 @@ export function ShopBody({ onBought, region, preview, septims = 0 }: { onBought:
                 <small>{`TWO ${wp.name.toUpperCase()}S, OR TWO SPELLS`}</small>
                 {!state.pack.pair && pair && <><CostLine cost={pair.cost} loot={state.loot} region={region} /><button type="button" className="em-btn" disabled={busy === 'pair'} onClick={() => craft(pair)}>{busy === 'pair' ? '…' : 'CRAFT'}</button></>}
               </div>
-              <div className="em-gun-pic em-bal-ico">
-                <span className="em-bal-set"><i style={{ backgroundImage: furl }} aria-hidden="true" /><i style={{ backgroundImage: furl, transform: 'scaleX(-1)' }} aria-hidden="true" /></span>
-                <span className="em-bal-set"><i style={{ backgroundImage: wurl, transform: 'scaleX(-1)' }} aria-hidden="true" /><i style={{ backgroundImage: wurl }} aria-hidden="true" /></span>
-              </div>
+              <div className="em-gun-pic em-bal-ico"><i style={{ backgroundImage: `url(${BASE}combat/weapons/balanced.webp)` }} aria-hidden="true" /></div>
             </div>
           );
         })()}
