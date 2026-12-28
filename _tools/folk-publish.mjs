@@ -24,6 +24,8 @@ const hoodOf = async (dir) => {
   }
   return null;
 };
+// (a picture that is in no list, such as an early one, carries its own bounds)
+const ownBounds = async (dir) => { const r = await fetch(`${URL_}/storage/v1/object/public/gazetteer/${dir}/meta.json?t=${Date.now()}`); return r.ok ? (await r.json()).bounds ?? null : null; };
 const run = (args) => { const r = spawnSync(process.execPath, args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 26 }); return r.status === 0; };
 let dirs = process.argv.slice(2);
 if (dirs[0] === '--all') dirs = (await list('')).filter((x) => !x.id && !['hoods', 'status', 'borders'].includes(x.name)).map((x) => x.name);
@@ -41,7 +43,7 @@ for (const dir of dirs) {
       await put(`${dir}/folk.json`, JSON.stringify(j), 'application/json'); console.log(dir, 'crowd', j.crowd, '(routes traced by hand kept)'); continue;
     }
     if (!(await list(dir)).some((f) => f.name === 'meta.json')) { console.log(dir, 'skipped: no picture'); continue; }
-    const h = await hoodOf(dir); if (!h) throw new Error('not in the neighbourhood lists');
+    const h = (await hoodOf(dir)) ?? (await ownBounds(dir)); if (!h) throw new Error('not in the neighbourhood lists and has no bounds of its own');
     const pack = path.join(ROOT, '_data', 'world-packs', dir + '.json');
     if (!fs.existsSync(pack) && !run(['_tools/build-world-pack.mjs', dir, String(h.south - 0.0025), String(h.west - 0.0025), String(h.north + 0.0025), String(h.east + 0.0025)])) throw new Error('no shapes');
     const json = path.join(OUT, dir + '.json');
