@@ -117,6 +117,72 @@ function openLand(d, items) {
   }
 }
 
+/** VACANT BLOCKS OF A BUILT-UP SQUARE: a block the map shows with no building on it is drawn as something (garden, grove, crops, meadow, low ruins, now and then a fair),
+ *  or the painter fills the bare tan with invented houses. Nothing else in the picture is touched, and a square with no such block comes out exactly as before.
+ *  (its own random numbers, so that nothing drawn elsewhere moves) Returns how many blocks were dressed. */
+function openBlocks(d, items) {
+  const s = 4, W = Math.floor(CW / s), H = Math.floor(CH / s), img = g.getImageData(0, 0, CW, CH).data, tone = PAL.ground;
+  const bare = new Uint8Array(W * H);
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const o = ((y * s + 2) * CW + x * s + 2) * 4; if (Math.abs(img[o] - tone[0]) + Math.abs(img[o + 1] - tone[1]) + Math.abs(img[o + 2] - tone[2]) < 34) bare[y * W + x] = 1; }
+  const label = new Int32Array(W * H), regions = [], stack = [];
+  for (let p = 0; p < W * H; p++) {
+    if (!bare[p] || label[p]) continue;
+    const id = regions.length + 1, cells = []; label[p] = id; stack.push(p);
+    while (stack.length) { const q = stack.pop(), x = q % W; cells.push(q); for (const n of [x ? q - 1 : -1, x < W - 1 ? q + 1 : -1, q - W, q + W]) if (n >= 0 && n < W * H && bare[n] && !label[n]) { label[n] = id; stack.push(n); } }
+    regions.push({ cells, built: 0 });
+  }
+  const built = new Uint8Array(W * H);
+  for (const b of d.bldg) {
+    const bb = bounds(b.pts), ar = area(b.pts) / (s * s), [cx, cy] = centroid(b.pts), l = cx >= 0 && cy >= 0 && cx < CW && cy < CH ? label[Math.floor(cy / s) * W + Math.floor(cx / s)] : 0;
+    if (l) regions[l - 1].built += ar;
+    for (let y = Math.max(0, Math.floor(bb[1] / s) - 3); y < Math.min(H, bb[3] / s + 3); y++) for (let x = Math.max(0, Math.floor(bb[0] / s) - 3); x < Math.min(W, bb[2] / s + 3); x++) built[y * W + x] = 1;   // (keep well off every building)
+  }
+  // (a cell is free when it and everything a few steps around it is bare and unbuilt: the features keep off streets and walls)
+  const free = (x, y) => { for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) { const a = x + i, c = y + j; if (a < 0 || c < 0 || a >= W || c >= H || !bare[c * W + a] || built[c * W + a]) return false; } return true; };
+  let seed = 7; const rand = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  const MINM2 = 3500, tile = Math.round(px(110));
+  let dressed = 0, fair = hash(X0 * 0.00013 + Y0 * 0.00029) < 1 / 15;   // (about one picture in fifteen has a fair, and only one)
+  for (const r of regions) {
+    if (r.cells.length * s * s * MPP * MPP < MINM2 || r.built > r.cells.length * 0.04) continue;
+    const tiles = new Map();
+    const whole = r.cells.length * s * s < tile * tile * 2;   // (one block, one thing; only a broad tract is divided)
+    for (const q of r.cells) { const x = q % W, y = (q - x) / W; if (!free(x, y)) continue; const k = whole ? 'all' : Math.floor((x * s) / tile) + ',' + Math.floor((y * s) / tile); (tiles.get(k) ?? tiles.set(k, []).get(k)).push([x * s, y * s]); }
+    for (const cells of tiles.values()) {
+      if (cells.length * s * s * MPP * MPP < 1200) continue;
+      dressed++;
+      const xs = cells.map((c) => c[0]), ys = cells.map((c) => c[1]), x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
+      const k = hash(x0 * 0.017 + y0 * 0.043), at = () => cells[Math.floor(rand() * cells.length)];
+      const spot = (colour, rx, ry) => { const [x, y] = at(); g.fillStyle = colour; g.beginPath(); g.ellipse(x + rand() * s, y + rand() * s, rx, ry, 0, 0, 7); g.fill(); };
+      const plant = (n, r0, r1) => { for (let i = 0; i < n; i++) { const [x, y] = at(), t = rand(); items.push({ y, run: () => tree(x, y, r0 + t * (r1 - r0), t) }); } };
+      g.save(); g.beginPath(); for (const [x, y] of cells) g.rect(x, y, s, s); g.clip();
+      const wash = (c) => { g.fillStyle = c; g.fillRect(x0, y0, x1 - x0 + s, y1 - y0 + s); };
+      if (fair && cells.length > 300) { fair = false;   // a fair: small striped tents and stalls on trodden earth
+        for (let i = 0; i < 60; i++) spot('rgba(170,140,95,0.5)', 6 + rand() * 9, 4 + rand() * 5);
+        for (let i = 0; i < 9; i++) { const [x, y] = at(), t = 7 + rand() * 7, c = ['#b0433a', '#3f6f9e', '#c99a2e', '#6e8b4a'][i % 4]; items.push({ y: y + t, run: () => { g.fillStyle = c; g.beginPath(); g.moveTo(x - t, y + t * 0.6); g.lineTo(x, y - t); g.lineTo(x + t, y + t * 0.6); g.closePath(); g.fill(); g.fillStyle = 'rgba(245,232,200,0.85)'; g.beginPath(); g.moveTo(x - t * 0.3, y + t * 0.6); g.lineTo(x, y - t); g.lineTo(x + t * 0.3, y + t * 0.6); g.closePath(); g.fill(); } }); }
+      } else if (k < 0.2) {   // crops: rows
+        const c = ['#c9a85f', '#a9bf62', '#8fae55', '#b58f5c'][Math.floor(rand() * 4)]; wash(c);
+        for (let y = y0; y <= y1; y += 13) for (let x = x0; x <= x1; x += 7) { g.fillStyle = rgb(light(hex(c), 0.6 + rand() * 0.65), 0.85); g.beginPath(); g.ellipse(x + rand() * 4, y + rand() * 4, 2 + rand() * 3, 1.5 + rand() * 3, 0, 0, 7); g.fill(); }
+      } else if (k < 0.36) {   // a grove
+        for (let i = 0; i < 50; i++) spot(rgb(PAL.park, 0.6), 7 + rand() * 12, 5 + rand() * 8);
+        plant(Math.min(40, Math.round(cells.length / 14)), 8, 16);
+      } else if (k < 0.48) {   // a garden park: grass, crossing paths, a pond, trees
+        wash(rgb(PAL.park, 0.9)); g.strokeStyle = 'rgba(232,217,178,0.95)'; g.lineWidth = 7; g.beginPath(); g.moveTo(x0, y0); g.quadraticCurveTo((x0 + x1) / 2 + 20, (y0 + y1) / 2, x1, y1); g.moveTo(x1, y0); g.quadraticCurveTo((x0 + x1) / 2 - 20, (y0 + y1) / 2, x0, y1); g.stroke();
+        g.fillStyle = rgb(PAL.water, 0.9); g.beginPath(); g.ellipse((x0 + x1) / 2, (y0 + y1) / 2, (x1 - x0) * 0.1 + 4, (y1 - y0) * 0.07 + 3, 0, 0, 7); g.fill();
+        plant(Math.min(18, Math.round(cells.length / 40)), 7, 12);
+      } else if (k < 0.78) {   // meadow: tufts and a few stones
+        for (let i = 0; i < cells.length / 4; i++) spot(i % 9 ? rgb(light(PAL.park, 0.85 + rand() * 0.3), 0.8) : 'rgba(160,155,140,0.9)', 2 + rand() * 5, 2 + rand() * 3);
+      } else {   // low ruins: broken stubs of wall and fallen stone, no roofs
+        g.lineCap = 'round';
+        for (let i = 0; i < 14; i++) { const [x, y] = at(), len = 8 + rand() * 18, across = rand() < 0.5; g.strokeStyle = 'rgba(135,122,100,0.95)'; g.lineWidth = 4 + rand() * 2; g.beginPath(); g.moveTo(x, y); g.lineTo(x + (across ? len : 0), y + (across ? 0 : len)); g.stroke(); }
+        for (let i = 0; i < 90; i++) spot(i % 3 ? 'rgba(150,138,115,0.85)' : rgb(PAL.wood, 0.75), 2 + rand() * 4, 2 + rand() * 3);
+        plant(4, 6, 10);
+      }
+      g.restore();
+    }
+  }
+  return dressed;
+}
+
 /** THINLY BUILT COUNTRY: where there are few buildings, the small houses are drawn about twice their size, or the painter (with nothing to tell the scale by) fills the empty land with giant ones.
  *  An enlarged house that would sit on a bigger one already standing is left out. Returns the buildings to draw and whether the square is a thin one. */
 function houses(all) {
@@ -207,12 +273,13 @@ async function main() {
     for (let i = 0; i < n; i++) { const x = bb[0] + rnd() * (bb[2] - bb[0]), y = bb[1] + rnd() * (bb[3] - bb[1]); let c = false; for (let p = 0, j = a.pts.length - 1; p < a.pts.length; j = p++) if ((a.pts[p][1] > y) !== (a.pts[j][1] > y) && x < ((a.pts[j][0] - a.pts[p][0]) * (y - a.pts[p][1])) / (a.pts[j][1] - a.pts[p][1]) + a.pts[p][0]) c = !c; if (c) { const k = rnd(); items.push({ y, run: () => tree(x, y, 8 + k * 7, k) }); } }
   }
   if (set.thin && !q.get('plain')) openLand(d, items);
+  const dressed = !set.thin && !q.get('plain') ? openBlocks(d, items) : 0;
   items.sort((a, b) => a.y - b.y);
   for (const it of items) it.run();
   // the finish: a very light softening and a touch more warmth, so the whole reads as one painted picture
   const out = document.createElement('canvas'); out.width = CW; out.height = CH; const o = out.getContext('2d');
   o.filter = 'blur(0.55px) saturate(1.1) contrast(1.02) brightness(1.02)'; o.drawImage(cv, 0, 0);
-  window.__out = out; window.__done = { w: CW, h: CH, x0: X0, y0: Y0, thin: window.__thin };
+  window.__out = out; window.__done = { w: CW, h: CH, x0: X0, y0: Y0, thin: window.__thin, open: dressed };
 }
 window.strip = (i, hh) => { const y = i * hh, h = Math.min(hh, CH - y); if (h <= 0) return null; const s = document.createElement('canvas'); s.width = CW; s.height = h; s.getContext('2d').drawImage(window.__out, 0, y, CW, h, 0, 0, CW, h); return s.toDataURL('image/png'); };
 main().catch((e) => { window.__err = String(e && e.stack || e); });
