@@ -1006,23 +1006,32 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, owns, septims, onBuySty
     const style = (t: string, clip: string) => ({ left: 0, top: 0, transformOrigin: '0 0', transform: t, clipPath: clip });
     const img = (t: string, clip: string, key: string) => <img key={key} className="em-bldg-img" src={CLEAN.get(src) ?? src} onError={fallback} alt="" draggable={false} style={style(t, clip)} />;
     const wallM = (pEnd: Pt, sEnd: Pt): string => { const ex = pEnd[0] - pB[0], ey = pEnd[1] - pB[1], a = (sEnd[0] - B[0]) / ex, b = ((sEnd[1] - B[1]) - WSp * ey) / ex; return `matrix(${a},${b},0,${WSp},${B[0] - a * pB[0]},${B[1] - b * pB[0] - WSp * pB[1]})`; };
-    const wallClip = (pEnd: Pt, spans: [number, number][]): string => spans.map(([t0, t1]) => { const A: Pt = [pB[0] + t0 * (pEnd[0] - pB[0]), pB[1] + t0 * (pEnd[1] - pB[1])], C: Pt = [pB[0] + t1 * (pEnd[0] - pB[0]), pB[1] + t1 * (pEnd[1] - pB[1])]; return `M ${A[0]} ${A[1]} L ${C[0]} ${C[1]} L ${C[0]} ${C[1] - kp} L ${A[0]} ${A[1] - kp} Z`; }).join(' ');
+    // (one polygon for all the spans, joined along the floor line: a path() clip left the walls of a room being placed unseen in the app)
+    const wallClip = (pEnd: Pt, spans: [number, number][]): string => spans.flatMap(([t0, t1]) => { const A: Pt = [pB[0] + t0 * (pEnd[0] - pB[0]), pB[1] + t0 * (pEnd[1] - pB[1])], C: Pt = [pB[0] + t1 * (pEnd[0] - pB[0]), pB[1] + t1 * (pEnd[1] - pB[1])]; return [A, [A[0], A[1] - kp], [C[0], C[1] - kp], C, A] as Pt[]; }).map((q) => `${q[0].toFixed(1)}px ${q[1].toFixed(1)}px`).join(', ');
     const whole = [[rc.x, rc.y], [rc.x + rc.w, rc.y], [rc.x + rc.w, rc.y + rc.d], [rc.x, rc.y + rc.d]] as Pt[];
     /** The floor, or a piece of it (a polygon in world measures), with the slab under its front edges straight down on the screen. */
     /** The floor, or a piece of it (a polygon in world measures), carried onto the footprint (see bakeFloor), with the slab under its front edges straight down on the screen. */
-    const floorImg = (key: string, poly: Pt[] = whole) => {
+    const floorImg = (key: string, poly: Pt[] = whole, trim?: { across: boolean; near: number; far: number }) => {
       const pic = picOf(src, () => setFeet((n) => n + 1));
       if (!pic) return null;
+      // a hallway's ENDS are laid from just inside the painted floor: the picture's side wall leaves its skirting along that edge, which showed as a slanted ridge at every join
+      let from = fl;
+      if (trim) {
+        const mix = (a: Pt, b: Pt, t: number): Pt => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
+        const { across, near, far } = trim;
+        from = across ? { back: mix(pB, pR, near), left: mix(pL, fl.front, near), right: mix(pR, pB, far), front: mix(fl.front, pL, far) }
+          : { back: mix(pB, pL, near), right: mix(pR, fl.front, near), left: mix(pL, pB, far), front: mix(fl.front, pR, far) };
+      }
       const rel = (q: Pt): Pt => [q[0] - B[0], q[1] - B[1]];   // (the floor is made in the footprint's own measures, from its back corner, and set down wherever that corner is)
-      const baked = bakeFloor(`${src}|${rc.w}x${rc.d}|${vertical ? 1 : 0}`, pic, fl, { B: [0, 0], R: rel(scrR), F: rel(Fr), L: rel(scrL) }, SLAB);
+      const baked = bakeFloor(`${src}|${rc.w}x${rc.d}|${vertical ? 1 : 0}|${trim ? (trim.across ? 'a' : 'd') : ''}`, pic, from, { B: [0, 0], R: rel(scrR), F: rel(Fr), L: rel(scrL) }, SLAB);
       if (!baked) return null;
       const sc = poly.map(([x, y]) => S(x, y)), h = hull([...sc, ...sc.map(([a2, b2]) => [a2, b2 + SLAB] as Pt)]);
       const clip = `polygon(${h.map((q) => `${(q[0] - B[0] - baked.ox).toFixed(1)}px ${(q[1] - B[1] - baked.oy).toFixed(1)}px`).join(', ')})`;
       return <img key={key} className="em-bldg-img" src={baked.url} alt="" draggable={false} style={{ left: B[0] + baked.ox, top: B[1] + baked.oy, width: baked.w, height: baked.h, maxWidth: 'none', clipPath: clip }} />;
     };
     /** The wall at the picture's left (its spans as fractions of the edge), and the one at its right. */
-    const leftImg = (key: string, spans: [number, number][] = [[0, 1]]) => spans.length ? img(wallM(pL, scrL), `path("${wallClip(pL, spans)}")`, key) : null;
-    const rightImg = (key: string, spans: [number, number][] = [[0, 1]]) => spans.length ? img(wallM(pR, scrR), `path("${wallClip(pR, spans)}")`, key) : null;
+    const leftImg = (key: string, spans: [number, number][] = [[0, 1]]) => spans.length ? img(wallM(pL, scrL), `polygon(${wallClip(pL, spans)})`, key) : null;
+    const rightImg = (key: string, spans: [number, number][] = [[0, 1]]) => spans.length ? img(wallM(pR, scrR), `polygon(${wallClip(pR, spans)})`, key) : null;
     return { floorImg, leftImg, rightImg };
   };
   const art = (type: string, rc: Rect, key: string, rs: string, vertical = false) => {
@@ -1070,7 +1079,7 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, owns, septims, onBuySty
       const xs = L.poly.map((q) => q[0]), ys = L.poly.map((q) => q[1]);
       const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
       const clipTo = (spans: [number, number][], lo: number, hi: number, start: number, len: number) => spans.map(([a, b]) => [Math.max(a, lo), Math.min(b, hi)] as [number, number]).filter(([a, b]) => b - a > 0.5).map(([a, b]) => [(a - start) / len, (b - start) / len] as [number, number]);
-      { const fi = p.floorImg(`${key}${i}f`, L.poly); if (fi) out.push(fi); }
+      { const fi = p.floorImg(`${key}${i}f`, L.poly, { across: L.h, near: 0.1, far: 0.035 }); if (fi) out.push(fi); }
       // a turn, a tee or a crossing in a style with a striped floor: the corner square gets the plain floor colour over the seam
       if (horiz && vert && i === layers.length - 1 && STRIPED_FLOOR.has(rs)) {
         const fl0 = floorOf(src), tint = floorTint(src, [(fl0.left[0] + fl0.right[0]) / 2, (fl0.left[1] + fl0.right[1]) / 2], () => setFeet((n) => n + 1));

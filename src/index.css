@@ -1290,7 +1290,8 @@ button { font: inherit; }
 .em-vac-list .em-btn i { font-style: normal; opacity: 0.7; font-size: 12px; }
 
 /* the piece being tried (hovering before the tick) stays as sharp as the placed ones: no filter, which made the scaled picture soft */
-.em-bldg-ghost { opacity: 0.9; filter: none; }
+.em-bldg-ghost { filter: none; opacity: 1; }
+.em-bldg-ghost > * { opacity: 0.9; }   /* (each piece faded on its own: faded as one group the walls did not show in the app) */
 
 /* desktop only: the map may shrink to its share of the row, so it never pushes the address look-up and the tabs off the right edge (the phone layout is untouched) */
 @media (orientation: landscape) and (min-width: 700px) and (hover: hover) and (pointer: fine) {
