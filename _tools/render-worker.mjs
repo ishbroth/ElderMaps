@@ -9,7 +9,7 @@
 import { GROUND } from './atlas-ground.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 const ROOT = path.resolve(import.meta.dirname, '..'), BK = path.join(ROOT, '_data', 'atlas-bake');
 { const ef = path.join(ROOT, '.env.local'); if (fs.existsSync(ef)) for (const l of fs.readFileSync(ef, 'utf8').split('\n')) { const i = l.indexOf('='); if (i > 0 && !l.startsWith('#')) { const k = l.slice(0, i).trim(); if (!(k in process.env)) process.env[k] = l.slice(i + 1).trim().replace(/\r$/, ''); } } }
 const URL_ = (process.env.SUPABASE_URL || 'https://spzkqfjdbzdbjemolhlx.supabase.co').replace(/\/$/, ''), KEY = process.env.SUPABASE_SERVICE_KEY;
@@ -234,10 +234,13 @@ async function publish(dir, h, job) {
   for (const f of files) await put(`${dir}/${f}`, fs.readFileSync(path.join(tiles, f)), f.endsWith('.json') ? 'application/json' : 'image/webp');
 }
 
+/** Gathering places still being picked out: a painter does not wait for them, it takes the next order. */
+const gathering = [];
 /** Where the little folk gather: the stalls, carts, fountains and benches the painting put in, picked out of the finished picture. Run after the purchase is done; a failure changes nothing for the buyer. */
 async function gatherSpots(dir) {
   try {
-    const sp = spawnSync('node', ['_tools/find-spots.mjs', dir], { cwd: ROOT, env: process.env, encoding: 'utf8', timeout: 8 * 60000 }), f = path.join(ROOT, '_data', 'spots', dir + '.json');
+    // (run beside the painter, not in its way)
+    const sp = await new Promise((done) => { const c = spawn('node', ['_tools/find-spots.mjs', dir], { cwd: ROOT, env: process.env, stdio: ['ignore', 'ignore', 'pipe'], timeout: 8 * 60000 }); let err = ''; c.stderr.on('data', (d) => (err = (err + d).slice(-400))); c.on('error', (e) => done({ status: 1, error: e })); c.on('close', (status) => done({ status, stderr: err })); }), f = path.join(ROOT, '_data', 'spots', dir + '.json');
     if (sp.status === 0 && fs.existsSync(f)) { await put(`${dir}/spots.json`, fs.readFileSync(f), 'application/json'); console.log(`${dir}: gathering places ready`); }
     else console.log(`${dir}: no gathering places`, String(sp.stderr ?? sp.error ?? '').slice(-160));
   } catch (e) { console.log(`${dir}: gathering places failed`, String(e.message ?? e).slice(0, 100)); }
@@ -277,7 +280,7 @@ async function work(job) {
     if (r.busy && await putBack(job, r.note)) return 'busy';
     if (r.busy) break;
     if (r.ok) {
-      try { await publish(dir, h, job); { const fk = run(['_tools/folk-publish.mjs', dir]); console.log(`${dir}: walkers ${fk.ok ? 'ready' : 'files failed'}`); } ships(dir); await patch(job.id, { status: 'done', last_note: `ok on try ${a}` }); console.log(`${dir}: done`); await gatherSpots(dir); return; }
+      try { await publish(dir, h, job); { const fk = run(['_tools/folk-publish.mjs', dir]); console.log(`${dir}: walkers ${fk.ok ? 'ready' : 'files failed'}`); } ships(dir); await patch(job.id, { status: 'done', last_note: `ok on try ${a}` }); console.log(`${dir}: done`); gathering.push(gatherSpots(dir)); return; }
       catch (e) { last = String(e.message ?? e); console.log(`${dir}: publish failed ${last}`); }
     } else console.log(`${dir}: try ${a} failed: ${r.note}`);
   }
@@ -314,3 +317,4 @@ for (;;) {
   if (once || drain) break;
   await sleep(20000);
 }
+await Promise.all(gathering);   // (the last gathering places are finished before the run ends)

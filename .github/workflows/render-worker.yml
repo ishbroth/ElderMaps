@@ -1,6 +1,6 @@
 # The Livograph renderer for players: draws the neighbourhoods people have bought that have no picture yet (see _tools/render-worker.mjs).
 # A purchase starts it at once (supabase/functions/town-legend); a timer catches anything left over (GitHub runs timers hours late when it is busy).
-# Six painters run side by side, and each takes order after order (up to 3 tries each, each checked and uploaded) until none is waiting.
+# Eighteen painters run side by side, and each takes order after order (up to 3 tries each, each checked and uploaded) until none is waiting.
 # Needs two secrets in the repository's settings (Settings > Secrets and variables > Actions): SUPABASE_SERVICE_KEY and GEMINI_API_KEY. Without them it stops at once and spends nothing.
 name: Livograph renderer
 on:
@@ -22,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        painter: [1, 2, 3, 4, 5, 6]   # (GitHub allows 20 at once on a public repository; Google's rate limit is the other ceiling)
+        painter: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18]   # (GitHub allows 20 at once on a public repository, two are left for the site and app checks; Google's rate limit is the other ceiling)
     # one of each painter at a time: a run started while it is busy waits its turn
     concurrency:
       group: gazetteer-renderer-${{ matrix.painter }}
