@@ -53,6 +53,7 @@ const PANHANDLE_TO_SANTA_FE: [number, number][] = [[-103.0, 34.8], [-103.0, 35.9
 /** The style of a place. */
 export function styleFor(p: Pt): StyleId {
   const { iso2: c, adm1: a } = p;
+  if (c === 'MY' || c === 'SG') return 'altmer';                        // Malaysia and Singapore
 
   // ===== places picked out by themselves (circles and shapes that must win over the country they sit in)
   if (near(p, 37.34, -121.89, 26)) return 'altmer';                  // San Jose (not San Francisco, Oakland, Berkeley, San Mateo)
