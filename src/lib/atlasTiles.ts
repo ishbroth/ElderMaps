@@ -1,4 +1,4 @@
-// The Livograph: a neighbourhood of a city rendered ahead of time (see docs/atlas-neighbourhood-recipe.md) and laid on the city map as tile overlays on the same grid as the map.
+// The Vivigraph: a neighbourhood of a city rendered ahead of time (see docs/atlas-neighbourhood-recipe.md) and laid on the city map as tile overlays on the same grid as the map.
 // Where a neighbourhood is not owned or not rendered the map beneath (the plat) simply shows. The layer never turns: it is a flat picture on the map.
 // public/atlas/hoods/<metro id>.json  { hoods: [{ id, name, south, west, north, east, style, dir? }] }   (made by _tools/build-gazetteer-hoods.mjs; dir: the folder of its tiles in public/atlas/tiles/, once it has been rendered)
 // public/atlas/tiles/<dir>/meta.json  { zoom, minZoom, bounds, tiles: { z: [x0, y0, x1, y1] }, name, look }
@@ -20,7 +20,7 @@ interface Meta { zoom: number; minZoom: number; bounds: { south: number; west: n
 /** Neighbourhoods the realm calls by a name of its own (by city and id: the id, which purchases are kept under, does not change). */
 const NAMES: Record<string, string> = { 'us-oh-columbus:short-north': 'Short Nord' };
 const loaded = new Map<string, Promise<Hood[]>>();
-/** The neighbourhoods a city is divided into (the ones sold as Livographs). */
+/** The neighbourhoods a city is divided into (the ones sold as Vivigraphs). */
 export const hoodsOf = (metroId: string): Promise<Hood[]> => {
   let p = loaded.get(metroId);
   if (!p) { p = fetch(`${STORE}hoods/${metroId}.json?v=${ART_V}`).then((r) => (r.ok ? r.json() : Promise.reject(new Error('not in the bucket')))).then((j) => unpackHoods(j) as Hood[])   // the new 1.25 km neighbourhoods, kept in the bucket in a small form
@@ -105,7 +105,7 @@ export function createTileLayer(map: google.maps.Map, metasIn: Meta[]): TileLaye
     for (const t of types) { let there = false; for (let i = 0; i < map.overlayMapTypes.getLength(); i++) if (map.overlayMapTypes.getAt(i) === t) there = true; if (!there) map.overlayMapTypes.push(t); }
   };
   ensure();
-  // (other parts of the app clear the map's overlays when the look changes: the Livograph puts itself back)
+  // (other parts of the app clear the map's overlays when the look changes: the Vivigraph puts itself back)
   const watch = map.overlayMapTypes.addListener('remove_at', () => window.setTimeout(ensure, 0));
   return { detach() { off = true; watch.remove(); for (const t of types) { for (let i = map.overlayMapTypes.getLength() - 1; i >= 0; i--) if (map.overlayMapTypes.getAt(i) === t) map.overlayMapTypes.removeAt(i); } } };
 }

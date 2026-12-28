@@ -27,7 +27,7 @@ export async function checkScribing(): Promise<void> {
       if (!done) continue;
       buzz('success');
       window.dispatchEvent(new CustomEvent(SCRIBED_EVENT, { detail: w.hood.name }));
-      void pushNotice('Your Livograph is scribed', `${w.hood.name} is ready to view.`);
+      void pushNotice('Your Vivigraph is scribed', `${w.hood.name} is ready to view.`);
     }
   } finally {
     busy = false;

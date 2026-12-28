@@ -46,7 +46,7 @@ export const WELCOME: MailParts = {
   heading: 'Welcome to ElderMaps, wanderer.',
   paragraphs: [
     'Your world has been torn through the planes of Oblivion and into the realm of Earthriel. Every street, river and crumbling corner of every city is now a land of legend, and the gates stand open at the end of your block.',
-    'Ride out, glimpse the places you pass, clear them of their guardians, raise a hearth of your own, and commission the cartographers to paint your streets in the Livograph. The realm will remember every step.',
+    'Ride out, glimpse the places you pass, clear them of their guardians, raise a hearth of your own, and commission the cartographers to paint your streets in the Vivigraph. The realm will remember every step.',
   ],
   button: { label: 'ENTER THE REALM', url: SITE },
   small: ['Questions, or lost on the road? Write to support@eldermaps.com.'],

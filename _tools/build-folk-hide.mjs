@@ -1,4 +1,4 @@
-// Where a little person is hidden behind a building of a Livograph picture: the buildings of the pack are drawn as tall bodies seen a little from the side (atlas-paint: the roof is lifted up the picture by
+// Where a little person is hidden behind a building of a Vivigraph picture: the buildings of the pack are drawn as tall bodies seen a little from the side (atlas-paint: the roof is lifted up the picture by
 // height x 1.9 x 0.5), so the space a building covers is its outline swept up the picture by its height. This bakes that into a small grey picture (2 m a pixel, white = hidden, a little blurred so the
 // change is gradual) kept beside the picture as gazetteer/<dir>/hide.png. The paint's height rule is repeated here exactly (storeys x 3.3 m, else a guess from the building's size).
 //   node _tools/build-folk-hide.mjs [dir ...]      (none = every folk.json made by build-folk-paths.mjs)  ->  _data/folk/<dir>-hide.png

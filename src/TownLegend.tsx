@@ -8,7 +8,7 @@ import { hoodKey, type Hood } from './lib/atlasTiles';
 
 interface Props {
   metro: Metro;
-  /** The neighbourhood whose Livograph this is (bought one at a time). */
+  /** The neighbourhood whose Vivigraph this is (bought one at a time). */
   hood?: Hood | null;
   province: ProvinceId;
   signedIn: boolean;
@@ -54,23 +54,23 @@ export default function TownLegend({ metro, hood, province, signedIn, septims, o
   };
 
   return (
-    <div className="em-legend" role="dialog" aria-modal="true" aria-label={`The Livograph of ${place}`}>
+    <div className="em-legend" role="dialog" aria-modal="true" aria-label={`The Vivigraph of ${place}`}>
       <header className="em-legend-head">
         <b>{place.toUpperCase()}</b><small>{PROVINCES[province].name}</small>
         <button type="button" className="em-btn em-btn-ghost" onClick={onClose}>CLOSE</button>
       </header>
       {!signedIn && (
-        <div className="em-legend-gate"><h2>THE LIVOGRAPH</h2><p>A Living Atlas of this Hamlet, Including All Points of Interest Discovered by Fellow Journeyors, Set in Motion by Ancient Dark Magic. Sign in to see it.</p><button type="button" className="em-btn" onClick={onNeedsAccount}>ENTER THE REALM</button></div>
+        <div className="em-legend-gate"><h2>THE VIVIGRAPH</h2><p>A Living Atlas of this Hamlet, Including All Points of Interest Discovered by Fellow Journeyors, Set in Motion by Ancient Dark Magic. Sign in to see it.</p><button type="button" className="em-btn" onClick={onNeedsAccount}>ENTER THE REALM</button></div>
       )}
       {signedIn && !status && !problem && <div className="em-legend-gate"><p>READING THE LEGEND…</p></div>}
       {signedIn && status && !status.unlocked && (
         <div className="em-legend-gate">
-          <h2>THE LIVOGRAPH OF {place.toUpperCase()}</h2>
+          <h2>THE VIVIGRAPH OF {place.toUpperCase()}</h2>
           <p>A Living Atlas of this Hamlet, Including All Points of Interest Discovered by Fellow Journeyors, Set in Motion by Ancient Dark Magic.{status.count > 0 ? ` (${status.count} so far)` : ''}</p>
           {border && <p className="em-legend-border">{border}</p>}
           <p className="em-septims"><Coin size={20} /> {(cost * 100).toLocaleString('en-US')}</p>
           <p className="em-fine">You hold {septims.toLocaleString('en-US')}.</p>
-          <button type="button" className="em-btn" disabled={busy} onClick={() => void buy()}>{busy ? 'BUYING…' : 'BUY THE LIVOGRAPH'}</button>
+          <button type="button" className="em-btn" disabled={busy} onClick={() => void buy()}>{busy ? 'BUYING…' : 'BUY THE VIVIGRAPH'}</button>
         </div>
       )}
       {problem && <p className="em-note em-legend-note">{problem}</p>}

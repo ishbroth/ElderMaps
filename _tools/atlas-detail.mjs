@@ -1,4 +1,4 @@
-// What the Livograph painting is asked to show beyond the shapes of the guide (added to the prompt by atlas-ai-whole.mjs).
+// What the Vivigraph painting is asked to show beyond the shapes of the guide (added to the prompt by atlas-ai-whole.mjs).
 // DETAIL / PIERS_SHIPS: the extra lines that made the 2 km San Diego picture right (crisp detail on every building, green parks and trees, all the piers, whole ships).
 // ROOFS: the small life on the roofs of each style, so the roofs are not blank: about a third of the flat and terrace roofs carry some of these.
 

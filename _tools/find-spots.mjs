@@ -1,4 +1,4 @@
-// Picks out the places a finished Livograph painting gives the little folk to go to: stalls, carts, fountains, wells, washing places, benches.
+// Picks out the places a finished Vivigraph painting gives the little folk to go to: stalls, carts, fountains, wells, washing places, benches.
 //   node _tools/find-spots.mjs <dir> [dir ...]     ->  _data/spots/<dir>.json  and  <dir>-marked.png (the painting with what was found ringed, to judge by eye)
 // The painting is put together from its tiles in the bucket, cut into overlapping pieces, and each piece shown to a small vision model.
 // Each find is looked at a second time close up (houses thrown out, a couple left), and kept only if it can be reached from a street without crossing a building or water (by the map's shapes).

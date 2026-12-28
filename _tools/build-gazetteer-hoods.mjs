@@ -1,4 +1,4 @@
-// Divides every city into its neighbourhoods (the units a Livograph is rendered and sold in): public/atlas/hoods/<metro id>.json
+// Divides every city into its neighbourhoods (the units a Vivigraph is rendered and sold in): public/atlas/hoods/<metro id>.json
 //   node _tools/build-gazetteer-hoods.mjs [metro id ...]        (none = every metro)
 // A cell is about 3.1 km square (like downtown San Diego's picture), on a grid centred on the city's core (the middle one is "Downtown <city>"). A cell is kept only where there is built-up land: a named
 // neighbourhood (public/data/hoods.json) or a suburb town (public/data/cities.json, 40,000 or more) within reach of it. The countryside and the exurbs get no cells, so they never show an offer.

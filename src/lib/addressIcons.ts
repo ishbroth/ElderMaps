@@ -1,4 +1,4 @@
-// The small marks for places other travellers have pictured by their address (the ones a Livograph shows inside its neighbourhood): smaller than the pre-plotted marks, and a mark of the kind of building it is,
+// The small marks for places other travellers have pictured by their address (the ones a Vivigraph shows inside its neighbourhood): smaller than the pre-plotted marks, and a mark of the kind of building it is,
 // found from the words of the address or name (a house when nothing says otherwise). Flat, single-colour, on the 24-point grid. All original drawings.
 
 import { fill, line, circ, rect, type Part } from './glyphsVariety';

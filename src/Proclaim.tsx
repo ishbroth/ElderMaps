@@ -17,7 +17,7 @@ import { gazetteerPicture, ownedGazetteers, type GazetteerItem } from './lib/gaz
 import { isNative } from './lib/native';
 import { Share as NativeShare } from '@capacitor/share';
 
-interface Item { id: string; name: string; lat: number | null; lng: number | null; at: string; /** Set for a Livograph of the traveller's own. */ gaz?: GazetteerItem['gaz'] }
+interface Item { id: string; name: string; lat: number | null; lng: number | null; at: string; /** Set for a Vivigraph of the traveller's own. */ gaz?: GazetteerItem['gaz'] }
 interface Row { rank: number; name: string; points: number; places: number; mine: boolean }
 
 /** The lands that have states, provinces or regions worth a line of their own (others show the city and the country only). */
@@ -95,7 +95,7 @@ export default function Proclaim({ mapSaveBlocked, onOpenGazetteer, onOpenPlace,
   const [world, setWorld] = useState<Awaited<ReturnType<typeof loadWorld>> | null>(null);
   useEffect(() => { void loadWorld().then(setWorld); }, []);
   const homeAt = account.home?.lat !== undefined && account.home?.lng !== undefined ? { lat: account.home.lat, lng: account.home.lng } : null;
-  /** The Livographs owned: listed among the pictures, in the same order. */
+  /** The Vivigraphs owned: listed among the pictures, in the same order. */
   const [gazetteers, setGazetteers] = useState<GazetteerItem[]>([]);
   const list = useMemo(() => {
     const rows = [...(items ?? []), ...(gazetteers as Item[])].map((it) => ({ it, d: homeAt && it.lat !== null && it.lng !== null ? distanceMeters(homeAt, { lat: it.lat, lng: it.lng }) : Number.POSITIVE_INFINITY }));
@@ -137,7 +137,7 @@ export default function Proclaim({ mapSaveBlocked, onOpenGazetteer, onOpenPlace,
     const line = placeLine(prov, state, world.homeProvinceAt(it.lat, it.lng), countryOf(m.country));
     const cityIsIt = it.name.trim().toLowerCase() === m.name.trim().toLowerCase();
     const loreCity = loreName(m.name, prov);
-    const lorePlace = it.gaz ? it.name : loreName(it.name, prov, at);   // (a neighbourhood goes by its own name, as where its Livograph is sold)
+    const lorePlace = it.gaz ? it.name : loreName(it.name, prov, at);   // (a neighbourhood goes by its own name, as where its Vivigraph is sold)
     const country = (() => { try { return new Intl.DisplayNames(['en'], { type: 'region' }).of(m.country) ?? m.country; } catch { return m.country; } })();
     const title = [cityIsIt ? loreCity : lorePlace, cityIsIt ? '' : loreCity, line].filter(Boolean).join(', ');
     const under = [cityIsIt ? '' : it.name, m.name, state ?? '', country].filter(Boolean).join(', ');
@@ -338,7 +338,7 @@ export default function Proclaim({ mapSaveBlocked, onOpenGazetteer, onOpenPlace,
             {!signedIn && <p className="em-fine">Conscript yourself to keep the pictures you have paid to see.</p>}
             {signedIn && items === null && !failed && <p className="em-fine">Gathering your pictures…</p>}
             {failed && <p className="em-fine">The anthology could not be reached. Try again in a moment.</p>}
-            {items !== null && list.length === 0 && <p className="em-fine">Nothing yet. Pay for a glimpse of a place and its picture is kept here, and so are your Livographs.</p>}
+            {items !== null && list.length === 0 && <p className="em-fine">Nothing yet. Pay for a glimpse of a place and its picture is kept here, and so are your Vivigraphs.</p>}
             {items !== null && list.length > 1 && (
               <div className="em-sort-toggle" role="group" aria-label="Order of the pictures">
                 <button type="button" className={sort === 'dist' ? 'on' : ''} aria-pressed={sort === 'dist'} onClick={() => setSort('dist')}>DIST</button>
@@ -354,7 +354,7 @@ export default function Proclaim({ mapSaveBlocked, onOpenGazetteer, onOpenPlace,
                     const u = urls[it.id];
                     return (
                       <figure className={'em-anthology-slide' + (it.gaz ? ' em-anthology-gaz' : '')} key={it.id}>
-                        {u && u !== 'none' ? <Reveal instant name={it.name} glimpse={{ url: u, before: metas[it.id]?.before, discovered: metas[it.id]?.discovered ?? null, credit: metas[it.id]?.credit ?? null, charged: false }} streetAt={!it.gaz && it.lat !== null && it.lng !== null ? { id: it.id, lat: it.lat, lng: it.lng, owned: true } : undefined} caption={(() => { const t = captionOf(it); return <button type="button" className="em-anthology-name" onClick={() => { if (it.gaz) onOpenGazetteer?.(it.gaz.metro, { lat: it.lat as number, lng: it.lng as number }); else onOpenPlace?.(it.id); }}>{it.gaz && <i>LIVOGRAPH</i>}<b translate="no">{t.title}</b>{t.under ? <i translate="no">{t.under}</i> : null}</button>; })()} /> : <div className="em-anthology-frame"><div className="em-anthology-wait">{u === 'none' ? 'THIS PICTURE IS NOT AVAILABLE RIGHT NOW' : 'LOADING…'}</div></div>}
+                        {u && u !== 'none' ? <Reveal instant name={it.name} glimpse={{ url: u, before: metas[it.id]?.before, discovered: metas[it.id]?.discovered ?? null, credit: metas[it.id]?.credit ?? null, charged: false }} streetAt={!it.gaz && it.lat !== null && it.lng !== null ? { id: it.id, lat: it.lat, lng: it.lng, owned: true } : undefined} caption={(() => { const t = captionOf(it); return <button type="button" className="em-anthology-name" onClick={() => { if (it.gaz) onOpenGazetteer?.(it.gaz.metro, { lat: it.lat as number, lng: it.lng as number }); else onOpenPlace?.(it.id); }}>{it.gaz && <i>VIVIGRAPH</i>}<b translate="no">{t.title}</b>{t.under ? <i translate="no">{t.under}</i> : null}</button>; })()} /> : <div className="em-anthology-frame"><div className="em-anthology-wait">{u === 'none' ? 'THIS PICTURE IS NOT AVAILABLE RIGHT NOW' : 'LOADING…'}</div></div>}
                       </figure>
                     );
                   })}

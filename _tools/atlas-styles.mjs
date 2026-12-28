@@ -1,4 +1,4 @@
-// What a TOWN built in each style looks like from above: the architecture sentence put into the Livograph render prompt (see atlas-ai.mjs and docs/atlas-neighbourhood-recipe.md).
+// What a TOWN built in each style looks like from above: the architecture sentence put into the Vivigraph render prompt (see atlas-ai.mjs and docs/atlas-neighbourhood-recipe.md).
 // Each one says what the buildings, roofs, roads and ground are made of, and what to keep OUT (the AI drifts to a generic European medieval town unless it is told not to).
 // The style of a neighbourhood is its district style (public/atlas/hoods/<metro>.json, "style"); the city's roads and terrain follow its region.
 export const TOWN = {

@@ -265,7 +265,7 @@ export default function App() {
   const clearedRef = useRef(cleared);
   // the Town Atlas (the map of a whole city) that is open, if any
   const [legend, setLegend] = useState<Metro | null>(null);
-  /** The neighbourhoods the city map is divided into (the Livographs sold), and the one under the middle of the map now. */
+  /** The neighbourhoods the city map is divided into (the Vivigraphs sold), and the one under the middle of the map now. */
   const [hoodList, setHoodList] = useState<Hood[]>([]);
   const [hoodNow, setHoodNow] = useState<Hood | null>(null);
   const [legendHood, setLegendHood] = useState<Hood | null>(null);
@@ -509,7 +509,7 @@ export default function App() {
     for (const m of missing) void keepFound(who, m);
   }, [account.session?.user.id, account.home?.placeId, vacations, ledgerReady]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    const scribed = (e: Event) => say(`THE LIVOGRAPH OF ${String((e as CustomEvent).detail).toUpperCase()} IS SCRIBED`);
+    const scribed = (e: Event) => say(`THE VIVIGRAPH OF ${String((e as CustomEvent).detail).toUpperCase()} IS SCRIBED`);
     window.addEventListener(SCRIBED_EVENT, scribed);
     return () => window.removeEventListener(SCRIBED_EVENT, scribed);
   }, [say]);
@@ -832,9 +832,9 @@ export default function App() {
     window.setTimeout(() => node.classList.remove('pulse'), 2200);
   };
   useEffect(() => { if (!following) showYou(null); }, [following]); // eslint-disable-line react-hooks/exhaustive-deps
-  /** The places travellers have pictured in each neighbourhood whose Livograph is owned (asked for again every ten minutes while near it). */
+  /** The places travellers have pictured in each neighbourhood whose Vivigraph is owned (asked for again every ten minutes while near it). */
   const gazPlaces = useRef(new Map<string, { at: number; places: Spot[] }>());
-  /** Passing a pictured place in an owned neighbourhood discovers it, whether or not the Livograph is showing: driving, walking, the phone in a pocket. */
+  /** Passing a pictured place in an owned neighbourhood discovers it, whether or not the Vivigraph is showing: driving, walking, the phone in a pocket. */
   const passGazetteers = (here: LatLng, accuracy: number) => {
     if (!world || !accountRef.current?.session) return;
     const reach = Math.max(245, Math.min(Number.isFinite(accuracy) ? accuracy : 0, 400));   // (the same reach as WastelandMaps: about 800 ft, or the phone's own accuracy when that is worse)
@@ -1161,7 +1161,7 @@ export default function App() {
     }, 200);
     return () => { window.clearInterval(t); ro?.disconnect(); };
   }, [trip]);
-  const atlasOffer = !!local && !!fogMetro.current && fogOpen && !!hoodNow && !(!!fogMetro.current && legendsOwned.has(hoodKey(fogMetro.current.id, hoodNow))); // (gone over a neighbourhood whose Livograph is already owned)
+  const atlasOffer = !!local && !!fogMetro.current && fogOpen && !!hoodNow && !(!!fogMetro.current && legendsOwned.has(hoodKey(fogMetro.current.id, hoodNow))); // (gone over a neighbourhood whose Vivigraph is already owned)
   // (the banner stays up over the whole city map as it is panned; only the name of the neighbourhood changes)
   const GATE_NOTE = 'A HAZE OF SMOKE AND ASH CLOUDS THIS CITY. SLAY THE DRAGON AT THE GATES, OR MOUNT YOUR STEED AND LET THE VOICE OF THE QUEST GUIDE YOU TO THIS LOCATION.';
   const NAV_NOTE = GATE_NOTE;
@@ -1183,7 +1183,7 @@ export default function App() {
     if (!map || !world) return;
     if (!localRef.current && mode !== 'me') landWhoosh();   // (the large map coming down into a city; ME does its own)
     const gate = await gateOf(metro);
-    const owned = gate.owned;   // (a Livograph owned here: only a neighbourhood's own picture; it opens nothing else)
+    const owned = gate.owned;   // (a Vivigraph owned here: only a neighbourhood's own picture; it opens nothing else)
     const open = gate.cleared;   // (the dragon slain: no haze, and the whole city may be explored)
     fogOpenRef.current = open; setFogOpen(open);
     const canPan = open;
@@ -1268,14 +1268,14 @@ export default function App() {
   }, [ready, world, local, trip, enterAtlas]);
 
   useEffect(() => { if (!local && hold === 'dwarven') setHold('all'); }, [local, hold]); // eslint-disable-line react-hooks/exhaustive-deps
-  // DISTRICTS on the city maps (PLAT, PARCHMENT and over a LIVOGRAPH): with a style chosen, the districts of the other styles are veiled and that style's stay clear (a Livograph takes no tint of its own: it is veiled or clear like the district it lies in)
+  // DISTRICTS on the city maps (PLAT, PARCHMENT and over a VIVIGRAPH): with a style chosen, the districts of the other styles are veiled and that style's stay clear (a Vivigraph takes no tint of its own: it is veiled or clear like the district it lies in)
   const veilPoly = useRef<google.maps.Polygon | null>(null);
   useEffect(() => {
     veilPoly.current?.setMap(null); veilPoly.current = null;
     const map = mapRef.current, m = fogMetro.current;
     if (!local || hold === 'all' || !map || !m || trip) return;
     let off = false;
-    // by the city's squares (the Livograph neighbourhoods), each of which is wholly one people's: the same squares that are painted and sold
+    // by the city's squares (the Vivigraph neighbourhoods), each of which is wholly one people's: the same squares that are painted and sold
     const near = world?.metros.filter((x) => x.id !== m.id && fogClear.current.some((c) => c.lat === x.lat && c.lng === x.lng)) ?? [];   // (the neighbours whose haze is lifted too)
     void Promise.all([zonesOf(m.id, 'imperial'), Promise.all([m, ...near].map((x) => hoodsOf(x.id))).then((l) => l.flat())]).then(([z, hoods]) => {
       if (off || !mapRef.current) return;
@@ -1304,9 +1304,9 @@ export default function App() {
     });
     return () => { off = true; veilPoly.current?.setMap(null); veilPoly.current = null; };
   }, [local, legendSkin, hold, trip, fogMetro.current?.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  // ICONS: ALL / NONE over a Livograph: with the icons off, the marks that stand on a drawn neighbourhood of the traveller's own (the pre-plotted ones and the ones rendered into it) are hidden so the picture can be seen clean
+  // ICONS: ALL / NONE over a Vivigraph: with the icons off, the marks that stand on a drawn neighbourhood of the traveller's own (the pre-plotted ones and the ones rendered into it) are hidden so the picture can be seen clean
   const [iconsOff, setIconsOff] = useState(false);
-  /** Is a Livograph picture showing right now (the map is close enough and its middle is over a drawn neighbourhood of the traveller's own)? The Icons button is there only then. */
+  /** Is a Vivigraph picture showing right now (the map is close enough and its middle is over a drawn neighbourhood of the traveller's own)? The Icons button is there only then. */
   const [gazShowing, setGazShowing] = useState(false);
   const drawnHoods = useRef<Hood[]>([]);
   /** Which neighbourhood pictures are laid on the map (the little folk are there as long as these are). */
@@ -1341,7 +1341,7 @@ export default function App() {
     const h = map.addListener('zoom_changed', look);
     return () => h.remove();
   }, [local]);
-  // THE LITTLE FOLK: while Livograph pictures are on the map, small people of the district's own peoples walk their streets (lib/folk.ts). It is not taken down by a zoom or a pan
+  // THE LITTLE FOLK: while Vivigraph pictures are on the map, small people of the district's own peoples walk their streets (lib/folk.ts). It is not taken down by a zoom or a pan
   useEffect(() => {
     const map = mapRef.current, box = mapBox.current;
     if (!local || !legendSkin || !drawnKey || !folkNear || !map || !box || !drawnHoods.current.length) return;
@@ -1435,7 +1435,7 @@ export default function App() {
     let off = false;
     type Q = { id: string; real: string; name: string; kind: string; pic: string; lat: number; lng: number; lore: string };
     const get = (f: string): Promise<Q[]> => fetch(`${import.meta.env.BASE_URL}data/${f}.json`).then((r) => (r.ok ? r.json() : null)).then((d: { quests?: Q[]; places?: Q[] } | null) => d?.quests ?? d?.places ?? []).catch(() => []);
-    // the city's landmark quests, and the shops, taverns and markets picked for each of its neighbourhoods (both appear once the dragon is cleared; neither needs a Livograph)
+    // the city's landmark quests, and the shops, taverns and markets picked for each of its neighbourhoods (both appear once the dragon is cleared; neither needs a Vivigraph)
     void Promise.all([get(`cityquests/${m.id}`), get(`hoodplaces/${m.id}`)]).then(([quests, shops]) => {
       if (off) return;
       { const seen2 = new Map<string, number>(); hoodRank.current = new Map(); for (const sp of shops as (Q & { hood?: string })[]) { const k = sp.hood ?? ''; const r = seen2.get(k) ?? 0; seen2.set(k, r + 1); hoodRank.current.set(sp.id, r); } }
@@ -1480,9 +1480,9 @@ export default function App() {
     const map = mapRef.current, m = fogMetro.current;
     if (!local || !map || !world || !m) { setLegendSpots([]); return; }
     let off = false; const lockL: google.maps.MapsEventListener[] = [];
-    // the Livograph: the pictures of the neighbourhoods this person owns, laid on the plat. Panning over one switches it on (the map is then held north-up, from the third level of the city map in); elsewhere the plat shows.
+    // the Vivigraph: the pictures of the neighbourhoods this person owns, laid on the plat. Panning over one switches it on (the map is then held north-up, from the third level of the city map in); elsewhere the plat shows.
     const ownedAll = hoodList.filter((h) => legendsOwned.has(hoodKey(m.id, h)));
-    // the street grid of the plat stays OUTSIDE every rendered square of the Livograph (whatever part of one is in view, even when the middle of the map has moved on to the next neighbourhood); with the toggle on the plat it is back everywhere
+    // the street grid of the plat stays OUTSIDE every rendered square of the Vivigraph (whatever part of one is in view, even when the middle of the map has moved on to the next neighbourhood); with the toggle on the plat it is back everywhere
     void renderedDirs(m.id, ownedAll).then((dirs) => {
     if (off) return;
     const ownedHoods = ownedAll.map((h) => (!h.dir && dirs.has(h.id) ? { ...h, dir: dirs.get(h.id) } : h));   // (one drawn since the list was made is drawn from the bucket)
@@ -1495,7 +1495,7 @@ export default function App() {
         const credits = tiles.filter((x) => x.plottedBy).map((x) => { const el = document.createElement('div'); el.className = 'em-plotted'; el.textContent = x.name ? `${x.name}, plotted by ${x.plottedBy}` : 'Plotted by ' + x.plottedBy; const h = createHtmlMarker({ position: { lat: x.bounds.south, lng: x.bounds.west }, element: el, zIndex: 5 }); h.setMap(map); skinPins.current.push(h); return el; });
         const drawn = ownedHoods.filter((h) => h.dir);
         drawnHoods.current = drawn; setDrawnKey(drawn.map((h) => h.dir).join(','));
-        // Over a Livograph the closest RESTING zoom is one level back (18): the painting blurs beyond it. A pinch may still go on in for a look; when the fingers lift it springs back.
+        // Over a Vivigraph the closest RESTING zoom is one level back (18): the painting blurs beyond it. A pinch may still go on in for a look; when the fingers lift it springs back.
         // The plat's own closest (19) holds only when what would be seen at 19 is all plat, and the pictures are mostly off the screen.
         const cap = () => {
           const z = map.getZoom() ?? 0, b = map.getBounds()?.toJSON(), c = map.getCenter();
@@ -1631,7 +1631,7 @@ export default function App() {
       skinLayer.current?.detach(); skinLayer.current = null;
       const c = map.getCenter();
       const here = c && world ? world.metros.find((x) => distanceMeters({ lat: c.lat(), lng: c.lng() }, { lat: x.lat, lng: x.lng }) / 1000 <= x.radiusKm) : null;
-      if (here && false /* (the old live Town Atlas skin is gone: the Livograph is the pre-rendered picture) */) { /* none */ }
+      if (here && false /* (the old live Town Atlas skin is gone: the Vivigraph is the pre-rendered picture) */) { /* none */ }
     } else {
       streets.current?.detach(); streets.current = null;
       if (!localRef.current) { skinLayer.current?.detach(); skinLayer.current = null; }
@@ -2196,7 +2196,7 @@ export default function App() {
   const hint = '';
 
   return (
-    <div className={`em-app em-${look}${local && !trip ? ' em-citymap' : ''}${trip ? (look === 'oblivion' ? ' em-trip em-road' : ' em-trip') : ''}`} style={{ background: pal.backdrop, ['--zoom-lift' as string]: trip ? navLift + 'px' : '17px' /* 17px on every map: half what the Livograph line used to push the buttons, so they no longer move when it appears */ }}>
+    <div className={`em-app em-${look}${local && !trip ? ' em-citymap' : ''}${trip ? (look === 'oblivion' ? ' em-trip em-road' : ' em-trip') : ''}`} style={{ background: pal.backdrop, ['--zoom-lift' as string]: trip ? navLift + 'px' : '17px' /* 17px on every map: half what the Vivigraph line used to push the buttons, so they no longer move when it appears */ }}>
       <div className="em-stage">
         {roadSearch && <div className="em-haze" role="status" aria-live="polite" onPointerDown={(e) => e.stopPropagation()}><span>FINDING THE ROAD…</span></div>}
         {atlasLoad !== null && <div className="em-atlas-load" role="status" aria-live="polite"><span>LOADING THE ATLAS…</span><div className="em-atlas-bar"><i style={{ width: `${Math.round(atlasLoad * 100)}%` }} /></div></div>}
@@ -2210,7 +2210,7 @@ export default function App() {
         </div>
         {inHaze && <div className="em-haze-note" role="status">The haze of war clouds the nearby villages...clear their gates to reveal the plat of this land.</div>}
         {atlasOffer && fogMetro.current && (
-          <div className="em-fog-note"><span>VIEW THE LIVOGRAPH FOR {hoodNow ? hoodNow.name.toUpperCase() : 'THIS VILLAGE'}!</span><button type="button" className="em-btn em-legend-buy" onClick={() => { const m = fogMetro.current; if (m && hoodNow) { setLegendHood(hoodNow); setLegend(m); } }}><span>GLANCE</span></button></div>
+          <div className="em-fog-note"><span>VIEW THE VIVIGRAPH FOR {hoodNow ? hoodNow.name.toUpperCase() : 'THIS VILLAGE'}!</span><button type="button" className="em-btn em-legend-buy" onClick={() => { const m = fogMetro.current; if (m && hoodNow) { setLegendHood(hoodNow); setLegend(m); } }}><span>GLANCE</span></button></div>
         )}
         {ready && world && <TintLayer map={mapRef.current} world={world} look={look} styleMap={styleMap} hold={hold === 'dwarven' ? 'all' : hold} />}
         {!trip && <HoldsButton hold={hold} onHold={setHold} word={local ? 'Districts' : 'Holds'} icons={local && legendSkin && gazShowing ? { off: iconsOff, onToggle: () => setIconsOff((v) => !v) } : undefined} />}
@@ -2227,7 +2227,7 @@ export default function App() {
                   ? <button type="button" className={look === 'oblivion' || legendSkin ? '' : 'on'} aria-pressed={look !== 'oblivion' && !legendSkin} onClick={() => { setLegendSkin(false); setLook('skyrim'); }}>PLAT</button>
                   : <button type="button" className={look === 'vivid' ? 'on' : ''} aria-pressed={look === 'vivid'} onClick={() => setLook('vivid')}>DRAGONVIEW</button>}
                 <button type="button" className={look === 'oblivion' && !legendSkin ? 'on' : ''} aria-pressed={look === 'oblivion' && !legendSkin} onClick={() => { setLegendSkin(false); setLook('oblivion'); }}>PARCHMENT</button>
-                {local && fogMetro.current && hoodList.some((h) => legendsOwned.has(hoodKey(fogMetro.current!.id, h))) && <button type="button" className={legendSkin ? 'on' : ''} aria-pressed={legendSkin} onClick={() => { setLegendSkin(true); if (look === 'oblivion') setLook('skyrim'); }}>LIVOGRAPH</button>}
+                {local && fogMetro.current && hoodList.some((h) => legendsOwned.has(hoodKey(fogMetro.current!.id, h))) && <button type="button" className={legendSkin ? 'on' : ''} aria-pressed={legendSkin} onClick={() => { setLegendSkin(true); if (look === 'oblivion') setLook('skyrim'); }}>VIVIGRAPH</button>}
               </div>
             </div>
           </header>

@@ -1,4 +1,4 @@
-// The Livograph renderer for players: draws a neighbourhood somebody has bought that has no picture yet.
+// The Vivigraph renderer for players: draws a neighbourhood somebody has bought that has no picture yet.
 //   node _tools/render-worker.mjs [--once]          (loops forever, polling every 20 s; --once = take at most one job)
 // Needs in the environment: SUPABASE_URL (default: the ElderMaps project), SUPABASE_SERVICE_KEY, and the keys the painting steps already use (GEMINI_API_KEY ...).
 // For each job taken from render_jobs (claim_render_job, one at a time):

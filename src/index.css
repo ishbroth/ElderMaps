@@ -1431,7 +1431,7 @@ button { font: inherit; }
 @keyframes em-haze-drift { from { transform: translate3d(-3%, -2%, 0) scale(1); } to { transform: translate3d(3%, 2%, 0) scale(1.08); } }
 @keyframes em-haze-pulse { 0%, 100% { opacity: 0.55; } 50% { opacity: 1; } }
 
-/* the credit at the lower-left of a Livograph neighbourhood: a map marker, so it never grows with the zoom; always this small */
+/* the credit at the lower-left of a Vivigraph neighbourhood: a map marker, so it never grows with the zoom; always this small */
 .em-plotted { transform: translate(5px, -15px); font-size: 8px; letter-spacing: 0.06em; line-height: 1; white-space: nowrap; pointer-events: none; color: #f4ecd2; text-shadow: 0 0 2px #000, 0 0 3px #000, 0 1px 2px rgba(0,0,0,0.9); }
 
 /* the address search once it has come up to the top of the screen: a bigger bar (taller, not wider), bigger letters in it, and bigger suggestions (hearth, vacation hearths, recent trips, and what Google offers) */
@@ -1439,7 +1439,7 @@ button { font: inherit; }
 .em-ledger-searchwrap.em-takeover .em-ledger-search button, .em-takeover-layer .em-ledger-search button { font-size: 24px; }
 .em-ledger-searchwrap.em-takeover .em-ledger-tips button, .em-takeover-layer .em-ledger-tips button { font-size: 18px; padding: 15px 12px; line-height: 1.3; letter-spacing: 0.02em; }
 
-/* the Livograph offer line: a little bigger letters, and centred up and down in the line */
+/* the Vivigraph offer line: a little bigger letters, and centred up and down in the line */
 .em-fog-note { align-items: center; }
 .em-fog-note > span { align-self: center; font-size: 10.5px; letter-spacing: 0.035em; line-height: 1.3; }
 
@@ -1449,7 +1449,7 @@ button { font: inherit; }
   .em-pad i { width: 30%; height: 30%; }
 }
 
-/* the small marks of the addresses other travellers have pictured (shown inside a neighbourhood whose Livograph is owned): smaller than the pre-plotted places */
+/* the small marks of the addresses other travellers have pictured (shown inside a neighbourhood whose Vivigraph is owned): smaller than the pre-plotted places */
 .em-pin.em-addr .em-ico { width: 13px; height: 13px; opacity: 0.85; }
 
 /* the embark button is as tall as the buttons beside it on every screen (a fixed height left it shorter than LEGEND and ENTER on a computer) */
@@ -1460,7 +1460,7 @@ button { font: inherit; }
 .em-gate-flash { position: absolute; transform: translate(-50%, -150%); padding: 6px 12px; background: rgba(12, 16, 20, 0.94); color: #f2f2ee; border: 1px solid rgba(201, 194, 176, 0.75); font-size: 11px; letter-spacing: 0.14em; white-space: nowrap; pointer-events: none; animation: em-gate-flash 2.3s ease forwards; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.5); }
 @keyframes em-gate-flash { 0% { opacity: 0; transform: translate(-50%, -130%); } 10% { opacity: 1; transform: translate(-50%, -150%); } 78% { opacity: 1; } 100% { opacity: 0; } }
 
-/* the defined border of a neighbourhood, under the description in the Livograph's shop window */
+/* the defined border of a neighbourhood, under the description in the Vivigraph's shop window */
 .em-legend-border { margin: 6px 0 0; font-size: 12px; letter-spacing: 0.04em; opacity: 0.9; font-style: italic; }
 
 /* "Scribing...": the small bar over a neighbourhood whose picture is still being drawn */
@@ -1491,7 +1491,7 @@ button { font: inherit; }
 }
 @media (max-width: 460px) { .em-wheel-spells .em-wheel-spell { width: 74px; height: 74px; } }
 
-/* the Icons: All / None toggle: its own small box a smidge to the right of the Districts selector, over an owned Livograph */
+/* the Icons: All / None toggle: its own small box a smidge to the right of the Districts selector, over an owned Vivigraph */
 .em-holds .em-holds-icons { position: absolute; left: 100%; margin-left: 6px; top: -1px; height: calc(100% + 2px); border: 1px solid rgba(201, 194, 176, 0.75); background: rgba(12, 16, 20, 0.96); color: #f2f2ee; padding: 0 10px; font: inherit; font-size: 10.5px; letter-spacing: 0.1em; text-transform: uppercase; white-space: nowrap; cursor: pointer; touch-action: manipulation; }
 .em-holds .em-holds-icons.on { background: var(--sky-ink, #f2f2ee); color: var(--sky-on, #0c1014); border-color: var(--sky-ink, #f2f2ee); }
 .em-oblivion .em-holds .em-holds-icons { background: #14110d; }
@@ -1502,7 +1502,7 @@ button { font: inherit; }
 .em-rider-r1 { animation-delay: -0.28s; }
 @keyframes em-rider-step2 { 0%, 49.99% { opacity: 1; } 50%, 100% { opacity: 0; } }
 
-/* a Livograph among the pictures: its whole square, uncropped */
+/* a Vivigraph among the pictures: its whole square, uncropped */
 .em-anthology-gaz .em-reveal-frame { aspect-ratio: 1 / 1; }
 .em-anthology-gaz .em-reveal-frame img { object-fit: contain; }
 
@@ -1516,7 +1516,7 @@ button { font: inherit; }
 /* out past an open city, in the haze of war */
 .em-haze-note { position: absolute; left: 12px; right: 12px; top: 38%; margin: 0 auto; max-width: 420px; z-index: 7; padding: 10px 14px; text-align: center; font-size: 13px; line-height: 1.45; letter-spacing: 0.06em; background: rgba(11, 13, 16, 0.88); border: 1px solid var(--sky-line, rgba(201, 194, 176, 0.45)); color: var(--sky-ink, #f2f2ee); pointer-events: none; }
 
-/* THE TINY CREDIT LINES (who plotted a Livograph, who first glimpsed a picture): a computer's browser may have a least text size that makes 7 or 8px letters come out huge,
+/* THE TINY CREDIT LINES (who plotted a Vivigraph, who first glimpsed a picture): a computer's browser may have a least text size that makes 7 or 8px letters come out huge,
    so they are set at twice the size and shrunk to half, which no setting overrides */
 .em-plotted { font-size: 16px; transform: translate(5px, -15px) scale(0.5); transform-origin: left top; }
 .em-discovered-by, .em-reveal-frame .em-discovered-by { font-size: 14px !important; letter-spacing: 1px !important; white-space: nowrap; transform: scale(0.5); transform-origin: left bottom; }
