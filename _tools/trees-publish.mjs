@@ -127,7 +127,7 @@ export async function publishTrees(dir, look = false) {
 if (process.argv[1] && path.resolve(process.argv[1]) === path.join(ROOT, '_tools', 'trees-publish.mjs')) {
   let dirs = process.argv.slice(2);
   const look = dirs[0] === '--look'; if (look) dirs = dirs.slice(1);
-  if (dirs[0] === '--all') dirs = (await (await fetch(`${URL_}/storage/v1/object/list/gazetteer`, { method: 'POST', headers: { ...auth, 'Content-Type': 'application/json' }, body: JSON.stringify({ prefix: '', limit: 1000 }) })).json()).filter((x) => !x.id && !['hoods', 'status', 'borders'].includes(x.name)).map((x) => x.name);
+  if (dirs[0] === '--all') dirs = (await (await fetch(`${URL_}/storage/v1/object/list/gazetteer`, { method: 'POST', headers: { ...auth, 'Content-Type': 'application/json' }, body: JSON.stringify({ prefix: '', limit: 1000 }) })).json()).filter((x) => !x.id && !['hoods', 'status', 'borders'].includes(x.name) && !x.name.startsWith('example-')).map((x) => x.name);
   let failed = 0;
   for (const dir of dirs) { try { await publishTrees(dir, look); } catch (e) { failed++; console.log(dir, 'FAILED', String(e.message ?? e).slice(0, 120)); } }
   process.exitCode = failed ? 1 : 0;

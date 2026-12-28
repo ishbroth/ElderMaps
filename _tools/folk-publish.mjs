@@ -28,7 +28,7 @@ const hoodOf = async (dir) => {
 const ownBounds = async (dir) => { const r = await fetch(`${URL_}/storage/v1/object/public/gazetteer/${dir}/meta.json?t=${Date.now()}`); return r.ok ? (await r.json()).bounds ?? null : null; };
 const run = (args) => { const r = spawnSync(process.execPath, args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 1 << 26 }); return r.status === 0; };
 let dirs = process.argv.slice(2);
-if (dirs[0] === '--all') dirs = (await list('')).filter((x) => !x.id && !['hoods', 'status', 'borders'].includes(x.name)).map((x) => x.name);
+if (dirs[0] === '--all') dirs = (await list('')).filter((x) => !x.id && !['hoods', 'status', 'borders'].includes(x.name) && !x.name.startsWith('example-')).map((x) => x.name);
 let failed = 0;
 fs.mkdirSync(OUT, { recursive: true });
 // routes traced by hand along a painting's own paths (the painting does not follow the real streets): not rebuilt from the map (see trace-new-orleans.mjs)
