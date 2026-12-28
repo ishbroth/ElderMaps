@@ -222,7 +222,7 @@ export class Game {
   private quota = 0;
   /** Whose turn it is to step forward and strike (one at a time), and the number of foes that have been let in. */
   private turn: number | null = null;
-  private t = 0;
+  t = 0;
   private order: { type: EnemyType; boss: boolean }[][];
   private strength: number;
   private easy = 1;
