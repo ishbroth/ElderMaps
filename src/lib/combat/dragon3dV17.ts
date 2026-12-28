@@ -48,8 +48,9 @@ interface Parts { T: THREE; renderer: import('three').WebGLRenderer; scene: impo
 let parts: Parts | null = null, loading = false, failed = false;
 let eyeMat: import('three').MeshBasicMaterial | null = null;
 let hornMaterial: import('three').MeshStandardMaterial | null = null;
+let frillBone: import('three').MeshStandardMaterial | null = null;   // (the bony face's spines; its scales and web wear the hide)
 // the colouring now worn (shared by the shader, so it changes without building anything again), and which of the four heads
-const look = { head: 0, hide: null as null | Record<'hideMix' | 'hideTint' | 'hideGain' | 'hideLift' | 'skinTint', { value: any }> };
+const look = { head: 0, frill: false, hide: null as null | Record<'hideMix' | 'hideTint' | 'hideGain' | 'hideLift' | 'skinTint', { value: any }> };
 const SIZE = 896;
 export const dragon3Ready = (): boolean => !!parts;
 export const dragon3Failed = (): boolean => failed;
@@ -129,7 +130,7 @@ export async function loadDragon3(): Promise<void> {
       for (let i = 0; i < p.count; i++) { const key = `${orig[i * 3].toFixed(5)},${orig[i * 3 + 1].toFixed(5)},${orig[i * 3 + 2].toFixed(5)},${w[i * 5 + 3]}`; let id = ids.get(key); if (id === undefined) { id = ids.size; ids.set(key, id); } weld[i] = id; }
       bm.userData.weld = weld; }
     eyeMat = new T.MeshBasicMaterial({ color: 0xd8651a });
-    const browMat = new T.MeshStandardMaterial({ color: 0x29242a, roughness: 0.85, metalness: 0.04 }), hornMat = new T.MeshStandardMaterial({ color: 0x5d5142, roughness: 0.86, metalness: 0.02 });
+    const browMat = new T.MeshStandardMaterial({ color: 0x29242a, roughness: 0.85, metalness: 0.04, side: T.DoubleSide }), hornMat = new T.MeshStandardMaterial({ color: 0x5d5142, roughness: 0.86, metalness: 0.02 });
     for (const sd of [-1, 1]) {   // (each eye is set where a ray from the side first meets the skull, sunk a little into it, with a brow ridge over it)
       const hit = new T.Raycaster(new T.Vector3(sd * 0.5, 0.221, 0.386), new T.Vector3(-sd, 0, 0)).intersectObject(bm, false)[0], ex = hit ? Math.abs(hit.point.x) : 0.032;
       const part = (rx: number, ry: number, rz: number, x: number, y: number, z: number, mat: import('three').Material): void => { const g2 = new T.SphereGeometry(1, 12, 8); g2.scale(rx, ry, rz); g2.rotateX(-0.2); g2.translate(sd * x, y, z); const m = new T.Mesh(g2.toNonIndexed(), mat); gltf.scene.add(m); add(m); };
@@ -143,8 +144,15 @@ export async function loadDragon3(): Promise<void> {
       const hm = new T.Mesh(tube.toNonIndexed(), hornMat); hm.userData.heads = [0, 2]; gltf.scene.add(hm); add(hm);
       { const { w } = meshes[meshes.length - 1]; for (let v = 0; v < w.length; v += 5) { w[v] = 0; w[v + 1] = 1; w[v + 2] = 0; w[v + 3] = 0; w[v + 4] = 0; } }   // (rigid with the head)
     }
-    hornMaterial = hornMat;
+    hornMaterial = hornMat; keratin(T, hornMat);
     addHeads(T, bm, hornMat, (m) => { gltf.scene.add(m); add(m); const { w } = meshes[meshes.length - 1]; for (let v = 0; v < w.length; v += 5) { w[v] = 0; w[v + 1] = 1; w[v + 2] = 0; w[v + 3] = 0; w[v + 4] = 0; } });
+    frillBone = new T.MeshStandardMaterial({ color: 0x5d5142, roughness: 0.8, metalness: 0.02, vertexColors: true });
+    keratin(T, frillBone);
+    await addFrills(T, bm, frillBone, mat, (m, lower) => {
+      m.userData.frill = true; gltf.scene.add(m); add(m);
+      const { w } = meshes[meshes.length - 1];
+      for (let v = 0; v < w.length / 5; v++) { w[v * 5] = 0; w[v * 5 + 1] = 1; w[v * 5 + 2] = 0; w[v * 5 + 3] = lower ? hinged(m.geometry.attributes.position.getZ(v)) : 0; w[v * 5 + 4] = 0; }
+    });
     // inside the mouth: wet flesh (painted maps), a long ridged tongue, gums and two uneven rows of curved teeth (they show only when the jaws part)
     await buildMouth(T, (geo, mat, lower) => {
       const by = typeof lower === 'function' ? lower : () => lower;
@@ -152,7 +160,7 @@ export async function loadDragon3(): Promise<void> {
       const { w } = meshes[meshes.length - 1]; for (let i = 0; i < w.length; i += 5) { w[i] = 0; w[i + 2] = 0; w[i + 3] = by(m.geometry, i / 5) * hinged(m.geometry.attributes.position.getZ(i / 5)); w[i + 4] = 0; }
     });
     { const thick = thickness(meshes[0].orig);   // the hide: scales, plates and bare wing skin, on everything that wears the body's own material
-      meshes.forEach(({ m, orig, w }, i) => { if (m.material !== mat) return; hideAttributes(T, m.geometry, orig, w, i === 0 ? thick : null); const zn = m.geometry.attributes.zone; for (let k = 0; k < zn.count; k++) zn.setX(k, zn.getX(k) * (1 - onArm(orig[k * 3], orig[k * 3 + 1], orig[k * 3 + 2]))); });
+      meshes.forEach(({ m, orig, w }, i) => { if (m.material !== mat) return; hideAttributes(T, m.geometry, orig, w, i === 0 ? thick : null); const zn = m.geometry.attributes.zone; for (let k = 0; k < zn.count; k++) zn.setX(k, (m.userData.frill && !m.userData.web ? 0 : zn.getX(k)) * (1 - onArm(orig[k * 3], orig[k * 3 + 1], orig[k * 3 + 2]))); });
       const tint = TINTS.shock; look.hide = { hideMix: { value: tint.hideMix }, hideTint: { value: new T.Vector3(...tint.hideTint) }, hideGain: { value: tint.hideGain }, hideLift: { value: tint.hideLift }, skinTint: { value: new T.Vector3(...tint.skinTint) } };
       wearHide(mat, { ...(await loadHide(T, renderer)), ...look.hide, wingFront: { value: wingPlan(T, meshes[0].m.geometry) } }); }
     const box = new T.Box3().setFromObject(gltf.scene), sz = box.getSize(new T.Vector3());
@@ -160,6 +168,113 @@ export async function loadDragon3(): Promise<void> {
     parts = { T, renderer, scene, camera, root, model: gltf.scene, base, meshes, SIZE };
   } catch (e) { failed = true; if (import.meta.env.DEV) console.error('dragon17', e); }
   loading = false;
+}
+
+/** Real horn: fibres running along it, growth rings across it (closer toward the root) and mottling. The same picture colours it and raises its surface. */
+function keratin(T: THREE, mat: import('three').MeshStandardMaterial): void {
+  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 256; const c = cv.getContext('2d')!;
+  let seed = 7; const rnd = (): number => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  c.fillStyle = '#d6d2cc'; c.fillRect(0, 0, 512, 256);
+  for (let i = 0; i < 90; i++) { const x = rnd() * 512, y = rnd() * 256, r = 8 + rnd() * 34, g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, rnd() < 0.6 ? 'rgba(70,52,34,0.22)' : 'rgba(255,250,238,0.2)'); g.addColorStop(1, 'rgba(128,110,90,0)'); c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); }
+  for (let i = 0; i < 700; i++) { c.strokeStyle = rnd() < 0.62 ? `rgba(48,36,24,${0.08 + rnd() * 0.24})` : `rgba(255,248,232,${0.08 + rnd() * 0.22})`; c.lineWidth = 0.6 + rnd() * 1.6; const x = rnd() * 512, y = rnd() * 256; c.beginPath(); c.moveTo(x, y); c.lineTo(x + 25 + rnd() * 150, y + (rnd() - 0.5) * 5); c.stroke(); }
+  for (let x = 6; x < 500; x += 7 + (x / 512) * 34 + rnd() * 7) { c.strokeStyle = `rgba(40,28,18,${0.45 * (1 - x / 640)})`; c.lineWidth = 1.5 + rnd() * 2.5; c.beginPath(); for (let y = 0; y <= 256; y += 16) c.lineTo(x + Math.sin(y * 0.09 + x) * 2 + (rnd() - 0.5) * 3, y); c.stroke(); }
+  for (let i = 0; i < 2600; i++) { c.fillStyle = rnd() < 0.6 ? 'rgba(38,28,18,0.3)' : 'rgba(255,250,240,0.25)'; c.fillRect(rnd() * 512, rnd() * 256, 1.5, 1.5); }
+  const map = new T.CanvasTexture(cv); map.colorSpace = T.SRGBColorSpace; map.wrapS = map.wrapT = T.RepeatWrapping; map.anisotropy = 8;
+  const bump = new T.CanvasTexture(cv); bump.wrapS = bump.wrapT = T.RepeatWrapping;
+  mat.map = map; mat.bumpMap = bump; mat.bumpScale = 1.6; mat.roughness = 0.62; mat.needsUpdate = true;
+}
+
+/** THE BONY FACE (goes on three dragons in four; goes with any of the four heads and any colouring): spikes along the brows, a webbed fan of spines at the back of each cheek,
+ *  spines down the jowls and under the chin, a low ridge down the snout, and raised scales so the skin is not smooth. Every piece is set on the skull where a ray meets it. */
+async function addFrills(T: THREE, skull: import('three').Mesh, bone: import('three').Material, scale: import('three').Material, put: (m: import('three').Mesh, lower: boolean) => void): Promise<void> {
+  const V3 = (x: number, y: number, z: number) => new T.Vector3(x, y, z), ray = new T.Raycaster();
+  const spikes: Geo[][] = [[], []], plates: Geo[][] = [[], []], webs: Geo[] = [];
+  /** The point of the skull seen from `from` looking at `at`, with the way out of it there. */
+  const on = (from: import('three').Vector3, at: import('three').Vector3): { p: import('three').Vector3; out: import('three').Vector3; uv: import('three').Vector2 } | null => {
+    ray.set(from, at.clone().sub(from).normalize()); const hit = ray.intersectObject(skull, false)[0];
+    return hit ? { p: hit.point.clone(), out: hit.point.clone().sub(at).normalize(), uv: hit.uv?.clone() ?? new T.Vector2() } : null;
+  };
+  /** A tapering spine from a point of the skin along `dir`, curving a little toward `bend`. */
+  const spine = (base: import('three').Vector3, dir: import('three').Vector3, long: number, thick: number, bend: import('three').Vector3, lower: number, uv: import('three').Vector2 = new T.Vector2()): import('three').Vector3 => {
+    long *= 0.85; thick *= 1.75;
+    const tip = base.clone().addScaledVector(dir, long).addScaledVector(bend, long * 0.25);
+    const path = new T.QuadraticBezierCurve3(base, base.clone().addScaledVector(dir, long * 0.55), tip), tube = new T.TubeGeometry(path, 10, thick, 10, false), tp = tube.attributes.position, c = V3(0, 0, 0);
+    for (let r = 0; r <= 10; r++) { path.getPointAt(r / 10, c); const k = 1 - 0.94 * (r / 10); for (let q = 0; q <= 10; q++) { const v = r * 11 + q; tp.setXYZ(v, c.x + (tp.getX(v) - c.x) * k, c.y + (tp.getY(v) - c.y) * k, c.z + (tp.getZ(v) - c.z) * k); } }
+    const col: number[] = [];
+    for (let r = 0; r <= 10; r++) { const k = 0.34 + 0.66 * sm(0.05, 0.75, r / 10); for (let q = 0; q <= 10; q++) col.push(k, k, k); }
+    tube.setAttribute('color', new T.Float32BufferAttribute(col, 3));
+    tube.computeVertexNormals(); spikes[lower].push(tube.toNonIndexed());
+    const collar = new T.TubeGeometry(path, 10, thick, 10, false), cp = collar.attributes.position, st = collar.attributes.uv;
+    for (let r = 0; r <= 10; r++) { const u = (r / 10) * 0.3; path.getPointAt(u, c); const centre = c.clone(), k = (1 - 0.94 * u) * (1.75 - 2.5 * u);
+      for (let q = 0; q <= 10; q++) { const v = r * 11 + q, a = V3(0, 0, 0).fromBufferAttribute(tp, v); path.getPointAt(r / 10, c); a.sub(c).normalize().multiplyScalar(thick * k).add(centre); cp.setXYZ(v, a.x, a.y, a.z); st.setXY(v, uv.x + (q / 10) * 0.03, uv.y + u * 0.05); } }
+    collar.computeVertexNormals(); plates[lower].push(collar.toNonIndexed()); return tip;
+  };
+  /** One raised scale: a flat pointed plate lying on the skin, its point to the back. */
+  const plate = (p: import('three').Vector3, out: import('three').Vector3, uv: import('three').Vector2, size: number, lower: number): void => {
+    const back = V3(0, 0, -1).addScaledVector(out, out.z).normalize(), across = V3(0, 0, 0).crossVectors(out, back).normalize();
+    const at = (a: number, b: number, h: number) => p.clone().addScaledVector(back, a * size).addScaledVector(across, b * size).addScaledVector(out, h * size);
+    const rim = [[-0.75, 0], [-0.45, 0.62], [0.2, 0.82], [0.85, 0.52], [1.4, 0], [0.85, -0.52], [0.2, -0.82], [-0.45, -0.62]];
+    const pos: number[] = [], st: number[] = [], idx: number[] = [];
+    const add = (i: number, j: number, h: number): void => { const v = at(i, j, h); pos.push(v.x, v.y, v.z); st.push(uv.x + j * size * 0.9, uv.y + i * size * 0.9); };
+    for (const [i, j] of rim) add(i, j, -0.14 + 0.36 * Math.max(0, i - 0.6));
+    for (const [i, j] of rim) add(0.22 + (i - 0.22) * 0.58, j * 0.58, 0.13 + 0.11 * Math.max(0, i));
+    add(0.45, 0, 0.26);
+    for (let k = 0; k < 8; k++) { const n = (k + 1) % 8; idx.push(k, 8 + n, n, k, 8 + k, 8 + n, 8 + k, 16, 8 + n); }
+    const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(st, 2)); g.setIndex(idx); g.computeVertexNormals();
+    const out2 = V3(0, 0, 0).fromBufferAttribute(g.attributes.normal as import('three').BufferAttribute, 16);
+    if (out2.dot(out) < 0) { for (let k = 0; k < idx.length; k += 3) [idx[k + 1], idx[k + 2]] = [idx[k + 2], idx[k + 1]]; g.setIndex(idx); g.computeVertexNormals(); }
+    plates[lower].push(g.toNonIndexed());
+  };
+  for (const sd of [-1, 1]) {
+    const side = (y: number, z: number) => on(V3(sd * 0.3, y, z), V3(0, y, z));
+    // the brows: four spines over each eye, longer toward the back
+    for (const [y, z, long] of [[0.233, 0.402, 0.009], [0.2365, 0.392, 0.014], [0.238, 0.379, 0.02], [0.236, 0.366, 0.028]]) {
+      const h = side(y, z); if (!h) continue;
+      spine(h.p.clone().addScaledVector(h.out, -0.0015), V3(sd * 0.45, 0.55, -0.7).normalize(), long, 0.0016 + long * 0.11, V3(0, 0.3, -1), 0, h.uv);
+      plate(h.p.clone(), h.out, h.uv, 0.0066, 0);
+    }
+    // the cheek frill: a fan of spines from the back of the cheek, with a web of skin between them
+    const tips: import('three').Vector3[] = [], roots: import('three').Vector3[] = [];
+    for (const [y, z, long, up] of [[0.219, 0.373, 0.034, 0.45], [0.209, 0.372, 0.04, 0.12], [0.199, 0.375, 0.037, -0.22], [0.189, 0.381, 0.029, -0.5]]) {
+      const h = side(y, z); if (!h) continue;
+      const root = h.p.clone().addScaledVector(h.out, -0.002); roots.push(root);
+      tips.push(spine(root, V3(sd * 0.55, up, -0.75).normalize(), long, 0.0031, V3(sd * 0.3, up, -0.6), y < mouthY(z) ? 1 : 0, h.uv));
+    }
+    const webUv = side(0.205, 0.386)?.uv ?? new T.Vector2();
+    for (let i = 0; i + 1 < tips.length; i++) {
+      const a = roots[i], b = roots[i + 1], c = a.clone().lerp(tips[i], 0.82), d = b.clone().lerp(tips[i + 1], 0.82), mid = c.clone().lerp(d, 0.5).lerp(a.clone().lerp(b, 0.5), 0.28);
+      const tri = [a, c, mid, a, mid, b, b, mid, d, a, mid, c, a, b, mid, b, d, mid].flatMap((v) => [v.x, v.y, v.z]);
+      const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(tri, 3)); const st: number[] = [];
+      for (let k = 0; k < tri.length; k += 3) st.push(webUv.x + tri[k + 2] * 0.9, webUv.y + tri[k + 1] * 0.9);
+      g.setAttribute('uv', new T.Float32BufferAttribute(st, 2)); g.computeVertexNormals(); webs.push(g);
+    }
+    // the jowls: spines along the lower jaw, pointing down and back, and a pair under the chin
+    for (const [z, long] of [[0.404, 0.022], [0.418, 0.018], [0.432, 0.014], [0.447, 0.01]]) {
+      const h = side(mouthY(z) - 0.0105, z); if (!h) continue;
+      spine(h.p.clone().addScaledVector(h.out, -0.0015), V3(sd * 0.5, -0.5, -0.7).normalize(), long, 0.0014 + long * 0.1, V3(0, -0.2, -1), 1, h.uv);
+    }
+    for (const [z, long] of [[0.452, 0.012], [0.466, 0.008]]) {
+      const h = on(V3(sd * 0.012, -0.1, z), V3(sd * 0.006, mouthY(z), z)); if (h) spine(h.p, V3(sd * 0.15, -0.8, -0.6).normalize(), long, 0.0022, V3(0, 0, -1), 1, h.uv);
+    }
+    // raised scales, thickest over the cheek and thinning toward the muzzle, set unevenly so they never read as rows of studs
+    const rnd = (n: number): number => { const v = Math.sin(n * 127.1) * 43758.5453; return v - Math.floor(v); };
+    for (let row = 0; row < 5; row++) for (let k = 0; k < 8; k++) {
+      const n = row * 17 + k * 3 + 1, z = 0.379 + k * 0.0105 + (row % 2) * 0.005 + (rnd(n) - 0.5) * 0.006, y = mouthY(z) - 0.013 + row * 0.0095 + (rnd(n + 1) - 0.5) * 0.006;
+      if (rnd(n + 2) < k / 11 || Math.hypot(y - 0.221, z - 0.386) < 0.011 || Math.abs(y - mouthY(z)) < 0.0045) continue;   // (the eye and the lips are left clear)
+      const h = side(y, z); if (h && Math.abs(h.p.x) < 0.075) plate(h.p, h.out, h.uv, (0.0038 + 0.0032 * rnd(n + 3)) * (1 - k / 14), y < mouthY(z) ? 1 : 0);
+    }
+  }
+  // down the middle of the snout and brow: a low ridge of small spines
+  for (const [z, long] of [[0.378, 0.02], [0.394, 0.015], [0.412, 0.009], [0.43, 0.007], [0.448, 0.008], [0.466, 0.009]]) {
+    const h = on(V3(0, 0.6, z), V3(0, mouthY(z), z)); if (h) spine(h.p.clone().add(V3(0, -0.0015, 0)), V3(0, 0.75, -0.66).normalize(), long, 0.0016 + long * 0.09, V3(0, 0, -1), 0, h.uv);
+  }
+  const { mergeGeometries } = await import('three/examples/jsm/utils/BufferGeometryUtils.js');
+  for (const low of [0, 1]) for (const [list, mat] of [[spikes[low], bone], [plates[low], scale]] as const) {
+    if (!list.length) continue;
+    for (const g of list) if (!g.attributes.uv) g.setAttribute('uv', new T.Float32BufferAttribute(new Float32Array(g.attributes.position.count * 2), 2));
+    put(new T.Mesh(mergeGeometries(list) as Geo, mat), low === 1);
+  }
+  if (webs.length) { const m = new T.Mesh(mergeGeometries(webs) as Geo, scale); m.userData.web = true; put(m, false); }
 }
 
 /** The underside of the ribcage is evened out, so the chest is one curve with only a hint of its plates (the sculpt had three sharp lumps). Corners at one spot move together. */
@@ -292,6 +407,7 @@ export function poseDragon3(q: Pose3, time: number): void {
   const nk = (q.neck || 0) * (1 - ((q.neck || 0) < 0 ? 0.8 : 0.45) * facing) * (1 - 0.6 * rear) + 0.75 * rear;   // (reared, the head comes forward and looks at you)
   const sweep = 0.3 + 0.72 * Math.sin(time * 4.6);        // (reared: how far forward the wings are, at you and back again)
   for (const { m, orig, w } of p.meshes) {
+    if (m.userData.frill) { m.visible = look.frill; if (!m.visible) continue; }
     if (m.userData.heads) { m.visible = (m.userData.heads as number[]).includes(look.head); if (!m.visible) continue; }
     if (m.userData.mouth) { m.visible = q.jaw > 0.15; if (!m.visible) continue; }   // (shut: nothing of the mouth is worked out)
     const pa = m.geometry.attributes.position;
@@ -374,10 +490,19 @@ export function mouthDragon3(): [number, number] {
   return [v.x * 0.5 + 0.5, -v.y * 0.5 + 0.5];
 }
 /** The element shows in the eyes only, for now (the rust and bone colourings are to come). */
-export function setDragon3Look(element: string | undefined, head = 0): void {
+/** (development: the camera brought close to the head, for the preview pictures) */
+export function frameHead3(dist: number): void {
+  const p = parts; if (!p) return;
+  p.root.updateMatrixWorld(true);
+  const v = p.model.localToWorld(new p.T.Vector3(0, 0.215, 0.39));
+  p.camera.position.set(v.x, v.y, v.z + dist);
+}
+export function setDragon3Look(element: string | undefined, head = 0, frill = !!(globalThis as unknown as { __d3flags?: Record<string, string> }).__d3flags?.frill): void {
+  look.frill = frill;   // (the game gives it to three dragons in four)
   const kind = element === 'ice' || element === 'frost' ? 'frost' : element === 'fire' ? 'fire' : 'shock', tint = TINTS[kind];
   look.head = ((head % 4) + 4) % 4;
   eyeMat?.color.setHex(kind === 'frost' ? 0x3fa2ff : kind === 'fire' ? 0xff2410 : 0xfff1b4);
-  hornMaterial?.color.setHex(kind === 'frost' ? 0x8b8a80 : kind === 'fire' ? 0x4e3a30 : 0x5d5142);
+  hornMaterial?.color.setHex(kind === 'frost' ? 0xa3a296 : kind === 'fire' ? 0x60483c : 0x716350);
+  frillBone?.color.setHex(kind === 'frost' ? 0x948f84 : kind === 'fire' ? 0x5e4236 : 0x6c5d4b);
   if (look.hide) { look.hide.hideMix.value = tint.hideMix; look.hide.hideTint.value.set(...tint.hideTint); look.hide.hideGain.value = tint.hideGain; look.hide.hideLift.value = tint.hideLift; look.hide.skinTint.value.set(...tint.skinTint); }
 }

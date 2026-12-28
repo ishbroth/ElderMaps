@@ -94,7 +94,7 @@ export interface Enemy {
     /** The angle round the circle it flies (kept going through a swoop, a hover and a retreat so it rejoins the circle where it would be), and where a swoop or retreat started from. */
     ph?: number; u0?: number; p0?: number; dv?: number;
     /** The circle's other motions: how near it comes round (a slow wave), the way it turns, how fast it turns now and the seconds until it changes direction. */
-    dp?: number; dir?: number; vel?: number; dirT?: number; /** On the way back to the ring: how far along, where from, and which way he is heading. */ tau?: number; v0?: number; heading?: number; /** Which of the four heads he wears (dragon3dV17). */ head?: number;
+    dp?: number; dir?: number; vel?: number; dirT?: number; /** On the way back to the ring: how far along, where from, and which way he is heading. */ tau?: number; v0?: number; heading?: number; /** Which of the four heads he wears (dragon3dV17), 0 to 3; 4 to 15 are the same four with the bony, spined face (three dragons in four). */ head?: number;
   };
 }
 
@@ -573,7 +573,7 @@ export class Game {
   private spawn(type: EnemyType, boss: boolean) {
     if (type.id === 'dragon') {   // (a dragon always comes by air, sky in the picture or not)
       const v = Math.max(0.12, Math.min(0.5, (this.dragonSky?.v ?? 0.6) * 0.5));
-      this.enemies.push({ id: this.nextId++, type, boss: true, u0: 0.5, v0: v, toU: 0.5, u: 0.5, v, p: 0.12, travel: 1, hp: Math.max(40, Math.round(type.hp * 1.4 * DRAGON_HEALTH * this.strength * this.dragonEase)), maxHp: Math.max(40, Math.round(type.hp * 1.4 * DRAGON_HEALTH * this.strength * this.dragonEase)), state: 'walking', t: 0, hurt: 0, phase: 0, exit: 1, chill: 0, gait: 0, lift: 0, hold: HOLD, run: 0, sky: { mode: 'circle', t: 0, next: 7 + this.random() * 4.5, baseV: v, hit: 0, attacking: false, bite: 0, element: ((r: number) => (r < 1 / 3 ? 'fire' : r < 2 / 3 ? 'ice' : 'shock'))(this.random()) as 'fire' | 'ice' | 'shock', head: Math.floor(this.random() * 4), owed: true } });
+      this.enemies.push({ id: this.nextId++, type, boss: true, u0: 0.5, v0: v, toU: 0.5, u: 0.5, v, p: 0.12, travel: 1, hp: Math.max(40, Math.round(type.hp * 1.4 * DRAGON_HEALTH * this.strength * this.dragonEase)), maxHp: Math.max(40, Math.round(type.hp * 1.4 * DRAGON_HEALTH * this.strength * this.dragonEase)), state: 'walking', t: 0, hurt: 0, phase: 0, exit: 1, chill: 0, gait: 0, lift: 0, hold: HOLD, run: 0, sky: { mode: 'circle', t: 0, next: 7 + this.random() * 4.5, baseV: v, hit: 0, attacking: false, bite: 0, element: ((r: number) => (r < 1 / 3 ? 'fire' : r < 2 / 3 ? 'ice' : 'shock'))(this.random()) as 'fire' | 'ice' | 'shock', head: Math.floor(this.random() * 16), owed: true } });
       return;
     }
     const pts = this.spawns.points;

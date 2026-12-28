@@ -361,7 +361,7 @@ function draw3dNew(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, W: number, 
   if (!e.sky) return false;
   if (!DM().dragon3Ready()) { void DM().loadDragon3(); return false; }
   const s = e.sky, t = time + e.id * 1.37, want = targetPose(e, g, t);
-  if (use17()) V17.setDragon3Look(s.element, s.head); else (DM() as typeof V3).setDragon3Element(s.element);   // (fire: reddish with red eyes, frost: pale with blue eyes, shock: charcoal with pale yellow eyes; and one of the four heads)
+  if (use17()) V17.setDragon3Look(s.element, s.head, (s.head ?? 0) >= 4); else (DM() as typeof V3).setDragon3Element(s.element);   // (fire: reddish with red eyes, frost: pale with blue eyes, shock: charcoal with pale yellow eyes; and one of the four heads, most with a bony face, some smooth)
   const at = s.atkT ?? 0, hover = s.mode === 'hover';
   const jawWant = hover && s.atk === 'bite' ? seg(at, 0.84, 0.98) * (1 - seg(at, 1.07, 1.12)) :   // (a snap, not a gape)
      hover && s.atk === 'breath' ? seg(at / ATTACK.breath.total, 0.24, 0.34) * (1 - seg(at / ATTACK.breath.total, 0.85, 1)) : 0;
