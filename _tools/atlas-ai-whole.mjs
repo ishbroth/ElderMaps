@@ -138,6 +138,47 @@ const noPiers = ' There is no pier, dock, boat or ship anywhere in this picture.
 const harbourText = process.env.NOSHIPS ? noShips + noWater : process.env.NOPIERS ? noWater + noPiers : process.env.NOHULLS ? noWater + onlyPiers : noWater + SHIP_SCALE;
 const shipsText = process.env.NOSHIPS || process.env.NOPIERS || process.env.NOHULLS ? '' : PIERS_SHIPS + SHIP_SCALE;
 const parts = [{ text: prompt + thinText + openText + extraText + joinText + waterText + harbourText + ' ' + DETAIL + ' ' + shipsText + roofText + marketText + districtText + creepText + groundText + keyText + wholeText }, { inlineData: { mimeType: 'image/png', data: marked.toString('base64') } }, ...refs.map((d) => ({ inlineData: { mimeType: 'image/png', data: d } })), ...extraRef, ...neighParts];
+// (Argonian pools are allowed, but never at the cost of the map: a painting once flooded a whole edge of a downtown)
+if (style === 'argonian') parts[0].text += ' STREETS COME FIRST, EVEN IN THE MARSH: every street, road and highway of the guide is painted as a dry road or plank causeway, unbroken, right to all four edges of the picture, and every building of the guide stands where it is. Dark water only where the guide has water, or as small pools inside a single block, yard or park. Never flood a street, a block of buildings, an edge or a corner: there is no lake, lagoon or swamp at the sides of this picture unless the guide has water there.';
+// SKYLINE = the city's own rendered skyline in this style (seen from the ground): shown last, for the design of its buildings only
+if (process.env.SKYLINE && fs.existsSync(process.env.SKYLINE)) {
+  parts[0].text += ' THE LAST PICTURE is a view of this same city from the ground, in this same style. Take from it the DESIGN of the buildings: the shapes of its towers and houses, their roofs, materials, weaving, timber and stonework, banners, lamps and carvings, and its richness of detail, and give those to the buildings of the guide (its tall towers to the tall buildings, its houses to the low ones). Take NOTHING else from it: not its viewpoint, sky, fog, rain, grey light, water, or where anything stands. Your picture stays a bright, clear map seen from above with the layout of the guide exactly.';
+  parts.push({ inlineData: { mimeType: 'image/png', data: (await sharp(process.env.SKYLINE).resize(1600, 1600, { fit: 'inside' }).png().toBuffer()).toString('base64') } });
+}
+// QUARTERS = a finished painting of this same cell (made the usual way): the cell is painted again as four quarters, each at the full size and with every rule above, and laid together: twice the detail
+if (process.env.QUARTERS && fs.existsSync(process.env.QUARTERS)) {
+  const FULL = SIDE * 2, PART = 0.56, q = Math.round(FULL * PART), gs = Math.round(SIDE * PART), bm = await sharp(process.env.QUARTERS).metadata(), bs = Math.round(bm.width * PART), ramp = q * 2 - FULL, laid = [];
+  for (const [ix, iy, where] of [[0, 0, 'north-west'], [1, 0, 'north-east'], [0, 1, 'south-west'], [1, 1, 'south-east']]) {
+    const piece = await sharp(marked).extract({ left: ix * (SIDE - gs), top: iy * (SIDE - gs), width: gs, height: gs }).resize(SIDE, SIDE).png().toBuffer();
+    const base = await sharp(process.env.QUARTERS).extract({ left: ix * (bm.width - bs), top: iy * (bm.height - bs), width: bs, height: bs }).resize(2048, 2048).png().toBuffer();
+    const p = parts.map((x, i) => (i === 1 ? { inlineData: { mimeType: 'image/png', data: piece.toString('base64') } } : { ...x }));
+    p[0] = { text: parts[0].text + ' THIS TIME THE GUIDE IS ONLY THE ' + where.toUpperCase() + ' QUARTER of the neighbourhood, enlarged, so every building is drawn twice as large on your canvas. The VERY LAST picture is a finished painting of exactly this same quarter: keep every building, road, tree, pool, field and colour where and as it is there (same light and colour grade), and paint it again far more finely: individual thatch bundles, planks, woven walls, windows, doors, steps, railings, baskets and leaves, crisp and realistic, never soft or sketched. Add no new building and no new water.' };
+    p.push({ inlineData: { mimeType: 'image/png', data: base.toString('base64') } });
+    let got = null;
+    for (let a = 1; a <= 4 && !got; a++) {
+      try {
+        const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${KEY}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ contents: [{ parts: p }], generationConfig: { responseModalities: ['IMAGE'], imageConfig: { aspectRatio: '1:1', imageSize: size } } }), signal: AbortSignal.timeout(600000) });
+        const body = await res.json(); const img = body.candidates?.[0]?.content?.parts?.find((x) => x.inlineData);
+        if (img) got = Buffer.from(img.inlineData.data, 'base64'); else console.log('quarter', where, 'no picture', res.status);
+      } catch (e) { console.log('quarter', where, String(e.message ?? e).slice(0, 80)); }
+      if (!got) await new Promise((z) => setTimeout(z, 20000 * a));
+    }
+    if (!got) process.exit(75);
+    fs.writeFileSync(outF.replace(/\.png$/, '-' + where + '.png'), got);
+    // (soft edges where it lies over the quarters already down)
+    const rgb = await sharp(got).resize(q, q, { fit: 'fill' }).removeAlpha().raw().toBuffer(), rgba = Buffer.alloc(q * q * 4);
+    for (let y = 0; y < q; y++) for (let x = 0; x < q; x++) {
+      const i = y * q + x, w = (ix ? Math.min(1, x / ramp) : 1) * (iy ? Math.min(1, y / ramp) : 1);
+      rgb.copy(rgba, i * 4, i * 3, i * 3 + 3); rgba[i * 4 + 3] = Math.round(255 * w);
+    }
+    laid.push({ input: rgba, raw: { width: q, height: q, channels: 4 }, left: ix * (FULL - q), top: iy * (FULL - q) });
+    console.log('quarter', where, 'painted');
+  }
+  await sharp({ create: { width: FULL, height: FULL, channels: 3, background: '#000' } }).composite(laid).png().toFile(outF);
+  fs.copyFileSync(outF, process.env.QUARTERS.replace(/\.png$/, '-quarters.png'));
+  console.log('four quarters laid together', FULL);
+  process.exit(0);
+}
 // (exit 75: Google is busy, over its rate limit or unreachable. Nothing is wrong with the neighbourhood, so the worker waits and asks again instead of counting it as a failed painting)
 let r, j;
 try {
