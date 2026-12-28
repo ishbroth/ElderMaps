@@ -1506,12 +1506,14 @@ button { font: inherit; }
 .em-anthology-gaz .em-reveal-frame { aspect-ratio: 1 / 1; }
 .em-anthology-gaz .em-reveal-frame img { object-fit: contain; }
 
-/* "LEVEL UP", pulsing in the middle of whatever is on screen */
-.em-levelup { position: fixed; left: 50%; top: 45%; z-index: 100000; transform: translate(-50%, -50%); pointer-events: none; text-align: center; white-space: nowrap; color: #efe6cf; font-family: var(--font-old); text-shadow: 0 0 2px #000, 0 2px 8px #000, 0 0 26px rgba(255, 226, 160, 0.55); animation: em-levelup 2s ease-in-out both; }
+/* "LEVEL UP", shining in from left to right across the screen, and fading out the same way */
+.em-levelup { position: fixed; left: 0; right: 0; top: 45%; z-index: 100000; transform: translateY(-50%); padding: 24px 0; pointer-events: none; text-align: center; white-space: nowrap; color: #efe6cf; font-family: var(--font-old); text-shadow: 0 0 2px #000, 0 2px 8px #000, 0 0 26px rgba(255, 226, 160, 0.55); -webkit-mask-image: linear-gradient(90deg, transparent 20%, #000 28%, #000 72%, transparent 80%); mask-image: linear-gradient(90deg, transparent 20%, #000 28%, #000 72%, transparent 80%); -webkit-mask-size: 500% 100%; mask-size: 500% 100%; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; animation: em-levelup 3s linear both; }
 .em-levelup b { display: block; font-weight: 600; font-size: clamp(40px, 12vw, 104px); letter-spacing: 0.18em; padding: 0 0 0.05em 0.18em; }
-.em-levelup b::before, .em-levelup b::after { content: ''; display: block; height: 2px; margin: 4px -6%; background: linear-gradient(90deg, transparent, rgba(232, 214, 170, 0.85) 22%, rgba(232, 214, 170, 0.85) 78%, transparent); }
+.em-levelup b::before, .em-levelup b::after { content: ''; display: block; height: 2px; margin: 4px auto; width: min(90%, 720px); background: linear-gradient(90deg, transparent, rgba(232, 214, 170, 0.85) 22%, rgba(232, 214, 170, 0.85) 78%, transparent); }
 .em-levelup span { display: block; font-size: clamp(17px, 4.5vw, 30px); letter-spacing: 0.3em; padding-left: 0.3em; }
-@keyframes em-levelup { 0% { opacity: 0; scale: 0.92; } 10% { opacity: 0.92; scale: 1.03; } 24% { opacity: 0.58; scale: 1; } 38% { opacity: 0.92; scale: 1.035; } 52% { opacity: 0.58; scale: 1; } 65% { opacity: 0.88; scale: 1.02; } 100% { opacity: 0; scale: 1.05; } }
+.em-levelup-glint { position: absolute; inset: 0; padding: 24px 0; color: #fff; text-shadow: 0 0 6px #fff, 0 0 18px #ffe9a8, 0 0 34px #ffcf6a; -webkit-mask-image: linear-gradient(100deg, transparent 42%, #000 50%, transparent 58%); mask-image: linear-gradient(100deg, transparent 42%, #000 50%, transparent 58%); -webkit-mask-size: 300% 100%; mask-size: 300% 100%; -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat; animation: em-levelup-glint 3s linear both; }
+@keyframes em-levelup { 0% { -webkit-mask-position: 100% 0; mask-position: 100% 0; } 30%, 68% { -webkit-mask-position: 50% 0; mask-position: 50% 0; } 100% { -webkit-mask-position: 0% 0; mask-position: 0% 0; } }
+@keyframes em-levelup-glint { 0% { -webkit-mask-position: 100% 0; mask-position: 100% 0; } 55%, 100% { -webkit-mask-position: 0% 0; mask-position: 0% 0; } }
 
 /* out past an open city, in the haze of war */
 .em-haze-note { position: absolute; left: 12px; right: 12px; top: 38%; margin: 0 auto; max-width: 420px; z-index: 7; padding: 10px 14px; text-align: center; font-size: 13px; line-height: 1.45; letter-spacing: 0.06em; background: rgba(11, 13, 16, 0.88); border: 1px solid var(--sky-line, rgba(201, 194, 176, 0.45)); color: var(--sky-ink, #f2f2ee); pointer-events: none; }
@@ -1537,3 +1539,12 @@ button { font: inherit; }
 .em-nav-bottom .em-nav-buttons > .em-btn { flex: 0 0 auto; padding-left: 12px; padding-right: 12px; min-width: 0; }
 .em-nav-bottom .em-nav-buttons > .em-voice { flex: 0 1 auto; min-width: 0; }
 .em-nav-bottom .em-voice-btn { max-width: 100%; overflow: hidden; text-overflow: ellipsis; padding-left: 10px; padding-right: 10px; letter-spacing: 0.08em; }
+
+/* a phone turned sideways: name, health and Flee share the top line, all held in from the rounded corners */
+@media (orientation: landscape) and (max-height: 520px) {
+  .em-combat-bar { flex-direction: row; align-items: center; height: 46px; box-sizing: border-box; padding: 6px max(30px, env(safe-area-inset-left)) 6px max(30px, env(safe-area-inset-left)); }
+  .em-combat-bar .em-combat-name { align-self: center; max-width: 28%; }
+  .em-combat-bar .em-health { position: absolute; left: 50%; top: 18px; transform: translateX(-50%); margin: 0; width: min(32%, 280px); }
+  .em-combat-flee { top: 8px; right: max(30px, env(safe-area-inset-right)); height: 30px; align-items: center; }
+  .em-combat-dock { padding-left: max(30px, env(safe-area-inset-left)); padding-right: max(30px, env(safe-area-inset-right)); }
+}
