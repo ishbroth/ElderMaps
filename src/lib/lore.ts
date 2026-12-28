@@ -179,6 +179,7 @@ export function fortBlend(base: string, h: number): string {
 /** Names chosen by hand for a place (by its real name and the realm it stands in), which win over the made-up ones. */
 export const NAME_OVERRIDES: Record<string, string> = {
   'Las Vegas|*': 'Mar Vega',
+  'Boise|*': 'Boisetta',
   'Riverside|*': 'Riverskar',
   'Tijuana|*': 'Aldjuana',
   'Dallas|*': 'Dallasus',

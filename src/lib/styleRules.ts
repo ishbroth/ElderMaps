@@ -82,6 +82,7 @@ export function styleFor(p: Pt): StyleId {
 
   // ===== the United States
   if (c === 'US') {
+    if (a === 'idaho' && p.lat <= 44.2 && p.lng >= -115.2) return 'imperial';   // the Snake River country, Twin Falls through Pocatello to Idaho Falls and Rexburg (Boise and the north stay Breton)
     if (any(a, ['maine', 'massachusetts', 'vermont', 'new hampshire', 'rhode island', 'arkansas', 'iowa', 'nebraska', 'west virginia', 'oregon', 'wyoming', 'idaho'])) return 'breton';
     if (any(a, ['minnesota', 'north dakota', 'south dakota', 'montana', 'wisconsin'])) return 'nordic';
     if (a === 'illinois' && p.lat >= 37.2 && p.lat <= 37.4 && p.lng <= -89.4) return 'breton';   // (Cape Girardeau's square of the grid is mostly the Illinois bank)
