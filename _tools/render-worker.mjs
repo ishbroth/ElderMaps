@@ -209,7 +209,7 @@ function tryCell(dir, h, attempt, notes, refs = {}) {
   if (!spanIt()) return { ok: false, busy: true, fails: 99, note: 'bridges unknown: map servers busy' };
   const refDirs = [path.join(ROOT, '_tools', 'style-refs'), path.join(ROOT, '_data', 'style-refs')], ref = refDirs.map((d) => path.join(d, `${style}.json`)).find((f) => fs.existsSync(f)) ?? path.join(refDirs[0], `${style}.json`), refArg = fs.existsSync(ref) ? ref : (refDirs.map((d) => path.join(d, '_sd-v7.json')).find((f) => fs.existsSync(f)) ?? path.join(refDirs[0], '_sd-v7.json'));
   const thin = fs.existsSync(P('guide.png.thin'));   // (open country: see bake-qa.mjs; its colours are its fields', so tone and greenery are not held against it)
-  const qa = run(['_tools/bake-qa.mjs', 'qa', dir, P('final.png'), refArg, String(S), String(W), String(N), String(E)], thin ? { THIN: '1' } : {});
+  const qa = run(['_tools/bake-qa.mjs', 'qa', dir, P('final.png'), refArg, String(S), String(W), String(N), String(E)], { ...(thin ? { THIN: '1' } : {}), ...(style === 'argonian' ? { MARSH: '1' } : {}) });
   const strict = fs.existsSync(ref);   // (tone and greenery count only against a style's own approved reference)
   const fails = qa.out.split('\n').filter((l) => l.startsWith('FAIL') && ((strict && !thin) || !/tone|greenery/.test(l)));
   fs.writeFileSync(P(`qa-w${attempt}.txt`), qa.out);
