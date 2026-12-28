@@ -292,7 +292,7 @@ export default function CombatScreen({ enchants, held = '', title, imageUrl, pla
           </div>
           <div className="em-combat-flee">
             <button type="button" className={'em-switch em-combat-mute' + (sound ? ' on' : '')} aria-pressed={sound} aria-label={sound ? 'Sound on: tap to mute' : 'Sound muted: tap to turn on'} title={sound ? 'Mute the sounds' : 'Turn the sounds on'} onClick={() => { const on = !sound; setSfxOn(on); setSound(on); if (on) sfx('tap'); }}>{sound ? '♪' : '♪̸'}</button>
-            <button type="button" className="em-btn em-btn-ghost" onClick={askFlee} disabled={g.outcome === 'won'}>FLEE</button>
+            <button type="button" className="em-btn em-btn-ghost" onClick={askFlee} disabled={g.outcome !== 'fighting'}>FLEE</button>
           </div>
           <div className="em-combat-dock">
             <div className="em-combat-btns">
@@ -339,7 +339,7 @@ export default function CombatScreen({ enchants, held = '', title, imageUrl, pla
               <button type="button" className="em-btn em-btn-ghost" onClick={() => { g.fall(); tick((n) => n + 1); }}>FALL</button></div>
           )}
           {g.outcome !== 'fighting' && (
-            <div className="em-combat-over"><h2>{g.outcome === 'won' ? 'THE PLACE IS CLEARED' : 'YOU FELL'}</h2>{g.outcome !== 'won' && <p>{g.killed} slain.</p>}{g.outcome === 'won' && held && <p className="em-combat-held">You have purged this place from afar, but you must discover this location in your own realm in order to claim your spoils ({held.toLowerCase()}). Mount your steed and embark upon a quest!</p>}<button type="button" className="em-btn" onClick={onExit}>{g.outcome === 'won' ? 'CONTINUE' : 'RETREAT'}</button></div>
+            <div className="em-combat-over"><h2>{g.outcome === 'won' ? 'THE PLACE IS CLEARED' : 'YOU FELL'}</h2>{g.outcome === 'won' && held && <p className="em-combat-held">You have purged this place from afar, but you must discover this location in your own realm in order to claim your spoils ({held.toLowerCase()}). Mount your steed and embark upon a quest!</p>}<button type="button" className="em-btn" onClick={onExit}>{g.outcome === 'won' ? 'CONTINUE' : 'RETREAT'}</button></div>
           )}
         </>
       )}
