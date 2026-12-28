@@ -100,9 +100,11 @@ else if (mode === 'qa') {
           while (st.length) { const i = st.pop(), x = i % Z, y = (i / Z) | 0; pix.push(i); if (gw[i]) { wet++; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); } for (const j of [x > 0 ? i - 1 : -1, x < Z - 1 ? i + 1 : -1, i - Z, i + Z]) if (j >= 0 && j < n && dil[j] && !done[j]) { done[j] = 1; st.push(j); } }
           if (wet / n >= 0.002 || Math.max(x1 - x0, y1 - y0) >= Z / 6) for (const i of pix) main[i] = 1; } }
       // (and it may run a little to one side of its mapped line, within about 75 m: a creek painted beside its line is still that creek)
-      const near = new Uint8Array(n);
+      // (for this test only, a greyed or sunlit blue-green counts too: water under warm light or bridges' shade is still water)
+      const near = new Uint8Array(n), wet = new Uint8Array(n);
+      for (let i = 0; i < n; i++) { const o = i * 4; wet[i] = fw[i] || (fb[o + 3] >= 128 && fb[o + 1] - fb[o] > 3 && fb[o + 2] - fb[o] > 0 && fb[o + 2] >= fb[o + 1] * 0.86) ? 1 : 0; }
       { const K = 20, row = new Uint8Array(n);
-        for (let y = 0; y < Z; y++) { let cnt = 0; for (let x = -K; x < Z; x++) { if (x + K < Z) cnt += fw[y * Z + x + K]; if (x - K - 1 >= 0) cnt -= fw[y * Z + x - K - 1]; if (x >= 0) row[y * Z + x] = cnt > 0 ? 1 : 0; } }
+        for (let y = 0; y < Z; y++) { let cnt = 0; for (let x = -K; x < Z; x++) { if (x + K < Z) cnt += wet[y * Z + x + K]; if (x - K - 1 >= 0) cnt -= wet[y * Z + x - K - 1]; if (x >= 0) row[y * Z + x] = cnt > 0 ? 1 : 0; } }
         for (let x = 0; x < Z; x++) { let cnt = 0; for (let y = -K; y < Z; y++) { if (y + K < Z) cnt += row[(y + K) * Z + x]; if (y - K - 1 >= 0) cnt -= row[(y - K - 1) * Z + x]; if (y >= 0) near[y * Z + x] = cnt > 0 ? 1 : 0; } } }
       let gone = 0; for (let i = 0; i < n; i++) { if (fb[i * 4 + 3] < 128) gone++; if (gw[i] && main[i] && fb[i * 4 + 3] >= 128 && gb[i * 4 + 3] >= 128) { gCount++; if (near[i]) gKept++; } }
       // invented water: only a LARGE connected body counts (ponds, park pools and water between buildings are fine): 0.5% of the picture, about 125 m square
