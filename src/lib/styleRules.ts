@@ -40,6 +40,8 @@ const WEST_AFRICA_COAST: [number, number][] = [[8.4, 5], [10, 5], [12, 2], [14, 
 /** The river country from Bangkok up to Vientiane. */
 const BANGKOK_VIENTIANE: [number, number][] = [[99.6, 12.8], [101.4, 12.6], [101.2, 15], [103.4, 16.6], [104.2, 18.3], [102.2, 18.6], [100.7, 17.2], [99.4, 15.2]];
 
+/** Canada's Arctic islands (the mainland coast runs under its southern edge). */
+const ARCTIC_ISLANDS: [number, number][] = [[-126, 71], [-118, 68.6], [-102, 68.6], [-100, 70], [-96, 72.1], [-90, 73.8], [-83, 70.2], [-81, 69.8], [-80, 67], [-79.5, 63.5], [-72, 61.7], [-60, 60.5], [-60, 84], [-126, 84]];
 /** The Lower Mainland of British Columbia: Vancouver, Burnaby, Richmond, the North Shore, Surrey, Langley, Coquitlam, Maple Ridge (the water of the Strait of Georgia and Vancouver Island lie west of it). */
 const LOWER_MAINLAND: [number, number][] = [[-123.3, 49.0], [-122.45, 49.0], [-122.45, 49.42], [-123.3, 49.42]];
 
@@ -53,7 +55,7 @@ export function styleFor(p: Pt): StyleId {
   const { iso2: c, adm1: a } = p;
 
   // ===== places picked out by themselves (circles and shapes that must win over the country they sit in)
-  if (near(p, 37.34, -121.89, 26)) return 'bosmer';                  // San Jose (not San Francisco, Oakland, Berkeley, San Mateo)
+  if (near(p, 37.34, -121.89, 26)) return 'altmer';                  // San Jose (not San Francisco, Oakland, Berkeley, San Mateo)
   if (near(p, 22.32, 114.17, 28)) return 'imperial';                 // Hong Kong
   if (near(p, 19.43, -99.13, 140)) return 'imperial';                // Mexico City
   if (near(p, 38.08, 46.29, 250) && c === 'IR') return 'hlaalu';     // Tabriz
@@ -82,8 +84,9 @@ export function styleFor(p: Pt): StyleId {
 
   // ===== the United States
   if (c === 'US') {
-    if (a === 'idaho' && p.lat <= 44.2 && p.lng >= -115.2) return 'imperial';   // the Snake River country, Twin Falls through Pocatello to Idaho Falls and Rexburg (Boise and the north stay Breton)
-    if (any(a, ['maine', 'massachusetts', 'vermont', 'new hampshire', 'rhode island', 'arkansas', 'iowa', 'nebraska', 'west virginia', 'oregon', 'wyoming', 'idaho'])) return 'breton';
+    if (a === 'idaho') return 'imperial';
+    if (a === 'oregon') return 'bosmer';
+    if (any(a, ['maine', 'massachusetts', 'vermont', 'new hampshire', 'rhode island', 'arkansas', 'iowa', 'nebraska', 'west virginia', 'wyoming'])) return 'breton';
     if (any(a, ['minnesota', 'north dakota', 'south dakota', 'montana', 'wisconsin'])) return 'nordic';
     if (a === 'illinois' && p.lat >= 37.2 && p.lat <= 37.4 && p.lng <= -89.4) return 'breton';   // (Cape Girardeau's square of the grid is mostly the Illinois bank)
     if (a === 'missouri' && p.lng >= -90.45 && p.lat <= 37.5) return 'breton';   // Cape Girardeau, Sikeston, Kennett: the way from Arkansas to western Kentucky, clear of orsimer Memphis
@@ -98,7 +101,7 @@ export function styleFor(p: Pt): StyleId {
     if (any(a, ['alabama', 'mississippi'])) return 'orcish';
     if (a === 'louisiana') return 'argonian';
     if (a === 'florida') return p.lng < -85.3 ? 'orcish' : 'argonian';
-    if (a === 'washington') return p.lng > -121 ? 'breton' : 'telvanni';
+    if (a === 'washington') return p.lng > -121 ? 'imperial' : 'telvanni';
     if (a === 'texas') {
       if (p.lng >= -96.2 && p.lat <= 31.4) return 'argonian';        // Houston and the Gulf
       if (p.lat <= 28.8 && p.lng >= -98.1) return 'argonian';        // Corpus Christi
@@ -115,10 +118,11 @@ export function styleFor(p: Pt): StyleId {
     if (a === 'hawaii') return 'altmer';
   }
 
-  if (c === 'CA' && inPoly(p, LOWER_MAINLAND)) return 'bosmer';       // Vancouver through Surrey and Langley (Vancouver Island, Victoria and the rest of British Columbia stay Telvanni)
+  if (c === 'CA' && inPoly(p, LOWER_MAINLAND)) return 'altmer';       // Vancouver through Surrey and Langley (Vancouver Island, Victoria and the rest of British Columbia stay Telvanni)
 
   // ===== Canada
   if (c === 'CA') {
+    if (any(a, ['nunavut', 'northwest territories']) && inPoly(p, ARCTIC_ISLANDS)) return 'nordic';   // Baffin, Ellesmere, Victoria and the rest of the islands over toward Greenland
     if (any(a, ['nova scotia', 'newfoundland and labrador', 'prince edward island'])) return 'nordic';
     if (a === 'ontario') return p.lat >= 45.9 ? 'breton' : 'imperial';
     if (a === 'alberta') return p.lat < 55.5 ? 'imperial' : 'breton';
