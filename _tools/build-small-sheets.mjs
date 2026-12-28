@@ -1,4 +1,4 @@
-// Half-size copies of the walking and doing-something strips, for the Vivigraph's streets (public/wards/small/). People there are never drawn
+// Half-size copies of the walking and doing-something strips, for the Viviograph's streets (public/wards/small/). People there are never drawn
 // taller than about 76 pixels, so the 200-pixel strips the house uses only fill a phone's memory. Run after build-walk-sheets or build-action-sheets:
 //   node _tools/build-small-sheets.mjs
 // Each frame is resized on its own to exactly half (rounded), so frame n still starts at n x width.

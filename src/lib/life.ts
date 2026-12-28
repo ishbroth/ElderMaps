@@ -1,4 +1,4 @@
-// The rest of a Vivigraph's life, beside its little folk (lib/folk.ts, which moves and draws it): horse carts, street vendors (one of the
+// The rest of a Viviograph's life, beside its little folk (lib/folk.ts, which moves and draws it): horse carts, street vendors (one of the
 // townsfolk pushing a handcart), children running and chasing, dogs after cats, market stalls at the real markets, and cloth banners in the wind.
 
 import { LIFE_SHEETS } from './lifeSheets';

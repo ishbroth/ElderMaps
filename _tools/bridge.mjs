@@ -1,4 +1,4 @@
-// The Vivigraph's bridges over water: painted parts (the roadway seen from above, the arched side, a lantern: _tools/art/) laid along the real line of each bridge at its true size,
+// The Viviograph's bridges over water: painted parts (the roadway seen from above, the arched side, a lantern: _tools/art/) laid along the real line of each bridge at its true size,
 // so they have painted detail and can never stray from the map. ways = lists of [x, y] in picture pixels; M = pixels to a metre; returns an RGBA layer W x H.
 import path from 'node:path';
 import sharp from 'sharp';

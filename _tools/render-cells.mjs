@@ -1,4 +1,4 @@
-// Re-places or adds Vivigraph cells by hand, shore first (each one 4K image-model call, about $0.24), one after the other:
+// Re-places or adds Viviograph cells by hand, shore first (each one 4K image-model call, about $0.24), one after the other:
 //   node _tools/render-cells.mjs [id ...]
 // A cell that REPLACES an old one (the same folder) has its old pieces wiped first, so it is painted again; a cell with a new id is added next to the others in the hand file.
 import fs from 'node:fs';

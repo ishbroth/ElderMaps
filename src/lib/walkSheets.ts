@@ -124,7 +124,7 @@ export const WALK_SHEETS: Record<string, { n: number; w: number; h: number; cycl
 };
 
 const strips = new Map<string, HTMLImageElement>();
-/** The walking strip of a people (null if they have none, or until it has loaded). small: the half-size copy, for the Vivigraph's streets. */
+/** The walking strip of a people (null if they have none, or until it has loaded). small: the half-size copy, for the Viviograph's streets. */
 export function walkStrip(who: string, small = false): HTMLImageElement | null {
   if (!WALK_SHEETS[who]) return null;
   const file = `${small ? 'small/' : ''}${who}-walking.webp`;

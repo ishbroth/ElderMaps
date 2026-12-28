@@ -36,7 +36,7 @@ const SCENES = {
   '01-dragonview-map': { url: '/?at=37.8,-121.2,6', look: 'vivid', run: async (b) => { await until(b, mapReady, 120000); await wait(7000); } },
   '02-parchment-map': { url: '/?at=48.5,10,5', look: 'oblivion', run: async (b) => { await until(b, mapReady, 120000); await wait(7000); } },
   '03-city-view': { url: '/?legendtest=us-ca-san-diego', run: cityScene('PLAT', 32.7157, -117.1611, 15) },
-  '04-gazetteer': { url: '/?legendtest=us-ca-san-diego', run: cityScene('VIVIGRAPH', 32.7163, -117.1665, 16) },
+  '04-gazetteer': { url: '/?legendtest=us-ca-san-diego', run: cityScene('VIVIOGRAPH', 32.7163, -117.1665, 16) },
   '05-navigation': { url: '/?at=37.775,-122.42,13', geo: [37.7749, -122.4194], run: async (b) => {
     await until(b, 'window.__travel', 120000); await wait(3000);
     await b.eval("window.__travel({id:'k:test:Ferry',kind:'landmark',real:'Ferry Building',name:'Ferry Building',province:'cyrodiil',lat:37.7955,lng:-122.3937,fame:5,note:'landmark'})"); await wait(12000);

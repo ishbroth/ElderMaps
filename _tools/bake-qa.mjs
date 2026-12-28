@@ -1,4 +1,4 @@
-// Checks and colour match for a finished Vivigraph picture (all free: no image-model call).
+// Checks and colour match for a finished Viviograph picture (all free: no image-model call).
 //   node _tools/bake-qa.mjs stats <final.png>  [out.json]                       the measured look of a picture (its colour tone, greenery, detail ...)
 //   node _tools/bake-qa.mjs qa    <dir> <final.png> <ref-stats.json> [S W N E]  the checks, against the reference look of the style (and the cell's own guide and piers)
 //   node _tools/bake-qa.mjs grade <in.png> <ref-stats.json> <out.png> [strength=0.6]   the picture's colour tone moved toward the reference (land only; the sea stays see-through)

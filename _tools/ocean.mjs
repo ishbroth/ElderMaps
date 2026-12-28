@@ -1,4 +1,4 @@
-// The painted sea of the Vivigraph: one painting of open water (_tools/art/ocean.jpg) laid as soft-edged patches so nothing repeats, placed by WORLD position so that neighbouring squares' waves
+// The painted sea of the Viviograph: one painting of open water (_tools/art/ocean.jpg) laid as soft-edged patches so nothing repeats, placed by WORLD position so that neighbouring squares' waves
 // run on across their border, with shallows and surf along the real shore, fading into the map's own water at the outer edges.
 import fs from 'node:fs';
 import os from 'node:os';

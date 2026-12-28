@@ -1,4 +1,4 @@
-// One Vivigraph neighbourhood, start to finish (one 4K image-model call, about $0.24):
+// One Viviograph neighbourhood, start to finish (one 4K image-model call, about $0.24):
 //   node _tools/render-hood.mjs <metroId> <hoodId> <style> <south> <west> <north> <east> "<name>" "<sea seeds lat,lng;lat,lng>" [neighbours "file|side,file|side"]
 //   1. the shapes of the area from OpenStreetMap (build-world-pack.mjs)          2. the guide picture (atlas-paint.mjs, headless Chrome)
 //   3. the sea cut out of the guide (atlas-shore.mjs, if there are sea seeds)    4. ONE painting of the whole neighbourhood (atlas-ai-whole.mjs)

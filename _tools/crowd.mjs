@@ -1,4 +1,4 @@
-// How many people walk a neighbourhood's Vivigraph: 25 (the exurbs) to 150 (the most packed places), from what the real map says of it:
+// How many people walk a neighbourhood's Viviograph: 25 (the exurbs) to 150 (the most packed places), from what the real map says of it:
 //   - how built up it is: the floor space of its buildings and the length of its streets, per square km (the nearer the two come to a city centre's, the more people);
 //   - how much visitors come: hotels, attractions, museums, theatres, bars, casinos (a small but famous quarter, a resort strip or a boardwalk fills up beyond what lives there).
 // Kept in folk.json as "crowd". Used by folk-publish.mjs; run alone to see the numbers:  node _tools/crowd.mjs <dir> [dir ...]   (needs the world pack and _data/folk/<dir>.json)

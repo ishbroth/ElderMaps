@@ -1,4 +1,4 @@
-// Paints the old sailing ships of the Vivigraph's open water: one sheet for each ship, six views of it, on flat magenta. cut-ship-sprites.mjs cuts them into public/ships/.
+// Paints the old sailing ships of the Viviograph's open water: one sheet for each ship, six views of it, on flat magenta. cut-ship-sprites.mjs cuts them into public/ships/.
 //   node _tools/make-ship-sprites.mjs [name ...]     (none = every ship still missing; REDO=1 paints again)     Output: _data/ships/<name>.png     Needs GEMINI_API_KEY in .env.local
 import fs from 'node:fs';
 import path from 'node:path';

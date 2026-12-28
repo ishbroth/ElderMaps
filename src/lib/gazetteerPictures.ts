@@ -1,4 +1,4 @@
-// The traveller's Vivigraphs as pictures, for the anthology: which drawn neighbourhoods they own, and each one put together from its map tiles into a single picture
+// The traveller's Viviographs as pictures, for the anthology: which drawn neighbourhoods they own, and each one put together from its map tiles into a single picture
 // (to look at full screen, zoom, save, share and print like any other picture).
 
 import { db } from './account';

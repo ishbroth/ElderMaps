@@ -3,7 +3,7 @@
 //
 // POST { placeId, lat, lng, userLat, userLng, points? }  ->  { added, total } | { error }
 //   added: points this place added (0 if it was already on the record); loot: what a place cleared earlier paid now that it was reached
-// With { gazetteer: '<metro>:<neighbourhood>' }: a place another traveller pictured, passed in a neighbourhood whose Vivigraph the caller owns. The server's own record gives its position; it is worth
+// With { gazetteer: '<metro>:<neighbourhood>' }: a place another traveller pictured, passed in a neighbourhood whose Viviograph the caller owns. The server's own record gives its position; it is worth
 // 1 point (10 if the caller pictured it).
 // Deploy: supabase functions deploy report-discovery
 

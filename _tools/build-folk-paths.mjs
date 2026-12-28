@@ -1,4 +1,4 @@
-// The walking paths of the little folk of a Vivigraph neighbourhood: its streets and footways (no motorways), from the shapes the picture was painted from (_data/world-packs/<dir>.json),
+// The walking paths of the little folk of a Viviograph neighbourhood: its streets and footways (no motorways), from the shapes the picture was painted from (_data/world-packs/<dir>.json),
 // as a small file kept beside the picture in the bucket (gazetteer/<dir>/folk.json). Nothing else of the picture is touched.
 //   node _tools/build-folk-paths.mjs [dir ...]      (none = every pack whose dir is a painted cell in _tools/gazetteer-hand.json)
 // File: { v: 1, o: [south, west] (1e-5 deg), roads: [[x0, y0, dx, dy, ...]] } with x = longitude, y = latitude, like the pack.

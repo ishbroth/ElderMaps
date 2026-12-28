@@ -75,7 +75,7 @@ interface Props {
   mapWhere?: () => string;
   /** Opens a place by its id on the map, with its card. */
   onOpenPlaceId?: (id: string) => void;
-  /** Takes the map to a neighbourhood whose Vivigraph is owned. */
+  /** Takes the map to a neighbourhood whose Viviograph is owned. */
   onOpenGazetteer?: (metroId: string, at: { lat: number; lng: number }) => void;
   /** The map cannot be saved or printed now (haze without the Town Atlas). */
   mapSaveBlocked?: boolean;

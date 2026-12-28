@@ -1,4 +1,4 @@
-// The old sailing ships on a Vivigraph's open water: where a drawn neighbourhood is largely sea, a few galleons and cogs pass through, coming in out of the mist and going out again (slow loops where the water is shut in), the city's shield on their sails.
+// The old sailing ships on a Viviograph's open water: where a drawn neighbourhood is largely sea, a few galleons and cogs pass through, coming in out of the mist and going out again (slow loops where the water is shut in), the city's shield on their sails.
 // Their courses are made ahead of time (_tools/build-ships.mjs, kept beside the picture as gazetteer/<dir>/ships.json: always clear of shores and bridges); their pictures are public/ships/.
 // One canvas over the map, under the little folk; nothing runs where there are no ships.
 

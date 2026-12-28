@@ -1,4 +1,4 @@
-// The walking of the Vivigraph's carts, dogs, cats and children, made as the wards' own walking was: a short clip from each painted still (video model), then cut to a looping strip.
+// The walking of the Viviograph's carts, dogs, cats and children, made as the wards' own walking was: a short clip from each painted still (video model), then cut to a looping strip.
 //   node _tools/gen-life-walk.mjs [name ...]   stills: _data/life-walk/<name>.png (transparent)  ->  _data/life-walk/<name>.mp4
 import fs from 'node:fs';
 import sharp from 'sharp';

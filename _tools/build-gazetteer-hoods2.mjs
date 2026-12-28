@@ -1,4 +1,4 @@
-// Divides every city into Vivigraph neighbourhoods of 2 km (a square the size of the downtown San Diego picture), fitted to the water:
+// Divides every city into Viviograph neighbourhoods of 2 km (a square the size of the downtown San Diego picture), fitted to the water:
 //   node _tools/build-gazetteer-hoods2.mjs [metro id ...]       (none = every metro, biggest first; it reads what OpenStreetMap says of the shore, rivers and neighbourhood names, kept in _data/geo/<metro>.json)
 //   output: _data/hoods2/<metro>.json  { metro, hoods: [{ id, name, south, west, north, east, style, dir? }] }
 // 1. The downtown cell is put on the city's core, then slid so that

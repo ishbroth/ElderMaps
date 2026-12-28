@@ -1,5 +1,5 @@
 // Packs each animated ward's walking loop (_data/walker/walk-loops/<race-sex>/NN.png, one full stride, facing right) into a strip,
-// public/wards/<race-sex>-walking.webp, and writes src/lib/walkSheets.ts. The house wards and the Vivigraph's street folk both play these.
+// public/wards/<race-sex>-walking.webp, and writes src/lib/walkSheets.ts. The house wards and the Viviograph's street folk both play these.
 import fs from 'node:fs';
 import sharp from 'sharp';
 sharp.cache(false);
@@ -36,7 +36,7 @@ fs.writeFileSync('src/lib/walkSheets.ts', `// Made by _tools/build-walk-sheets.m
 export const WALK_SHEETS: Record<string, { n: number; w: number; h: number; cycle: number }> = ${JSON.stringify(out, null, 2)};
 
 const strips = new Map<string, HTMLImageElement>();
-/** The walking strip of a people (null if they have none, or until it has loaded). small: the half-size copy, for the Vivigraph's streets. */
+/** The walking strip of a people (null if they have none, or until it has loaded). small: the half-size copy, for the Viviograph's streets. */
 export function walkStrip(who: string, small = false): HTMLImageElement | null {
   if (!WALK_SHEETS[who]) return null;
   const file = \`\${small ? 'small/' : ''}\${who}-walking.webp\`;

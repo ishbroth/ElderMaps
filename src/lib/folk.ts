@@ -1,4 +1,4 @@
-// The little folk of a Vivigraph: while a neighbourhood's picture is showing and the map is close in, a few dozen small people of the district's own peoples walk its real streets, stop to stand and talk,
+// The little folk of a Viviograph: while a neighbourhood's picture is showing and the map is close in, a few dozen small people of the district's own peoples walk its real streets, stop to stand and talk,
 // walk their rounds between the city's plotted places (the shops, taverns, markets and landmarks that carry icons: data/hoodplaces and data/cityquests) and the stalls, fountains, washing places and benches of the painting (gazetteer/<dir>/spots.json, made by _tools/find-spots.mjs), stop there to work or sit, and go on. They are the wards of the building game (public/wards: the same painted figures, shrunk), drawn on one canvas laid over the map: nothing is added to the map's own
 // objects, and nothing runs when the picture is not showing.
 //
