@@ -99,6 +99,8 @@ if (mode === 'cities') {
   items = sites.sort((a, b) => b.fame - a.fame).map((s) => ({ ...s, country: '', style: 'imperial' }));
   console.log('sites', items.length);
 }
+// ONLY=<file of ids>: rewrite just those (places whose realm changed)
+if (process.env.ONLY) { const only = new Set(JSON.parse(fs.readFileSync(process.env.ONLY, 'utf8'))); items = items.filter((it) => only.has(it.id)); }
 items = items.filter((it) => !lore[it.id]).slice(0, limit);
 console.log(mode, 'to write:', items.length);
 
