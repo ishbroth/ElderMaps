@@ -181,6 +181,7 @@ export function fortBlend(base: string, h: number): string {
 export const NAME_OVERRIDES: Record<string, string> = {
   'Las Vegas|*': 'Mar Vega',
   'Boise|*': 'Boisetta',
+  'Amarillo|*': 'Ald\'marillo',
   'Riverside|*': 'Riverskar',
   'Tijuana|*': 'Aldjuana',
   'Dallas|*': 'Dallasus',
