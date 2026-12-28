@@ -325,7 +325,7 @@ export class Game {
     strikers.forEach((s, i) => {
       const strength = Math.max(TAP_STRENGTH, s.charge), big = bigPair && i === 1;
       s.holding = false; s.charging = false;
-      const run = () => { this.strike(s, big ? 1 : strength, big ? 'dual' : undefined); s.charge = 0; if (big) this.onBuzz?.('heavy'); };
+      const run = () => { this.strike(s, big ? 1 : strength, big ? 'dual' : undefined); s.charge = 0; };
       if (i === 0) run(); else { s.cd = Math.max(s.cd, POW_GAP * i + 0.02); this.pending.push({ t: POW_GAP * i, run }); }   // (until its own blow is struck this hand is busy: a new press then cannot start a charge the blow would wipe)
     });
     const struck = strikers.length > 0;
@@ -526,7 +526,7 @@ export class Game {
       if (!t) { this.effects.push({ kind: 'miss', u0: fromU, v0: 1, u: au, v: av, t: 0, life: 0.35, size: 1.3 }); return; }
       const id = t.id, tu = t.u, tv = t.v - this.heightOf(t) * 0.55, dmg = w.damage * 1.7;
       this.effects.push({ kind: 'slash', u0: fromU, v0: 1, u: tu, v: tv, t: 0, life: 0.36, size: 1.5, pose: 'dual' });
-      later(w.swing * 0.5, () => { const e = this.enemies.find((x) => x.id === id && x.state !== 'dying'); if (e) this.damage(e, dmg, true, w.enchant); this.shake = Math.max(this.shake, 0.45); });
+      later(w.swing * 0.5, () => { const e = this.enemies.find((x) => x.id === id && x.state !== 'dying'); if (e) { this.damage(e, dmg, true, w.enchant); this.onBuzz?.('heavy'); } this.shake = Math.max(this.shake, 0.45); });
     }
   }
 
