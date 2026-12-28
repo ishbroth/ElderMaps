@@ -2,7 +2,7 @@ import { buzz } from './lib/haptics';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { analyzeSpawns } from './lib/combat/analyze';
-import { loadCombatAssets, type CombatAssets } from './lib/combat/art';
+import { loadCombatAssets, type CombatAssets, type Anim } from './lib/combat/art';
 import { CLASS_NAME, ENEMIES, BOSSES, ITEM_CLASSES, isSpell, weaponAt, weaponName, type Arsenal, type Enchant, type ItemCls, type RaidPlan } from './lib/combat/data';
 import { drawSkyDragon as drawDragon, preloadDragon3d, skyDragonReady } from './lib/combat/dragon3d';
 import { ShoutIcon } from './Shop';
@@ -689,10 +689,25 @@ function drawEnemy(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, art: Combat
   const dragonDying = dying && e.type.id === 'dragon';
   const first = sprites?.frames[dying ? 3 : 0], second = sprites?.frames[1], strike = sprites?.frames[2];
   const scaleOf = (img: HTMLImageElement | undefined) => (img && base ? h / base.naturalHeight : 1) * (1 + 1.5 * biteK);
+  // THE FILMED MOVEMENTS: the walk toward the player, and the attack (its blow lands at the end of the 0.7 s wind-up, and the follow-through plays as it steps back)
+  const atk = sprites?.attack, hit = atk?.hit ?? 0, last = (atk?.frames.length ?? 1) - 1;
+  const castAge = e.castT === undefined ? 9 : g.t - e.castT;
+  let anim: Anim | undefined, at = 0;
+  if (!dying && !e.sky) {
+    if (atk && e.state === 'striking') { anim = atk; at = Math.round(Math.min(1, e.t / 0.7) * hit); }
+    else if (atk && e.state === 'retreat' && e.t < 0.45) { anim = atk; at = hit + Math.round((e.t / 0.45) * (last - hit)); }
+    else if (atk && e.state === 'ready' && castAge < 0.8) { anim = atk; at = castAge < 0.3 ? Math.round((castAge / 0.3) * hit) : hit + Math.round(Math.min(1, (castAge - 0.3) / 0.5) * (last - hit)); }
+    else if (sprites?.walk && e.state !== 'aiming') {
+      anim = sprites.walk; const n = anim.frames.length;
+      // (standing, it holds the first picture; walking, one loop of the film is two steps of its gait)
+      at = e.state === 'ready' ? 0 : Math.floor(((e.gait / 2 + e.phase) % 1) * n) % n;
+    }
+  }
+  const film = anim?.frames[at];
   const sc0 = scaleOf(first);
   const w = first ? first.naturalWidth * sc0 : h * 0.45;
   // its gait: while it walks or runs it BOUNCES with each step, rocks from foot to foot, and its two sides take turns lifting a foot (the lower part of the picture is drawn in halves, each lifted in its turn); running is deeper and quicker
-  const moving = !dying && !e.sky && !e.type.flying && (e.state === 'walking' || e.state === 'advance' || e.state === 'retreat');
+  const moving = !film && !dying && !e.sky && !e.type.flying && (e.state === 'walking' || e.state === 'advance' || e.state === 'retreat');
   const run = Math.max(0, Math.min(1, e.run ?? 0));
   const lp = e.gait * Math.PI;
   const walkBob = moving ? Math.abs(Math.sin(lp)) * h * (0.012 + 0.03 * run) : 0;
@@ -709,7 +724,7 @@ function drawEnemy(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, art: Combat
   // it squashes a little as each foot lands and breathes while it stands
   if (moving) ctx.scale(1, 1 + Math.cos(lp * 2) * 0.012 * (1 + 2 * run));
   else if (e.state === 'ready' && !e.sky) ctx.scale(1, 1 + 0.012 * Math.sin(e.t * 2.4 + e.phase));
-  { const cutK = strike ? Math.max(0, 1 - Math.abs(attackMix - 0.5) / 0.3) : 0; if (cutK > 0.01) ctx.scale(1 - 0.16 * cutK, 1 - 0.05 * cutK); }
+  { const cutK = strike && !film ? Math.max(0, 1 - Math.abs(attackMix - 0.5) / 0.3) : 0; if (cutK > 0.01) ctx.scale(1 - 0.16 * cutK, 1 - 0.05 * cutK); }
   const put = (img: HTMLImageElement, a: number) => {
     if (a <= 0.004) return;
     const sc = scaleOf(img), iw = img.naturalWidth * sc, ih = img.naturalHeight * sc;
@@ -729,7 +744,11 @@ function drawEnemy(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, art: Combat
     } else ctx.drawImage(img, -iw / 2, -ih, iw, ih);
     ctx.restore();
   };
-  if (first) {
+  // (the picture now showing, for the tint and the glow of an enchanted weapon, and where it stands)
+  const shown = film ?? (strike && attackMix > 0.5 ? strike : first), sc2 = scaleOf(shown);
+  const dx = film && anim ? -anim.ax * sc2 : shown ? -shown.naturalWidth * sc2 / 2 : 0, dy = film && anim ? -anim.ay * sc2 : shown ? -shown.naturalHeight * sc2 : 0;
+  if (film) ctx.drawImage(film, dx, dy, film.naturalWidth * sc2, film.naturalHeight * sc2);
+  else if (first) {
     if (dragonDying) drawDragonDeath(ctx, first, BONES, first.naturalWidth * sc0, first.naturalHeight * sc0, e.t, e.id, performance.now() / 1000);
     else if (dying) put(first, 1);
     else {
@@ -738,9 +757,9 @@ function drawEnemy(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, art: Combat
       else { put(first, 1); if (second) put(second, stride); }
     }
   } else { ctx.fillStyle = e.boss ? '#5a2a2a' : '#2a2f36'; ctx.fillRect(-w / 2, -h, w, h); }
-  if (e.ench && !dying) { const sel = strike && attackMix > 0.5 ? strike : first; if (sel) { const sc2 = scaleOf(sel); drawBodyEnchant(ctx, e.ench, sel, sel.naturalWidth * sc2, sel.naturalHeight * sc2, e.id, performance.now() / 1000); } }
+  if (e.ench && !dying && shown) { ctx.save(); ctx.translate(dx + shown.naturalWidth * sc2 / 2, dy + shown.naturalHeight * sc2); drawBodyEnchant(ctx, e.ench, shown, shown.naturalWidth * sc2, shown.naturalHeight * sc2, e.id, performance.now() / 1000); ctx.restore(); }
   // a chilled foe is tinted frost-blue ON ITS BODY ONLY: its own silhouette painted over it (a rectangle with 'source-atop' on this canvas tinted the whole picture behind it, a translucent box)
-  if (e.chill > 0 && !dying) { const sel = strike && attackMix > 0.5 ? strike : first; if (sel) { const sc2 = scaleOf(sel); ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 0.35; ctx.drawImage(tintOf(sel, '140,200,255'), -sel.naturalWidth * sc2 / 2, -sel.naturalHeight * sc2, sel.naturalWidth * sc2, sel.naturalHeight * sc2); ctx.globalAlpha = 1; } }
+  if (e.chill > 0 && !dying && shown) { ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 0.35; ctx.drawImage(tintOf(shown, '140,200,255'), dx, dy, shown.naturalWidth * sc2, shown.naturalHeight * sc2); ctx.globalAlpha = 1; }
   ctx.restore();
   bar(x, y, w);
 }

@@ -63,6 +63,8 @@ export interface Enemy {
   travel: number;
   hp: number; maxHp: number;
   state: 'walking' | 'ready' | 'advance' | 'striking' | 'retreat' | 'aiming' | 'leaving' | 'dying';
+  /** When it last shot or cast from where it stands (the game's clock), for its attack movement. */
+  castT?: number;
   /** Foot enemies fight one at a time in turn: the seconds before this one may take its turn, the shots it still has to fire from where it stands back, and where it stands in the line. */
   cd?: number; shots?: number; slotU?: number; lastTurn?: number;
   /** Shots fired from afar so far (a shooter stops at a distance for three, then rushes in); and whether this one carries a bow (a bandit archer). */
@@ -807,7 +809,7 @@ export class Game {
         e.lift = Math.abs(Math.sin(e.gait * Math.PI)) * 0.003;
         if ((e.type.ranged || e.archer) && (e.shots ?? 0) > 0 && (e.cd ?? 0) <= 0) {
           // from where it stands back: one shot or cast, then the next
-          e.shots = (e.shots ?? 1) - 1; e.cd = e.type.every * (0.9 + this.random() * 0.5);
+          e.shots = (e.shots ?? 1) - 1; e.cd = e.type.every * (0.9 + this.random() * 0.5); e.castT = this.t;
           const style = e.archer ? 'arrow' : e.type.id === 'sorcerer' ? (this.random() < 0.5 ? 'fire' : 'ice') : e.type.id === 'vampirelord' || e.type.id === 'vampire' ? 'dark' : e.type.id === 'stormgolem' ? 'shock' : 'spell';
           const fromV = e.v - this.heightOf(e) * 0.55;
           const toU = 0.5 + (this.random() - 0.5) * 0.2;
