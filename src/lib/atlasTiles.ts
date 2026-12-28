@@ -64,48 +64,49 @@ export function createTileLayer(map: google.maps.Map, metasIn: Meta[]): TileLaye
   // (the neighbourhoods are laid smallest first, so a bigger picture (a downtown made larger than the rest, such as Chicago's) is on top of any neighbour it overlaps)
   const area = (m: Meta): number => (m.bounds.north - m.bounds.south) * (m.bounds.east - m.bounds.west);
   const metas = [...metasIn].sort((a, b) => area(a) - area(b));
-  const types = metas.map((meta) => {
-    const type: google.maps.MapType = {
-      tileSize: new google.maps.Size(256, 256), maxZoom: 22, minZoom: 0, name: `gazetteer-${meta.dir}`, alt: '', projection: null, radius: 6378137,
-      getTile(coord: google.maps.Point, zoom: number, doc: Document): Element {
-        const el = doc.createElement('div'); el.style.cssText = 'width:256px;height:256px;overflow:hidden;position:relative;pointer-events:none';
-        if (zoom < GAZETTEER_ZOOM) return el;   // (farther out still, the plat shows)
-        // farther out than the picture was cut for (it shows from two levels sooner than 15, the lowest usually cut): each tile is made of the tiles of the lowest level cut, 2x2 of them one level out, 4x4 two levels out, each at a fraction of the size
-        const lowest = Math.min(...Object.keys(meta.tiles).map(Number));
-        if (zoom < lowest) {
-          const n = lowest - zoom, bx = meta.tiles[lowest];
-          if (n > 2 || !bx) return el;
-          const k = 2 ** n, px = 256 / k;
-          for (let dy = 0; dy < k; dy++) for (let dx = 0; dx < k; dx++) {
-            const cx = coord.x * k + dx, cy = coord.y * k + dy;
-            if (cx < bx[0] || cx > bx[2] || cy < bx[1] || cy > bx[3]) continue;
-            const q = doc.createElement('img'); q.src = `${STORE}${meta.dir}/${lowest}/${cx}/${cy}.webp?v=${ART_V}`; q.decoding = 'async'; q.draggable = false;
-            q.style.cssText = `position:absolute;left:${dx * px}px;top:${dy * px}px;width:${px}px;height:${px}px;max-width:none`; q.onerror = () => { q.style.display = 'none'; };
-            el.appendChild(q);
-          }
-          return el;
-        }
-        const zs = Math.min(zoom, meta.zoom), d = Math.min(3, zoom - zs);
-        const x = coord.x >> d, y = coord.y >> d, box = meta.tiles[zs];
-        if (!box || x < box[0] || x > box[2] || y < box[1] || y > box[3]) return el;
-        const im = doc.createElement('img'), k = 2 ** d;
-        im.src = `${STORE}${meta.dir}/${zs}/${x}/${y}.webp?v=${ART_V}`; im.decoding = 'async'; im.draggable = false;
-        im.style.cssText = `position:absolute;left:${-(coord.x - x * k) * 256}px;top:${-(coord.y - y * k) * 256}px;width:${256 * k}px;height:${256 * k}px;max-width:none`;
-        im.onerror = () => { im.style.display = 'none'; };
-        el.appendChild(im);
-        return el;
-      },
-      releaseTile() { /* nothing to free */ },
-    };
-    return type;
-  });
+  // ONE layer for all of them, however many are owned (a layer apiece meant a full grid of squares on the map for every neighbourhood: memory, and slow panning across a whole city of them)
+  const draw = (meta: Meta, el: HTMLElement, coord: google.maps.Point, zoom: number, doc: Document): void => {
+    // farther out than the picture was cut for (it shows from two levels sooner than 15, the lowest usually cut): each tile is made of the tiles of the lowest level cut, 2x2 of them one level out, 4x4 two levels out, each at a fraction of the size
+    const lowest = Math.min(...Object.keys(meta.tiles).map(Number));
+    if (zoom < lowest) {
+      const n = lowest - zoom, bx = meta.tiles[lowest];
+      if (n > 2 || !bx) return;
+      const k = 2 ** n, px = 256 / k;
+      for (let dy = 0; dy < k; dy++) for (let dx = 0; dx < k; dx++) {
+        const cx = coord.x * k + dx, cy = coord.y * k + dy;
+        if (cx < bx[0] || cx > bx[2] || cy < bx[1] || cy > bx[3]) continue;
+        const q = doc.createElement('img'); q.src = `${STORE}${meta.dir}/${lowest}/${cx}/${cy}.webp?v=${ART_V}`; q.decoding = 'async'; q.draggable = false;
+        q.style.cssText = `position:absolute;left:${dx * px}px;top:${dy * px}px;width:${px}px;height:${px}px;max-width:none`; q.onerror = () => { q.style.display = 'none'; };
+        el.appendChild(q);
+      }
+      return;
+    }
+    const zs = Math.min(zoom, meta.zoom), d = Math.min(3, zoom - zs);
+    const x = coord.x >> d, y = coord.y >> d, box = meta.tiles[zs];
+    if (!box || x < box[0] || x > box[2] || y < box[1] || y > box[3]) return;
+    const im = doc.createElement('img'), k = 2 ** d;
+    im.src = `${STORE}${meta.dir}/${zs}/${x}/${y}.webp?v=${ART_V}`; im.decoding = 'async'; im.draggable = false;
+    im.style.cssText = `position:absolute;left:${-(coord.x - x * k) * 256}px;top:${-(coord.y - y * k) * 256}px;width:${256 * k}px;height:${256 * k}px;max-width:none`;
+    im.onerror = () => { im.style.display = 'none'; };
+    el.appendChild(im);
+  };
+  const type: google.maps.MapType = {
+    tileSize: new google.maps.Size(256, 256), maxZoom: 22, minZoom: 0, name: 'gazetteer', alt: '', projection: null, radius: 6378137,
+    getTile(coord: google.maps.Point, zoom: number, doc: Document): Element {
+      const el = doc.createElement('div'); el.style.cssText = 'width:256px;height:256px;overflow:hidden;position:relative;pointer-events:none';
+      if (zoom >= GAZETTEER_ZOOM) for (const meta of metas) draw(meta, el, coord, zoom, doc);   // (farther out still, the plat shows)
+      return el;
+    },
+    releaseTile() { /* nothing to free */ },
+  };
   let off = false;
   const ensure = (): void => {
     if (off) return;
-    for (const t of types) { let there = false; for (let i = 0; i < map.overlayMapTypes.getLength(); i++) if (map.overlayMapTypes.getAt(i) === t) there = true; if (!there) map.overlayMapTypes.push(t); }
+    for (let i = 0; i < map.overlayMapTypes.getLength(); i++) if (map.overlayMapTypes.getAt(i) === type) return;
+    map.overlayMapTypes.push(type);
   };
   ensure();
   // (other parts of the app clear the map's overlays when the look changes: the Vivigraph puts itself back)
   const watch = map.overlayMapTypes.addListener('remove_at', () => window.setTimeout(ensure, 0));
-  return { detach() { off = true; watch.remove(); for (const t of types) { for (let i = map.overlayMapTypes.getLength() - 1; i >= 0; i--) if (map.overlayMapTypes.getAt(i) === t) map.overlayMapTypes.removeAt(i); } } };
+  return { detach() { off = true; watch.remove(); for (let i = map.overlayMapTypes.getLength() - 1; i >= 0; i--) if (map.overlayMapTypes.getAt(i) === type) map.overlayMapTypes.removeAt(i); } };
 }

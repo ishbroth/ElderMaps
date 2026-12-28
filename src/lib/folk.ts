@@ -363,7 +363,6 @@ export class FolkLayer {
       if (!here) { if (!this.gone) { this.gone = true; this.folk = []; kept.delete(this.key); for (const n of this.nets) for (const q of n.spots) q.here = 0; } return; }
       if (this.gone) { this.gone = false; for (const n of this.nets) this.populate(n); }
     }
-    for (const w of this.folk) this.step(w, dt, now);   // (all of them walk, seen or not: so the scene is the same when you come back to it)
     if (zoom < FOLK_FROM - 0.4 || (map.getHeading?.() ?? 0) !== 0) return;   // (on a turned map they cannot be placed)
     const scale = 2 ** zoom, nw = proj.fromLatLngToPoint(new google.maps.LatLng(bounds.getNorthEast().lat(), bounds.getSouthWest().lng()));
     if (!nw) return;
@@ -373,6 +372,9 @@ export class FolkLayer {
     const sw1 = bounds.getSouthWest(), ne1 = bounds.getNorthEast(), padLat = (ne1.lat() - sw1.lat()) * 0.15, padLng = (ne1.lng() - sw1.lng()) * 0.15;
     const inView = this.nets.filter((n) => !(n.bounds[2] < sw1.lat() - padLat || n.bounds[0] > ne1.lat() + padLat || n.bounds[3] < sw1.lng() - padLng || n.bounds[1] > ne1.lng() + padLng));
     const drawn: { w: Walker; x: number; y: number; vis: number }[] = [];
+    // (everyone in a neighbourhood that is in view walks, seen or not; one far off stands as it was left, so that owning a whole city costs no more than owning one square of it)
+    const awake = new Set(inView);
+    for (const w of this.folk) if (awake.has(w.net)) this.step(w, dt, now);
     for (const w of this.folk) {
       if (!inView.includes(w.net)) continue;
       const p = this.at(w);
