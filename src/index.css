@@ -1547,3 +1547,4 @@ button { font: inherit; }
   .em-combat-flee { top: 8px; right: max(30px, env(safe-area-inset-right)); height: 30px; align-items: center; }
   .em-combat-dock { padding-left: max(30px, env(safe-area-inset-left)); padding-right: max(30px, env(safe-area-inset-right)); }
 }
+.em-combat-flee .em-btn:disabled { opacity: 0.35; cursor: default; }

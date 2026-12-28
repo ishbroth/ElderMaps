@@ -25,6 +25,8 @@ interface Props {
   spot: { id: string; name: string; real: string; kind: string; note: string; lat: number; lng: number; pic?: string };
   province: Province;
   icon: string;
+  /** Not yet discovered: the icon is drawn hollow, as on the map's first card. */
+  unseen?: boolean;
   signedIn: boolean;
   /** This place is the player's own home city. */
   homeCity?: boolean;
@@ -74,7 +76,7 @@ interface Props {
 }
 
 /** The scene of a place: its story, the glimpse (the paid picture of it, arriving on a wave out of the real photograph) and, for a city, the Town Atlas. */
-export default function SceneView({ noGates = false, placeLineText = '', vacationOffer = false, onEstablish, onEnter, already = false, style = null, purged = false, heldSpoils = '', onPurge, atlasOwned = false, easyHearth = true, autoPurge = false, onGlimpsed, level = 0, homeCity = false, spot, province, icon, signedIn, onNeedsAccount, onSpent, onCleared, onFoggedCity, onHearth, onClose }: Props) {
+export default function SceneView({ unseen = false, noGates = false, placeLineText = '', vacationOffer = false, onEstablish, onEnter, already = false, style = null, purged = false, heldSpoils = '', onPurge, atlasOwned = false, easyHearth = true, autoPurge = false, onGlimpsed, level = 0, homeCity = false, spot, province, icon, signedIn, onNeedsAccount, onSpent, onCleared, onFoggedCity, onHearth, onClose }: Props) {
   // the written lore of the place if it has some (the larger cities and the best-known sites), otherwise the general lines for its kind
   const [written, setWritten] = useState<string[] | null>(null);
   useEffect(() => { let live = true; void loreFor(spot.id, spot.name).then((l) => { if (live) setWritten(l); }); return () => { live = false; }; }, [spot.id, spot.name]);
@@ -149,7 +151,7 @@ export default function SceneView({ noGates = false, placeLineText = '', vacatio
           <Reveal glimpse={glimpse} name={spot.name} instant={autoPurge} streetAt={{ id: spot.id, lat: spot.lat, lng: spot.lng, owned: !glimpse.charged }} />
         ) : (
           <>
-            <div className="em-card-icon" dangerouslySetInnerHTML={{ __html: icon }} />
+            <div className={unseen ? 'em-card-icon em-unseen' : 'em-card-icon'} dangerouslySetInnerHTML={{ __html: icon }} />
             <h2 translate="no">{spot.name}</h2>
             <p className="em-card-kind">{kindTitle(spot.kind, province.id, spot.real)}</p>
             {placeLineText && <p className="em-card-blurb">{placeLineText}</p>}
