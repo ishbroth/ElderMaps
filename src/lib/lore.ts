@@ -1,3 +1,4 @@
+import { townCentre } from './townCentre';
 // The Earth, re-drawn as an old fantasy realm. (The province ids are working names; what people read are the names below, which are our own.) Every country belongs to one of the provinces (or islands or lost continents), and each province has its
 // own mood: a tint for the land, an ink for its labels, and a way of naming towns. Real names are bent to fit: "Seattle" becomes "Seattlestead" in Skyrim,
 // "Seattle-mont" in High Rock. The bending is by a hash of the name, so a place is always called the same thing.
@@ -440,7 +441,7 @@ function fortName(rest: string, province: ProvinceId, real: string): string {
 /** The lands where a name ending in -ville keeps its own front and takes -vale, -shire or -stead: the Imperials', the Bretons' and the Nords'. */
 const VILLE_LANDS = new Set<string>(['cyrodiil', 'highrock', 'skyrim', 'solstheim', 'atmora']);
 export function loreName(realIn: string, province: ProvinceId, at?: { lat: number; lng: number }): string {
-  return geoWords(realIn, loreNameCore(realIn, province, at), province, at);
+  return townCentre(realIn, province, (town) => loreName(town, province, at)) ?? geoWords(realIn, loreNameCore(realIn, province, at), province, at);
 }
 function loreNameCore(realIn: string, province: ProvinceId, at?: { lat: number; lng: number }, suffixOnly = false): string {
   const real = REAL_AS[realIn] ?? realIn;

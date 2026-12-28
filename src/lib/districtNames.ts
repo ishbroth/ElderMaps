@@ -1,4 +1,5 @@
 import { hoodAt, hoodsOf } from './atlasTiles';
+import { isTownCentre } from './townCentre';
 // The names of the districts of a city, floated over its map (the Town Atlas and the parchment map alike): a Dwemer district near downtown in every city, and a name for each of the other districts by its
 // style (a "Dunmer Slums", an "Altmer Terrace", a "Little Orsinium", a "Khajiit Commons", a "Nord Borough", a "Bretonville"). A district's name is picked by the city and the district, so it is always the same.
 
@@ -100,7 +101,7 @@ export async function hoodLabels(metro: { id: string; name: string; lat: number;
     for (let i = 1; i < row.length; i++) { const [s, x, y, r] = row[i]; if (Math.hypot(dx - x, dy - y) <= r) { style = s; break; } }
     const own = d.styles.indexOf(hoodAt(squares, lat, lng)?.style ?? '');
     if (own >= 0) style = own + 1;
-    if (style > 14) style = row[0] as unknown as number;
+    if (style > 14 && !isTownCentre(real)) style = row[0] as unknown as number;
     if (fixed.some((f) => Math.hypot((f.lat - lat) * 111.32, (f.lng - lng) * 111.32 * cosLat) < 0.7)) continue;
     const name = twist(real, d.styles[style - 1] ?? 'imperial');
     if (!name) continue;

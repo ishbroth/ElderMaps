@@ -26,6 +26,7 @@ import { distanceParts, estimateSeconds, ferryUrl, flightsUrl, isFerryByName, fo
 import NavArrow from './NavArrow';
 import { setBuildingHeading } from './lib/buildings';
 import { districtLabels, hoodLabels } from './lib/districtNames';
+import { townCentre } from './lib/townCentre';
 import { LOCAL_STYLE, PALETTE, WORLD_STYLES, localStyleFor, roadKitFor, roadKitName, type LookId } from './lib/styles';
 import { createStreetLayer, setStreetHoles, type StreetLayer } from './lib/streets';
 import { lazy, Suspense } from 'react';
@@ -1391,7 +1392,7 @@ export default function App() {
     let dead = false; const made: HtmlMarkerHandle[] = []; const els: HTMLElement[] = [];
     const show = () => { const z = map.getZoom() ?? 0; els.forEach((e) => { const hood = e.classList.contains('em-hood'); const on = hood ? z >= 14.5 && z <= 17.5 : z >= 13 && z <= 16.5; e.style.display = on ? '' : 'none'; }); };
     void districtLabels(m).then(async (fixed) => {
-      const hoods = world ? await hoodLabels(m, (real, styleName) => loreName(real, PROVINCE_OF_STYLE[styleName as keyof typeof PROVINCE_OF_STYLE] ?? 'cyrodiil'), fixed) : [];
+      const hoods = world ? await hoodLabels(m, (real, styleName) => (styleName === 'dwarven' && townCentre(real, 'dwarven', (t) => loreName(t, 'cyrodiil'))) || loreName(real, PROVINCE_OF_STYLE[styleName as keyof typeof PROVINCE_OF_STYLE] ?? 'cyrodiil'), fixed) : [];
       const list = [...fixed, ...hoods];
       if (dead) return;
       for (const d of list) {
