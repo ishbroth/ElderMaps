@@ -228,7 +228,7 @@ async function publish(dir, h, job) {
   const files = []; (function walk(d, rel) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.isDirectory()) walk(path.join(d, e.name), rel + e.name + '/'); else files.push(rel + e.name); } })(tiles, '');
   files.sort((a, b) => (a === 'meta.json') - (b === 'meta.json'));   // (meta.json last: the picture appears only once every tile is there)
   // A PICTURE PAINTED AGAIN starts clean: the old water outline (add-ocean.mjs would lay the sea by it, and leave the new water bare) and any old tile the new picture has nothing in are taken away first
-  const stale = ['sea.png', 'swell.png'];
+  const stale = ['sea.png', 'swell.png', 'trees.json', 'trees.webp'];
   for (const [z, [x0, y0, x1, y1]] of Object.entries(meta.tiles)) for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) if (!files.includes(`${z}/${x}/${y}.webp`)) stale.push(`${z}/${x}/${y}.webp`);
   for (const k of stale) await fetch(`${URL_}/storage/v1/object/gazetteer/${dir}/${k}`, { method: 'DELETE', headers: { apikey: KEY, ...AUTH } }).catch(() => undefined);
   for (const f of files) await put(`${dir}/${f}`, fs.readFileSync(path.join(tiles, f)), f.endsWith('.json') ? 'application/json' : 'image/webp');
@@ -246,6 +246,8 @@ async function gatherSpots(dir) {
   } catch (e) { console.log(`${dir}: gathering places failed`, String(e.message ?? e).slice(0, 100)); }
 }
 /** The sailing ships of a picture with much open water (build-ships.mjs); a failure changes nothing for the buyer. */
+// the trees that sway: found in the finished picture itself (no AI, a few seconds), after the walkers' building mask and the sea are there
+const trees = (dir) => { const r = run(['_tools/trees-publish.mjs', dir]); console.log(' ', r.out.trim().split('\n').pop()); };
 const ships = (dir) => { const o = run(['_tools/add-ocean.mjs', dir]); console.log(' ', o.out.trim().split('\n').pop()); const r = run(['_tools/build-ships.mjs', dir]); console.log(' ', r.out.trim().split('\n').pop()); };
 const WAITS = [1, 3, 8], BACKS = 8;   // (minutes to wait while a service is busy; how many times an order may go back in the queue before it is given up)
 /** Puts an order back in the queue after trouble that is not its own. False once it has been put back too often. */
@@ -280,7 +282,7 @@ async function work(job) {
     if (r.busy && await putBack(job, r.note)) return 'busy';
     if (r.busy) break;
     if (r.ok) {
-      try { await publish(dir, h, job); { const fk = run(['_tools/folk-publish.mjs', dir]); console.log(`${dir}: walkers ${fk.ok ? 'ready' : 'files failed'}`); } ships(dir); await patch(job.id, { status: 'done', last_note: `ok on try ${a}` }); console.log(`${dir}: done`); gathering.push(gatherSpots(dir)); return; }
+      try { await publish(dir, h, job); { const fk = run(['_tools/folk-publish.mjs', dir]); console.log(`${dir}: walkers ${fk.ok ? 'ready' : 'files failed'}`); } ships(dir); trees(dir); await patch(job.id, { status: 'done', last_note: `ok on try ${a}` }); console.log(`${dir}: done`); gathering.push(gatherSpots(dir)); return; }
       catch (e) { last = String(e.message ?? e); console.log(`${dir}: publish failed ${last}`); }
     } else console.log(`${dir}: try ${a} failed: ${r.note}`);
   }
@@ -295,7 +297,7 @@ if (process.argv.includes('--refs')) { const [m, hid] = process.argv.slice(proce
 // node _tools/render-worker.mjs --try <metro> <hood id>: ONE try of a neighbourhood exactly as the worker does it (the references, the painting, the checks), written to _data/atlas-bake/<dir>-final.png and NOT uploaded (one painting, about $0.24)
 if (process.argv.includes('--try')) { const [m, hid] = process.argv.slice(process.argv.indexOf('--try') + 1); const hh = await hoodOf(m, hid); if (!hh) { console.log('no such neighbourhood'); process.exit(1); } const dir = `${m}-${hid}`, notes = fs.existsSync(path.join(ROOT, '_tools', 'gazetteer-notes.json')) ? JSON.parse(fs.readFileSync(path.join(ROOT, '_tools', 'gazetteer-notes.json'), 'utf8')) : {}; const refs = await referencesFor({ metro: m }, hh, dir, hh.style ?? 'imperial'); console.log('references', JSON.stringify(refs)); fresh(dir); const r = tryCell(dir, hh, 1, notes, refs); console.log('result', JSON.stringify(r)); process.exit(0); }
 // node _tools/render-worker.mjs --publish <metro> <hood id>: put up the picture already in _data/atlas-bake/<dir>-final.png (from a --try that was looked over), with its walkers and gathering places; nothing is painted
-if (process.argv.includes('--publish')) { const [m, hid] = process.argv.slice(process.argv.indexOf('--publish') + 1); const h = await hoodOf(m, hid), dir = `${m}-${hid}`; if (!h || !fs.existsSync(path.join(BK, dir + '-final.png'))) { console.log('no such neighbourhood or picture'); process.exit(1); } await publish(dir, h, { metro: m }); const fk = run(['_tools/folk-publish.mjs', dir]); console.log('published', dir, 'walkers', fk.ok ? 'ready' : 'failed ' + fk.out.slice(-200)); ships(dir); await gatherSpots(dir); process.exit(0); }
+if (process.argv.includes('--publish')) { const [m, hid] = process.argv.slice(process.argv.indexOf('--publish') + 1); const h = await hoodOf(m, hid), dir = `${m}-${hid}`; if (!h || !fs.existsSync(path.join(BK, dir + '-final.png'))) { console.log('no such neighbourhood or picture'); process.exit(1); } await publish(dir, h, { metro: m }); const fk = run(['_tools/folk-publish.mjs', dir]); console.log('published', dir, 'walkers', fk.ok ? 'ready' : 'failed ' + fk.out.slice(-200)); ships(dir); trees(dir); await gatherSpots(dir); process.exit(0); }
 // --drain (the live renderer): paint order after order until none is waiting. No new order is taken after 4 1/2 hours (the run would be cut off); --once paints one.
 const once = process.argv.includes('--once'), drain = process.argv.includes('--drain'), started = Date.now();
 if (drain) await rescue();
