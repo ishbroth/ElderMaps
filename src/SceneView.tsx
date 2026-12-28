@@ -15,6 +15,7 @@ import { db } from './lib/account';
 import { GLIMPSE_MESSAGES, peekGlimpseCost, requestGlimpse, type Glimpse } from './lib/glimpse';
 import { buzz } from './lib/haptics';
 import CombatScreen from './CombatScreen';
+import RiftBar from './RiftBar';
 import { finishRun, startRun, type RunStart } from './lib/clear';
 import { showXp } from './lib/xp';
 import { STARTING_ARSENAL, planFor, worthFor, type Arsenal } from './lib/combat/data';
@@ -131,10 +132,13 @@ export default function SceneView({ unseen = false, noGates = false, placeLineTe
   }, [state, glimpse]);
 
   const gated = !noGates && hasTownLegend(spot.kind);
+  // between PURGE being pressed and the fight screen coming up: a bar stands in the card
+  const [starting, setStarting] = useState(false);
   const clearOut = async () => {
-    if (!glimpse) return;
-    setProblem(''); setPaidLine('');
+    if (!glimpse || starting) return;
+    setProblem(''); setPaidLine(''); setStarting(true);
     const r = await startRun({ id: spot.id, kind: spot.kind });
+    setStarting(false);
     if (!r.ok) { setProblem(r.reason === 'cleared' ? 'YOU HAVE ALREADY PURGED THIS PLACE' : r.reason === 'locked' ? 'GLIMPSE THE PLACE FIRST' : 'THE FIGHT COULD NOT BEGIN: TRY AGAIN'); return; }
     setRun(r.run);
   };
@@ -158,7 +162,8 @@ export default function SceneView({ unseen = false, noGates = false, placeLineTe
             <div className="em-scene-lore">{lines.map((l, i) => <p key={i}>{l}</p>)}</div>
           </>
         )}
-        {(state === 'working' || (hush && !run) || (!known && state === 'idle')) && <GlimpseProgress long={state === 'working' && (spot.kind === 'crest' || spot.kind === 'town')} fast={state !== 'working' && !hush} />}
+        {(starting || (hush && !run && state === 'ready')) && <RiftBar />}
+        {!starting && !(hush && state === 'ready') && (state === 'working' || (hush && !run) || (!known && state === 'idle')) && <GlimpseProgress long={state === 'working' && (spot.kind === 'crest' || spot.kind === 'town')} fast={state !== 'working' && !hush} />}
         {paidLine && <p className="em-fine">{paidLine}</p>}
         {xpLine && <p className="em-fine">{xpLine}</p>}
         {foundSeptims > 0 && <p className="em-fine em-found">Found <Coin size={15} /> {foundSeptims}!</p>}

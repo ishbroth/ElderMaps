@@ -44,20 +44,31 @@ async function hoodOf(metro, hoodId) {
 async function hoodsOfMetro(metro) {
   try { const r = await fetch(`${URL_}/storage/v1/object/public/gazetteer/hoods/${metro}.json`); if (!r.ok) return []; return unpackHoods(await r.json()); } catch { return []; }
 }
-/** THE SKYLINE of this people, shown to the painter for the design of its buildings: the city's own rendered skyline when it is in the same style, else that of the nearest city that has one. Returns a file, or null (painted from words alone). */
+/** THE SKYLINES of this people, shown to the painter for the design of its buildings: up to three, the city's own first when it has one in this style, then the strongest of the style, then the
+ *  nearest. Returns the files joined by "|", or null (painted from words alone). Oblivion is shown the Ayleid views of Brisbane and Sydney (the owner prefers their look for it). */
+const BEST_SKYLINES = {
+  imperial: ['us-ny-buffalo', 'us-tx-austin', 'us-oh-columbus'], argonian: ['us-fl-miami', 'cu-02-havana', 'us-fl-jacksonville'], breton: ['ca-10-montre-al', 'us-ma-boston', 'us-ri-providence'],
+  nordic: ['us-mn-minneapolis', 'ca-03-winnipeg', 'us-wi-milwaukee'], hlaalu: ['us-ca-san-diego', 'us-az-phoenix'], oblivion: ['au-04-brisbane', 'au-02-sydney'],
+};
 async function skylineFor(metro, h, dir, style) {
   try {
-    const r = await fetch(`${URL_}/rest/v1/renders?select=metro_id,place_name,storage_path,lat,lng&status=eq.ready&kind=in.(crest,town)&kit=eq.${style}`, { headers: H });
+    const kit = style === 'oblivion' ? 'ayleid' : style, best = BEST_SKYLINES[style] ?? [];
+    const r = await fetch(`${URL_}/rest/v1/renders?select=metro_id,place_name,storage_path,lat,lng&status=eq.ready&kind=in.(crest,town)&kit=eq.${kit}`, { headers: H });
     if (!r.ok) return null;
-    const lat = (h.south + h.north) / 2, lng = (h.west + h.east) / 2, away = (x) => (x.metro_id === metro ? -1 : Math.hypot((x.lat ?? 99) - lat, ((x.lng ?? 999) - lng) * Math.cos((lat * Math.PI) / 180)));
-    const best = (await r.json()).filter((x) => x.storage_path).sort((a, b) => away(a) - away(b))[0];
-    if (!best) { console.log('  no skyline in this style yet:', style); return null; }
-    const p = await fetch(`${URL_}/storage/v1/object/renders/${best.storage_path}`, { headers: H });
-    if (!p.ok) return null;
-    const file = path.join(BK, `${dir}-skyline.png`);
-    fs.writeFileSync(file, Buffer.from(await p.arrayBuffer()));
-    console.log('  skyline shown:', best.place_name);
-    return file;
+    const lat = (h.south + h.north) / 2, lng = (h.west + h.east) / 2;
+    const rank = (x) => (x.metro_id === metro ? -100000 : best.includes(x.metro_id) ? -1000 + best.indexOf(x.metro_id) : Math.hypot((x.lat ?? 99) - lat, ((x.lng ?? 999) - lng) * Math.cos((lat * Math.PI) / 180)));
+    const seen = new Set(), pick = (await r.json()).filter((x) => x.storage_path).sort((a, b) => rank(a) - rank(b)).filter((x) => !seen.has(x.metro_id) && seen.add(x.metro_id)).slice(0, 3);
+    if (!pick.length) { console.log('  no skyline in this style yet:', style); return null; }
+    const files = [];
+    for (const [i, x] of pick.entries()) {
+      const p = await fetch(`${URL_}/storage/v1/object/renders/${x.storage_path}`, { headers: H });
+      if (!p.ok) continue;
+      const file = path.join(BK, `${dir}-skyline${i ? '-' + (i + 1) : ''}.png`);
+      fs.writeFileSync(file, Buffer.from(await p.arrayBuffer()));
+      files.push(file);
+    }
+    console.log('  skylines shown:', pick.map((x) => x.place_name).join(', '));
+    return files.length ? files.join('|') : null;
   } catch { return null; }
 }
 /** A reference picture of a painted neighbourhood, put together again from its tiles in the bucket (the level-16 tiles, laid in their grid; the see-through sea stays see-through). Cached in _data/atlas-bake/ref-<dir>.png. */

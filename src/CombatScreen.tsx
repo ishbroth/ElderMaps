@@ -1,4 +1,5 @@
 import { buzz } from './lib/haptics';
+import RiftBar from './RiftBar';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { analyzeSpawns } from './lib/combat/analyze';
@@ -278,7 +279,7 @@ export default function CombatScreen({ enchants, held = '', title, imageUrl, pla
 
   return createPortal(
     <div className="em-combat" role="dialog" aria-modal="true" aria-label={`The fight at ${title}`}>
-      {phase === 'loading' && <div className="em-combat-msg">THE RIFT OPENS…</div>}
+      {phase === 'loading' && <div className="em-combat-loading"><RiftBar /></div>}
       {phase === 'error' && <div className="em-combat-msg">THE PICTURE WOULD NOT LOAD<br /><button type="button" className="em-btn" onClick={onExit}>BACK</button></div>}
       {phase === 'fighting' && g && (
         <>

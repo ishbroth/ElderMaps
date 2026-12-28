@@ -1,7 +1,7 @@
 // The "oddballs" of each style: a few other kinds of building that BELONG to the style but differ from the bulk of its buildings, so a neighbourhood painted in one style is not a single repeated roof.
 // atlas-ai-whole.mjs adds this to the prompt: about 15% of the buildings take one of these forms (the guide still fixes every footprint, height and place: only the architecture of those buildings changes).
 export const VARIETY = {
-  imperial: 'tall slim white STONE TOWERS, ringed colonnaded halls and curved arcaded ranges, pale plastered houses with DOMES and cupolas, pointed-arch chapels, a few STONE-AND-HALF-TIMBER houses, and turreted gatehouses',
+  imperial: 'tall slim white STONE TOWERS, ringed colonnaded halls and curved arcaded ranges, pale plastered houses with DOMES and cupolas, pointed-arch chapels, a few STONE-AND-HALF-TIMBER houses, turreted gatehouses, domed rotundas with green copper roofs, slate-roofed guild halls, and temple fronts with statues',
   nordic: 'steep THATCH-and-shingle longhouses with crossed carved gables, great mead halls on stone terraces, sawmills and water wheels, round stone WATCHTOWERS, wooden STAVE TOWERS with layered roofs, and low smokehouses',
   breton: 'tall turreted MANORS with conical slate roofs, round stone towers with pennants, small CHAPELS with rose windows, half-timbered town houses and COTTAGES, open peaked-roof shrines, and stone arched gatehouses or bridges',
   redguard: 'sandstone palaces with ribbed ONION DOMES and minarets, flat-roofed courtyard houses with arched arcades, stair bridges between terraces, striped canvas PAVILIONS and awnings, tall watchtowers with banners, and tiled domed halls',
