@@ -26,7 +26,9 @@ const gaveBack = async (job, name) => {
   const r = await fetch(`${URL_}/functions/v1/refund-notice`, { method: 'POST', headers: H, body: JSON.stringify({ user: job.requested_by, name }) }).then((x) => x.json()).catch(() => null);
   console.log(`refund letter ${r?.sent ? 'sent' : 'not sent'}`);
 };
-const put = async (key, buf, type) => { const r = await fetch(`${URL_}/storage/v1/object/gazetteer/${key}`, { method: 'POST', headers: { apikey: KEY, ...AUTH, 'Content-Type': type, 'x-upsert': 'true', 'cache-control': 'max-age=3600' }, body: buf }); if (!r.ok) throw new Error(`upload ${key}: ${r.status} ${await r.text()}`); };
+/** An upload, tried again when the server is busy or the line drops (one lost tile used to fail a whole picture). */
+const send = async (url, init) => { for (let i = 1; ; i++) { try { const r = await fetch(url, init); if (r.ok || i >= 4 || (r.status < 500 && r.status !== 429)) return r; } catch (e) { if (i >= 4) throw e; } await new Promise((s) => setTimeout(s, 3000 * i)); } };
+const put = async (key, buf, type) => { const r = await send(`${URL_}/storage/v1/object/gazetteer/${key}`, { method: 'POST', headers: { apikey: KEY, ...AUTH, 'Content-Type': type, 'x-upsert': 'true', 'cache-control': 'max-age=3600' }, body: buf }); if (!r.ok) throw new Error(`upload ${key}: ${r.status} ${await r.text()}`); };
 const run = (args, env = {}) => { const r = spawnSync('node', args, { cwd: ROOT, env: { ...process.env, ...env }, encoding: 'utf8', maxBuffer: 1 << 28 }); return { ok: r.status === 0, status: r.status, out: ((r.stdout ?? '') + (r.stderr ?? '')).trim() }; };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -61,7 +63,7 @@ async function refPicture(dir) {
   } catch (e) { console.log('  reference picture failed', dir, String(e.message ?? e).slice(0, 80)); return null; }
 }
 /** The best finished downtown of each style, as the guide to its tone and motif for a neighbourhood of that style (Redoran has Amarillo; Dwarven has none yet). */
-const EXEMPLAR = { imperial: 'us-dc-washington-downtown', argonian: 'us-fl-miami-downtown', breton: 'us-ma-boston-downtown', nordic: 'us-mn-minneapolis-downtown', redguard: 'us-tx-san-antonio-downtown', khajiit: 'pr-127-san-juan-downtown', hlaalu: 'us-ca-san-diego-downtown', telvanni: 'us-wa-seattle-downtown', velothi: 'us-ca-los-angeles-downtown', bosmer: 'example-bosmer', altmer: 'us-hi-honolulu-downtown', oblivion: 'us-ak-anchorage-downtown', orcish: 'us-ga-atlanta-downtown', redoran: 'us-tx-amarillo-downtown' };
+const EXEMPLAR = { imperial: 'us-dc-washington-downtown', argonian: 'us-fl-miami-downtown', breton: 'us-ma-boston-downtown', nordic: 'us-mn-minneapolis-downtown', redguard: 'us-tx-san-antonio-downtown', khajiit: 'pr-127-san-juan-downtown', hlaalu: 'us-ca-san-diego-downtown', telvanni: 'us-wa-seattle-downtown', velothi: 'us-ca-los-angeles-downtown', bosmer: 'us-or-portland-downtown', altmer: 'us-hi-honolulu-downtown', oblivion: 'us-ak-anchorage-downtown', orcish: 'us-ga-atlanta-downtown', redoran: 'us-tx-amarillo-downtown' };
 /** What a new neighbourhood is shown of what is already painted: the finished neighbours of its own city (up to three, the nearest, as the pictures to continue from: the ones that touch it by their side) and
  *  the best downtown of its style in another city (tone and motif). Returns { NEIGHBOURS, EXTRA_REF } for the painter (either may be missing). */
 async function referencesFor(job, h, dir, style) {

@@ -12,12 +12,14 @@ const URL_ = process.env.VITE_SUPABASE_URL || env.VITE_SUPABASE_URL || 'https://
 if (!KEY) { console.log('no SUPABASE_SERVICE_KEY'); process.exit(1); }
 const auth = { apikey: KEY, ...(KEY.startsWith('sb_') ? {} : { Authorization: `Bearer ${KEY}` }) }, PUB = `${URL_}/storage/v1/object/public/gazetteer/`;
 const get = async (name) => { const r = await fetch(`${PUB}${name}?t=${Date.now()}`); if (r.ok) return Buffer.from(await r.arrayBuffer()); if (r.status === 400 || r.status === 404) return null; throw new Error(`${name}: ${r.status}`); };
-const put = async (name, body, type) => { const r = await fetch(`${URL_}/storage/v1/object/gazetteer/${name}`, { method: 'POST', headers: { ...auth, 'Content-Type': type, 'x-upsert': 'true' }, body }); if (!r.ok) throw new Error(`upload ${name}: ${r.status}`); };
+/** An upload, tried again when the server is busy or the line drops (one lost tile used to fail a whole picture). */
+const send = async (url, init) => { for (let i = 1; ; i++) { try { const r = await fetch(url, init); if (r.ok || i >= 4 || (r.status < 500 && r.status !== 429)) return r; } catch (e) { if (i >= 4) throw e; } await new Promise((s) => setTimeout(s, 3000 * i)); } };
+const put = async (name, body, type) => { const r = await send(`${URL_}/storage/v1/object/gazetteer/${name}`, { method: 'POST', headers: { ...auth, 'Content-Type': type, 'x-upsert': 'true' }, body }); if (!r.ok) throw new Error(`upload ${name}: ${r.status}`); };
 const dirsInBucket = async () => (await (await fetch(`${URL_}/storage/v1/object/list/gazetteer`, { method: 'POST', headers: { ...auth, 'Content-Type': 'application/json' }, body: JSON.stringify({ prefix: '', limit: 1000 }) })).json()).filter((x) => !x.id && !['hoods', 'status', 'borders'].includes(x.name)).map((x) => x.name);
 /** World pixels at a picture's own finest zoom. */
 const world = (Z) => { const WORLD = 256 * 2 ** Z; return [(lng) => ((lng + 180) / 360) * WORLD, (lat) => { const s = Math.sin((lat * Math.PI) / 180); return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * WORLD; }]; };
 let metas = null;
-const allMetas = async () => metas ??= (await Promise.all((await dirsInBucket()).map(async (d) => { const m = await get(`${d}/meta.json`); return m ? { dir: d, ...JSON.parse(m) } : null; }))).filter(Boolean);
+const allMetas = async () => metas ??= (await Promise.all((await dirsInBucket()).map(async (d) => { const m = await get(`${d}/meta.json`); return m ? { dir: d, ...JSON.parse(m) } : null; }))).filter((m) => m?.bounds);
 /** The sides on which the sea fades into the map: all but those where another picture lies along it. */
 async function openSides(dir, b) {
   const others = (await allMetas()).filter((m) => m.dir !== dir), tol = 0.0008;

@@ -12,7 +12,9 @@ const URL_ = process.env.VITE_SUPABASE_URL || env.VITE_SUPABASE_URL || 'https://
 if (!KEY) { console.log('no SUPABASE_SERVICE_KEY'); process.exit(1); }
 const auth = { apikey: KEY, ...(KEY.startsWith('sb_') ? {} : { Authorization: `Bearer ${KEY}` }) };
 const list = async (prefix) => (await fetch(`${URL_}/storage/v1/object/list/gazetteer`, { method: 'POST', headers: { ...auth, 'Content-Type': 'application/json' }, body: JSON.stringify({ prefix, limit: 1000 }) })).json();
-const put = async (name, body, type) => { const r = await fetch(`${URL_}/storage/v1/object/gazetteer/${name}`, { method: 'POST', headers: { ...auth, 'Content-Type': type, 'x-upsert': 'true' }, body }); if (!r.ok) throw new Error(`upload ${name}: ${r.status}`); };
+/** An upload, tried again when the server is busy or the line drops (one lost tile used to fail a whole picture). */
+const send = async (url, init) => { for (let i = 1; ; i++) { try { const r = await fetch(url, init); if (r.ok || i >= 4 || (r.status < 500 && r.status !== 429)) return r; } catch (e) { if (i >= 4) throw e; } await new Promise((s) => setTimeout(s, 3000 * i)); } };
+const put = async (name, body, type) => { const r = await send(`${URL_}/storage/v1/object/gazetteer/${name}`, { method: 'POST', headers: { ...auth, 'Content-Type': type, 'x-upsert': 'true' }, body }); if (!r.ok) throw new Error(`upload ${name}: ${r.status}`); };
 const U = 1e5, slug = (t) => t.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'hood';
 const unpack = (j) => (j?.v !== 2 ? j?.hoods ?? [] : j.h.map((r) => { const s = (j.o[0] + r[1]) / U, w = (j.o[1] + r[2]) / U; return { id: r[7] || slug(r[0]), south: +s.toFixed(5), west: +w.toFixed(5), north: +(s + r[3] / U).toFixed(5), east: +(w + r[4] / U).toFixed(5), dir: r[6] }; }));
 // (the city is named by the start of the folder's name, the longest first: listing them all stops at 1,000 of some 3,700)

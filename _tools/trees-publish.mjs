@@ -10,7 +10,9 @@ const file = path.join(ROOT, '.env.local'), env = fs.existsSync(file) ? Object.f
 const URL_ = process.env.VITE_SUPABASE_URL || env.VITE_SUPABASE_URL || 'https://spzkqfjdbzdbjemolhlx.supabase.co', KEY = process.env.SUPABASE_SERVICE_KEY || env.SUPABASE_SERVICE_KEY;
 const PUB = `${URL_}/storage/v1/object/public/gazetteer/`;
 const auth = KEY ? { apikey: KEY, ...(KEY.startsWith('sb_') ? {} : { Authorization: `Bearer ${KEY}` }) } : {};
-const put = async (name, body, type) => { const r = await fetch(`${URL_}/storage/v1/object/gazetteer/${name}`, { method: 'POST', headers: { ...auth, 'Content-Type': type, 'x-upsert': 'true' }, body }); if (!r.ok) throw new Error(`upload ${name} ${r.status}`); };
+/** An upload, tried again when the server is busy or the line drops (one lost tile used to fail a whole picture). */
+const send = async (url, init) => { for (let i = 1; ; i++) { try { const r = await fetch(url, init); if (r.ok || i >= 4 || (r.status < 500 && r.status !== 429)) return r; } catch (e) { if (i >= 4) throw e; } await new Promise((s) => setTimeout(s, 3000 * i)); } };
+const put = async (name, body, type) => { const r = await send(`${URL_}/storage/v1/object/gazetteer/${name}`, { method: 'POST', headers: { ...auth, 'Content-Type': type, 'x-upsert': 'true' }, body }); if (!r.ok) throw new Error(`upload ${name} ${r.status}`); };
 /** Side of one cut-out, in picture pixels, and how many are cut from each picture. */
 const CUT = 32, KINDS = 6, MOST = 700;
 
