@@ -20,6 +20,12 @@ const AUTH = KEY && KEY.startsWith('sb_') ? {} : { Authorization: `Bearer ${KEY}
 const H = { apikey: KEY, ...AUTH, 'Content-Type': 'application/json' };
 const rpc = async (fn, body) => { const r = await fetch(`${URL_}/rest/v1/rpc/${fn}`, { method: 'POST', headers: H, body: JSON.stringify(body ?? {}) }); if (!r.ok) throw new Error(`${fn}: ${r.status} ${await r.text()}`); const t = await r.text(); return t ? JSON.parse(t) : null; };
 const patch = (id, body) => fetch(`${URL_}/rest/v1/render_jobs?id=eq.${id}`, { method: 'PATCH', headers: H, body: JSON.stringify({ ...body, updated_at: new Date().toISOString() }) });
+// a purchase given back: the order is marked, and the buyer is told by email (refund-notice). Called only when refund_gazetteer really returned the septims, so never twice.
+const gaveBack = async (job, name) => {
+  await patch(job.id, { status: 'refunded' });
+  const r = await fetch(`${URL_}/functions/v1/refund-notice`, { method: 'POST', headers: H, body: JSON.stringify({ user: job.requested_by, name }) }).then((x) => x.json()).catch(() => null);
+  console.log(`refund letter ${r?.sent ? 'sent' : 'not sent'}`);
+};
 const put = async (key, buf, type) => { const r = await fetch(`${URL_}/storage/v1/object/gazetteer/${key}`, { method: 'POST', headers: { apikey: KEY, ...AUTH, 'Content-Type': type, 'x-upsert': 'true', 'cache-control': 'max-age=3600' }, body: buf }); if (!r.ok) throw new Error(`upload ${key}: ${r.status} ${await r.text()}`); };
 const run = (args, env = {}) => { const r = spawnSync('node', args, { cwd: ROOT, env: { ...process.env, ...env }, encoding: 'utf8', maxBuffer: 1 << 28 }); return { ok: r.status === 0, status: r.status, out: ((r.stdout ?? '') + (r.stderr ?? '')).trim() }; };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -266,7 +272,7 @@ async function rescue() {
 async function work(job) {
   const dir = `${job.metro}-${job.hood_id}`, notes = fs.existsSync(path.join(ROOT, '_tools', 'gazetteer-notes.json')) ? JSON.parse(fs.readFileSync(path.join(ROOT, '_tools', 'gazetteer-notes.json'), 'utf8')) : {};
   const h = await hoodOf(job.metro, job.hood_id);
-  if (!h) { await patch(job.id, { status: 'needs_look', last_note: 'neighbourhood not found' }); await rpc('refund_gazetteer', { p_user: job.requested_by, p_unlock_key: job.unlock_key }); await patch(job.id, { status: 'refunded' }); return; }
+  if (!h) { await patch(job.id, { status: 'needs_look', last_note: 'neighbourhood not found' }); if ((await rpc('refund_gazetteer', { p_user: job.requested_by, p_unlock_key: job.unlock_key })) === 'refunded') await gaveBack(job); return; }
   const refs = await referencesFor(job, h, dir, h.style ?? 'imperial');
   console.log(`${dir}: references`, refs.NEIGHBOURS ? 'neighbours ' + refs.NEIGHBOURS.split(',').length : 'no neighbours', refs.EXTRA_REF ? '+ ' + refs.EXTRA_REF.split(',').length + ' guide(s)' : '');
   let last = '';
@@ -288,7 +294,7 @@ async function work(job) {
   }
   // every try failed its checks: hold it, give the buyer their credits back
   await patch(job.id, { status: 'needs_look', last_note: last.slice(0, 300) });
-  if (job.requested_by) { const res = await rpc('refund_gazetteer', { p_user: job.requested_by, p_unlock_key: job.unlock_key }); if (res === 'refunded') await patch(job.id, { status: 'refunded' }); }
+  if (job.requested_by) { const res = await rpc('refund_gazetteer', { p_user: job.requested_by, p_unlock_key: job.unlock_key }); if (res === 'refunded') await gaveBack(job, h.name); }
   console.log(`${dir}: held and refunded (${last})`);
 }
 
@@ -311,7 +317,7 @@ for (;;) {
     catch (e) {   // (most often the network: back in the queue, and only after many such does it count as failed)
       const why = String(e.message ?? e); console.error('job failed', why);
       if (await putBack(job, why).catch(() => false)) res = 'busy';
-      else { await patch(job.id, { status: 'needs_look', last_note: why.slice(0, 300) }).catch(() => undefined); if (job.requested_by) await rpc('refund_gazetteer', { p_user: job.requested_by, p_unlock_key: job.unlock_key }).then((x) => (x === 'refunded' ? patch(job.id, { status: 'refunded' }) : null)).catch(() => undefined); }
+      else { await patch(job.id, { status: 'needs_look', last_note: why.slice(0, 300) }).catch(() => undefined); if (job.requested_by) await rpc('refund_gazetteer', { p_user: job.requested_by, p_unlock_key: job.unlock_key }).then(async (x) => (x === 'refunded' ? gaveBack(job, (await hoodOf(job.metro, job.hood_id).catch(() => null))?.name) : null)).catch(() => undefined); }
     }
     if (once || (drain && res === 'busy')) break;
     continue;
