@@ -912,7 +912,7 @@ const ARMS: Record<string, { x: number; y: number; a: number }> = {
   night1h: { x: 0.37, y: 0.67, a: 45 },
 };
 const ARM_SIZE = 1.35;             // how much larger a one-handed picture is drawn, so its arm and hand are as big as the magic arm and hand
-const ARM_TO = 76;                 // the forearm's new direction, degrees below straight right
+const ARM_TO = 40;                 // the forearm's direction, degrees below straight right: out toward the edge of the screen, so the wrist reads straight
 const WRIST_OUT = -0.12;           // the hand and its weapon are turned about the wrist (radians; less than 0 is inward), so the weapon is held up and not out to the side, while the arm stays where it was
 const ROOM = 0.3;                  // spare width at each side of the bent picture, as a share of it, for the turned weapon
 const bentCache = new Map<string, { cv: HTMLCanvasElement; hk: number; wk: number } | null>();
@@ -1013,7 +1013,7 @@ function drawHands(ctx: CanvasRenderingContext2D, g: Game, art: CombatAssets, W0
     const outward = (bothInPicture ? 0.05 : spell ? 0.06 : pair ? 0.04 : 0.1) * calm + Math.sin(tt * 1.3 + ph) * 0.025 * calm;
     let rot = outward - 0.08 * s.charge, dy = bob, dx = sway;
     if (s.weapon.cls === 'drain' && s.holding && (s.cd > 0.05 || (s.heat ?? 0) > 5.4)) { dx += (Math.random() - 0.5) * w * 0.05; dy += (Math.random() - 0.5) * h * 0.03; }
-    const rest = spell ? 0.08 * h * calm : bothInPicture ? 0.24 * h * calm : -(0.09 + 0.02 * s.charge) * h;   // (a one-handed weapon's hand is carried about level with the magic hand; no higher, or the arm's foot comes up into view in a blow)
+    const rest = spell ? (0.27 * calm - 0.05 * s.charge) * h : bothInPicture ? 0.24 * h * calm : (s.weapon.cls === 'onehand' && ARMS[s.weapon.art] ? 0.045 : -(0.09 + 0.02 * s.charge)) * h;   // (a one-handed weapon is carried low: at rest little but the hand and the weapon show; the forearm comes up as it is readied and struck)
     let sy = 1, sx = 1;
     /** Which picture of a two-handed weapon is shown: held, heaved up over the head (tipped back), or coming straight down (seen from behind, edge-on); and how near a change of picture it is (the weapon narrows for a moment as it turns). */
     let pose: 'hold' | 'up' | 'down' = 'hold', bump = 0;
@@ -1075,6 +1075,8 @@ function drawHands(ctx: CanvasRenderingContext2D, g: Game, art: CombatAssets, W0
       } else { rot = (s.weapon.melee ? -0.7 : -0.12) * a * (1 - k * 0.2); dy = -0.4 * h * a; dx = s.weapon.melee ? -0.1 * w * a : 0; }
     }
     if (s.weapon.cls === 'twohand' && bump > 0) sx *= 1 - 0.2 * bump;
+    if (spell && s.swing > 0) dy -= h * 0.12 * Math.sin(Math.PI * Math.min(1, s.swing));
+    if (oneArm) dy -= h * (0.08 * s.charge * (s.swing > 0 ? 0 : 1) + (s.swing > 0 ? 0.18 * Math.sin(Math.PI * Math.min(1, s.swing)) : 0));
     if (spell) {
       const want = castAmt > 0.5 ? 1 : 0, nowS = performance.now() / 1000, st = castMix.get(s) ?? { v: want, t: nowS };
       st.v += (want - st.v) * Math.min(1, (nowS - st.t) * 9); st.t = nowS; castMix.set(s, st);
