@@ -236,7 +236,7 @@ async function publish(dir, h, job) {
   const files = []; (function walk(d, rel) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.isDirectory()) walk(path.join(d, e.name), rel + e.name + '/'); else files.push(rel + e.name); } })(tiles, '');
   files.sort((a, b) => (a === 'meta.json') - (b === 'meta.json'));   // (meta.json last: the picture appears only once every tile is there)
   // A PICTURE PAINTED AGAIN starts clean: the old water outline (add-ocean.mjs would lay the sea by it, and leave the new water bare) and any old tile the new picture has nothing in are taken away first
-  const stale = ['sea.png', 'swell.png', 'trees.json', 'trees.webp'];
+  const stale = ['sea.png', 'swell.png', 'trees.json', 'trees.webp', 'rustle.json', 'rustle.webp'];
   for (const [z, [x0, y0, x1, y1]] of Object.entries(meta.tiles)) for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) if (!files.includes(`${z}/${x}/${y}.webp`)) stale.push(`${z}/${x}/${y}.webp`);
   for (const k of stale) await fetch(`${URL_}/storage/v1/object/gazetteer/${dir}/${k}`, { method: 'DELETE', headers: { apikey: KEY, ...AUTH } }).catch(() => undefined);
   for (const f of files) await put(`${dir}/${f}`, fs.readFileSync(path.join(tiles, f)), f.endsWith('.json') ? 'application/json' : 'image/webp');
@@ -254,7 +254,7 @@ async function gatherSpots(dir) {
   } catch (e) { console.log(`${dir}: gathering places failed`, String(e.message ?? e).slice(0, 100)); }
 }
 /** The sailing ships of a picture with much open water (build-ships.mjs); a failure changes nothing for the buyer. */
-// the trees that sway: found in the finished picture itself (no AI, a few seconds), after the walkers' building mask and the sea are there
+// the leaves that rustle: found in the finished picture itself (no AI, a few seconds), after the walkers' building mask and the sea are there
 const trees = (dir) => { const r = run(['_tools/trees-publish.mjs', dir]); console.log(' ', r.out.trim().split('\n').pop()); };
 const ships = (dir) => { const o = run(['_tools/add-ocean.mjs', dir]); console.log(' ', o.out.trim().split('\n').pop()); const r = run(['_tools/build-ships.mjs', dir]); console.log(' ', r.out.trim().split('\n').pop()); };
 const WAITS = [1, 3, 8], BACKS = 8;   // (minutes to wait while a service is busy; how many times an order may go back in the queue before it is given up)

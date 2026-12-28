@@ -47,9 +47,11 @@ function clearToward(from: [number, number], to: [number, number], hide: Hide | 
 
 /** Where a building's body hides a person (see _tools/build-folk-hide.mjs): a small grey picture over the neighbourhood, white = hidden. */
 interface Hide { w: number; h: number; d: Uint8ClampedArray; /** the buildings alone, solid where they stand: laid over the walkers to cut away whatever of them would show on top of a building */ cut: HTMLCanvasElement }
-/** The living trees of a neighbourhood: cut-outs of its own painted crowns, standing beside painted ones (made by _tools/trees-publish.mjs). */
-interface Trees { sheet: ImageBitmap; wide: number; at: [number, number, number][] }
-interface Net { trees?: Trees; o: [number, number]; lat: Float64Array; lng: Float64Array; adj: number[][]; bounds: [number, number, number, number]; dir: string; noHide?: boolean; name: string; style: string; hide: Hide | null; spots: Spot[]; /** how many walk here (_tools/crowd.mjs), where it has been measured */ crowd?: number; /** market stalls and banners, which stay put */ decos: Deco[] }
+/** The painted trees of a neighbourhood: each one's own leaves, lifted from the picture in two halves, to be stirred where they are (made by _tools/trees-publish.mjs). */
+interface Trees { sheet: ImageBitmap; wide: number; cut: number; cols: number; at: [number, number][] }
+/** A gust crosses the town: how long from one to the next (metres apart), how fast it travels (m/s), and how much of that stretch it covers. */
+const GUST = { apart: 260, speed: 38, width: 0.34 };
+interface Net { trees?: Trees; noTrees?: boolean; o: [number, number]; lat: Float64Array; lng: Float64Array; adj: number[][]; bounds: [number, number, number, number]; dir: string; noHide?: boolean; name: string; style: string; hide: Hide | null; spots: Spot[]; /** how many walk here (_tools/crowd.mjs), where it has been measured */ crowd?: number; /** market stalls and banners, which stay put */ decos: Deco[] }
 interface Walker {
   net: Net; at: number; to: number; t: number; speed: number; kind: string; face: 1 | -1; phase: number; dist: number;
   /** walking the streets; stepping off to a place; there; stepping back; or stopped in the street */
@@ -103,13 +105,15 @@ async function loadHide(dir: string): Promise<Hide | null> {
 /** Gives a hiding picture's memory back at once (a phone does not wait to be asked twice). */
 const dropHide = (n: Net): void => { if (!n.hide) return; n.hide.cut.width = 0; n.hide.cut.height = 0; n.hide = null; };
 
+/** Its leaves are read again on the next close look. */
+function dropTrees(net: Net): void { net.trees?.sheet.close(); net.trees = undefined; }
 async function loadTrees(net: Net): Promise<void> {
   try {
-    const [j, p] = await Promise.all([fetch(`${gazetteerStore}${net.dir}/trees.json`), fetch(`${gazetteerStore}${net.dir}/trees.webp`)]);
+    const [j, p] = await Promise.all([fetch(`${gazetteerStore}${net.dir}/rustle.json`), fetch(`${gazetteerStore}${net.dir}/rustle.webp`)]);
     if (!j.ok || !p.ok) return;   // (a picture with no trees, or none made yet)
-    const list = (await j.json()) as { wide: number; at: Trees['at'] };
-    net.trees = { sheet: await createImageBitmap(await p.blob()), wide: list.wide, at: list.at };
-  } catch { /* it simply has no swaying trees */ }
+    const list = (await j.json()) as Omit<Trees, 'sheet'>;
+    net.trees = { sheet: await createImageBitmap(await p.blob()), ...list };
+  } catch { /* its trees simply stay still */ }
 }
 
 async function loadNet(h: Hood, metro: string | null): Promise<Net | null> {
@@ -224,20 +228,23 @@ export class FolkLayer {
     if (was) { this.nets = was.nets; this.folk = was.folk; }
     this.raf = requestAnimationFrame(this.frame);
   }
-  destroy(): void { this.dead = true; cancelAnimationFrame(this.raf); this.cv.remove(); for (const n of this.nets) dropHide(n); if (this.folk.length) kept.set(this.key, { nets: this.nets, folk: this.folk }); }
+  destroy(): void { this.dead = true; cancelAnimationFrame(this.raf); this.cv.remove(); for (const n of this.nets) { dropHide(n); dropTrees(n); } if (this.folk.length) kept.set(this.key, { nets: this.nets, folk: this.folk }); }
   /** ONLY THE SQUARES ON THE SCREEN ARE HELD: their streets are read when first looked at, their hiding pictures dropped again once they are out of view. One at a time. */
   private look(s: number, w: number, n: number, e: number): void {
     const padLat = (n - s) * 0.15, padLng = (e - w) * 0.15;
     for (const h of this.hoods) {
       const near = !(h.north < s - padLat || h.south > n + padLat || h.east < w - padLng || h.west > e + padLng), net = this.nets.find((x) => x.dir === h.dir);
-      if (!near) { if (net) dropHide(net); continue; }
+      if (!near) { if (net) { dropHide(net); dropTrees(net); } continue; }
       if (this.busy) continue;
       if (!net) {
         this.busy = true;
-        void loadNet(h, this.metro).then((got) => { this.busy = false; if (!got) { this.hoods = this.hoods.filter((x) => x !== h); return; } if (this.dead) { dropHide(got); return; } this.nets.push(got); void loadTrees(got); if (!this.gone) this.populate(got); });
+        void loadNet(h, this.metro).then((got) => { this.busy = false; if (!got) { this.hoods = this.hoods.filter((x) => x !== h); return; } if (this.dead) { dropHide(got); return; } this.nets.push(got); if (!this.gone) this.populate(got); });
       } else if (!net.hide && !net.noHide) {
         this.busy = true;
         void loadHide(net.dir).then((hide) => { this.busy = false; net.hide = hide; net.noHide = !hide; if (this.dead) dropHide(net); });
+      } else if (!net.trees && !net.noTrees) {
+        this.busy = true;
+        void loadTrees(net).then(() => { this.busy = false; net.noTrees = !net.trees; if (this.dead) dropTrees(net); });
       }
     }
   }
@@ -402,20 +409,27 @@ export class FolkLayer {
       if (x > -hpx * 3 && y > -hpx && x < W + hpx * 3 && y < H + hpx * 3) stands.push({ d, x, y, style: n.style });
     }
     stands.sort((a, b) => a.y - b.y);
-    // THE TREES: under everyone, each leaning from its foot in a wind that crosses the town in slow waves
+    // THE TREES: nothing stands up or sways; as a gust passes over, the leaves of each painted tree stir a pixel or so where they are painted
     for (const n of inView) {
       const t = n.trees; if (!t) continue;
-      const size = t.wide / mpp, cell = t.sheet.height;
-      for (const [lat, lng, k] of t.at) {
+      const size = t.wide / mpp, px = size / t.cut;
+      if (size < 8) continue;   // (too small on the screen to be seen stirring)
+      for (let i = 0; i < t.at.length; i++) {
+        const [lat, lng] = t.at[i];
         if (lat < sw1.lat() - padLat || lat > ne1.lat() + padLat || lng < sw1.lng() - padLng || lng > ne1.lng() + padLng) continue;
+        // (where the gust has got to, here: it runs east and a little south)
+        const along = lng * 111320 * Math.cos((lat * Math.PI) / 180) - lat * 111320 * 0.5;
+        const turn = ((((now * GUST.speed - along) / GUST.apart) % 1) + 1) % 1;
+        if (turn > GUST.width) continue;
         const pt = proj.fromLatLngToPoint(new google.maps.LatLng(lat, lng)); if (!pt) continue;
         const x = (pt.x - nw.x) * scale, y = (pt.y - nw.y) * scale;
         if (x < -size || y < -size || x > W + size || y > H + size) continue;
-        const wave = lng * 5200 + lat * 3100, lean = Math.sin(now * 1.5 + wave) * 0.09 + Math.sin(now * 3.9 + wave * 2.3) * 0.035;
-        g.globalAlpha = fade * 0.2; g.fillStyle = '#1c1408';
-        g.beginPath(); g.ellipse(x + size * 0.12, y - size * 0.22, size * 0.3, size * 0.18, 0, 0, Math.PI * 2); g.fill();
-        g.globalAlpha = fade;
-        g.save(); g.translate(x, y); g.transform(1, 0, lean, 1, 0, 0); g.drawImage(t.sheet, k * cell, 0, cell, cell, -size / 2, -size * 0.9, size, size); g.restore();
+        const force = Math.sin((turn / GUST.width) * Math.PI), own = lat * 91000 + lng * 57000;
+        const dx = (Math.sin(now * 11 + own) * 1.5 + 0.5) * px * force, dy = Math.cos(now * 14 + own * 1.7) * 0.9 * px * force;
+        const sx = (i % t.cols) * t.cut, sy = Math.floor(i / t.cols) * t.cut * 2;
+        g.globalAlpha = fade * Math.min(1, force * 1.6);
+        g.drawImage(t.sheet, sx, sy, t.cut, t.cut, x - size / 2 + dx, y - size / 2 + dy, size, size);
+        g.drawImage(t.sheet, sx, sy + t.cut, t.cut, t.cut, x - size / 2 - dx * 0.7, y - size / 2 - dy, size, size);
       }
     }
     g.globalAlpha = 1;
