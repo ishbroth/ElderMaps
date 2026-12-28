@@ -6,7 +6,7 @@ import sharp from 'sharp';
 import { TOWN } from './atlas-styles.mjs';
 import { VARIETY } from './atlas-variety.mjs';
 import { GROUND } from './atlas-ground.mjs';
-import { DETAIL, MARKETS, PIERS_SHIPS, ROOFS, SHIP_SCALE } from './atlas-detail.mjs';
+import { DETAIL, MARKETS, PIERS_SHIPS, ROOFS, SHIP_SCALE, WALLS } from './atlas-detail.mjs';
 const ROOT = path.resolve(import.meta.dirname, '..');
 const env = Object.fromEntries(fs.readFileSync(path.join(ROOT, '.env.local'), 'utf8').split(/\r?\n/).filter((l) => l.includes('=') && !l.startsWith('#')).map((l) => [l.slice(0, l.indexOf('=')).trim(), l.slice(l.indexOf('=') + 1).trim()]));
 const KEY = process.env.GEMINI_API_KEY || env.GEMINI_API_KEY, model = process.env.GEMINI_MODEL || 'gemini-3-pro-image';
@@ -137,7 +137,7 @@ const onlyPiers = ' PIERS: the guide draws a few small timber piers: paint each 
 const noPiers = ' There is no pier, dock, boat or ship anywhere in this picture.';
 const harbourText = process.env.NOSHIPS ? noShips + noWater : process.env.NOPIERS ? noWater + noPiers : process.env.NOHULLS ? noWater + onlyPiers : noWater + SHIP_SCALE;
 const shipsText = process.env.NOSHIPS || process.env.NOPIERS || process.env.NOHULLS ? '' : PIERS_SHIPS + SHIP_SCALE;
-const parts = [{ text: prompt + thinText + openText + extraText + joinText + waterText + harbourText + ' ' + DETAIL + ' ' + shipsText + roofText + marketText + districtText + creepText + groundText + keyText + wholeText }, { inlineData: { mimeType: 'image/png', data: marked.toString('base64') } }, ...refs.map((d) => ({ inlineData: { mimeType: 'image/png', data: d } })), ...extraRef, ...neighParts];
+const parts = [{ text: prompt + thinText + openText + extraText + joinText + waterText + harbourText + ' ' + DETAIL + (WALLS[style] ? ` ON THE BUILDINGS OF THIS STYLE, without fail: ${WALLS[style]}.` : '') + ' ' + shipsText + roofText + marketText + districtText + creepText + groundText + keyText + wholeText }, { inlineData: { mimeType: 'image/png', data: marked.toString('base64') } }, ...refs.map((d) => ({ inlineData: { mimeType: 'image/png', data: d } })), ...extraRef, ...neighParts];
 // (Argonian pools are allowed, but never at the cost of the map: a painting once flooded a whole edge of a downtown)
 if (style === 'argonian') parts[0].text += ' STREETS COME FIRST, EVEN IN THE MARSH: every street, road and highway of the guide is painted as a dry road or plank causeway, unbroken, right to all four edges of the picture, and every building of the guide stands where it is. Dark water only where the guide has water, or as small pools inside a single block, yard or park. Never flood a street, a block of buildings, an edge or a corner: there is no lake, lagoon or swamp at the sides of this picture unless the guide has water there.';
 // SKYLINE = the city's own rendered skyline in this style (seen from the ground): shown last, for the design of its buildings only
