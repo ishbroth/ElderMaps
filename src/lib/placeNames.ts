@@ -56,7 +56,10 @@ const once = (s: string): string => { const o: string[] = []; for (const w of s.
 
 /** What a landmark of a city is called in the realm. (`metroReal` is the city's real name; the name is left as it is when it has nothing modern in it.) */
 const ARENA_TAIL = /\s+(park|field|grounds?|oval|gardens?|dome|bowl|speedway)$/i;
+/** Landmarks the owner has named by hand, by their real name. */
+const OWN_NAMES: Record<string, string> = { 'San Diego Comic-Con International': "Bal Diego Wizard's Festival Hall" };
 export function landmarkName(real: string, metroReal: string, province: ProvinceId, at?: { lat: number; lng: number }, category?: string): string {
+  if (OWN_NAMES[real]) return OWN_NAMES[real];
   return geoWords(real, landmarkNameCore(real, metroReal, province, at, category), province, at);
 }
 function landmarkNameCore(real: string, metroReal: string, province: ProvinceId, at?: { lat: number; lng: number }, category?: string): string {
