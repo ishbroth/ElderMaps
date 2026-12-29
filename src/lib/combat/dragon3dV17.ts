@@ -129,13 +129,13 @@ export async function loadDragon3(): Promise<void> {
     { const { orig, w } = meshes[0], ids = new Map<string, number>(), weld = new Int32Array(p.count);   // (the jaw and the head are not welded to each other, so the mouth keeps its edge)
       for (let i = 0; i < p.count; i++) { const key = `${orig[i * 3].toFixed(5)},${orig[i * 3 + 1].toFixed(5)},${orig[i * 3 + 2].toFixed(5)},${w[i * 5 + 3]}`; let id = ids.get(key); if (id === undefined) { id = ids.size; ids.set(key, id); } weld[i] = id; }
       bm.userData.weld = weld; }
-    eyeMat = new T.MeshBasicMaterial({ color: 0xd8651a });
+    eyeMat = new T.MeshBasicMaterial({ color: 0x7a3a12 });
     const browMat = new T.MeshStandardMaterial({ color: 0x29242a, roughness: 0.85, metalness: 0.04, side: T.DoubleSide }), hornMat = new T.MeshStandardMaterial({ color: 0x5d5142, roughness: 0.86, metalness: 0.02 });
     for (const sd of [-1, 1]) {   // (each eye is set where a ray from the side first meets the skull, sunk a little into it, with a brow ridge over it)
       const hit = new T.Raycaster(new T.Vector3(sd * 0.5, 0.221, 0.386), new T.Vector3(-sd, 0, 0)).intersectObject(bm, false)[0], ex = hit ? Math.abs(hit.point.x) : 0.032;
       const part = (rx: number, ry: number, rz: number, x: number, y: number, z: number, mat: import('three').Material): void => { const g2 = new T.SphereGeometry(1, 12, 8); g2.scale(rx, ry, rz); g2.rotateX(-0.2); g2.translate(sd * x, y, z); const m = new T.Mesh(g2.toNonIndexed(), mat); gltf.scene.add(m); add(m); };
-      part(0.0028, 0.0034, 0.0064, ex - 0.0012, 0.221, 0.386, eyeMat);
-      part(0.0055, 0.0028, 0.012, ex - 0.0035, 0.2262, 0.385, browMat);
+      part(0.0022, 0.0023, 0.0047, ex - 0.0016, 0.2209, 0.386, eyeMat);   // (small and deep in its socket)
+      part(0.0062, 0.0033, 0.0128, ex - 0.003, 0.2251, 0.385, browMat);   // (a heavy lid over it)
       part(0.01, 0.009, 0.02, 0.021, 0.233, 0.376, browMat);
       // a horn: a smooth taper swept back and up from the back of the skull, curving a little, never hooked
       const path = new T.QuadraticBezierCurve3(new T.Vector3(sd * 0.02, 0.232, 0.383), new T.Vector3(sd * 0.034, 0.263, 0.345), new T.Vector3(sd * 0.041, 0.277, 0.303));
@@ -503,7 +503,7 @@ export function setDragon3Look(element: string | undefined, head = 0, frill = !!
   look.frill = frill;   // (the game gives it to three dragons in four)
   const kind = element === 'ice' || element === 'frost' ? 'frost' : element === 'fire' ? 'fire' : 'shock', tint = TINTS[kind];
   look.head = ((head % 4) + 4) % 4;
-  eyeMat?.color.setHex(kind === 'frost' ? 0x3fa2ff : kind === 'fire' ? 0xff2410 : 0xfff1b4);
+  eyeMat?.color.setHex(kind === 'frost' ? 0x25608f : kind === 'fire' ? 0x8c1c0c : 0x8f8258);
   hornMaterial?.color.setHex(kind === 'frost' ? 0xa3a296 : kind === 'fire' ? 0x60483c : 0x716350);
   frillBone?.color.setHex(kind === 'frost' ? 0x948f84 : kind === 'fire' ? 0x5e4236 : 0x6c5d4b);
   if (look.hide) { look.hide.hideMix.value = tint.hideMix; look.hide.hideTint.value.set(...tint.hideTint); look.hide.hideGain.value = tint.hideGain; look.hide.hideLift.value = tint.hideLift; look.hide.skinTint.value.set(...tint.skinTint); }
