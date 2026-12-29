@@ -117,6 +117,11 @@ else if (mode === 'qa') {
       for (let i0 = 0; i0 < n; i0++) { if (!inv[i0] || seen[i0]) continue; const st = [i0], pix = []; seen[i0] = 1; let area = 0; while (st.length) { const i = st.pop(); area++; pix.push(i); const x = i % Z; for (const j of [x > 0 ? i - 1 : -1, x < Z - 1 ? i + 1 : -1, i - Z, i + Z]) if (j >= 0 && j < n && inv[j] && !seen[j]) { seen[j] = 1; st.push(j); } } if (area / n >= 0.005) { for (const i of pix) bigM[i] = 1; bigSum += area; if (area > bigMax) bigMax = area; } }
       const ex = solid ? bigSum / solid : 0;
       if (process.env.DEBUG_WATER) { const ov = Buffer.from(fb); for (let i = 0; i < n; i++) if (bigM[i]) { ov[i * 4] = 255; ov[i * 4 + 1] = 0; ov[i * 4 + 2] = 255; } await sharp(ov, { raw: { width: Z, height: Z, channels: 4 } }).flatten({ background: '#333' }).jpeg({ quality: 80 }).toFile(path.join(BK, dir + '-water-debug.jpg')); }
+      // AND NONE THAT RUNS OFF THE EDGE, however small: the neighbour's picture will not carry it on, and it is left cut off (the owner's rule). About 45 m square and up, or a tenth of that along the edge
+      let cutOff = 0;
+      { const done = new Uint8Array(n), all = new Uint8Array(n); for (let i = 0; i < n; i++) all[i] = fw[i] && !dil[i] ? 1 : 0;
+        for (let i0 = 0; i0 < n; i0++) { if (!all[i0] || done[i0]) continue; const st = [i0]; done[i0] = 1; let area = 0, edge = 0; while (st.length) { const i = st.pop(), x = i % Z, y = (i / Z) | 0; area++; if (x < 3 || x >= Z - 3 || y < 3 || y >= Z - 3) edge++; for (const j of [x > 0 ? i - 1 : -1, x < Z - 1 ? i + 1 : -1, i - Z, i + Z]) if (j >= 0 && j < n && all[j] && !done[j]) { done[j] = 1; st.push(j); } } if (area / n >= 0.0007 && edge >= 3 * 12) cutOff++; } }
+      if (!marsh) chk('water cut off at the edge', cutOff, cutOff === 0, 'no water the map does not have running off the picture');
       if (!marsh) chk('invented water', +ex.toFixed(4), ex === 0, 'no large body of painted water where the guide has none (ponds and pools are fine)');
       if (gCount > 2000 && gone / n < 0.03) chk('water kept', +(gKept / gCount).toFixed(2), gKept / gCount >= 0.6, 'the rivers, creeks, lakes and coast of the guide are painted as water: at least 60% of them (ponds do not count)');
     }

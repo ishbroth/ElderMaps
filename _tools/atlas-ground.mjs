@@ -21,7 +21,7 @@ export const GROUND = {
 // THE GUIDE'S ROOFS AND WALLS IN EACH PEOPLE'S OWN COLOURS. The painter follows the picture it is given more closely than the words: drawn with red tiles on every house, a Hlaalu square
 // came back with red tiles. [roof colours, wall colours]
 export const BUILT = {
-  hlaalu: [['#e6d5b0', '#dcc79c', '#d3bd91', '#e0cda6', '#c9ae80'], ['#e8d3a8', '#d9bd8c', '#efdfba']],
+  hlaalu: [['#eadfc2', '#dcc79c', '#c9a46c', '#c29a70', '#e0cda6', '#f2ead4', '#d2b98e'], ['#e8d3a8', '#d0b07e', '#f2e6c8', '#c9a988']],   // (wide on purpose: five near-equal tans gave a mosaic of look-alike houses)
   redoran: [['#8a4b2c', '#9a5a36', '#7c4330', '#a66c44'], ['#a8785a', '#94664c', '#b88a68']],
   telvanni: [['#6b4a7e', '#7a5a86', '#5d4a6c', '#86708c'], ['#b8ac90', '#a39a82', '#c4b89c']],
   velothi: [['#8e9488', '#7d857a', '#9ca096', '#6d7d68'], ['#b4b0a4', '#a29e92', '#c2beb2']],

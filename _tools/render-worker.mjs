@@ -15,6 +15,8 @@ const ROOT = path.resolve(import.meta.dirname, '..'), BK = path.join(ROOT, '_dat
 const URL_ = (process.env.SUPABASE_URL || 'https://spzkqfjdbzdbjemolhlx.supabase.co').replace(/\/$/, ''), KEY = process.env.SUPABASE_SERVICE_KEY;
 if (!KEY) { console.error('SUPABASE_SERVICE_KEY is not set'); process.exit(1); }
 const KM = 111.32, TRIES = 3;
+// (peoples who build flat: the guide draws no ridged roofs for them, or the painter keeps the ridges)
+const FLAT_ROOFED = ['hlaalu', 'redguard', 'dwarven'];
 fs.mkdirSync(BK, { recursive: true });
 const AUTH = KEY && KEY.startsWith('sb_') ? {} : { Authorization: `Bearer ${KEY}` };   // (a new secret key goes in apikey only; the old service key in both)
 const H = { apikey: KEY, ...AUTH, 'Content-Type': 'application/json' };
@@ -203,7 +205,7 @@ function tryCell(dir, h, attempt, notes, refs = {}) {
     if (r.ok && fs.existsSync(f)) { const j = JSON.parse(fs.readFileSync(f, 'utf8')); if (j.bldg.length + j.roads.length >= 40) pk = true; else if (t === 2) pk = sparse = true; else fs.rmSync(f, { force: true }); }
   }
   if (!pk) return { ok: false, busy: true, fails: 99, note: 'no shapes' };   // (nearly always the map servers turning requests away)
-  const built = process.env.GUIDE_ROOFS && BUILT[style] ? { ROOFS: BUILT[style][0].join(','), WALLS: BUILT[style][1].join(',') } : {};
+  const built = BUILT[style] ? { ROOFS: BUILT[style][0].join(','), WALLS: BUILT[style][1].join(','), ...(FLAT_ROOFED.includes(style) ? { FLAT: '1' } : {}) } : {};
   if (!run(['_tools/atlas-paint.mjs', P('guide.png'), dir, String(S), String(W), String(N), String(E), '18'], built).ok) return { ok: false, fails: 99, note: 'no guide' };
   const seeds = seedsFor();
   // THE SHORE: atlas-shore.mjs fetches the coastline (into <guide>.coast.json) and cuts the sea out of the guide, so it always runs first; asking for that file before it had run
