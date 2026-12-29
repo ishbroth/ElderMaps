@@ -236,6 +236,8 @@ function bakeFloor(key: string, img: HTMLImageElement, fl: Floor, dst: { B: Pt; 
   }
   g.putImageData(od, 0, 0);
   const res = { url: out.toDataURL('image/webp', 0.92), ox, oy, w, h };
+  // the working canvases are given up at once: an iPhone allows only so much canvas at a time, and past it a floor comes out empty
+  cv.width = cv.height = 0; out.width = out.height = 0;
   BAKED.set(key, res);
   return res;
 }
