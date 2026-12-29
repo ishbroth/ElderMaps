@@ -144,17 +144,45 @@ const mix = (a: number[], b: number[], t: number): number[] => [lerp(a[0], b[0],
 const FIRE = [[255, 240, 180], [255, 185, 60], [255, 105, 20], [150, 35, 8]];
 const ICE = [[255, 255, 255], [205, 240, 255], [115, 195, 255], [40, 100, 215]];
 const SHOCK = [[255, 255, 250], [255, 252, 218], [255, 240, 165], [205, 188, 112]];   // (pale yellow-white)
-/** Thin, jagged bolts of electricity along a line, redrawn many times a second (the electric breath). */
-function bolts(ctx: CanvasRenderingContext2D, pts: (s: number) => { x: number; y: number }, nx: number, ny: number, spread: number, count: number, time: number, alpha: number): void {
-  const step = Math.floor(time * 18), rnd = (n: number): number => { const v = Math.sin(n * 91.7 + step * 17.3) * 43758.5453; return v - Math.floor(v); };
-  ctx.lineJoin = 'round'; ctx.lineCap = 'round';
-  for (let b = 0; b < count; b++) {
-    const s0 = rnd(b * 3.1) * 0.5, s1 = Math.min(1, s0 + 0.25 + rnd(b * 5.7) * 0.5), n = 16, path: [number, number][] = [];
-    for (let i = 0; i <= n; i++) { const t = s0 + (s1 - s0) * (i / n), p = pts(t), off = (rnd(b * 13 + i * 1.7) - 0.5) * spread * 0.55 * (i === 0 || i === n ? 0.3 : 1) * (0.5 + t); path.push([p.x + nx * off, p.y + ny * off]); }
-    const trace = (): void => { ctx.beginPath(); path.forEach(([x, y], i) => { if (i === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y); }); ctx.stroke(); };
-    ctx.strokeStyle = `rgba(205,140,10,${0.35 * alpha})`; ctx.lineWidth = 5.5; trace(); ctx.strokeStyle = `rgba(255,226,110,${0.45 * alpha})`; ctx.lineWidth = 3.2; trace();
-    ctx.strokeStyle = `rgba(255,255,245,${alpha})`; ctx.lineWidth = 1.5; trace();
+/** One stroke of lightning from (x0, y0) to (x1, y1): a jagged white-hot channel that forks as it goes, every fork thinner than what it left, in a soft glow. `seed` picks its shape. */
+function lightning(ctx: CanvasRenderingContext2D, x0: number, y0: number, x1: number, y1: number, width: number, seed: number, alpha: number, forks: number): void {
+  let n = seed; const rnd = (): number => { const v = Math.sin(++n * 91.7) * 43758.5453; return v - Math.floor(v); };
+  // the line is halved again and again, each new middle thrown to one side: sharp corners at every size, as real lightning has
+  const jag = (ax: number, ay: number, bx: number, by: number, rough: number, depth: number): [number, number][] => {
+    let p: [number, number][] = [[ax, ay], [bx, by]];
+    for (let d = 0; d < depth; d++) { const q: [number, number][] = [p[0]]; for (let i = 1; i < p.length; i++) { const [px, py] = p[i - 1], [cx, cy] = p[i], off = (rnd() - 0.5) * rough; q.push([(px + cx) / 2 - (cy - py) * off, (py + cy) / 2 + (cx - px) * off], p[i]); } p = q; }
+    return p;
+  };
+  const paths: { p: [number, number][]; w: number; a: number }[] = [];
+  const main = jag(x0, y0, x1, y1, 0.62, 6); paths.push({ p: main, w: width, a: 1 });
+  const len = Math.hypot(x1 - x0, y1 - y0);
+  for (let b = 0; b < forks; b++) {
+    const i = 3 + Math.floor(rnd() * (main.length * 0.72)), [sx, sy] = main[i], [tx, ty] = main[Math.min(main.length - 1, i + 6)];
+    const ang = Math.atan2(ty - sy, tx - sx) + (rnd() < 0.5 ? -1 : 1) * (0.35 + rnd() * 0.65), long = len * (0.14 + rnd() * 0.3) * (1 - (i / main.length) * 0.55);
+    const br = jag(sx, sy, sx + Math.cos(ang) * long, sy + Math.sin(ang) * long, 0.7, 4); paths.push({ p: br, w: width * 0.42, a: 0.7 });
+    if (rnd() < 0.6) { const j = 3 + Math.floor(rnd() * 9), [qx, qy] = br[j], a2 = ang + (rnd() < 0.5 ? -1 : 1) * (0.4 + rnd() * 0.5); paths.push({ p: jag(qx, qy, qx + Math.cos(a2) * long * 0.4, qy + Math.sin(a2) * long * 0.4, 0.75, 3), w: width * 0.2, a: 0.55 }); }
   }
+  ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+  for (const [wide, tone, a] of [[6.5, '190,172,96', 0.1], [2.8, '255,234,140', 0.3], [1, '255,255,250', 1]] as const) {
+    for (const path of paths) {
+      ctx.strokeStyle = `rgba(${tone},${a * path.a * alpha})`;
+      const q = path.p, part = wide > 1 ? q.length - 1 : Math.max(1, Math.floor((q.length - 1) / 5));   // (the glow is one unbroken line, or its joints bead)
+      for (let i = 0; i < q.length - 1; i += part) {   // (drawn in lengths, each narrower than the last: it tapers to a point)
+        ctx.lineWidth = Math.max(0.6, path.w * wide * (1 - (i / q.length) * 0.72));
+        ctx.beginPath(); ctx.moveTo(q[i][0], q[i][1]); for (let j = i + 1; j <= Math.min(q.length - 1, i + part); j++) ctx.lineTo(q[j][0], q[j][1]); ctx.stroke();
+      }
+    }
+  }
+}
+/** How bright the lightning is this instant, and which shape it has: it strikes, stutters and strikes again about nine times a second. */
+function strike(time: number): { seed: number; light: number } {
+  const t = time * 9, seed = Math.floor(t), f = t - seed;
+  return { seed: seed * 131, light: f < 0.18 ? 1 : f < 0.3 ? 0.3 : f < 0.45 ? 0.9 : 0.75 - f * 0.6 };
+}
+function flash(ctx: CanvasRenderingContext2D, x: number, y: number, r: number, a: number): void {
+  const g = ctx.createRadialGradient(x, y, 0, x, y, r);
+  g.addColorStop(0, `rgba(255,255,250,${a})`); g.addColorStop(0.25, `rgba(255,240,165,${a * 0.5})`); g.addColorStop(1, 'rgba(205,188,112,0)');
+  ctx.fillStyle = g; ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
 }
 function flameColour(kind: 'fire' | 'ice' | 'shock', s: number, a: number): string {
   const ramp = kind === 'fire' ? FIRE : kind === 'shock' ? SHOCK : ICE;
@@ -172,6 +200,14 @@ export function drawJet(ctx: CanvasRenderingContext2D, x0: number, y0: number, x
   const at = (s: number) => ({ x: x0 + ux * len * s, y: y0 + uy * len * s });
   const half = (s: number) => lerp(w0, w1, Math.pow(s, 0.85)) * 0.5;
   ctx.save(); ctx.globalCompositeOperation = 'lighter'; ctx.lineJoin = 'round';
+  if (kind === 'shock') {   // not a stream but a bolt, out of his mouth to where it lands
+    const { seed, light } = strike(time), end = at(1), thick = Math.max(2, width * 0.42);
+    lightning(ctx, x0, y0, end.x, end.y, thick, seed, light * k, 6);
+    if (light > 0.8) lightning(ctx, x0, y0, end.x + nx * width * 3, end.y + ny * width * 3, thick * 0.45, seed + 57, 0.7 * k, 2);
+    flash(ctx, x0, y0, width * 2.6, 0.85 * light * k);
+    if (k > 0.5) flash(ctx, end.x, end.y, width * 5.5, 0.8 * light * Math.min(1, (k - 0.5) * 2));
+    ctx.restore(); return;
+  }
   // the body: three nested tongues, wide and faint to narrow and white
   for (const [scale, a, tone] of [[1.6, 0.34, 0.5], [1, 0.55, 0.28], [0.5, 0.7, 0.08]] as const) {
     const top: [number, number][] = [], bottom: [number, number][] = [];
@@ -234,7 +270,6 @@ export function drawJet(ctx: CanvasRenderingContext2D, x0: number, y0: number, x
       ctx.globalCompositeOperation = 'lighter';
     }
   }
-  if (kind === 'shock') { ctx.globalCompositeOperation = 'lighter'; bolts(ctx, at, nx, ny, w1 * 1.1, 7, time, k); }
   ctx.restore();
 }
 
@@ -245,6 +280,14 @@ export function drawCloseBreath(ctx: CanvasRenderingContext2D, mx: number, my: n
   const R = Math.hypot(W, H) * 0.75;
   ctx.save(); ctx.globalCompositeOperation = 'lighter';
   const grow = 0.25 + 0.75 * seg(t, 0, 0.55);
+  if (kind === 'shock') {   // bolts from his mouth straight at you, and the whole sky lighting with each
+    const { seed, light } = strike(time), thick = Math.max(3, H * 0.008) * (0.6 + 0.4 * grow), a = light * env;
+    lightning(ctx, mx, my, mx + (hash(seed) - 0.5) * W * 0.35, my + (H * 1.05 - my) * grow, thick, seed, a, 8);
+    for (const sd of [-1, 1]) if (hash(seed + sd * 3.7) < 0.7) lightning(ctx, mx, my, mx + sd * W * (0.35 + 0.3 * hash(seed + sd)), my + (H - my) * (0.35 + 0.6 * hash(seed - sd)) * grow, thick * 0.55, seed + sd * 997, a * 0.85, 4);
+    flash(ctx, mx, my, 40 + 90 * grow, 0.9 * a);
+    ctx.fillStyle = `rgba(255,248,205,${0.2 * env * Math.max(0, light - 0.55)})`; ctx.fillRect(0, 0, W, H);
+    ctx.restore(); return;
+  }
   for (let i = 0; i < 70; i++) {
     const s = (i / 70 + time * (1.1 + hash(i * 1.7) * 0.5)) % 1;
     const ang = (hash(i) - 0.5) * 2.6 + Math.sin(time * 3 + i) * 0.08, run = Math.pow(s, 1.35) * R * grow;
@@ -260,8 +303,7 @@ export function drawCloseBreath(ctx: CanvasRenderingContext2D, mx: number, my: n
   gc.addColorStop(0, flameColour(kind, 0, 0.65 * env)); gc.addColorStop(0.45, flameColour(kind, 0.3, 0.32 * env)); gc.addColorStop(1, flameColour(kind, 0.6, 0));
   ctx.fillStyle = gc; ctx.beginPath(); ctx.arc(mx, my, rc, 0, Math.PI * 2); ctx.fill();
   ctx.globalCompositeOperation = 'source-over';
-  if (kind === 'shock') { ctx.globalCompositeOperation = 'lighter'; for (let i = 0; i < 4; i++) { const ang = Math.PI / 2 + (i - 1.5) * 0.35, len = H * (0.45 + 0.1 * i), ux = Math.cos(ang), uy = Math.sin(ang); bolts(ctx, (s2) => ({ x: mx + ux * len * s2, y: my + uy * len * s2 }), -uy, ux, H * 0.07, 3, time + i * 0.37, env); } ctx.globalCompositeOperation = 'source-over'; }
-  ctx.fillStyle = kind === 'fire' ? `rgba(255,110,20,${0.09 * env * seg(t, 0.3, 1.1)})` : kind === 'shock' ? `rgba(255,246,190,${0.09 * env * seg(t, 0.3, 1.1)})` : `rgba(150,215,255,${0.09 * env * seg(t, 0.3, 1.1)})`;
+  ctx.fillStyle = kind === 'fire' ? `rgba(255,110,20,${0.09 * env * seg(t, 0.3, 1.1)})` : `rgba(150,215,255,${0.09 * env * seg(t, 0.3, 1.1)})`;
   ctx.fillRect(0, 0, W, H);
   ctx.restore();
 }

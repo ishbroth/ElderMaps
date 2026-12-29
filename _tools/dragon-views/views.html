@@ -1,0 +1,35 @@
+<!doctype html><html><head><meta charset="utf-8"><style>body{margin:0;background:#808080}canvas{display:block}</style></head><body>
+<script>window.__d3flags={frill:'1'};</script>
+<script type="module">
+import * as T from '/node_modules/.vite/deps/three.js';
+import { loadDragon3, setDragon3Look, dragon3Parts } from '/src/lib/combat/dragon3dV17.ts';
+import { VIEWS } from '/_tools/dragon-views/views.mjs';
+await loadDragon3(); setDragon3Look('shock', 0, true);
+const p = dragon3Parts(), q = new URLSearchParams(location.search), v = VIEWS[q.get('v')];
+const W = v.px[0], H = v.px[1];
+const r = new T.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true }); r.setSize(W, H); r.setClearColor(0x808080); document.body.appendChild(r.domElement);
+const scene = new T.Scene(); scene.add(new T.HemisphereLight(0xffffff, 0x606060, 2.0));
+const clay = new T.MeshStandardMaterial({ color: 0x8d8078, roughness: 0.9, side: T.DoubleSide }), dark = new T.MeshStandardMaterial({ color: 0x4a403a, roughness: 0.9, side: T.DoubleSide }), eye = new T.MeshBasicMaterial({ color: 0x301808 });
+for (const { m, orig, w } of p.meshes) {
+  if (m.userData.mouth) continue;
+  if (m.userData.heads && !m.userData.heads.includes(0)) continue;
+  const pos = [];
+  for (let t = 0; t + 2 < orig.length / 3; t += 3) {
+    const wing = (w[t * 5] + w[(t + 1) * 5] + w[(t + 2) * 5]) / 3, ax = Math.abs(orig[t * 3]);
+    const isWing = wing > 0.5 && ax > 0.075;
+    if (v.wings ? !(isWing && orig[t * 3] > 0) : isWing) continue;
+    for (let k = 0; k < 9; k++) pos.push(orig[t * 3 + k]);
+  }
+  const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
+  const horny = m.material.type === 'MeshStandardMaterial' && m.material.map && !m.geometry.attributes.zone;
+  scene.add(new T.Mesh(g, m.material.type === 'MeshBasicMaterial' ? eye : horny ? dark : clay));
+}
+const [u0, u1] = v.u, [t0, t1] = v.t, mu = (u0 + u1) / 2, mt = (t0 + t1) / 2;
+const cam = new T.OrthographicCamera((u0 - u1) / 2, (u1 - u0) / 2, (t1 - t0) / 2, (t0 - t1) / 2, 0.01, 10);
+// the picture's right is +v.right and its top is +v.upward, in the model's own directions
+const right = new T.Vector3(...v.right), up = new T.Vector3(...v.upward), back = new T.Vector3().crossVectors(right, up);
+const centre = right.clone().multiplyScalar(mu).add(up.clone().multiplyScalar(mt));
+cam.position.copy(centre).addScaledVector(back, 3); cam.up.copy(up); cam.lookAt(centre);
+const sun = new T.DirectionalLight(0xffffff, 1.6); sun.position.copy(back).addScaledVector(up, 0.7).addScaledVector(right, -0.3); scene.add(sun);
+r.render(scene, cam); document.title = 'done';
+</script></body></html>

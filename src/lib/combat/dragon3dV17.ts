@@ -1,7 +1,7 @@
 // The TWELFTH dragon: long, lean and charcoal, with a long bladed tail and heavy three-toed feet (public/combat/dragon3d/dragon17.glb, from _tools/gen-nord-dragon-*.mjs, concept 4), rigged here.
 // Each wing moves from ONE pivot, the shoulder. In flight it beats up and down; reared up to attack (pose.rear = 1) the body stands upright, belly to the viewer, and the wings beat forward and back AT the viewer.
 // Model units: x across, y up, z forward (head at +z). The model is sculpted chest-up, so it is tipped forward for level flight.
-import { hideAttributes, loadHide, thickness, wearHide, wingPlan, TINTS } from './dragonSkin17';
+import { hideAttributes, loadHide, wearHide, TINTS } from './dragonSkin17';
 type THREE = typeof import('three');
 export interface Pose3 { yaw: number; pitch: number; roll: number; flap: number; flap2: number; tail: number; neck: number; thrust: number; headYaw: number; scale: number; jaw: number; legs: number; straight: number; rear?: number; lunge?: number }
 export const REST3: Pose3 = { yaw: 0, pitch: 0.15, roll: 0, flap: -0.85, flap2: -0.85, tail: 0, neck: 0, thrust: 0, headYaw: 0, scale: 0.8, jaw: 0, legs: 0, straight: 0 };
@@ -42,15 +42,15 @@ function oneArm(x: number, y: number, z: number): [number, number, number] {
   const reach = k * near * sm(0.06, zr - 0.012, z) * (1 - sm(zf + 0.012, 0.31, z));                                                       // (the skin behind and before follows, less the farther it is)
   return [x, y + (ym - yo) * reach, z + (zm - (zr + (zf - zr) * f)) * reach];
 }
-/** Whether a point (as reshaped) is on the joined arm itself: it wears scales, however thin the two old arms read where they cross. */
-const onArm = (x: number, y: number, z: number): number => { const ax = Math.abs(x); if (ax < 0.07 || ax > 0.2) return 0; const zm = (along(ax, [0.165, 0.165, 0.16, 0.15, 0.14, 0.155, 0.18]) + along(ax, [0.235, 0.235, 0.24, 0.24, 0.24, 0.235, 0.22])) / 2; return (1 - sm(0.024, 0.036, Math.abs(z - zm))) * (1 - sm(0.028, 0.042, Math.abs(y - 0.07 - (ax - 0.06) * 0.72))); };
 interface Parts { T: THREE; renderer: import('three').WebGLRenderer; scene: import('three').Scene; camera: import('three').PerspectiveCamera; root: import('three').Group; model: import('three').Object3D; base: number; meshes: { m: import('three').Mesh; orig: Float32Array; w: Float32Array }[]; SIZE: number }
 let parts: Parts | null = null, loading = false, failed = false;
+/** (development: the model itself, for the pictures the painter paints over) */
+export const dragon3Parts = (): Parts | null => parts;
 let eyeMat: import('three').MeshBasicMaterial | null = null;
 let hornMaterial: import('three').MeshStandardMaterial | null = null;
 let frillBone: import('three').MeshStandardMaterial | null = null;   // (the bony face's spines; its scales and web wear the hide)
 // the colouring now worn (shared by the shader, so it changes without building anything again), and which of the four heads
-const look = { head: 0, frill: false, hide: null as null | Record<'hideMix' | 'hideTint' | 'hideGain' | 'hideLift' | 'skinTint', { value: any }> };
+const look = { head: 0, frill: false, hide: null as null | Record<'tint' | 'tintMix' | 'speck', { value: any }> };
 const SIZE = 896;
 export const dragon3Ready = (): boolean => !!parts;
 export const dragon3Failed = (): boolean => failed;
@@ -130,13 +130,11 @@ export async function loadDragon3(): Promise<void> {
       for (let i = 0; i < p.count; i++) { const key = `${orig[i * 3].toFixed(5)},${orig[i * 3 + 1].toFixed(5)},${orig[i * 3 + 2].toFixed(5)},${w[i * 5 + 3]}`; let id = ids.get(key); if (id === undefined) { id = ids.size; ids.set(key, id); } weld[i] = id; }
       bm.userData.weld = weld; }
     eyeMat = new T.MeshBasicMaterial({ color: 0x7a3a12 });
-    const browMat = new T.MeshStandardMaterial({ color: 0x29242a, roughness: 0.85, metalness: 0.04, side: T.DoubleSide }), hornMat = new T.MeshStandardMaterial({ color: 0x5d5142, roughness: 0.86, metalness: 0.02 });
+    const hornMat = new T.MeshStandardMaterial({ color: 0x8a8378, roughness: 0.8, metalness: 0.02 });
     for (const sd of [-1, 1]) {   // (each eye is set where a ray from the side first meets the skull, sunk a little into it, with a brow ridge over it)
-      const hit = new T.Raycaster(new T.Vector3(sd * 0.5, 0.221, 0.386), new T.Vector3(-sd, 0, 0)).intersectObject(bm, false)[0], ex = hit ? Math.abs(hit.point.x) : 0.032;
+      const hit = new T.Raycaster(new T.Vector3(sd * 0.5, 0.2202, 0.4195), new T.Vector3(-sd, 0, 0)).intersectObject(bm, false)[0], ex = hit ? Math.abs(hit.point.x) : 0.032;
       const part = (rx: number, ry: number, rz: number, x: number, y: number, z: number, mat: import('three').Material): void => { const g2 = new T.SphereGeometry(1, 12, 8); g2.scale(rx, ry, rz); g2.rotateX(-0.2); g2.translate(sd * x, y, z); const m = new T.Mesh(g2.toNonIndexed(), mat); gltf.scene.add(m); add(m); };
-      part(0.0022, 0.0023, 0.0047, ex - 0.0016, 0.2209, 0.386, eyeMat);   // (small and deep in its socket)
-      part(0.0062, 0.0033, 0.0128, ex - 0.003, 0.2251, 0.385, browMat);   // (a heavy lid over it)
-      part(0.01, 0.009, 0.02, 0.021, 0.233, 0.376, browMat);
+      part(0.0019, 0.0015, 0.0036, ex - 0.0012, 0.2202, 0.4195, eyeMat);   // (small and deep, where the painted eye is)
       // a horn: a smooth taper swept back and up from the back of the skull, curving a little, never hooked
       const path = new T.QuadraticBezierCurve3(new T.Vector3(sd * 0.02, 0.232, 0.383), new T.Vector3(sd * 0.034, 0.263, 0.345), new T.Vector3(sd * 0.041, 0.277, 0.303));
       const tube = new T.TubeGeometry(path, 16, 0.0095, 8, false), tp = tube.attributes.position, c = new T.Vector3();
@@ -144,10 +142,10 @@ export async function loadDragon3(): Promise<void> {
       const hm = new T.Mesh(tube.toNonIndexed(), hornMat); hm.userData.heads = [0, 2]; gltf.scene.add(hm); add(hm);
       { const { w } = meshes[meshes.length - 1]; for (let v = 0; v < w.length; v += 5) { w[v] = 0; w[v + 1] = 1; w[v + 2] = 0; w[v + 3] = 0; w[v + 4] = 0; } }   // (rigid with the head)
     }
-    hornMaterial = hornMat; keratin(T, hornMat);
+    hornMaterial = hornMat; await keratin(T, hornMat);
     addHeads(T, bm, hornMat, (m) => { gltf.scene.add(m); add(m); const { w } = meshes[meshes.length - 1]; for (let v = 0; v < w.length; v += 5) { w[v] = 0; w[v + 1] = 1; w[v + 2] = 0; w[v + 3] = 0; w[v + 4] = 0; } });
     frillBone = new T.MeshStandardMaterial({ color: 0x5d5142, roughness: 0.8, metalness: 0.02, vertexColors: true });
-    keratin(T, frillBone);
+    await keratin(T, frillBone);
     await addFrills(T, bm, frillBone, mat, (m, lower) => {
       m.userData.frill = true; gltf.scene.add(m); add(m);
       const { w } = meshes[meshes.length - 1];
@@ -159,10 +157,10 @@ export async function loadDragon3(): Promise<void> {
       const m = new T.Mesh(geo.index ? geo.toNonIndexed() : geo, mat); m.userData.mouth = true; gltf.scene.add(m); add(m);
       const { w } = meshes[meshes.length - 1]; for (let i = 0; i < w.length; i += 5) { w[i] = 0; w[i + 2] = 0; w[i + 3] = by(m.geometry, i / 5) * hinged(m.geometry.attributes.position.getZ(i / 5)); w[i + 4] = 0; }
     });
-    { const thick = thickness(meshes[0].orig);   // the hide: scales, plates and bare wing skin, on everything that wears the body's own material
-      meshes.forEach(({ m, orig, w }, i) => { if (m.material !== mat) return; hideAttributes(T, m.geometry, orig, w, i === 0 ? thick : null); const zn = m.geometry.attributes.zone; for (let k = 0; k < zn.count; k++) zn.setX(k, (m.userData.frill && !m.userData.web ? 0 : zn.getX(k)) * (1 - onArm(orig[k * 3], orig[k * 3 + 1], orig[k * 3 + 2]))); });
-      const tint = TINTS.shock; look.hide = { hideMix: { value: tint.hideMix }, hideTint: { value: new T.Vector3(...tint.hideTint) }, hideGain: { value: tint.hideGain }, hideLift: { value: tint.hideLift }, skinTint: { value: new T.Vector3(...tint.skinTint) } };
-      wearHide(mat, { ...(await loadHide(T, renderer)), ...look.hide, wingFront: { value: wingPlan(T, meshes[0].m.geometry) } }); }
+    { // the painted hide, on everything that wears the body's own material
+      meshes.forEach(({ m, orig, w }) => { if (m.material === mat) hideAttributes(T, m.geometry, orig, w); });
+      const c = TINTS.shock; look.hide = { tint: { value: new T.Vector3(...c.tint) }, tintMix: { value: c.tintMix }, speck: { value: new T.Vector3(...c.speck) } };
+      wearHide(mat, { ...(await loadHide(T, renderer)), ...look.hide }); }
     const box = new T.Box3().setFromObject(gltf.scene), sz = box.getSize(new T.Vector3());
     const base = 2.2 / Math.max(sz.x, sz.y, sz.z); root.scale.setScalar(base); root.add(gltf.scene);
     parts = { T, renderer, scene, camera, root, model: gltf.scene, base, meshes, SIZE };
@@ -170,18 +168,10 @@ export async function loadDragon3(): Promise<void> {
   loading = false;
 }
 
-/** Real horn: fibres running along it, growth rings across it (closer toward the root) and mottling. The same picture colours it and raises its surface. */
-function keratin(T: THREE, mat: import('three').MeshStandardMaterial): void {
-  const cv = document.createElement('canvas'); cv.width = 512; cv.height = 256; const c = cv.getContext('2d')!;
-  let seed = 7; const rnd = (): number => (seed = (seed * 16807) % 2147483647) / 2147483647;
-  c.fillStyle = '#d6d2cc'; c.fillRect(0, 0, 512, 256);
-  for (let i = 0; i < 90; i++) { const x = rnd() * 512, y = rnd() * 256, r = 8 + rnd() * 34, g = c.createRadialGradient(x, y, 0, x, y, r); g.addColorStop(0, rnd() < 0.6 ? 'rgba(70,52,34,0.22)' : 'rgba(255,250,238,0.2)'); g.addColorStop(1, 'rgba(128,110,90,0)'); c.fillStyle = g; c.fillRect(x - r, y - r, r * 2, r * 2); }
-  for (let i = 0; i < 700; i++) { c.strokeStyle = rnd() < 0.62 ? `rgba(48,36,24,${0.08 + rnd() * 0.24})` : `rgba(255,248,232,${0.08 + rnd() * 0.22})`; c.lineWidth = 0.6 + rnd() * 1.6; const x = rnd() * 512, y = rnd() * 256; c.beginPath(); c.moveTo(x, y); c.lineTo(x + 25 + rnd() * 150, y + (rnd() - 0.5) * 5); c.stroke(); }
-  for (let x = 6; x < 500; x += 7 + (x / 512) * 34 + rnd() * 7) { c.strokeStyle = `rgba(40,28,18,${0.45 * (1 - x / 640)})`; c.lineWidth = 1.5 + rnd() * 2.5; c.beginPath(); for (let y = 0; y <= 256; y += 16) c.lineTo(x + Math.sin(y * 0.09 + x) * 2 + (rnd() - 0.5) * 3, y); c.stroke(); }
-  for (let i = 0; i < 2600; i++) { c.fillStyle = rnd() < 0.6 ? 'rgba(38,28,18,0.3)' : 'rgba(255,250,240,0.25)'; c.fillRect(rnd() * 512, rnd() * 256, 1.5, 1.5); }
-  const map = new T.CanvasTexture(cv); map.colorSpace = T.SRGBColorSpace; map.wrapS = map.wrapT = T.RepeatWrapping; map.anisotropy = 8;
-  const bump = new T.CanvasTexture(cv); bump.wrapS = bump.wrapT = T.RepeatWrapping;
-  mat.map = map; mat.bumpMap = bump; mat.bumpScale = 1.6; mat.roughness = 0.62; mat.needsUpdate = true;
+/** Horn and spine: the painted surface, its fibres running along each, its own light and dark raising it a little. */
+async function keratin(T: THREE, mat: import('three').MeshStandardMaterial): Promise<void> {
+  const loader = new T.TextureLoader(), one = async (colour: boolean) => { const t = await loader.loadAsync(`${import.meta.env.BASE_URL}combat/dragon3d/skin-horn.webp`); if (colour) t.colorSpace = T.SRGBColorSpace; t.wrapS = t.wrapT = T.RepeatWrapping; t.anisotropy = 8; return t; };
+  mat.map = await one(true); mat.bumpMap = await one(false); mat.bumpScale = 1.6; mat.roughness = 0.62; mat.needsUpdate = true;
 }
 
 /** THE BONY FACE (goes on three dragons in four; goes with any of the four heads and any colouring): spikes along the brows, a webbed fan of spines at the back of each cheek,
@@ -245,7 +235,12 @@ async function addFrills(T: THREE, skull: import('three').Mesh, bone: import('th
     const webUv = side(0.205, 0.386)?.uv ?? new T.Vector2();
     for (let i = 0; i + 1 < tips.length; i++) {
       const a = roots[i], b = roots[i + 1], c = a.clone().lerp(tips[i], 0.82), d = b.clone().lerp(tips[i + 1], 0.82), mid = c.clone().lerp(d, 0.5).lerp(a.clone().lerp(b, 0.5), 0.28);
-      const tri = [a, c, mid, a, mid, b, b, mid, d, a, mid, c, a, b, mid, b, d, mid].flatMap((v) => [v.x, v.y, v.z]);
+      const faces: import('three').Vector3[] = [a, mid, b];
+      for (const [from, to, hub, seed] of [[c, mid, a, 1], [mid, d, b, 2]] as const) {
+        const rim = [0, 1, 2, 3, 4, 5, 6].map((k) => from.clone().lerp(to, k / 6).lerp(hub, k % 2 ? 0.22 + 0.2 * Math.abs(Math.sin(k * 7.7 + seed * 3 + i * 5)) : 0));
+        for (let k = 0; k < 6; k++) faces.push(hub, rim[k], rim[k + 1]);
+      }
+      const tri = faces.concat(faces.map((_, k) => faces[k - (k % 3) + [0, 2, 1][k % 3]])).flatMap((v) => [v.x, v.y, v.z]);   // (and the same again, facing the other way)
       const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(tri, 3)); const st: number[] = [];
       for (let k = 0; k < tri.length; k += 3) st.push(webUv.x + tri[k + 2] * 0.9, webUv.y + tri[k + 1] * 0.9);
       g.setAttribute('uv', new T.Float32BufferAttribute(st, 2)); g.computeVertexNormals(); webs.push(g);
@@ -503,8 +498,8 @@ export function setDragon3Look(element: string | undefined, head = 0, frill = !!
   look.frill = frill;   // (the game gives it to three dragons in four)
   const kind = element === 'ice' || element === 'frost' ? 'frost' : element === 'fire' ? 'fire' : 'shock', tint = TINTS[kind];
   look.head = ((head % 4) + 4) % 4;
-  eyeMat?.color.setHex(kind === 'frost' ? 0x25608f : kind === 'fire' ? 0x8c1c0c : 0x8f8258);
-  hornMaterial?.color.setHex(kind === 'frost' ? 0xa3a296 : kind === 'fire' ? 0x60483c : 0x716350);
-  frillBone?.color.setHex(kind === 'frost' ? 0x948f84 : kind === 'fire' ? 0x5e4236 : 0x6c5d4b);
-  if (look.hide) { look.hide.hideMix.value = tint.hideMix; look.hide.hideTint.value.set(...tint.hideTint); look.hide.hideGain.value = tint.hideGain; look.hide.hideLift.value = tint.hideLift; look.hide.skinTint.value.set(...tint.skinTint); }
+  eyeMat?.color.setHex(kind === 'frost' ? 0x1b4766 : kind === 'fire' ? 0x561006 : 0x584a1a);
+  hornMaterial?.color.setHex(kind === 'frost' ? 0xaab8c8 : kind === 'fire' ? 0x9c857a : 0xa29a88);
+  frillBone?.color.setHex(kind === 'frost' ? 0x98a6b6 : kind === 'fire' ? 0x8c746a : 0x928a7a);
+  if (look.hide) { look.hide.tint.value.set(...tint.tint); look.hide.tintMix.value = tint.tintMix; look.hide.speck.value.set(...tint.speck); }
 }
