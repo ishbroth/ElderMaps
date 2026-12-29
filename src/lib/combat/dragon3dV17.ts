@@ -69,7 +69,8 @@ export async function loadDragon3(): Promise<void> {
     { const f = (globalThis as unknown as { __d3flags?: Record<string, string> }).__d3flags; if (f?.camz) camera.position.set(Number(f.camx ?? 0), Number(f.camy ?? 0), Number(f.camz)); }   // (development: a closer camera for the test pages)
     scene.add(new T.HemisphereLight(0xffe8d0, 0x4a4458, 2.2));
     const sun = new T.DirectionalLight(0xfff0dd, 3.6); sun.position.set(-2, 3, 3); scene.add(sun);
-    const rim = new T.DirectionalLight(0x9fb4ff, 1.4); rim.position.set(3, 1, -2); scene.add(rim);
+    const rim = new T.DirectionalLight(0xaebbe0, 1.1); rim.position.set(3, 1, -2); scene.add(rim);
+    const fill = new T.DirectionalLight(0xe6d8cc, 1.1); fill.position.set(2.5, 0.4, 2.2); scene.add(fill);   // (soft, from the far side, so his shaded flank still shows its scales)
     const root = new T.Group(); scene.add(root);
     const gltf = await new GLTFLoader().loadAsync(`${import.meta.env.BASE_URL}combat/dragon3d/dragon17.glb`);
     const meshes: Parts['meshes'] = [];
