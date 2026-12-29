@@ -151,7 +151,7 @@ export async function loadDragon3(): Promise<void> {
     await addFrills(T, bm, frillBone, mat, (m, lower) => {
       m.userData.frill = true; gltf.scene.add(m); add(m);
       const { w } = meshes[meshes.length - 1];
-      for (let v = 0; v < w.length / 5; v++) { w[v * 5] = 0; w[v * 5 + 1] = 1; w[v * 5 + 2] = 0; w[v * 5 + 3] = lower ? hinged(m.geometry.attributes.position.getZ(v)) : 0; w[v * 5 + 4] = 0; }
+      for (let v = 0; v < w.length / 5; v++) { w[v * 5] = 0; w[v * 5 + 1] = 1; w[v * 5 + 2] = 0; w[v * 5 + 3] = lower ? hinged((m.geometry.attributes.rootz ?? m.geometry.attributes.position).getComponent(v, m.geometry.attributes.rootz ? 0 : 2)) : 0; w[v * 5 + 4] = 0; }   // (by its root: weighed corner by corner, a jowl spine was pulled long when the jaw opened)
     });
     // inside the mouth: wet flesh (painted maps), a long ridged tongue, gums and two uneven rows of curved teeth (they show only when the jaws part)
     await buildMouth(T, (geo, mat, lower) => {
@@ -189,6 +189,8 @@ function keratin(T: THREE, mat: import('three').MeshStandardMaterial): void {
 async function addFrills(T: THREE, skull: import('three').Mesh, bone: import('three').Material, scale: import('three').Material, put: (m: import('three').Mesh, lower: boolean) => void): Promise<void> {
   const V3 = (x: number, y: number, z: number) => new T.Vector3(x, y, z), ray = new T.Raycaster();
   const spikes: Geo[][] = [[], []], plates: Geo[][] = [[], []], webs: Geo[] = [];
+  /** Marks every corner of a piece with where along the head it is rooted. */
+  const rooted = (g: Geo, z: number): Geo => { g.setAttribute('rootz', new T.Float32BufferAttribute(new Float32Array(g.attributes.position.count).fill(z), 1)); return g; };
   /** The point of the skull seen from `from` looking at `at`, with the way out of it there. */
   const on = (from: import('three').Vector3, at: import('three').Vector3): { p: import('three').Vector3; out: import('three').Vector3; uv: import('three').Vector2 } | null => {
     ray.set(from, at.clone().sub(from).normalize()); const hit = ray.intersectObject(skull, false)[0];
@@ -203,11 +205,11 @@ async function addFrills(T: THREE, skull: import('three').Mesh, bone: import('th
     const col: number[] = [];
     for (let r = 0; r <= 10; r++) { const k = 0.34 + 0.66 * sm(0.05, 0.75, r / 10); for (let q = 0; q <= 10; q++) col.push(k, k, k); }
     tube.setAttribute('color', new T.Float32BufferAttribute(col, 3));
-    tube.computeVertexNormals(); spikes[lower].push(tube.toNonIndexed());
+    tube.computeVertexNormals(); spikes[lower].push(rooted(tube.toNonIndexed(), base.z));
     const collar = new T.TubeGeometry(path, 10, thick, 10, false), cp = collar.attributes.position, st = collar.attributes.uv;
     for (let r = 0; r <= 10; r++) { const u = (r / 10) * 0.3; path.getPointAt(u, c); const centre = c.clone(), k = (1 - 0.94 * u) * (1.75 - 2.5 * u);
       for (let q = 0; q <= 10; q++) { const v = r * 11 + q, a = V3(0, 0, 0).fromBufferAttribute(tp, v); path.getPointAt(r / 10, c); a.sub(c).normalize().multiplyScalar(thick * k).add(centre); cp.setXYZ(v, a.x, a.y, a.z); st.setXY(v, uv.x + (q / 10) * 0.03, uv.y + u * 0.05); } }
-    collar.computeVertexNormals(); plates[lower].push(collar.toNonIndexed()); return tip;
+    collar.computeVertexNormals(); plates[lower].push(rooted(collar.toNonIndexed(), base.z)); return tip;
   };
   /** One raised scale: a flat pointed plate lying on the skin, its point to the back. */
   const plate = (p: import('three').Vector3, out: import('three').Vector3, uv: import('three').Vector2, size: number, lower: number): void => {
@@ -223,7 +225,7 @@ async function addFrills(T: THREE, skull: import('three').Mesh, bone: import('th
     const g = new T.BufferGeometry(); g.setAttribute('position', new T.Float32BufferAttribute(pos, 3)); g.setAttribute('uv', new T.Float32BufferAttribute(st, 2)); g.setIndex(idx); g.computeVertexNormals();
     const out2 = V3(0, 0, 0).fromBufferAttribute(g.attributes.normal as import('three').BufferAttribute, 16);
     if (out2.dot(out) < 0) { for (let k = 0; k < idx.length; k += 3) [idx[k + 1], idx[k + 2]] = [idx[k + 2], idx[k + 1]]; g.setIndex(idx); g.computeVertexNormals(); }
-    plates[lower].push(g.toNonIndexed());
+    plates[lower].push(rooted(g.toNonIndexed(), p.z));
   };
   for (const sd of [-1, 1]) {
     const side = (y: number, z: number) => on(V3(sd * 0.3, y, z), V3(0, y, z));

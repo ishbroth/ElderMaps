@@ -665,7 +665,7 @@ export class Game {
       s.attacking = !!s.atk; s.bite = s.atk === 'bite' ? Math.min(1, (s.atkT ?? 0) / 1.2) : 0;
       // it leaves when it has had its few attacks (never half way through one)
       // (it joins the ring going AWAY from you, round the back, as it is flying away: going the other way it would join facing you and then have to turn right round)
-      if (!s.atk && s.t >= 8.5) { s.mode = 'retreat'; s.t = 0; s.attacking = false; s.bite = 0; s.u0 = e.u; s.p0 = e.p; { s.dir = e.u < 0.5 ? -1 : 1; s.ph = (Math.PI / 2) * s.dir; s.vel = 0.5 * s.dir; s.tau = 0; s.v0 = e.v; s.heading = 2.1 * s.dir; } }
+      if (!s.atk && s.t >= 8.5) { s.mode = 'retreat'; s.t = 0; s.attacking = false; s.bite = 0; s.u0 = e.u; s.p0 = e.p; { s.dir = this.random() < 0.5 ? -1 : 1; s.ph = (Math.PI / 2) * s.dir; s.vel = 0.5 * s.dir; s.tau = 0; s.v0 = e.v; s.heading = 2.1 * s.dir; } }
     } else {
       // it climbs away along one curve that ends at the side of the ring ALREADY GOING the way the ring goes there (away, round the back), and is turned the way it is moving all along the curve:
       // so it joins the circle facing the way it will fly, with nothing to spin round
