@@ -100,6 +100,9 @@ async function referencesFor(job, h, dir, style) {
     const all = await hoodsOfMetro(job.metro), me = centre(h), cs = Math.cos((me.lat * Math.PI) / 180);
     const painted = all.filter((x) => x.dir && x.dir !== dir).map((x) => { const c = centre(x); return { x, c, d: Math.hypot((c.lat - me.lat) * 111.32, (c.lng - me.lng) * 111.32 * cs) }; }).sort((a, b) => a.d - b.d);
     const size = Math.max((h.north - h.south) * 111.32, (h.east - h.west) * 111.32 * cs);
+    // WHICH NEIGHBOURS ARE PAINTED is asked of the bucket: a picture bought in the game is not written into the city's list, so going by the list alone missed every one of them
+    await Promise.all(all.filter((x) => !x.dir && x.id !== h.id && Math.abs(centre(x).lat - me.lat) < 0.05 && Math.abs(centre(x).lng - me.lng) < 0.06).map((x) => fetch(`${URL_}/storage/v1/object/public/gazetteer/${job.metro}-${x.id}/meta.json?t=${Date.now()}`, { method: 'HEAD' }).then((r) => { if (r.ok) { x.dir = `${job.metro}-${x.id}`; const c = centre(x); painted.push({ x, c, d: Math.hypot((c.lat - me.lat) * 111.32, (c.lng - me.lng) * 111.32 * cs) }); } }).catch(() => undefined)));
+    painted.sort((a, b) => a.d - b.d);
     // A DISTRICT OF ANOTHER PEOPLE takes in a little of the city's own (the people of the territory, as its downtown is built), creeping over from the sides that face them, and a little of any
     // other people's district it borders (which takes in a little of this one in turn), so that districts run into one another. A downtown, and every district of the city's own people, stays wholly its own.
     const home = all.find((x) => x.id === 'downtown')?.style;
@@ -120,6 +123,17 @@ async function referencesFor(job, h, dir, style) {
       }
       if (!creep.get(home).size) creep.get(home).add(side(all.find((x) => x.id === 'downtown')).at);   // (none touches: the side toward downtown)
       env.CREEP = [...creep].map(([s, at]) => s + ':' + [...at].join('+')).join(',');   // the city's own first
+    }
+    // AND WHAT IS ALREADY PAINTED NEXT DOOR creeps in, whatever this district is: a painted neighbour of another style that shares a side lends a few buildings along that side
+    {
+      const creep = new Map((env.CREEP ?? '').split(',').filter(Boolean).map((c) => { const [s, at] = c.split(':'); return [s, new Set(at.split('+'))]; }));
+      for (const p of painted) {
+        const s = p.x.style ?? 'imperial'; if (s === style || p.d > size * 1.2) continue;
+        const dLat = (p.c.lat - me.lat) * 111.32, dLng = (p.c.lng - me.lng) * 111.32 * cs;
+        if (!creep.has(s)) creep.set(s, new Set());
+        creep.get(s).add(Math.abs(dLat) > Math.abs(dLng) ? (dLat > 0 ? 'north' : 'south') : (dLng > 0 ? 'east' : 'west'));
+      }
+      if (creep.size) env.CREEP = [...creep].map(([s, at]) => s + ':' + [...at].join('+')).join(',');
     }
     const neigh = [];
     for (const p of painted.filter((q) => q.d < size * 1.6).slice(0, 3)) {
