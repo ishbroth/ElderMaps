@@ -88,7 +88,8 @@ async function lay(dir) {
       await put(`${dir}/${z}/${tx}/${ty}.webp`, fs.readFileSync(p), 'image/webp'); n++;
     }
   }
-  await put(`${dir}/meta.json`, JSON.stringify({ ...meta, tiles: made.tiles }), 'application/json');
+  if (before && !meta.stamp) { const h = await fetch(`${PUB}${dir}/meta.json?t=${Date.now()}`, { method: 'HEAD' }); meta.stamp = Date.parse(h.headers.get('last-modified') ?? '') || 0; }
+  await put(`${dir}/meta.json`, JSON.stringify({ ...meta, tiles: made.tiles, laid: Date.now() }), 'application/json');
   fs.mkdirSync(path.join(ROOT, '_data', 'ocean-backup', dir), { recursive: true }); fs.writeFileSync(path.join(ROOT, '_data', 'ocean-backup', dir, 'sea-done'), '1');
   fs.writeFileSync(path.join(ROOT, '_data', 'ocean-backup', dir, 'meta.json'), mb);
   fs.rmSync(work, { recursive: true, force: true }); fs.rmSync(png, { force: true });

@@ -315,6 +315,18 @@ async function publish(dir, h, job) {
   if (!(await fetch(`${URL_}/storage/v1/object/public/gazetteer/${dir}/meta.json?t=${Date.now()}`)).ok) await put(`${dir}/meta.json`, fs.readFileSync(mf), 'application/json');
 }
 
+/** The seas of the pictures that touch a new one are laid again: each had faded its sea out on that side while nothing lay there, which left a strip of bare blue between the two. */
+async function joinSeas(metro, h) {
+  try {
+    const near = (await hoodsOfMetro(metro)).filter((x) => x.id !== h.id && x.south < h.north + 0.001 && x.north > h.south - 0.001 && x.west < h.east + 0.001 && x.east > h.west - 0.001);
+    for (const x of near) {
+      const d = x.dir ?? `${metro}-${x.id}`;
+      if (!(await fetch(`${URL_}/storage/v1/object/public/gazetteer/${d}/sea.png?t=${Date.now()}`, { method: 'HEAD' })).ok) continue;
+      const o = run(['_tools/add-ocean.mjs', d]); console.log(' ', o.out.trim().split('\n').pop());
+    }
+  } catch (e) { console.log('  seas not joined', String(e.message ?? e).slice(0, 80)); }
+}
+
 /** Gathering places still being picked out: a painter does not wait for them, it takes the next order. */
 const gathering = [];
 /** Where the little folk gather: the stalls, carts, fountains and benches the painting put in, picked out of the finished picture. Run after the purchase is done; a failure changes nothing for the buyer. */
@@ -375,7 +387,7 @@ async function work(job) {
     if (r.busy && await putBack(job, r.note)) return 'busy';
     if (r.busy) break;
     if (r.ok) {
-      try { await publish(dir, h, job); ships(dir); trees(dir); await patch(job.id, { status: 'done', last_note: `ok on try ${a}` }); console.log(`${dir}: done`); gathering.push(gatherSpots(dir)); return; }
+      try { await publish(dir, h, job); await joinSeas(job.metro, h); ships(dir); trees(dir); await patch(job.id, { status: 'done', last_note: `ok on try ${a}` }); console.log(`${dir}: done`); gathering.push(gatherSpots(dir)); return; }
       catch (e) { last = String(e.message ?? e); console.log(`${dir}: publish failed ${last}`); }
     } else { console.log(`${dir}: try ${a} failed: ${r.note}`); await keepFailed(dir, a, r.note); }
   }
@@ -390,7 +402,7 @@ if (process.argv.includes('--refs')) { const [m, hid] = process.argv.slice(proce
 // node _tools/render-worker.mjs --try <metro> <hood id>: ONE try of a neighbourhood exactly as the worker does it (the references, the painting, the checks), written to _data/atlas-bake/<dir>-final.png and NOT uploaded (one painting, about $0.24)
 if (process.argv.includes('--try')) { const [m, hid] = process.argv.slice(process.argv.indexOf('--try') + 1); const hh = await hoodOf(m, hid); if (!hh) { console.log('no such neighbourhood'); process.exit(1); } const dir = `${m}-${hid}`, notes = fs.existsSync(path.join(ROOT, '_tools', 'gazetteer-notes.json')) ? JSON.parse(fs.readFileSync(path.join(ROOT, '_tools', 'gazetteer-notes.json'), 'utf8')) : {}; const refs = await referencesFor({ metro: m }, hh, dir, hh.style ?? 'imperial'); console.log('references', JSON.stringify(refs)); fresh(dir); const r = tryCell(dir, hh, 1, notes, refs); console.log('result', JSON.stringify(r)); process.exit(0); }
 // node _tools/render-worker.mjs --publish <metro> <hood id>: put up the picture already in _data/atlas-bake/<dir>-final.png (from a --try that was looked over), with its walkers and gathering places; nothing is painted
-if (process.argv.includes('--publish')) { const [m, hid] = process.argv.slice(process.argv.indexOf('--publish') + 1); const h = await hoodOf(m, hid), dir = `${m}-${hid}`; if (!h || !fs.existsSync(path.join(BK, dir + '-final.png'))) { console.log('no such neighbourhood or picture'); process.exit(1); } await publish(dir, h, { metro: m }); console.log('published', dir); ships(dir); trees(dir); await gatherSpots(dir); process.exit(0); }
+if (process.argv.includes('--publish')) { const [m, hid] = process.argv.slice(process.argv.indexOf('--publish') + 1); const h = await hoodOf(m, hid), dir = `${m}-${hid}`; if (!h || !fs.existsSync(path.join(BK, dir + '-final.png'))) { console.log('no such neighbourhood or picture'); process.exit(1); } await publish(dir, h, { metro: m }); console.log('published', dir); await joinSeas(m, h); ships(dir); trees(dir); await gatherSpots(dir); process.exit(0); }
 // --drain (the live renderer): paint order after order until none is waiting. No new order is taken after 4 1/2 hours (the run would be cut off); --once paints one.
 const once = process.argv.includes('--once'), drain = process.argv.includes('--drain'), started = Date.now();
 if (drain) await rescue();
