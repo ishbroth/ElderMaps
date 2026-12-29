@@ -294,8 +294,8 @@ button { font: inherit; }
 @media (orientation: landscape) and (min-width: 700px) {
   .em-app { flex-direction: row; overflow: hidden; }
   .em-stage { flex: 1 1 auto; min-height: 0; }
-  .em-count { position: fixed; left: 0; bottom: 0; width: calc(100% - min(460px, 42%)); background: rgba(11, 13, 16, 0.55); }
-  .em-ledger { flex: 0 0 min(460px, 42%); height: auto; min-height: 0; border-top: none; border-left: 1px solid var(--sky-line, rgba(201, 194, 176, 0.45)); padding-bottom: 0; }
+  .em-count { position: fixed; left: 0; bottom: 0; width: calc(100% - min(410px, 37%)); background: rgba(11, 13, 16, 0.55); }
+  .em-ledger { flex: 0 0 min(410px, 37%); height: auto; min-height: 0; border-top: none; border-left: 1px solid var(--sky-line, rgba(201, 194, 176, 0.45)); padding-bottom: 0; }
 }
 .em-ledger-search { display: flex; flex: 0 0 auto; margin: 8px 10px 4px; border: 1px solid var(--sky-line, rgba(201, 194, 176, 0.45)); }
 .em-ledger-search input { flex: 1; min-width: 0; padding: 10px 12px; background: transparent; color: inherit; border: none; outline: none; font-family: var(--font-ui); font-size: 16px; letter-spacing: 0.06em; }
@@ -424,7 +424,7 @@ button { font: inherit; }
 
 /* the ledger never grows past its column because of the row of cities */
 .em-ledger { min-width: 0; max-width: 100%; }
-@media (orientation: landscape) and (min-width: 700px) { .em-ledger { width: min(460px, 42%); max-width: min(460px, 42%); } }
+@media (orientation: landscape) and (min-width: 700px) { .em-ledger { width: min(410px, 37%); max-width: min(410px, 37%); } }
 
 .em-inst { margin-top: 6px; }
 .em-inst button { padding: 6px 4px; font-size: 9px; letter-spacing: 0.08em; }
@@ -1140,7 +1140,7 @@ button { font: inherit; }
 /* turned sideways the whole page keeps inside the phone's own margins (the notch and the home bar), so no part of the map or the fields is cut off */
 @media (orientation: landscape) and (min-width: 700px) {
   .em-app { inset: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
-  .em-count { left: env(safe-area-inset-left); bottom: env(safe-area-inset-bottom); width: calc(100% - min(460px, 42%) - env(safe-area-inset-left) - env(safe-area-inset-right)); }
+  .em-count { left: env(safe-area-inset-left); bottom: env(safe-area-inset-bottom); width: calc(100% - min(410px, 37%) - env(safe-area-inset-left) - env(safe-area-inset-right)); }
 }
 
 /* the traveller is the shield; found, a ring of pale gold light goes out from it */
@@ -1297,7 +1297,7 @@ button { font: inherit; }
 /* desktop only: the map may shrink to its share of the row, so it never pushes the address look-up and the tabs off the right edge (the phone layout is untouched) */
 @media (orientation: landscape) and (min-width: 700px) and (hover: hover) and (pointer: fine) {
   .em-app { width: 100%; max-width: 100vw; }
-  .em-stage { min-width: 0; max-width: calc(100% - min(460px, 42%)); }
+  .em-stage { min-width: 0; max-width: calc(100% - min(410px, 37%)); }
   .em-ledger { min-width: 0; flex-shrink: 0; }
 }
 
@@ -1549,3 +1549,20 @@ button { font: inherit; }
   .em-combat-dock { padding-left: max(30px, env(safe-area-inset-left)); padding-right: max(30px, env(safe-area-inset-right)); }
 }
 .em-combat-flee .em-btn:disabled { opacity: 0.35; cursor: default; }
+
+/* ---- the big map (two taps on open map, lib/bigMap.ts): the stage is the whole screen; the ledger, the quest line and the foot are off it ---- */
+.em-app.em-bigmap { overflow: hidden !important; }
+.em-app.em-bigmap > .em-ledger, .em-app.em-bigmap > .em-count, .em-app.em-bigmap > .em-foot { display: none !important; }
+.em-app.em-bigmap > .em-stage { flex: 1 1 100% !important; height: 100% !important; max-height: none !important; max-width: none !important; }
+/* the share button and + and − a touch smaller */
+.em-mapshare { width: 34px; height: 34px; }
+.em-mapshare svg { width: 18px; height: 18px; }
+.em-zoom button { width: 41px; height: 41px; }
+.em-zoom svg { width: 20px; height: 20px; }
+/* turned sideways on a phone: the map and the info screen run to the top and bottom of the glass, under the status bar and the home bar; the title and the info screen's own contents keep clear */
+@media (orientation: landscape) and (min-width: 700px) and (pointer: coarse) {
+  .em-app { inset: 0 env(safe-area-inset-right) 0 env(safe-area-inset-left); }
+  .em-count { bottom: 0; padding-bottom: env(safe-area-inset-bottom); box-sizing: content-box; }
+  .em-head { top: calc(env(safe-area-inset-top) + 8px) !important; }
+  .em-ledger { padding-top: env(safe-area-inset-top); padding-bottom: env(safe-area-inset-bottom); }
+}

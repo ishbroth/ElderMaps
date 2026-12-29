@@ -1,4 +1,5 @@
 import { levelInfo } from './lib/points';
+import { touchScreen, useBigMap } from './lib/bigMap';
 import { landmarkName } from './lib/placeNames';
 import CrossPromo, { PROMO_KEY } from './CrossPromo';
 import House, { HouseTest, type VacationApi } from './House';
@@ -542,7 +543,7 @@ export default function App() {
       setWorld(w);
       const map = new google.maps.Map(mapBox.current, {
         center: { lat: 40, lng: -98 }, zoom: 4, minZoom: 3, maxZoom: MAX_ZOOM, mapTypeId: 'terrain', disableDefaultUI: true, zoomControl: false,
-        zoomControlOptions: { position: google.maps.ControlPosition.RIGHT_BOTTOM }, gestureHandling: 'greedy', clickableIcons: false,
+        zoomControlOptions: { position: google.maps.ControlPosition.RIGHT_BOTTOM }, gestureHandling: 'greedy', clickableIcons: false, disableDoubleClickZoom: touchScreen(),
         backgroundColor: PALETTE[lookRef.current].backdrop, styles: WORLD_STYLES[lookRef.current], keyboardShortcuts: false,
       });
       mapRef.current = map; if (import.meta.env.DEV) (window as unknown as { __em_map?: google.maps.Map }).__em_map = map;
@@ -946,6 +947,15 @@ export default function App() {
   const fogCv = useRef<HTMLCanvasElement>(null);
   // the road: the map layer that turns heading-up, the fog beyond the road, which of the two maps (large / city) shows, and where the rider is
   const rotBox = useRef<HTMLDivElement>(null);
+  // two taps on open map: the map takes the whole screen under its own title and buttons (lib/bigMap.ts)
+  const appBox = useRef<HTMLDivElement>(null);
+  const bigMap = useBigMap({ map: () => mapBox.current, ignore: '.em-pin, button, a, [role="button"], .gm-style-iw', chrome: '.em-head, .em-title, .em-title *', off: !!trip });
+  useEffect(() => {
+    const map = mapRef.current, c = map?.getCenter();
+    if (bigMap) appBox.current?.scrollTo(0, 0);
+    const t = window.setTimeout(() => { if (map) { google.maps.event.trigger(map, 'resize'); if (c) map.setCenter(c); } }, 90);
+    return () => window.clearTimeout(t);
+  }, [bigMap]);
   const heading = useRef(0);
   const navLevel = useRef<'wide' | 'city' | null>(null);
   const overviewUntil = useRef(0);
@@ -2211,7 +2221,7 @@ export default function App() {
   const hint = '';
 
   return (
-    <div className={`em-app em-${look}${local && !trip ? ' em-citymap' : ''}${trip ? (look === 'oblivion' ? ' em-trip em-road' : ' em-trip') : ''}`} style={{ background: pal.backdrop, ['--zoom-lift' as string]: trip ? navLift + 'px' : '17px' /* 17px on every map: half what the Viviograph line used to push the buttons, so they no longer move when it appears */ }}>
+    <div ref={appBox} className={`em-app${bigMap ? ' em-bigmap' : ''} em-${look}${local && !trip ? ' em-citymap' : ''}${trip ? (look === 'oblivion' ? ' em-trip em-road' : ' em-trip') : ''}`} style={{ background: pal.backdrop, ['--zoom-lift' as string]: trip ? navLift + 'px' : '17px' /* 17px on every map: half what the Viviograph line used to push the buttons, so they no longer move when it appears */ }}>
       <div className="em-stage">
         {roadSearch && <div className="em-haze" role="status" aria-live="polite" onPointerDown={(e) => e.stopPropagation()}><span>FINDING THE ROAD…</span></div>}
         {atlasLoad !== null && <div className="em-atlas-load" role="status" aria-live="polite"><span>LOADING THE ATLAS…</span><div className="em-atlas-bar"><i style={{ width: `${Math.round(atlasLoad * 100)}%` }} /></div></div>}
