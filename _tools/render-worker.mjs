@@ -6,7 +6,7 @@
 //   a try that passes the structural checks is graded to the style's colour reference (when one exists), tiled and uploaded, and the job is 'done'
 //   three tries that all fail: the best picture is NOT shown; the job is 'needs_look' and the buyer is refunded (refund_gazetteer)
 // The same steps as _tools/render-downtowns-2km.mjs (which is the by-hand version for the approved downtowns).
-import { GROUND } from './atlas-ground.mjs';
+import { BUILT, GROUND } from './atlas-ground.mjs';
 import fs from 'node:fs';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
@@ -203,7 +203,8 @@ function tryCell(dir, h, attempt, notes, refs = {}) {
     if (r.ok && fs.existsSync(f)) { const j = JSON.parse(fs.readFileSync(f, 'utf8')); if (j.bldg.length + j.roads.length >= 40) pk = true; else if (t === 2) pk = sparse = true; else fs.rmSync(f, { force: true }); }
   }
   if (!pk) return { ok: false, busy: true, fails: 99, note: 'no shapes' };   // (nearly always the map servers turning requests away)
-  if (!run(['_tools/atlas-paint.mjs', P('guide.png'), dir, String(S), String(W), String(N), String(E), '18']).ok) return { ok: false, fails: 99, note: 'no guide' };
+  const built = process.env.GUIDE_ROOFS && BUILT[style] ? { ROOFS: BUILT[style][0].join(','), WALLS: BUILT[style][1].join(',') } : {};
+  if (!run(['_tools/atlas-paint.mjs', P('guide.png'), dir, String(S), String(W), String(N), String(E), '18'], built).ok) return { ok: false, fails: 99, note: 'no guide' };
   const seeds = seedsFor();
   // THE SHORE: atlas-shore.mjs fetches the coastline (into <guide>.coast.json) and cuts the sea out of the guide, so it always runs first; asking for that file before it had run
   // found no coast anywhere, and coastal neighbourhoods were painted without their water. A cell with no coastline in it keeps the plain guide.
@@ -236,7 +237,7 @@ function tryCell(dir, h, attempt, notes, refs = {}) {
   const harbour = !shore ? { NOSHIPS: '1' } : !inCell.length ? { NOPIERS: '1' } : !inCell.some((e) => e.tags?.historic === 'ship') ? { NOHULLS: '1' } : {};
   // buildings cut by the edge of the square: the style each must have, so that it matches its other half (edge-styles.mjs)
   const kit = refs.CITY && refs.CITY !== style ? GROUND[refs.CITY] : null;
-  if (kit && run(['_tools/atlas-paint.mjs', P('guide-city.png'), dir, String(S), String(W), String(N), String(E), '18'], { CITY_ROAD: kit.road, CITY_GROUND: kit.ground }).ok) refs = { ...refs, CITY_GUIDE: P('guide-city.png') };
+  if (kit && run(['_tools/atlas-paint.mjs', P('guide-city.png'), dir, String(S), String(W), String(N), String(E), '18'], { ...built, CITY_ROAD: kit.road, CITY_GROUND: kit.ground }).ok) refs = { ...refs, CITY_GUIDE: P('guide-city.png') };
   const marks = run(['_tools/edge-marks.mjs', dir, JSON.stringify(h), P('marks.json')], { CREEP: refs.CREEP ?? '' }); console.log(' ', marks.out.split('\n').slice(-1)[0]);
   if (marks.ok) refs = { ...refs, MARKS: P('marks.json') };
   const ai = run(['_tools/atlas-ai-whole.mjs', aiGuide, P('ai.png'), style, '4K'], { BG: '#86bfcb', NOTE: notes[dir] ?? '', ...refs, ...harbour });
@@ -258,7 +259,7 @@ function tryCell(dir, h, attempt, notes, refs = {}) {
   const grid = run(['_tools/grid-check.mjs', aiGuide, seen]); console.log(' ', grid.out.split('\n').slice(-1)[0]);
   if (!grid.ok) return { ok: false, fails: 55, note: 'streets are not where the map has them' };
   // and the buildings must be in this people's architecture (style-check.mjs): a picture with the guide's own red roofs left on it passes every street check
-  if (refs.EXAMPLE && !fs.existsSync(P('guide.png.thin'))) {
+  if (refs.EXAMPLE) {   // (open country too: Glorietta Bay counts as open country, and it was the one that came out in the wrong style)
     const st = run(['_tools/style-check.mjs', seen, refs.EXAMPLE]); console.log(' ', st.out.split('\n').slice(-1)[0]);
     if (!st.ok && /STYLE \d/.test(st.out)) return { ok: false, fails: 52, note: 'buildings are not in the right style' };
   }
@@ -329,6 +330,16 @@ const trees = (dir) => { const r = run(['_tools/trees-publish.mjs', dir]); conso
 const ships = (dir) => { const r = run(['_tools/build-ships.mjs', dir]); console.log(' ', r.out.trim().split('\n').pop()); };
 /** The attempt count of a finished order is taken away, or the next purchase of the same neighbourhood would open on "Re-scribing". */
 const clearStatus = (dir) => fetch(`${URL_}/storage/v1/object/gazetteer/status/${dir}.json`, { method: 'DELETE', headers: { apikey: KEY, ...AUTH } }).catch(() => undefined);
+/** A painting that failed its checks is kept (the private bucket: renders/failed/), named by when and why, so that the fault can be looked at. */
+async function keepFailed(dir, attempt, note) {
+  try {
+    const f = path.join(BK, `${dir}-ai.png`); if (!fs.existsSync(f)) return;
+    const sharp = (await import('sharp')).default, pic = await sharp(f).flatten({ background: '#86bfcb' }).resize(1600, 1600, { fit: 'inside' }).jpeg({ quality: 82 }).toBuffer();
+    const name = `failed/${dir}-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}-try${attempt}-${slugOf(note).slice(0, 50)}.jpg`;
+    const r = await send(`${URL_}/storage/v1/object/renders/${name}`, { method: 'POST', headers: { apikey: KEY, ...AUTH, 'Content-Type': 'image/jpeg', 'x-upsert': 'true' }, body: pic });
+    console.log(r.ok ? `  kept as renders/${name}` : `  failed picture not kept: ${r.status}`);
+  } catch (e) { console.log('  failed picture not kept', String(e.message ?? e).slice(0, 80)); }
+}
 const WAITS = [1, 3, 8], BACKS = 8;   // (minutes to wait while a service is busy; how many times an order may go back in the queue before it is given up)
 /** Puts an order back in the queue after trouble that is not its own. False once it has been put back too often. */
 async function putBack(job, why) {
@@ -364,7 +375,7 @@ async function work(job) {
     if (r.ok) {
       try { await publish(dir, h, job); ships(dir); trees(dir); await patch(job.id, { status: 'done', last_note: `ok on try ${a}` }); console.log(`${dir}: done`); gathering.push(gatherSpots(dir)); return; }
       catch (e) { last = String(e.message ?? e); console.log(`${dir}: publish failed ${last}`); }
-    } else console.log(`${dir}: try ${a} failed: ${r.note}`);
+    } else { console.log(`${dir}: try ${a} failed: ${r.note}`); await keepFailed(dir, a, r.note); }
   }
   // every try failed its checks: hold it, give the buyer their credits back
   await patch(job.id, { status: 'needs_look', last_note: last.slice(0, 300) });

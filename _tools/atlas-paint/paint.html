@@ -43,6 +43,10 @@ const PAL = {
 
 // (a district inside another people's city: its ground and roads in the city's colours, for the painter to keep: _tools/atlas-ground.mjs)
 { const q = new URLSearchParams(location.search), road = q.get('road'), ground = q.get('ground');
+  // (the roofs and walls in the colours of the people who build here: atlas-ground.mjs)
+  const list = (k) => (q.get(k) ?? '').split(',').filter(Boolean).map((c) => '#' + c);
+  if (list('roofs').length) PAL.tiles = PAL.flat = list('roofs');
+  if (list('walls').length) PAL.walls = list('walls');
   if (road) Object.assign(PAL, { road: hex('#' + road), lane: hex('#' + road), plaza: hex('#' + road), ground: hex('#' + ground), block: hex('#' + ground), lot: hex('#' + ground) }); }
 
 function paintGround(d) {
