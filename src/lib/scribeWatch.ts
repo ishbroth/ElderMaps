@@ -36,6 +36,11 @@ export async function checkScribing(): Promise<void> {
   }
 }
 
+/** Stops waiting for one (it was refunded). */
+export function unwatchScribing(metro: string, id: string): void {
+  save(load().filter((x) => !same(x, metro, id)));
+}
+
 /** Waits for this neighbourhood's picture. */
 export function watchScribing(metro: string, hood: Hood): void {
   if (hood.dir || load().some((w) => same(w, metro, hood.id))) return;

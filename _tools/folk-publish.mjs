@@ -44,7 +44,7 @@ for (const dir of dirs) {
       const j = await r.json(); j.crowd = (await crowdOf(dir, [h.south, h.west, h.north, h.east])).crowd;
       await put(`${dir}/folk.json`, JSON.stringify(j), 'application/json'); console.log(dir, 'crowd', j.crowd, '(routes traced by hand kept)'); continue;
     }
-    if (!(await list(dir)).some((f) => f.name === 'meta.json')) { console.log(dir, 'skipped: no picture'); continue; }
+    if (!process.env.META_FILE && !(await list(dir)).some((f) => f.name === 'meta.json')) { console.log(dir, 'skipped: no picture'); continue; }
     const h = (await hoodOf(dir)) ?? (await ownBounds(dir)); if (!h) throw new Error('not in the neighbourhood lists and has no bounds of its own');
     const pack = path.join(ROOT, '_data', 'world-packs', dir + '.json');
     if (!fs.existsSync(pack) && !run(['_tools/build-world-pack.mjs', dir, String(h.south - 0.0025), String(h.west - 0.0025), String(h.north + 0.0025), String(h.east + 0.0025)])) throw new Error('no shapes');

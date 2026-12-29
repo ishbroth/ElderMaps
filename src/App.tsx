@@ -55,7 +55,7 @@ import DragonCount from './DragonCount';
 import { createWorldLayer, hasWorld, worldHold, zonesOf } from './lib/worldLayer';
 import { GAZETTEER_ZOOM, createTileLayer, hoodAt, hoodKey, hoodsOf, renderAttempt, renderedDirs, tilesOfHoods, type Hood } from './lib/atlasTiles';
 import { enableNotifications, pushNotice } from './lib/notify';
-import { SCRIBED_EVENT, checkScribing, watchScribing } from './lib/scribeWatch';
+import { SCRIBED_EVENT, checkScribing, unwatchScribing, watchScribing } from './lib/scribeWatch';
 import { loadRecentTrips, pushRecentTrip } from './lib/recentTrips';
 import { createBuildingLayer, type BuildingLayer } from './lib/buildings';
 import { setFrameStyle } from './lib/frame';
@@ -1555,6 +1555,20 @@ export default function App() {
       if (off) return;
       let done = false;
       for (const [id] of dirs) { marks.get(id)?.setMap(null); marks.delete(id); done = true; }
+      // an order that failed every try is refunded and its purchase taken back: the bar goes, and they are told
+      const uid = account.session?.user.id, waiting = pending.filter((h) => !dirs.has(h.id));
+      if (uid && waiting.length && !(import.meta.env.DEV && new URLSearchParams(window.location.search).has('legendtest'))) {
+        const r = await db().from('metro_unlocks').select('metro_id').eq('user_id', uid).in('metro_id', waiting.map((h) => hoodKey(m.id, h)));
+        if (off) return;
+        const have = new Set(((r.data ?? []) as { metro_id: string }[]).map((x) => x.metro_id)), gone = r.error ? [] : waiting.filter((h) => !have.has(hoodKey(m.id, h)));
+        if (gone.length) {
+          gone.forEach((h) => unwatchScribing(m.id, h.id));
+          setLegendsOwned((p) => { const n = new Set(p); gone.forEach((h) => n.delete(hoodKey(m.id, h))); return n; });   // (the effect runs again without them)
+          say(`${gone.map((h) => h.name).join(', ')} COULD NOT BE SCRIBED: YOUR SEPTIMS ARE RETURNED`);
+          void account.refresh();
+          return;
+        }
+      }
       for (const h of pending) {
         if (dirs.has(h.id)) continue;
         watchScribing(m.id, h);

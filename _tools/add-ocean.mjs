@@ -29,7 +29,7 @@ async function openSides(dir, b) {
 }
 
 async function lay(dir) {
-  const mb = await get(`${dir}/meta.json`); if (!mb) return console.log(dir, 'skipped: no picture');
+  const mb = process.env.META_FILE ? fs.readFileSync(process.env.META_FILE) : await get(`${dir}/meta.json`); if (!mb) return console.log(dir, 'skipped: no picture');
   const meta = JSON.parse(mb), b = meta.bounds, Z = meta.zoom, [wx, wy] = world(Z), box = meta.tiles[String(Z)];
   if (!box) return console.log(dir, 'skipped: no finest tiles');
   const x0 = Math.floor(wx(b.west)), y0 = Math.floor(wy(b.north)), W = Math.floor(wx(b.east)) - x0, H = Math.floor(wy(b.south)) - y0;

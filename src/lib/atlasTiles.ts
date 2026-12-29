@@ -12,10 +12,10 @@ const STORE = import.meta.env.VITE_SUPABASE_URL ? `${import.meta.env.VITE_SUPABA
 /** The farthest city-map zoom at which a neighbourhood's picture shows and the map is held north-up. A city named on a card opens at 14, and the picture is there one level out from that too. */
 export const GAZETTEER_ZOOM = 13;
 /** Changes whenever pictures or lists in the bucket are replaced under the same names (a phone or the CDN would keep showing the old ones for an hour or more otherwise). */
-const ART_V = '20261228g';
+const ART_V = '20261228h';
 
 export interface Hood { id: string; name: string; south: number; west: number; north: number; east: number; dir?: string; style?: string }
-interface Meta { zoom: number; minZoom: number; bounds: { south: number; west: number; north: number; east: number }; tiles: Record<string, [number, number, number, number]>; dir: string; name?: string; /** Who plotted (rendered) this neighbourhood: a small credit at its lower-left corner. */ plottedBy?: string }
+interface Meta { zoom: number; minZoom: number; bounds: { south: number; west: number; north: number; east: number }; tiles: Record<string, [number, number, number, number]>; dir: string; name?: string; /** Who plotted (rendered) this neighbourhood: a small credit at its lower-left corner. */ plottedBy?: string; stamp?: number }
 
 /** Neighbourhoods the realm calls by a name of its own (by city and id: the id, which purchases are kept under, does not change). */
 const NAMES: Record<string, string> = { 'us-oh-columbus:short-north': 'Short Nord' };
@@ -54,7 +54,7 @@ export async function renderAttempt(metroId: string, hoodId: string): Promise<nu
 }
 
 export async function tilesOfHoods(hoods: Hood[]): Promise<Meta[]> {
-  const metas = await Promise.all(hoods.filter((h) => h.dir).map((h) => fetch(`${STORE}${h.dir}/meta.json?v=${ART_V}`).then((r) => (r.ok ? r.json() : null)).then((m) => (m ? ({ ...m, dir: h.dir } as Meta) : null)).catch(() => null)));
+  const metas = await Promise.all(hoods.filter((h) => h.dir).map((h) => fetch(`${STORE}${h.dir}/meta.json?v=${ART_V}`, { cache: 'no-cache' }).then((r) => (r.ok ? r.json() : null)).then((m) => (m ? ({ ...m, dir: h.dir } as Meta) : null)).catch(() => null)));
   return metas.filter((m): m is Meta => !!m);
 }
 
@@ -75,7 +75,7 @@ export function createTileLayer(map: google.maps.Map, metasIn: Meta[]): TileLaye
       for (let dy = 0; dy < k; dy++) for (let dx = 0; dx < k; dx++) {
         const cx = coord.x * k + dx, cy = coord.y * k + dy;
         if (cx < bx[0] || cx > bx[2] || cy < bx[1] || cy > bx[3]) continue;
-        const q = doc.createElement('img'); q.src = `${STORE}${meta.dir}/${lowest}/${cx}/${cy}.webp?v=${ART_V}`; q.decoding = 'async'; q.draggable = false;
+        const q = doc.createElement('img'); q.src = `${STORE}${meta.dir}/${lowest}/${cx}/${cy}.webp?v=${ART_V}-${meta.stamp ?? 0}`; q.decoding = 'async'; q.draggable = false;
         q.style.cssText = `position:absolute;left:${dx * px}px;top:${dy * px}px;width:${px}px;height:${px}px;max-width:none`; q.onerror = () => { q.style.display = 'none'; };
         el.appendChild(q);
       }
@@ -85,7 +85,7 @@ export function createTileLayer(map: google.maps.Map, metasIn: Meta[]): TileLaye
     const x = coord.x >> d, y = coord.y >> d, box = meta.tiles[zs];
     if (!box || x < box[0] || x > box[2] || y < box[1] || y > box[3]) return;
     const im = doc.createElement('img'), k = 2 ** d;
-    im.src = `${STORE}${meta.dir}/${zs}/${x}/${y}.webp?v=${ART_V}`; im.decoding = 'async'; im.draggable = false;
+    im.src = `${STORE}${meta.dir}/${zs}/${x}/${y}.webp?v=${ART_V}-${meta.stamp ?? 0}`; im.decoding = 'async'; im.draggable = false;
     im.style.cssText = `position:absolute;left:${-(coord.x - x * k) * 256}px;top:${-(coord.y - y * k) * 256}px;width:${256 * k}px;height:${256 * k}px;max-width:none`;
     im.onerror = () => { im.style.display = 'none'; };
     el.appendChild(im);
