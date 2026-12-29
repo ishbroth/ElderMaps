@@ -15,7 +15,7 @@ import * as V14 from './dragon3dV14';
 import * as V15 from './dragon3dV15';
 import * as V16 from './dragon3dV16';
 import * as V17 from './dragon3dV17';
-import type { Pose3 } from './dragon3dV3';
+import type { Pose3 } from './dragon3dV17';   // (the newest model's pose: the older ones read what they know of it and ignore the rest)
 /** The simple new dragon (the eighth model) is the dragon in the game. ?dragon=4 shows the previous one (kept in localStorage 'eldermaps:dragon4'); ?dragon=8 brings the new one back. */
 const use8 = (): boolean => { try { if (/[?&]dragon=4/.test(location.search)) localStorage.setItem('eldermaps:dragon4', '1'); if (/[?&]dragon=8/.test(location.search)) localStorage.removeItem('eldermaps:dragon4'); return localStorage.getItem('eldermaps:dragon4') !== '1'; } catch { return true; } };
 /** The simple dragon (the eighth model, with the clawed feet) is the dragon in the game again. ?dragon=9 shows the newest one, made from the owner's reference pictures (kept in localStorage 'eldermaps:dragon9'); ?dragon=8 brings the eighth back; ?dragon=4 shows the one before it. */
@@ -368,14 +368,22 @@ function draw3dNew(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, W: number, 
   const farOpen = s.far && !(e as { noJet?: boolean }).noJet ? seg(s.far.t, 0.45, 0.7) * (1 - seg(s.far.t, 2.35, 2.8)) : 0;   // (the jaw open while he breathes from afar)
   const straightWant = hover ? (s.atk === 'tail' ? 0.45 : 0.05) : s.mode === 'swoop' ? 0.45 : s.far ? 0.2 : 0.9;   // (a straight, snaking tail in a glide; curled when he rears up)
   const w2: Pose3 & { tilt?: number } = { ...DM().REST3, ...want.pose, jaw: Math.max(jawWant, farOpen), straight: straightWant, tilt: (s.mode === 'circle' && !s.far) || s.mode === 'retreat' ? 1 : 0, legs: s.mode === 'swoop' ? 0.85 : hover ? (s.atk === 'breath' ? 0.95 : s.atk === 'bite' ? 0.1 : s.atk === 'tail' ? 0.55 : 0.3) : s.mode === 'circle' ? 1 : 0.95 };   // (feet tucked up in a swoop and in flight; let down a little when hovering)
+  const air = s.air;
+  if (air) {   // (in the air the beat is the fight's own: the wings, the nose, the lean and the feet go with where it is carrying him)
+    w2.flap = air.flap; w2.fold = air.fold; w2.talons = air.talons; w2.pitch += air.dip; w2.roll *= air.bank; w2.legs = 1;
+    if (s.mode === 'swoop') w2.straight = 1;
+  }
   let st = states2.get(e);
   if (!st) { st = { pose: { ...w2 }, at: time }; states2.set(e, st); }
   const dt = Math.min(0.1, Math.max(0.001, time - st.at)); st.at = time;
   const k = Math.min(1, dt * want.rate), cur = st.pose;
-  cur.flap2 += (cur.flap - cur.flap2) * Math.min(1, dt * 9);
+  cur.flap2 += (cur.flap - cur.flap2) * Math.min(1, dt * 10);
+  cur.flap3 = (cur.flap3 ?? cur.flap2) + (cur.flap2 - (cur.flap3 ?? cur.flap2)) * Math.min(1, dt * 10);   // (the tip follows the elbow, as the elbow follows the shoulder)
+  cur.fold = (cur.fold ?? 0) + ((w2.fold ?? 0) - (cur.fold ?? 0)) * Math.min(1, dt * 6);
+  cur.talons = (cur.talons ?? 0) + ((w2.talons ?? 0) - (cur.talons ?? 0)) * Math.min(1, dt * 7);
   { const dy = wrap(w2.yaw - cur.yaw), lim = (s.mode === 'circle' ? 1.6 : 4) * dt; cur.yaw += Math.max(-lim, Math.min(lim, dy * k)); }
   { const t = cur as { tilt?: number }, to = (w2 as { tilt?: number }).tilt ?? 0; t.tilt = (t.tilt ?? to) + (to - (t.tilt ?? to)) * Math.min(1, dt * 2.2); }   // (the wings' tilt comes on and off gradually, over about a second, as his motion changes)
-  for (const f of ['pitch', 'roll', 'flap', 'tail', 'neck', 'thrust', 'headYaw', 'scale', 'legs'] as const) cur[f] += (w2[f] - cur[f]) * Math.min(1, dt * (f === 'flap' ? 14 : want.rate));
+  for (const f of ['pitch', 'roll', 'flap', 'tail', 'neck', 'thrust', 'headYaw', 'scale', 'legs'] as const) cur[f] += (w2[f] - cur[f]) * Math.min(1, dt * (f === 'flap' ? 24 : want.rate));
   cur.straight += (w2.straight - cur.straight) * Math.min(1, dt * 2.5);
   cur.jaw += (w2.jaw - cur.jaw) * Math.min(1, dt * (s.atk === 'bite' ? 45 : 18));
   // the strike itself is timed to the clock, not eased after it: out fast, held a moment, drawn back

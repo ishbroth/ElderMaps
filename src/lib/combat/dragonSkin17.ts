@@ -19,16 +19,16 @@ export function hideAttributes(T: THREE, geo: import('three').BufferGeometry, or
 
 /** The three colourings over the same dark painting: the hue it is turned toward and how far, and the colour of the flecks scattered through it. */
 export const TINTS = {
-  shock: { tint: [1.2, 1.12, 0.72], tintMix: 0.55, speck: [0.78, 0.66, 0.2] },
-  fire: { tint: [1.85, 0.66, 0.4], tintMix: 0.7, speck: [0.62, 0.09, 0.008] },
-  frost: { tint: [0.66, 1.02, 1.55], tintMix: 0.72, speck: [0.22, 0.52, 0.82] },
+  shock: { tint: [0.8, 0.82, 0.87], tintMix: 0.93, speck: [0.78, 0.66, 0.2], gain: 0.62 },
+  fire: { tint: [1.85, 0.66, 0.4], tintMix: 0.7, speck: [0.62, 0.09, 0.008], gain: 1 },
+  frost: { tint: [0.66, 1.02, 1.55], tintMix: 0.72, speck: [0.22, 0.52, 0.82], gain: 1 },
 };
 
 /** Where each painting lies on the model (the same numbers as _tools/dragon-views/views.mjs): [start, length] across, then up. */
 const PATTERN = /* glsl */ `
 varying vec3 vRest; varying vec3 vRestN; varying vec3 vZone;
 uniform sampler2D skinSide; uniform sampler2D skinTop; uniform sampler2D skinBelly; uniform sampler2D skinHead; uniform sampler2D skinWing;
-uniform vec3 tint; uniform float tintMix; uniform vec3 speck;
+uniform vec3 tint; uniform float tintMix; uniform vec3 speck; uniform float gain;
 vec3 dpx, dpy;
 vec3 lay(sampler2D map, vec2 p, vec2 gx, vec2 gy, vec2 from, vec2 size) { return textureGrad(map, (p - from) / size, gx / size, gy / size).rgb; }
 float cell3(vec3 p) { vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -59,7 +59,7 @@ const COLOUR = /* glsl */ `
   }
   if (onWing > 0.01) paint = mix(paint, lay(skinWing, vec2(abs(vRest.x), vRest.z), vec2(dpx.x * sign(vRest.x), dpx.z), vec2(dpy.x * sign(vRest.x), dpy.z), vec2(0.02, -0.265), vec2(0.54, 0.54)), onWing);
   float lum = dot(paint, vec3(0.299, 0.587, 0.114));
-  vec3 hide = mix(paint, lum * tint, tintMix * (1.0 - 0.18 * onWing)) * 0.8;
+  vec3 hide = mix(paint, lum * tint, tintMix * (1.0 - 0.18 * onWing)) * 0.8 * gain;
   // flecks of his kind's colour: small, in loose drifts, and fewer on the wing
   float drift = smoothstep(0.52, 0.76, cell3(vRest * 34.0)), fleck = smoothstep(0.76, 0.87, cell3(vRest * 360.0)) * drift * (1.0 - 0.6 * onWing) * smoothstep(0.004, 0.05, lum);
   hide = mix(hide, speck * (0.35 + 2.4 * lum), fleck * 0.75);

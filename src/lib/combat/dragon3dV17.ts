@@ -3,7 +3,7 @@
 // Model units: x across, y up, z forward (head at +z). The model is sculpted chest-up, so it is tipped forward for level flight.
 import { hideAttributes, loadHide, wearHide, TINTS } from './dragonSkin17';
 type THREE = typeof import('three');
-export interface Pose3 { yaw: number; pitch: number; roll: number; flap: number; flap2: number; tail: number; neck: number; thrust: number; headYaw: number; scale: number; jaw: number; legs: number; straight: number; rear?: number; lunge?: number }
+export interface Pose3 { yaw: number; pitch: number; roll: number; flap: number; flap2: number; tail: number; neck: number; thrust: number; headYaw: number; scale: number; jaw: number; legs: number; straight: number; rear?: number; lunge?: number; /** The beat as the wing tip has it, a moment after flap2. */ flap3?: number; /** 0 to 1: wings half closed, and feet swung forward to strike. */ fold?: number; talons?: number }
 export const REST3: Pose3 = { yaw: 0, pitch: 0.15, roll: 0, flap: -0.85, flap2: -0.85, tail: 0, neck: 0, thrust: 0, headYaw: 0, scale: 0.8, jaw: 0, legs: 0, straight: 0 };
 const SH = { x: 0.055, y: 0.075, z: 0.235 };            // the shoulder
 const NECK = { y: 0.04, z: 0.25 };                       // base of the neck
@@ -50,7 +50,7 @@ let eyeMat: import('three').MeshBasicMaterial | null = null;
 let hornMaterial: import('three').MeshStandardMaterial | null = null;
 let frillBone: import('three').MeshStandardMaterial | null = null;   // (the bony face's spines; its scales and web wear the hide)
 // the colouring now worn (shared by the shader, so it changes without building anything again), and which of the four heads
-const look = { head: 0, frill: false, hide: null as null | Record<'tint' | 'tintMix' | 'speck', { value: any }> };
+const look = { head: 0, frill: false, hide: null as null | Record<'tint' | 'tintMix' | 'speck' | 'gain', { value: any }> };
 const SIZE = 896;
 export const dragon3Ready = (): boolean => !!parts;
 export const dragon3Failed = (): boolean => failed;
@@ -160,7 +160,7 @@ export async function loadDragon3(): Promise<void> {
     });
     { // the painted hide, on everything that wears the body's own material
       meshes.forEach(({ m, orig, w }) => { if (m.material === mat) hideAttributes(T, m.geometry, orig, w); });
-      const c = TINTS.shock; look.hide = { tint: { value: new T.Vector3(...c.tint) }, tintMix: { value: c.tintMix }, speck: { value: new T.Vector3(...c.speck) } };
+      const c = TINTS.shock; look.hide = { tint: { value: new T.Vector3(...c.tint) }, tintMix: { value: c.tintMix }, speck: { value: new T.Vector3(...c.speck) }, gain: { value: c.gain } };
       wearHide(mat, { ...(await loadHide(T, renderer)), ...look.hide }); }
     const box = new T.Box3().setFromObject(gltf.scene), sz = box.getSize(new T.Vector3());
     const base = 2.2 / Math.max(sz.x, sz.y, sz.z); root.scale.setScalar(base); root.add(gltf.scene);
@@ -391,7 +391,27 @@ async function buildMouth(T: THREE, put: (geo: Geo, mat: import('three').Materia
 let armAxis: [number, number, number] | null = null;
 
 /** The game's flap number (about -1.8 lowest downstroke, -0.85 glide, -0.3 highest upstroke) as the turn of the whole wing from the model's raised rest. */
-export const wingAngle = (flap: number): number => Math.max(-0.93, Math.min(0.17, -0.38 + (flap + 0.85) * 0.75));
+export const wingAngle = (flap: number): number => Math.max(-1.15, Math.min(0.22, -0.38 + (flap + 0.85) * 0.75));
+
+/** THE WING BENDS: besides the shoulder it has an elbow and a wrist, found on the right wing at rest, on its leading edge (the left mirrors them). */
+interface Joint { x: number; y: number; z: number; u: number }
+let joints: { span: number; elbow: Joint; wrist: Joint } | null = null;
+function findJoints(orig: Float32Array, w: Float32Array): void {
+  const at: number[] = [], r = (i: number): number => Math.hypot(orig[i * 3] - SH.x, orig[i * 3 + 1] - SH.y);
+  for (let i = 0; i < orig.length / 3; i++) if (w[i * 5] > 0.9 && orig[i * 3] > 0) at.push(i);
+  if (!at.length) return;
+  const span = at.reduce((m, i) => Math.max(m, r(i)), 0.001);
+  const joint = (u: number): Joint => { const band = at.filter((i) => Math.abs(r(i) / span - u) < 0.06).sort((a, b) => orig[b * 3 + 2] - orig[a * 3 + 2]); const front = band.slice(0, Math.max(1, Math.round(band.length * 0.15))), mean = (k: number): number => front.reduce((a, i) => a + orig[i * 3 + k], 0) / Math.max(1, front.length); return { x: mean(0), y: mean(1), z: mean(2), u }; };
+  joints = { span, elbow: joint(0.38), wrist: joint(0.66) };
+}
+/** Bends what lies beyond a joint: `lift` turns it up or down, `back` sweeps it toward the tail. */
+function bend(p: number[], side: number, j: Joint, weight: number, lift: number, back: number): void {
+  const jx = side * j.x;
+  let dx = p[0] - jx, dy = p[1] - j.y, dz = p[2] - j.z;
+  { const th = side * lift * weight, c = Math.cos(th), s = Math.sin(th); [dx, dy] = [dx * c - dy * s, dx * s + dy * c]; }
+  { const th = back * weight, c = Math.cos(th), s = Math.sin(th), out = side * dx; dx = side * (out * c + dz * s); dz = dz * c - out * s; }
+  p[0] = jx + dx; p[1] = j.y + dy; p[2] = j.z + dz;
+}
 
 export function poseDragon3(q: Pose3, time: number): void {
   const p = parts; if (!p) return;
@@ -403,7 +423,11 @@ export function poseDragon3(q: Pose3, time: number): void {
   const rear = Math.max(0, Math.min(1, q.rear ?? 0));
   const a = wingAngle(q.flap), stroke = a + 0.38, tuck = Math.max(0, Math.min(1, q.legs)) * (1 - rear), facing = Math.cos(q.yaw) ** 2;
   const nk = (q.neck || 0) * (1 - ((q.neck || 0) < 0 ? 0.8 : 0.45) * facing) * (1 - 0.6 * rear) + 0.75 * rear;   // (reared, the head comes forward and looks at you)
-  const sweep = 0.3 + 0.72 * Math.sin(time * 4.6);        // (reared: how far forward the wings are, at you and back again)
+  if (!joints) findJoints(p.meshes[0].orig, p.meshes[0].w);
+  // each part of the wing trails the one inside it: how far behind the elbow is the shoulder, and the tip the elbow
+  const a2 = wingAngle(q.flap2), a3 = wingAngle(q.flap3 ?? q.flap2), elbowLift = (a2 - a) * 0.95, wristLift = (a3 - a2) * 1.6;
+  const rising = Math.max(0, Math.min(1, (q.flap - q.flap2) * 1.5)), fold = Math.max(q.fold ?? 0, rising * 0.55) * (1 - rear);   // (half closed on the way up)
+  const pt = [0, 0, 0];
   for (const { m, orig, w } of p.meshes) {
     if (m.userData.frill) { m.visible = look.frill; if (!m.visible) continue; }
     if (m.userData.heads) { m.visible = (m.userData.heads as number[]).includes(look.head); if (!m.visible) continue; }
@@ -412,6 +436,16 @@ export function poseDragon3(q: Pose3, time: number): void {
     for (let i = 0; i < pa.count; i++) {
       let x = orig[i * 3], y = orig[i * 3 + 1], z = orig[i * 3 + 2];
       const wing = w[i * 5], neck = w[i * 5 + 1], tail = w[i * 5 + 2], jaw = w[i * 5 + 3], leg = w[i * 5 + 4], side = x >= 0 ? 1 : -1;
+      if (wing > 0.001 && joints) {
+        const u = Math.min(1, Math.hypot(Math.abs(x) - SH.x, y - SH.y) / joints.span), trail = sm(0.17, -0.08, z) * u;
+        pt[0] = x; pt[1] = y; pt[2] = z;
+        // the skin behind the bones fills like a sail against the stroke, and ripples a little in the glide
+        pt[1] += wing * trail * ((a2 - a) * 0.13 + 0.005 * Math.sin(time * 13 - z * 34 + Math.abs(x) * 9)) * (1 - rear);
+        const wr = sm(joints.wrist.u - 0.11, joints.wrist.u + 0.11, u) * wing, el = sm(joints.elbow.u - 0.13, joints.elbow.u + 0.13, u) * wing;
+        if (wr > 0.001) bend(pt, side, joints.wrist, wr, wristLift * (1 - rear), 0.95 * fold);
+        if (el > 0.001) bend(pt, side, joints.elbow, el, elbowLift * (1 - rear), 0.55 * fold);
+        x = pt[0]; y = pt[1]; z = pt[2];
+      }
       if (wing > 0.001) {
         let dx = x - side * SH.x, dy = y - SH.y, dz = z - SH.z;
         if (tilt && armAxis) {   // (turned about the arm: the left wing's axis is the right's mirrored, and it turns the other way)
@@ -421,6 +455,7 @@ export function poseDragon3(q: Pose3, time: number): void {
         const flapT = side * (a * (1 - rear) - 0.12 * rear) * wing, c = Math.cos(flapT), s = Math.sin(flapT);   // up and down (flight)
         [dx, dy] = [dx * c - dy * s, dx * s + dy * c];
         if (rear > 0.001) {   // forward and back, round the upright spine (the attack)
+          const sweep = 0.3 + 0.72 * Math.sin(time * 4.6 - 1.25 * Math.min(1, Math.abs(dx) / 0.45));   // (how far forward, at you and back again: the tips come after)
           const t = -side * sweep * rear * wing, ct = Math.cos(t), st = Math.sin(t), dot = dy * UP.y + dz * UP.z;
           [dx, dy, dz] = [dx * ct + (UP.y * dz - UP.z * dy) * st, dy * ct + (UP.z * dx) * st + UP.y * dot * (1 - ct), dz * ct - (UP.y * dx) * st + UP.z * dot * (1 - ct)];
         }
@@ -447,7 +482,7 @@ export function poseDragon3(q: Pose3, time: number): void {
         // in flight and circling the legs and feet are a tenth smaller, about the hip; reared to attack (rear 0.75 for a bite, 1 for fire) they are full size
         const small = 1 - 0.1 * Math.min(1, leg) * (1 - Math.min(1, rear / 0.75)), cx = side * HIP.x;
         x = cx + (x - cx) * small; y = HIP.y + (y - HIP.y) * small; z = HIP.z + (z - HIP.z) * small;
-        const th = (-0.22 * (1 - rear) + 0.3 * rear + 0.35 * tuck + 0.07 * stroke * (1 - rear) + 0.04 * Math.sin(time * 3 + side)) * leg, dy = y - HIP.y, dz = z - HIP.z;
+        const th = (-0.22 * (1 - rear) + 0.3 * rear + 0.85 * tuck * (1 - (q.talons ?? 0)) - 0.85 * (q.talons ?? 0) * (1 - rear) + 0.07 * stroke * (1 - rear) + 0.04 * Math.sin(time * 3 + side)) * leg, dy = y - HIP.y, dz = z - HIP.z;
         y = HIP.y + dy * Math.cos(th) - dz * Math.sin(th); z = HIP.z + dy * Math.sin(th) + dz * Math.cos(th);
       }
       y += 0.012 * stroke * (1 - wing) * (1 - rear);
@@ -500,7 +535,7 @@ export function setDragon3Look(element: string | undefined, head = 0, frill = !!
   const kind = element === 'ice' || element === 'frost' ? 'frost' : element === 'fire' ? 'fire' : 'shock', tint = TINTS[kind];
   look.head = ((head % 4) + 4) % 4;
   eyeMat?.color.setHex(kind === 'frost' ? 0x1b4766 : kind === 'fire' ? 0x561006 : 0x584a1a);
-  hornMaterial?.color.setHex(kind === 'frost' ? 0xaab8c8 : kind === 'fire' ? 0x9c857a : 0xa29a88);
-  frillBone?.color.setHex(kind === 'frost' ? 0x98a6b6 : kind === 'fire' ? 0x8c746a : 0x928a7a);
-  if (look.hide) { look.hide.tint.value.set(...tint.tint); look.hide.tintMix.value = tint.tintMix; look.hide.speck.value.set(...tint.speck); }
+  hornMaterial?.color.setHex(kind === 'frost' ? 0xaab8c8 : kind === 'fire' ? 0x9c857a : 0x77756f);
+  frillBone?.color.setHex(kind === 'frost' ? 0x98a6b6 : kind === 'fire' ? 0x8c746a : 0x6a6864);
+  if (look.hide) { look.hide.tint.value.set(...tint.tint); look.hide.tintMix.value = tint.tintMix; look.hide.speck.value.set(...tint.speck); look.hide.gain.value = tint.gain; }
 }

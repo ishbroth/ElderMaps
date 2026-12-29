@@ -2,6 +2,7 @@
 // the traveller holds a finger on the screen to charge an attack and lets go to strike, so a quick tap is a weak blow and a held one a heavy one. A sword or axe needs its swing
 // to finish before the next blow counts; the bow draws and arcs its arrow; magic builds a bolt, a spike or a fireball; life drain is a stream that runs while the finger is down.
 
+import { climb, cruise, stoop, type Air } from './wingbeat';
 import { BOSSES, ENEMIES, STRIKE_SHARE, enemyById, healthForLevel, isSpell, playerPowerForLevel, scaledWaves, strengthForLevel, threatOf, weaponAt, type Arsenal, type BossId, type EnemyId, type EnemyType, type Enchant, type ItemCls, type RaidPlan, type Weapon } from './data';
 
 /** Where enemies come from: the horizon line (v), spots on the ground (u, v) they step out of, and how big people look in the picture. */
@@ -86,7 +87,7 @@ export interface Enemy {
   lift: number;
   /** A dragon in the sky of a city picture: circling far off, swooping in close and pausing to strike, then back up. */
   sky?: {
-    mode: 'circle' | 'swoop' | 'hover' | 'retreat'; t: number; next: number; baseV: number; hit: number; attacking: boolean; /** 0 to 1: how far the head has come out of the picture at the player (the bite). */ bite: number; /** Whether it is a fire dragon or a frost one for good (its breath, its eyes and the glow in its skin), and whether it still owes the city a breath on its way round. */ element?: 'fire' | 'ice' | 'shock'; owed?: boolean; /** The part of the picture's height the flight is laid into now: where the screen's top is, and how much of it shows. */ win?: { v0: number; span: number };
+    mode: 'circle' | 'swoop' | 'hover' | 'retreat'; /** The wingbeat clock, what the beat is doing now, and how far it is carrying him off his path (wingbeat.ts). */ wb?: number; air?: Air | null; rise?: number; t: number; next: number; baseV: number; hit: number; attacking: boolean; /** 0 to 1: how far the head has come out of the picture at the player (the bite). */ bite: number; /** Whether it is a fire dragon or a frost one for good (its breath, its eyes and the glow in its skin), and whether it still owes the city a breath on its way round. */ element?: 'fire' | 'ice' | 'shock'; owed?: boolean; /** The part of the picture's height the flight is laid into now: where the screen's top is, and how much of it shows. */ win?: { v0: number; span: number };
     /** The attack under way while it hovers close: a bite (the head comes in, tilts, opens and snaps), a tail whip (it turns and lashes) or a breath (the head comes in and blasts). */
     atk?: 'bite' | 'tail' | 'breath' | null; /** Seconds into that attack. */ atkT?: number; /** What a breath is made of. */ kind?: 'fire' | 'ice' | 'shock'; /** The attack before this one (never the same twice running). */ last?: string; /** Seconds before the next attack. */ cool?: number; /** The blow of this attack has landed. */ dealt?: boolean;
     /** Breathing fire or frost down onto the city while it circles far off (for show): its kind and the seconds it has been going, and when the next is. */
@@ -600,8 +601,14 @@ export class Game {
     const s = e.sky as NonNullable<Enemy['sky']>;
     let v0 = this.view.v0, span = Math.max(0.35, (this.view.v1 ?? 1) - v0);
     if (v0 > 0.02) { v0 += 0.1 * span; span *= 0.9; }   // (a cropped picture is a short screen: the name and health bar take more of its top)
-    if (s.win) e.v = (e.v - s.win.v0) / s.win.span;
+    if (s.win) e.v = (e.v - s.win.v0) / s.win.span - (s.rise ?? 0);
     this.flyRing(e, dt);
+    // the wings, and what they do to him
+    s.wb = (s.wb ?? e.id * 1.7) + dt;
+    const prog = Math.min(1, Math.max(0, (e.p - (s.p0 ?? 0.12)) / (0.86 - (s.p0 ?? 0.12))));
+    s.air = s.mode === 'circle' ? (s.far ? null : cruise(s.wb)) : s.mode === 'retreat' ? climb(s.wb) : s.mode === 'swoop' ? stoop(prog, s.wb) : null;
+    s.rise = (s.rise ?? 0) + ((s.air?.rise ?? 0) - (s.rise ?? 0)) * Math.min(1, dt * 7);
+    e.v += s.rise;
     s.win = { v0, span }; e.v = v0 + e.v * span;
   }
 
@@ -623,7 +630,7 @@ export class Game {
     if (s.mode !== 'hover' && s.mode !== 'retreat') {
       const want = (s.dir ?? 1) * (0.5 + 0.22 * (0.5 + 0.5 * Math.sin(s.t * 0.37)));
       s.vel = (s.vel ?? 0.4) + (want - (s.vel ?? 0.4)) * Math.min(1, dt * 0.9);
-      s.ph += s.vel * dt * (s.far ? 0.18 : 1); s.dp += dt * 0.31;   // (it all but stops on its path while it breathes)
+      s.ph += s.vel * dt * (s.far ? 0.18 : s.mode === 'circle' ? (s.air?.speed ?? 1) : 1); s.dp += dt * 0.31;   // (it all but stops on its path while it breathes)
     }
     if (s.mode === 'circle') {
       const r = ring(s.ph, s.dp);
@@ -636,7 +643,7 @@ export class Game {
       // it leaves the ring for the attack at the side where the ring itself is turning it toward you (its heading there is already toward the player), never from the far side with its back to you, so it never has to spin round
       if (s.t >= s.next && !s.far && (Math.sin(s.ph) * (Math.sign(s.vel ?? s.dir ?? 1) || 1) < -0.82 || s.t >= s.next + 16)) { s.mode = 'swoop'; s.t = 0; s.far = null; s.p0 = e.p; s.dv = e.v - (s.baseV + (0.84 - s.baseV) * ((e.p - 0.12) / 0.74)); }
     } else if (s.mode === 'swoop') {
-      e.p = Math.min(0.86, e.p + dt / 3);
+      e.p = Math.min(0.86, e.p + (dt / 3) * (s.air?.speed ?? 1));
       e.u += (0.5 - e.u) * Math.min(1, dt * 2.2);
       { const prog = Math.min(1, Math.max(0, (e.p - (s.p0 ?? 0.12)) / (0.86 - (s.p0 ?? 0.12)))); e.v = s.baseV + (0.84 - s.baseV) * ((e.p - 0.12) / 0.74) + (s.dv ?? 0) * (1 - prog * prog * (3 - 2 * prog)); }
       if (e.p >= 0.86) { s.mode = 'hover'; s.t = 0; s.hit = 0; }
