@@ -95,7 +95,8 @@ const EXEMPLAR = { imperial: 'us-dc-washington-downtown', argonian: 'us-fl-miami
  *  the best downtown of its style in another city (tone and motif). Returns { NEIGHBOURS, EXTRA_REF } for the painter (either may be missing). */
 async function referencesFor(job, h, dir, style) {
   const sky = await skylineFor(job.metro, h, dir, style);
-  const env = sky ? { SKYLINE: sky } : {}, centre = (x) => ({ lat: (x.south + x.north) / 2, lng: (x.west + x.east) / 2 });
+  const roads = h.id === 'downtown' ? null : await roadSamples(job.metro);
+  const env = { ...(sky ? { SKYLINE: sky } : {}), ...(roads ? { ROAD_SAMPLES: roads } : {}) }, centre = (x) => ({ lat: (x.south + x.north) / 2, lng: (x.west + x.east) / 2 });
   try {
     const all = await hoodsOfMetro(job.metro), me = centre(h), cs = Math.cos((me.lat * Math.PI) / 180);
     const painted = all.filter((x) => x.dir && x.dir !== dir).map((x) => { const c = centre(x); return { x, c, d: Math.hypot((c.lat - me.lat) * 111.32, (c.lng - me.lng) * 111.32 * cs) }; }).sort((a, b) => a.d - b.d);
@@ -109,7 +110,6 @@ async function referencesFor(job, h, dir, style) {
     // THE GROUND AND ROADS BELONG TO THE CITY: every district is painted on the ground of the city's own people, whatever people build there
     if (home) env.CITY = home;
     env.NEARBY = JSON.stringify(all.filter((x) => x.id !== h.id && Math.abs(centre(x).lat - me.lat) < 0.05 && Math.abs(centre(x).lng - me.lng) < 0.06).map((x) => ({ south: x.south, west: x.west, north: x.north, east: x.east, style: x.style })));
-    if (home && home !== style) { const f = await refPicture(`${job.metro}-downtown`); if (f) env.GROUND = f; }
     if (home && h.id !== 'downtown' && home !== style) {
       const side = (x) => { const c = centre(x), dLat = (c.lat - me.lat) * 111.32, dLng = (c.lng - me.lng) * 111.32 * cs; return { d: Math.hypot(dLat, dLng), at: Math.abs(dLat) > Math.abs(dLng) ? (dLat > 0 ? 'north' : 'south') : (dLng > 0 ? 'east' : 'west') }; };
       const creep = new Map([[home, new Set()]]);
@@ -176,6 +176,21 @@ const seedsFor = () => 'auto';
 /** The painted pieces and the spending count of a watery square (compose-sea.mjs): cleared once for each order, so that its tries keep what already passed. */
 const fresh = (dir) => { for (const f of fs.existsSync(BK) ? fs.readdirSync(BK) : []) if (f.startsWith(`${dir}-final-`)) fs.rmSync(path.join(BK, f), { force: true }); };
 
+/** Close-up samples of the roads and ground of a city's downtown as painted (road-samples.mjs), made once per run and kept. Null when the city has no painted downtown. */
+async function roadSamples(metro) {
+  const out = path.join(BK, `roads-${metro}.png`);
+  if (fs.existsSync(out)) return out;
+  try {
+    const d = (await hoodsOfMetro(metro)).find((x) => x.id === 'downtown'); if (!d) return null;
+    const painted = await refPicture(`${metro}-downtown`); if (!painted) return null;
+    const dir = `${metro}-downtown`, guide = path.join(BK, `${dir}-roadguide.png`), at = [d.south, d.west, d.north, d.east].map(String);
+    if (!fs.existsSync(path.join(ROOT, '_data', 'world-packs', dir + '.json')) && !run(['_tools/build-world-pack.mjs', dir, String(d.south - 0.0025), String(d.west - 0.0025), String(d.north + 0.0025), String(d.east + 0.0025)]).ok) return null;
+    if (!run(['_tools/atlas-paint.mjs', guide, dir, ...at, '18']).ok) return null;
+    const r = run(['_tools/road-samples.mjs', guide, painted, out]); console.log(' ', r.out.split('\n').slice(-1)[0]);
+    return r.ok ? out : null;
+  } catch (e) { console.log('  road samples skipped', String(e.message ?? e).slice(0, 80)); return null; }
+}
+
 /** One try at one cell. Returns { ok, fails, note }. */
 function tryCell(dir, h, attempt, notes, refs = {}) {
   const [S, W, N, E] = [h.south, h.west, h.north, h.east], style = h.style ?? 'imperial', P = (n) => path.join(BK, `${dir}-${n}`);
@@ -230,15 +245,24 @@ function tryCell(dir, h, attempt, notes, refs = {}) {
   const fill = run(['_tools/fill-flat.mjs', aiGuide, P('ai.png'), P('ai.png'), refs.CITY ?? style]); console.log(' ', fill.out.split('\n').slice(-1)[0]);
   if (!fill.ok) return { ok: false, fails: 99, note: 'fill failed' };
   if (Number(/BARE (\d+)/.exec(fill.out)?.[1] ?? 0) > 6) return { ok: false, fails: 60, note: 'buildings left unpainted' };
-  // the streets must be where the guide has them (see layout-check.mjs); a picture that fails is painted again
-  const lay = run(['_tools/layout-check.mjs', aiGuide, P('ai.png')]); console.log(' ', lay.out.split('\n').slice(-1)[0]);
-  if (!lay.ok) return { ok: false, fails: 50, note: 'streets or open land do not match the map' };
-  // and the streets are measured against the guide (grid-check.mjs): a pasted block of another town's plan looks fine to the eye that judged it
-  const grid = run(['_tools/grid-check.mjs', aiGuide, P('ai.png')]); console.log(' ', grid.out.split('\n').slice(-1)[0]);
-  if (!grid.ok) return { ok: false, fails: 55, note: 'streets are not where the map has them' };
+  // THE WATER IS CUT FIRST, and what is checked is what will be shown: a painter's strays onto open water are taken away by this cut, and used to fail the whole picture
   if (shore) {
     if (fs.existsSync(P('guide.png.coast.json'))) fs.copyFileSync(P('guide.png.coast.json'), P('ai.png.coast.json'));
     if (!run(['_tools/atlas-shore.mjs', P('ai.png'), String(S), String(W), String(N), String(E), '18', seeds, '0', P('final.png')], { ...sEnv, SEA_COLOUR: '1' }).ok) return { ok: false, fails: 99, note: 'final cut failed' };
+  }
+  const seen = shore ? P('final.png') : P('ai.png');
+  // the streets must be where the guide has them (see layout-check.mjs); a picture that fails is painted again
+  const lay = run(['_tools/layout-check.mjs', aiGuide, seen]); console.log(' ', lay.out.split('\n').slice(-1)[0]);
+  if (!lay.ok) return { ok: false, fails: 50, note: 'streets or open land do not match the map' };
+  // and the streets are measured against the guide (grid-check.mjs): a pasted block of another town's plan looks fine to the eye that judged it
+  const grid = run(['_tools/grid-check.mjs', aiGuide, seen]); console.log(' ', grid.out.split('\n').slice(-1)[0]);
+  if (!grid.ok) return { ok: false, fails: 55, note: 'streets are not where the map has them' };
+  // and the buildings must be in this people's architecture (style-check.mjs): a picture with the guide's own red roofs left on it passes every street check
+  if (refs.EXAMPLE && !fs.existsSync(P('guide.png.thin'))) {
+    const st = run(['_tools/style-check.mjs', seen, refs.EXAMPLE]); console.log(' ', st.out.split('\n').slice(-1)[0]);
+    if (!st.ok && /STYLE \d/.test(st.out)) return { ok: false, fails: 52, note: 'buildings are not in the right style' };
+  }
+  if (shore) {
     run(['_tools/atlas-piers.mjs', 'unwater', P('final.png'), P('guide.png'), String(S), String(W), String(N), String(E)]);
     try {   // piers and wharves that run past the edge of the cell are cut off: they sink into the water over the last 60 m before that edge
       const pj = JSON.parse(fs.readFileSync(P('guide.png.piers.json'), 'utf8')), cut = new Set();
