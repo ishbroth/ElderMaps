@@ -6,10 +6,19 @@ import { unitsNow } from './navigation';
 import { registerPlugin } from '@capacitor/core';
 import { platform } from './native';
 
+/** How the iPhone makes a race's voice: which of its own voices to start from and how fast; how far the pitch drops (semitones); how rough the throat (growl, shaking growlHz times a second);
+ * bass and echo (room); breath in the voice, a cat's purr, how much sharper the hissing sounds are (hiss, dB) and how much longer they are held (drawS). */
+interface CharacterVoice { names: string; lang: string; rate: number; semitones: number; growl: number; bass: number; room: number; growlHz?: number; breath?: number; purr?: number; hiss?: number; drawS?: number }
 /** The phone's help for being heard: the music is turned down under a spoken direction and let back up after it (iPhone app only). */
-const navAudio = platform() === 'ios' ? registerPlugin<{ duck(o: { on: boolean }): Promise<void>; say(o: { text: string; names: string; lang: string; rate: number; semitones: number; growl: number; bass: number; room: number }): Promise<void>; hush(): Promise<void> }>('NavAudio') : null;
-/** The races whose voice the iPhone itself filters (ios NavAudio.say): how far the pitch drops, how rough the throat, how much bass and echo. */
-const CHARACTER: Record<string, { names: string; lang: string; rate: number; semitones: number; growl: number; bass: number; room: number }> = {
+const navAudio = platform() === 'ios' ? registerPlugin<{ duck(o: { on: boolean }): Promise<void>; say(o: CharacterVoice & { text: string }): Promise<void>; hush(): Promise<void> }>('NavAudio') : null;
+/** The races whose voice the iPhone itself filters (ios NavAudio.say). */
+const CHARACTER: Record<string, CharacterVoice> = {
+  // big, deep, full-chested, a little gravel, the air of a large hall
+  nord: { names: 'arthur,daniel,oliver,gordon', lang: 'en-GB', rate: 0.92, semitones: -3, growl: 0.18, growlHz: 60, bass: 5, room: 16 },
+  // smooth and close, a husk of breath, a purr that swells and fades
+  khajiit: { names: 'aaron,evan,nathan,tom,daniel', lang: 'en-US', rate: 0.88, semitones: -2, growl: 0.12, growlHz: 90, bass: 3, room: 4, breath: 0.25, purr: 0.42 },
+  // dry, hoarse and croaking, slow, every "s" sharp and held
+  argonian: { names: 'aaron,evan,nathan,tom,daniel', lang: 'en-US', rate: 0.82, semitones: -3, growl: 0.3, growlHz: 38, bass: 2, room: 6, breath: 0.45, hiss: 8, drawS: 1.4 },
   orsimer: { names: 'aaron,evan,nathan,reed,tom,daniel', lang: 'en-US', rate: 0.9, semitones: -5, growl: 0.55, bass: 7, room: 8 },
 };
 let filtered = false;   // (a character voice is speaking)

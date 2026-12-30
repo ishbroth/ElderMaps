@@ -34,3 +34,4 @@ jobs:
             -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' \
             CODE_SIGNING_ALLOWED=NO > build.log 2>&1 || { grep -E 'error:|ITMS|fatal' build.log | head -8 | sed 's/^/::error::/'; tail -60 build.log; exit 1; }
 # (checked for the character voices in NavAudioPlugin.swift)
+# (checked for the Nord, Khajiit and Argonian voices)

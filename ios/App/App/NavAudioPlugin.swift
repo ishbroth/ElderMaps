@@ -6,7 +6,7 @@ import AVFoundation
 /// the audio is marked as a spoken prompt, and when it ends the music comes back up. Without this, the voice has to compete with the music at the same level.
 ///   NavAudio.duck({ on })    music down under the voice (true), music back up (false)
 ///   NavAudio.volume()        { volume } the phone's own volume, 0 to 1
-///   NavAudio.say({ text, names, lang, rate, semitones, growl, bass, room })   speaks in a CHARACTER voice: the phone's own voice makes the sound, which is filtered before it is
+///   NavAudio.say({ text, names, lang, rate, semitones, growl, growlHz, bass, room, breath, purr, hiss, drawS })   speaks in a CHARACTER voice: the phone's own voice makes the sound, which is filtered before it is
 ///                            played (the web's speech cannot be filtered). Resolves when the line is done; rejects when the phone's voice gives no sound, so the app speaks it the old way.
 ///   NavAudio.hush()          stops a character voice
 @objc(NavAudioPlugin)
@@ -68,6 +68,8 @@ public class NavAudioPlugin: CAPPlugin, CAPBridgedPlugin {
         let growl = Float(call.getDouble("growl") ?? 0)
         let bass = Float(call.getDouble("bass") ?? 0)
         let room = Float(call.getDouble("room") ?? 0)
+        let timbre = Timbre(growlHz: Float(call.getDouble("growlHz") ?? 68), breath: Float(call.getDouble("breath") ?? 0),
+                            purr: Float(call.getDouble("purr") ?? 0), hiss: Float(call.getDouble("hiss") ?? 0), drawS: Float(call.getDouble("drawS") ?? 0))
         DispatchQueue.main.async {
             self.line += 1
             let mine = self.line
@@ -86,7 +88,7 @@ public class NavAudioPlugin: CAPPlugin, CAPBridgedPlugin {
                 guard !done, mine == self.line else { return }
                 done = true
                 if samples.isEmpty { self.finish("no sound from this voice"); return }
-                self.play(samples, sampleRate, mine, semitones: semitones, growl: growl, bass: bass, room: room)
+                self.play(samples, sampleRate, mine, semitones: semitones, growl: growl, bass: bass, room: room, timbre: timbre)
             }
             self.speaker.write(u) { buffer in
                 guard let pcm = buffer as? AVAudioPCMBuffer else { return }
@@ -112,23 +114,81 @@ public class NavAudioPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
-    private func play(_ raw: [Float], _ hz: Double, _ mine: Int, semitones: Double, growl: Float, bass: Float, room: Float) {
+    /// What sets one race's throat apart: how fast the growl shakes, how much breath is in it, a cat's purr, how sharp the hissing sounds are and how long they are held.
+    private struct Timbre { let growlHz, breath, purr, hiss, drawS: Float }
+
+    /// Holds the "s" sounds longer (an Argonian's draw). They are found by their sound (nearly all of it very high), so no word is ever respelt: each run of them is
+    /// followed by `extra` times more of itself, faded in piece over piece.
+    private func drawnOut(_ raw: [Float], _ hz: Double, _ extra: Float) -> [Float] {
+        let size = max(64, Int(hz * 0.01))                       // (ten thousandths of a second)
+        var hissing: [Bool] = []
+        var start = 0
+        while start + size <= raw.count {
+            var all: Float = 0, sharp: Float = 0
+            for i in (start + 1)..<(start + size) { all += raw[i] * raw[i]; let d = raw[i] - raw[i - 1]; sharp += d * d }
+            hissing.append(all / Float(size) > 0.00004 && sharp > all * 0.9)
+            start += size
+        }
+        var out: [Float] = []
+        out.reserveCapacity(raw.count * 3 / 2)
+        var from = 0, frame = 0
+        while frame < hissing.count {
+            if !hissing[frame] { frame += 1; continue }
+            var end = frame
+            while end < hissing.count && hissing[end] { end += 1 }
+            let a = frame * size, b = end * size
+            frame = end
+            if end * size - a < size * 4 { continue }            // (too short to be an "s": a "t" or a "k")
+            out += raw[from..<b]
+            from = b
+            // the middle of the hiss is laid on again, each piece fading in over the last so that no join is heard
+            let lo = a + (b - a) / 4, piece = (b - a) / 2, fade = piece / 3
+            var left = Int(Float(b - a) * extra)
+            while left > 0 && piece > size {
+                let at = out.count - fade
+                for i in 0..<fade { let t = Float(i) / Float(fade); out[at + i] = out[at + i] * (1 - t).squareRoot() + raw[lo + i] * t.squareRoot() }
+                let more = min(left, piece - fade)
+                out += raw[(lo + fade)..<(lo + fade + more)]
+                left -= more
+            }
+        }
+        out += raw[from...]
+        return out
+    }
+
+    private func play(_ spoken: [Float], _ hz: Double, _ mine: Int, semitones: Double, growl: Float, bass: Float, room: Float, timbre: Timbre) {
+        let raw = timbre.drawS > 0 ? drawnOut(spoken, hz, timbre.drawS) : spoken
         guard let format = AVAudioFormat(standardFormatWithSampleRate: hz, channels: 1),
               let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(raw.count)),
               let out = buffer.floatChannelData?[0] else { finish("could not prepare the sound"); return }
         buffer.frameLength = AVAudioFrameCount(raw.count)
-        // THE GROWL: the loudness is shaken about seventy times a second, unevenly, which is heard as a rough throat, and then pressed a little so that it grates
-        var phase: Float = 0
+        // THE GROWL: the loudness is shaken some tens of times a second, unevenly, which is heard as a rough throat, and then pressed a little so that it grates.
+        // THE PURR is a slower, rounder shaking that swells and fades. THE BREATH is a whisper of noise that rises and falls with the words.
+        var phase: Float = 0, purring: Float = 0, loud: Float = 0, last: Float = 0
         for i in 0..<raw.count {
             let wobble = 1 + 0.18 * sin(Float(i) / Float(hz) * 2 * .pi * 7)
-            phase += 2 * .pi * 68 * wobble / Float(hz)
+            phase += 2 * .pi * timbre.growlHz * wobble / Float(hz)
             let rough = raw[i] * (1 - growl * (0.5 + 0.5 * sin(phase)))
-            out[i] = tanh(rough * (1 + 1.6 * growl)) / (1 + 0.5 * growl)
+            var s = tanh(rough * (1 + 1.6 * growl)) / (1 + 0.5 * growl)
+            if timbre.purr > 0 {
+                let t = Float(i) / Float(hz)
+                purring += 2 * .pi * 26 / Float(hz)
+                s *= 1 - timbre.purr * (0.6 + 0.4 * sin(t * 2 * .pi * 1.3)) * (0.5 + 0.5 * sin(purring))
+            }
+            if timbre.breath > 0 {
+                let level = abs(raw[i])
+                loud += (level - loud) * (level > loud ? 0.02 : 0.002)
+                let noise = Float.random(in: -1...1)
+                s += (noise - last) * loud * timbre.breath
+                last = noise
+            }
+            out[i] = max(-1, min(1, s))
         }
         let engine = AVAudioEngine(), player = AVAudioPlayerNode()
         let pitch = AVAudioUnitTimePitch(); pitch.pitch = Float(semitones * 100)
-        let eq = AVAudioUnitEQ(numberOfBands: 1)
+        let eq = AVAudioUnitEQ(numberOfBands: 2)
         eq.bands[0].filterType = .lowShelf; eq.bands[0].frequency = 220; eq.bands[0].gain = bass; eq.bands[0].bypass = false
+        eq.bands[1].filterType = .highShelf; eq.bands[1].frequency = 4200; eq.bands[1].gain = timbre.hiss; eq.bands[1].bypass = timbre.hiss == 0
         let reverb = AVAudioUnitReverb(); reverb.loadFactoryPreset(.mediumRoom); reverb.wetDryMix = room
         for node in [player, pitch, eq, reverb] as [AVAudioNode] { engine.attach(node) }
         engine.connect(player, to: pitch, format: format)
