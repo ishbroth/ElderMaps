@@ -15,7 +15,7 @@ const buf = fs.readFileSync(bkf);
 const meta = await sharp(buf).metadata();
 const input = await sharp(buf).flatten({ background: '#ff00ff' }).png().toBuffer();
 const prompt = `Repaint this picture exactly as it is, keeping every shape, colour, piece of lighting and the outline, with this ONE change: ${change} Keep the flat magenta background flat magenta. Do not change the angle or the size of anything else.`;
-const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${KEY}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ contents: [{ parts: [{ inlineData: { mimeType: 'image/png', data: input.toString('base64') } }, { text: prompt }] }], generationConfig: { responseModalities: ['TEXT', 'IMAGE'] } }) });
+const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${KEY}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ contents: [{ parts: [{ inlineData: { mimeType: 'image/png', data: input.toString('base64') } }, { text: prompt }] }], generationConfig: { responseModalities: ['TEXT', 'IMAGE'], imageConfig: { aspectRatio: '5:4' } } }) });
 const j = await r.json(); const img = j.candidates?.[0]?.content?.parts?.find((p) => p.inlineData);
 if (!img) { console.log('no image', JSON.stringify(j).slice(0, 200)); process.exit(1); }
 const raw = Buffer.from(img.inlineData.data, 'base64');
