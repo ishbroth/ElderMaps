@@ -38,7 +38,7 @@ import { purgedTag } from './lib/purge';
 import TownLegend from './TownLegend';
 import Shop, { ShopBody } from './Shop';
 import type { ShopState } from './lib/shop';
-import Ledger from './Ledger';
+import Ledger, { type Picked } from './Ledger';
 import { spotById } from './lib/spots';
 import BuySeptims from './BuySeptims';
 import { startPurchases } from './lib/iap';
@@ -57,7 +57,7 @@ import { createWorldLayer, hasWorld, worldHold, zonesOf } from './lib/worldLayer
 import { GAZETTEER_ZOOM, createTileLayer, hoodAt, hoodKey, hoodsOf, renderAttempt, renderedDirs, tilesOfHoods, type Hood } from './lib/atlasTiles';
 import { enableNotifications, pushNotice } from './lib/notify';
 import { SCRIBED_EVENT, checkScribing, unwatchScribing, watchScribing } from './lib/scribeWatch';
-import { loadRecentTrips, pushRecentTrip } from './lib/recentTrips';
+import { businessLabel, loadRecentTrips, placeOfTrip, pushRecentTrip, rememberSpot } from './lib/recentTrips';
 import { createBuildingLayer, type BuildingLayer } from './lib/buildings';
 import { setFrameStyle } from './lib/frame';
 import { landWhoosh, pinTap } from './lib/mapSfx';
@@ -745,12 +745,15 @@ export default function App() {
 
   // ---- search ----
   const search = async (e: React.FormEvent) => { e.preventDefault(); await searchFor(query); };
-  const searchFor = async (text: string) => {
+  const searchFor = async (text: string, picked?: Picked) => {
     const q = text.trim();
     const map = mapRef.current;
     if (!q || !map) return;
-    const hit = await findPlace(q);
-    if (!hit) { say('NO SUCH PLACE ON THE MAP'); return; }
+    // a place already travelled to is where it was; a suggestion is looked up by Google's own mark for it
+    const known = placeOfTrip(q);
+    const found = known ? { name: q, center: known, bounds: null } : await findPlace(q, picked?.placeId);
+    if (!found) { say('NO SUCH PLACE ON THE MAP'); return; }
+    const hit = picked?.business ? { ...found, name: q } : found;   // (a business keeps its name as it was offered, not the bare street address)
     // a house or a building (a small result) inside a city: the fogged city opens on it with its card
     const spanKm = hit.bounds ? Math.hypot((hit.bounds.north - hit.bounds.south) * 111, (hit.bounds.east - hit.bounds.west) * 111 * Math.cos((hit.center.lat * Math.PI) / 180)) : 0;
     if (world && spanKm < 1.2) {
@@ -1786,7 +1789,7 @@ export default function App() {
   /** END pressed before the arrival: the road is closed and the guide says the route was cut short. */
   const endEarly = useCallback(() => {
     const early = tripRef.current !== null && !arrived.current;
-    { const t = tripRef.current; const at = lastFixAt.current?.pos; if (t && !arrived.current && (t.remaining < 150 || (!!at && distanceMeters(at, { lat: t.to.lat, lng: t.to.lng }) < 76))) { const text = (t.to.real || t.to.name || '').trim(); if (text) setRecentTrips(pushRecentTrip(accountRef.current?.session?.user.id ?? 'anon', text)); } }   // (ended at the door, or within 250 feet of the place: it still counts as a place travelled to)
+    { const t = tripRef.current; const at = lastFixAt.current?.pos; if (t && !arrived.current && (t.remaining < 150 || (!!at && distanceMeters(at, { lat: t.to.lat, lng: t.to.lng }) < 76))) { void keepTrip(t.to); } }   // (ended at the door, or within 250 feet of the place: it still counts as a place travelled to)
     endTrip();
     if (early && voiceEnabled()) speak('Route truncated');
   }, [endTrip]);
@@ -1811,11 +1814,20 @@ export default function App() {
   // the trip was ended on the car's own screen
   useEffect(() => onCarEndRequested(endEarly), [endEarly]);
 
+  /** A place travelled to goes into the list under the search: an address as it stands, a business or landmark of the map with its street, city, state and country after its name. */
+  async function keepTrip(to: Spot) {
+    let text = (to.real || to.name || '').trim();
+    if (!text) return;
+    if ((to.id.startsWith('q:') || to.id.startsWith('k:')) && !text.includes(',')) text = await businessLabel(text, to);
+    rememberSpot(text, to);
+    setRecentTrips(pushRecentTrip(accountRef.current?.session?.user.id ?? 'anon', text));
+  }
+
   function arrive(to: Spot) {
     if (arrived.current) return; // (every position fix near the end came here, and the line was started over each time)
     arrived.current = true;
     setArrivedUi(true);
-    { const text = (to.real || to.name || '').trim(); if (text) setRecentTrips(pushRecentTrip(accountRef.current?.session?.user.id ?? 'anon', text)); }
+    void keepTrip(to);
     buzz('success');
     discover(to);
     say(`YOU HAVE ARRIVED AT ${to.name.toUpperCase()}`);
@@ -2373,7 +2385,7 @@ export default function App() {
       {!trip && <div className="em-count"><DragonCount text={`${(() => { const have = new Set(foundSpots.map((x) => x.id)); return (local ? [...legendSpots, ...cityShown] : nearby).filter((x) => !(have.has(x.id) && glimpsed.has(x.id) && cleared.has(x.id))).length; })()} QUESTS AVAILABLE${hint ? ` · ${hint}` : ''}`} /></div>}
       {!trip && (
         <Ledger gatesOf={gatesOf} mapSaveBlocked={!!(local && fogBar && fogMetro.current)} seenIds={seen} onOpenGazetteer={(metroId, at) => { const m = world?.metros.find((x) => x.id === metroId); setViewing(null); setSelected(null); showMap(); if (m && latestGate.current?.isOpen(m)) void latestGate.current.open(m, at, 'card', undefined, undefined, 15); else { mapRef.current?.panTo(at); mapRef.current?.setZoom(15); } }} onOpenPlaceId={(id) => { const sp = world ? spotById(world, id) : null; if (sp) { { const b = mapRef.current?.getBounds(); if (!localRef.current && b && b.contains({ lat: sp.lat, lng: sp.lng })) pinTap(sp.kind, sp.pic, sp.real); else if (localRef.current) pinTap(sp.kind, sp.pic, sp.real); else landWhoosh(); } setViewing(null); setSelected(sp); showMap(); mapRef.current?.panTo({ lat: sp.lat, lng: sp.lng }); } }} mapCenter={() => { const c = mapRef.current?.getCenter(); return c ? { lat: c.lat(), lng: c.lng() } : null; }} mapLink={() => { const m = mapRef.current; const c = m?.getCenter(); return c ? `${window.location.origin}/?at=${c.lat().toFixed(4)},${c.lng().toFixed(4)},${m?.getZoom() ?? 5}` : window.location.origin; }} mapWhere={() => { const c = mapRef.current?.getCenter(); return c ? `${Math.abs(c.lat()).toFixed(2)}°${c.lat() >= 0 ? 'N' : 'S'}  ${Math.abs(c.lng()).toFixed(2)}°${c.lng() >= 0 ? 'E' : 'W'}` : ''; }} mapTitle={() => (region ?? 'The Realm')} glimpsed={glimpsed} zoom={zoomShown} account={account} found={foundSpots} cleared={cleared} selected={selected} onOpenSpot={(sp) => { landWhoosh(); setViewing(null); setSelected(sp); showMap(); mapRef.current?.panTo({ lat: sp.lat, lng: sp.lng }); }}
-          onAccount={() => setAccountOpen(true)} onShop={() => setShopOpen(true)} onBuy={() => setBuyOpen(true)} onShareMap={() => void shareMap()} query={query} onQuery={setQuery} suggested={suggested} onSearch={(e) => void search(e)} onPick={(t) => { setQuery(t); showMap(); void searchFor(t); }}
+          onAccount={() => setAccountOpen(true)} onShop={() => setShopOpen(true)} onBuy={() => setBuyOpen(true)} onShareMap={() => void shareMap()} query={query} onQuery={setQuery} suggested={suggested} onSearch={(e) => void search(e)} onPick={(t, picked) => { setQuery(t); showMap(); void searchFor(t, picked); }}
           following={following} onToggleFollow={() => { if (following) { setFollowing(false); rememberFollow(false); } else { say('KEEP AUTO-DISCOVER ON ALL THE TIME: THE REALM IS BEST PLAYED THAT WAY, WITH PLACES FOUND AS YOU TRAVEL'); void locate(); } }} voiceOn={voiceOn} onToggleVoice={() => { setVoiceEnabled(!voiceOn); setVoiceOn(!voiceOn); }}
           onConscript={accountsEnabled && !account.session ? () => { buzz('tap'); setAccountOpen(true); } : undefined} onHouse={() => setHouseOpen(true)} nearby={local && cityQuests.length ? cityShown : nearby} legendSpots={local && fogMetro.current ? [...legendSpots, ...cityQuests] : null} legendName={local && fogMetro.current && world ? loreName(fogMetro.current.name, world.provinceOfSpot('', fogMetro.current.lat, fogMetro.current.lng, fogMetro.current.country)) : null} invent={(name, iso, at) => { if (!world) return ''; if (at) { for (const tier of ['crest', 'town', 'village'] as const) { const m = world.cities[tier].find((x) => x[0] === name && Math.abs(x[1] - at.lat) < 0.5); if (m) return loreName(m[0], world.provinceOfSpot(`c:${m[0]}:${m[1]}`, m[1], m[2], m[5]), { lat: m[1], lng: m[2] }); } } return loreName(name, world.provinceOfCountry(iso)); }} originName={originName} homeAddress={homeAddress} region={region} hapticsOn={hapticsOn} onToggleHaptics={() => { setHapticsEnabled(!hapticsOn); setHapticsOn(!hapticsOn); }} onTryCity={(c) => { const m = mapRef.current; if (!m) return; m.panTo({ lat: c.lat, lng: c.lng }); m.setZoom(Math.min(MAX_ZOOM, 9)); }} />
       )}

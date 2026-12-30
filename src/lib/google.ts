@@ -50,8 +50,8 @@ export interface Found {
 }
 
 /** Where a typed place is (a city, an address, a landmark). Null if Google does not know it. */
-export async function findPlace(query: string): Promise<Found | null> {
-  const { results } = await new google.maps.Geocoder().geocode({ address: query }).catch(() => ({ results: [] as google.maps.GeocoderResult[] }));
+export async function findPlace(query: string, placeId?: string): Promise<Found | null> {
+  const { results } = await new google.maps.Geocoder().geocode(placeId ? { placeId } : { address: query }).catch(() => ({ results: [] as google.maps.GeocoderResult[] }));
   const hit = results[0];
   if (!hit) return null;
   const vp = hit.geometry.viewport;

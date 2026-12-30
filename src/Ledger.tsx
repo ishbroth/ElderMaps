@@ -42,7 +42,7 @@ interface Props {
   suggested?: string[];
   onSearch: (e: React.FormEvent) => void;
   /** A suggestion from the list under the search was chosen: search for it. */
-  onPick: (text: string) => void;
+  onPick: (text: string, picked?: Picked) => void;
   /** AUTO-DISCOVER: following where the phone is and finding places as they are reached. */
   following: boolean;
   onToggleFollow: () => void;
@@ -156,11 +156,15 @@ function DeleteLine({ onDeleted }: { onDeleted: () => void }) {
 }
 
 /** The Wayfarer's Ledger: the places found, the traveller's record and what can be shared (the twin of WastelandMaps' Locations, Data and Share tabs). */
+/** A suggestion that was chosen: Google's mark for the place, and whether it is a business (whose name is kept as offered). */
+export interface Picked { placeId: string; business: boolean }
+
 export default function Ledger({ gatesOf, mapSaveBlocked, seenIds, onOpenPlaceId, onOpenGazetteer, mapCenter, account, found, cleared, onOpenSpot, onAccount, onBuy, query: placeQuery, onQuery, suggested = [], onSearch, onPick, following, onToggleFollow, voiceOn, onToggleVoice, hapticsOn, onToggleHaptics, onConscript, homeAddress, region, onTryCity, originName, nearby, legendSpots, legendName, invent, glimpsed, zoom, mapLink, mapWhere, mapTitle }: Props) {
   const [tab, setTab] = useState<Tab>('quests');
   const tryRow = useRef<HTMLDivElement>(null);
   // the addresses and places Google suggests as you type, a short wait after the last key
   const [tips, setTips] = useState<string[]>([]);
+  const picks = useRef(new Map<string, Picked>());   // (what each suggestion offered stands for)
   const [focused, setFocused] = useState(false);
   // only a phone (a touch screen, or a narrow window) gives the whole screen to the typing; on a computer the list drops down right under the field
   const [phone, setPhone] = useState(() => typeof window !== 'undefined' && window.matchMedia('(pointer: coarse), (max-width: 760px)').matches);
@@ -179,6 +183,7 @@ export default function Ledger({ gatesOf, mapSaveBlocked, seenIds, onOpenPlaceId
         const { AutocompleteSuggestion, AutocompleteSessionToken } = (await google.maps.importLibrary('places')) as google.maps.PlacesLibrary;
         tipToken.current ??= new AutocompleteSessionToken();
         const { suggestions } = await AutocompleteSuggestion.fetchAutocompleteSuggestions({ input: q, sessionToken: tipToken.current });
+        if (!cancelled) for (const { placePrediction: p } of suggestions) if (p) picks.current.set(p.text.text, { placeId: p.placeId, business: p.types.some((k) => k === 'establishment' || k === 'point_of_interest') });
         if (!cancelled) setTips(suggestions.map((x) => x.placePrediction?.text.text).filter((x): x is string => !!x).slice(0, 5));
       } catch { if (!cancelled) setTips([]); }
     }, 300);
@@ -248,7 +253,7 @@ export default function Ledger({ gatesOf, mapSaveBlocked, seenIds, onOpenPlaceId
         </form>
         {!phone && focused && shownTips.length > 0 && (
           <ul className="em-ledger-tips em-tips-drop" role="listbox" aria-label="Suggestions">
-            {shownTips.map((t, i) => <li key={t}><button type="button" role="option" aria-selected="false" className={homeTip && i === 0 ? 'home' : ''} onMouseDown={(e) => e.preventDefault()} onClick={() => { setTips([]); endSearch(); onPick(t); }}>{homeTip && i === 0 ? '⌂ ' : ''}{t}</button></li>)}
+            {shownTips.map((t, i) => <li key={t}><button type="button" role="option" aria-selected="false" className={homeTip && i === 0 ? 'home' : ''} onMouseDown={(e) => e.preventDefault()} onClick={() => { setTips([]); endSearch(); onPick(t, picks.current.get(t)); }}>{homeTip && i === 0 ? '⌂ ' : ''}{t}</button></li>)}
           </ul>
         )}
       </div>
@@ -262,7 +267,7 @@ export default function Ledger({ gatesOf, mapSaveBlocked, seenIds, onOpenPlaceId
           </form>
           {(shownTips.length > 0) && (
             <ul className="em-ledger-tips" role="listbox" aria-label="Suggestions">
-              {shownTips.map((t, i) => <li key={t}><button type="button" role="option" aria-selected="false" className={homeTip && i === 0 ? 'home' : ''} onClick={() => { setTips([]); endSearch(); onPick(t); }}>{homeTip && i === 0 ? '⌂ ' : ''}{t}</button></li>)}
+              {shownTips.map((t, i) => <li key={t}><button type="button" role="option" aria-selected="false" className={homeTip && i === 0 ? 'home' : ''} onClick={() => { setTips([]); endSearch(); onPick(t, picks.current.get(t)); }}>{homeTip && i === 0 ? '⌂ ' : ''}{t}</button></li>)}
             </ul>
           )}
         </div>,
