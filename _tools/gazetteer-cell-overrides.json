@@ -44,8 +44,8 @@
  "us-wa-seattle:downtown": {
   "south": 47.601,
   "north": 47.6225,
-  "west": -122.352,
-  "east": -122.3285,
+  "west": -122.35357,
+  "east": -122.32693,
   "note": "Seattle: the cell as set (Space Needle, I-5, ferry terminal); repainted because the buildings came out as plain blocks"
  },
  "us-pa-philadelphia:downtown": {

@@ -278,9 +278,9 @@
    "id": "downtown",
    "name": "Downtown Seattle",
    "south": 47.601,
-   "west": -122.352,
+   "west": -122.35357,
    "north": 47.6225,
-   "east": -122.3285,
+   "east": -122.32693,
    "dir": "us-wa-seattle-downtown",
    "style": "telvanni"
   }

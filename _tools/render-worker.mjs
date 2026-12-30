@@ -252,6 +252,7 @@ function tryCell(dir, h, attempt, notes, refs = {}) {
   if (shore) {
     if (fs.existsSync(P('guide.png.coast.json'))) fs.copyFileSync(P('guide.png.coast.json'), P('ai.png.coast.json'));
     if (!run(['_tools/atlas-shore.mjs', P('ai.png'), String(S), String(W), String(N), String(E), '18', seeds, '0', P('final.png')], { ...sEnv, SEA_COLOUR: '1' }).ok) return { ok: false, fails: 99, note: 'final cut failed' };
+    console.log(' ', run(['_tools/keep-towers.mjs', P('final.png')]).out.split('\n').slice(-1)[0]);   // (a tower the shoreline sliced is made whole again; a failure leaves the picture as it was cut)
   }
   const seen = shore ? P('final.png') : P('ai.png');
   // no frame or dividing line with a slice of something else beside it (frame-check.mjs)
@@ -259,7 +260,7 @@ function tryCell(dir, h, attempt, notes, refs = {}) {
   if (!fr.ok && /FRAME /.test(fr.out)) return { ok: false, fails: 58, note: 'a dividing line was painted down one side' };
   // the streets must be where the guide has them (see layout-check.mjs); a picture that fails is painted again
   const lay = run(['_tools/layout-check.mjs', aiGuide, seen]); console.log(' ', lay.out.split('\n').slice(-1)[0]);
-  if (!lay.ok) return { ok: false, fails: 50, note: 'streets or open land do not match the map' };
+  if (!lay.ok) return { ok: false, fails: 50, note: [/STREETS \d+ FAIL|FLAT-DRAWING/.test(lay.out) && 'streets do not match the map', /OPEN-LAND GRIDDED/.test(lay.out) && 'a street grid was painted over open land'].filter(Boolean).join(', ') || 'layout check failed' };
   // and the streets are measured against the guide (grid-check.mjs): a pasted block of another town's plan looks fine to the eye that judged it
   const grid = run(['_tools/grid-check.mjs', aiGuide, seen]); console.log(' ', grid.out.split('\n').slice(-1)[0]);
   if (!grid.ok) return { ok: false, fails: 55, note: 'streets are not where the map has them' };
