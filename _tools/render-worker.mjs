@@ -381,6 +381,7 @@ async function work(job) {
   const dir = `${job.metro}-${job.hood_id}`, notes = fs.existsSync(path.join(ROOT, '_tools', 'gazetteer-notes.json')) ? JSON.parse(fs.readFileSync(path.join(ROOT, '_tools', 'gazetteer-notes.json'), 'utf8')) : {};
   const h = await hoodOf(job.metro, job.hood_id);
   if (!h) { await patch(job.id, { status: 'needs_look', last_note: 'neighbourhood not found' }); if ((await rpc('refund_gazetteer', { p_user: job.requested_by, p_unlock_key: job.unlock_key })) === 'refunded') await gaveBack(job); return; }
+  await clearStatus(dir);   // (a note left by a run that died would open this order on "Re-scribing")
   const refs = await referencesFor(job, h, dir, h.style ?? 'imperial');
   console.log(`${dir}: references`, refs.NEIGHBOURS ? 'neighbours ' + refs.NEIGHBOURS.split(',').length : 'no neighbours', refs.EXTRA_REF ? '+ ' + refs.EXTRA_REF.split(',').length + ' guide(s)' : '');
   let last = '';
