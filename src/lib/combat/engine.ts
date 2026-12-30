@@ -135,6 +135,8 @@ export interface Slot {
   alt?: boolean;
   /** A life drain that has been running: seconds of drain since its last rest (after seven the hand shakes and has to cool for a moment). */
   heat?: number;
+  /** The foe this hand's life drain is streaming from now (each hand draws its own beam). */
+  drainAt?: Enemy | null;
 }
 
 export interface GameOptions {
@@ -738,6 +740,7 @@ export class Game {
     this.drainOn = null;
     for (const s of this.slots) if (s.weapon.cls === 'drain' && !(s.holding && s.cd <= 0)) s.heat = Math.max(0, (s.heat ?? 0) - dt * 1.2);
     for (const drain of this.slots.filter((q) => q.weapon.cls === 'drain')) {
+    drain.drainAt = null;
     if (drain.holding && drain.cd <= 0) {
       drain.heat = (drain.heat ?? 0) + dt;
       if (drain.heat >= DRAIN_LIMIT) { drain.heat = 0; drain.cd = DRAIN_COOL; this.onBuzz?.('rumble'); }
@@ -745,7 +748,7 @@ export class Game {
       if (t && t.p >= (t.sky ? MAGIC_P_SKY : MAGIC_P)) {
         // what it takes from a foe is at least a share of that foe's whole health (a big foe, a dragon, would otherwise hardly feel it: 12 a second off fourteen hundred), but what it GIVES BACK is by the spell alone
         const base = drain.weapon.damage * dt * this.playerPow, dealt = Math.max(base, t.maxHp * 0.001 * drain.weapon.damage * dt);
-        this.drainOn = t; t.hp -= dealt; t.hurt = Math.max(t.hurt, 0.05);
+        this.drainOn = t; drain.drainAt = t; t.hp -= dealt; t.hurt = Math.max(t.hurt, 0.05);
         this.health = Math.min(this.maxHealth, this.health + base * 0.5);
         if (t.hp <= 0 && t.state !== 'dying') { t.state = 'dying'; t.t = 0; this.killed++; this.killedBy[t.type.id] = (this.killedBy[t.type.id] ?? 0) + 1; if (t.type.id === 'dragon') this.onSfx?.('dragon-death'); }
       }

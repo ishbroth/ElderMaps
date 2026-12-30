@@ -407,18 +407,21 @@ function draw(c: HTMLCanvasElement, img: HTMLImageElement, g: Game, art: CombatA
   }
   if (g.drainOn && performance.now() - lastHum > 650) { lastHum = performance.now(); sfx('drain'); }
   if (!art.enemies.dragonb) drawBreath(ctx, g, W, H); // (the new dragon draws its own breath)
-  // the drain: a beam from the hand to what it is draining
-  const drain = g.drainOn;
-  if (drain) {
+  // the drain: a beam from each hand that is draining to what it drains (two life-drain hands, two beams)
+  const auraOn = new Set<number>();
+  for (const hand of g.slots) {
+    const drain = g.drainOn && hand.weapon.cls === 'drain' && hand.holding ? hand.drainAt : null;
+    if (!drain) continue;
     const h = g.heightOf(drain);
-    const hand = g.slots.find((q) => q.weapon.cls === 'drain');
-    const hx = (hand && g.slots.length > 1 ? (hand.hand === 'left' ? 0.35 : 0.65) : hand?.hand === 'left' ? 0.4 : 0.6) * W;
-    { // a faint red aura round what it is draining, breathing a little
+    const hx = (g.slots.length > 1 ? (hand.hand === 'left' ? 0.35 : 0.65) : hand.hand === 'left' ? 0.4 : 0.6) * W;
+    if (!auraOn.has(drain.id)) { // a faint red aura round what it is draining, breathing a little
+      auraOn.add(drain.id);
       const cx = drain.u * W, cy = (drain.v - h * 0.5) * H, r = Math.max(30, h * H * 0.75), pulse = 0.5 + 0.5 * Math.sin(performance.now() / 260);
       const gr = ctx.createRadialGradient(cx, cy, r * 0.15, cx, cy, r); gr.addColorStop(0, `rgba(200,30,40,${0.16 + 0.07 * pulse})`); gr.addColorStop(1, 'rgba(200,30,40,0)');
       ctx.fillStyle = gr; ctx.fillRect(cx - r, cy - r, r * 2, r * 2);
     }
-    drawDrainBeam(ctx, hx, CH - vw.y0 - H * 0.12, drain.u * W, (drain.v - h * 0.5) * H, performance.now() / 1000);
+    // (the second hand's rope waves out of step with the first, so the two read as two)
+    drawDrainBeam(ctx, hx, CH - vw.y0 - H * 0.12, drain.u * W, (drain.v - h * 0.5) * H, performance.now() / 1000 + (hand.hand === 'left' ? 0.37 : 0));
   }
   ctx.restore();
 
