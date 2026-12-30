@@ -210,7 +210,9 @@ function tryCell(dir, h, attempt, notes, refs = {}) {
   }
   if (!pk) return { ok: false, busy: true, fails: 99, note: 'no shapes' };   // (nearly always the map servers turning requests away)
   const built = BUILT[style] ? { ROOFS: BUILT[style][0].join(','), WALLS: BUILT[style][1].join(','), ...(FLAT_ROOFED.includes(style) ? { FLAT: '1' } : {}) } : {};
+  if (h.id !== 'downtown') built.ROWS = '1';   // (a residential district's house blocks are drawn as one building each)
   if (!run(['_tools/atlas-paint.mjs', P('guide.png'), dir, String(S), String(W), String(N), String(E), '18'], built).ok) return { ok: false, fails: 99, note: 'no guide' };
+  // (house blocks as one building: every district but downtown)
   const seeds = seedsFor();
   // THE SHORE: atlas-shore.mjs fetches the coastline (into <guide>.coast.json) and cuts the sea out of the guide, so it always runs first; asking for that file before it had run
   // found no coast anywhere, and coastal neighbourhoods were painted without their water. A cell with no coastline in it keeps the plain guide.
@@ -246,7 +248,8 @@ function tryCell(dir, h, attempt, notes, refs = {}) {
   if (kit && run(['_tools/atlas-paint.mjs', P('guide-city.png'), dir, String(S), String(W), String(N), String(E), '18'], { ...built, CITY_ROAD: kit.road, CITY_GROUND: kit.ground }).ok) refs = { ...refs, CITY_GUIDE: P('guide-city.png') };
   const marks = run(['_tools/edge-marks.mjs', dir, JSON.stringify(h), P('marks.json')], { CREEP: refs.CREEP ?? '' }); console.log(' ', marks.out.split('\n').slice(-1)[0]);
   if (marks.ok) refs = { ...refs, MARKS: P('marks.json') };
-  const ai = run(['_tools/atlas-ai-whole.mjs', aiGuide, P('ai.png'), style, '4K'], { BG: '#86bfcb', NOTE: notes[dir] ?? '', ...refs, ...harbour });
+  const blocks = fs.existsSync(P('guide.png.rows')) ? { ROWS: '1' } : {};
+  const ai = run(['_tools/atlas-ai-whole.mjs', aiGuide, P('ai.png'), style, '4K'], { BG: '#86bfcb', NOTE: notes[dir] ?? '', ...refs, ...harbour, ...blocks });
   if (!ai.ok || !fs.existsSync(P('ai.png'))) return { ok: false, busy: ai.status === 75, fails: 99, note: ai.status === 75 ? 'painting service busy' : 'painting failed' };
   // ground or road the painter left as the flat map drawing is painted over with land and paving (fill-flat.mjs), as the sea is painted under the water
   const fill = run(['_tools/fill-flat.mjs', aiGuide, P('ai.png'), P('ai.png'), refs.CITY ?? style]); console.log(' ', fill.out.split('\n').slice(-1)[0]);

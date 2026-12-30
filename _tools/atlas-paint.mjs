@@ -26,11 +26,14 @@ ws.onmessage = (m) => { const d = JSON.parse(m.data); if (d.id && pending.has(d.
 const send = (method, params = {}) => new Promise((res) => { const i = ++id; pending.set(i, res); ws.send(JSON.stringify({ id: i, method, params })); });
 const run = async (code) => (await send('Runtime.evaluate', { expression: code, returnByValue: true, awaitPromise: true }))?.result?.value;
 await send('Page.enable'); await send('Runtime.enable');
-await send('Page.navigate', { url: `http://localhost:5413/paint.html?pack=${pack}&s=${S}&w=${W}&n=${N}&e=${E}&z=${Z}&tall=${TALL}&tilt=${TILT}${process.env.PLAIN ? '&plain=1' : ''}${process.env.ROOFS ? `&roofs=${process.env.ROOFS.replace(/#/g, '')}&walls=${(process.env.WALLS ?? '').replace(/#/g, '')}` : ''}${process.env.FLAT ? '&flat=1' : ''}${process.env.CITY_ROAD ? `&road=${process.env.CITY_ROAD.slice(1)}&ground=${process.env.CITY_GROUND.slice(1)}` : ''}` });
+await send('Page.navigate', { url: `http://localhost:5413/paint.html?pack=${pack}&s=${S}&w=${W}&n=${N}&e=${E}&z=${Z}&tall=${TALL}&tilt=${TILT}${process.env.PLAIN ? '&plain=1' : ''}${process.env.ROWS ? '&rows=1' : ''}${process.env.ROOFS ? `&roofs=${process.env.ROOFS.replace(/#/g, '')}&walls=${(process.env.WALLS ?? '').replace(/#/g, '')}` : ''}${process.env.FLAT ? '&flat=1' : ''}${process.env.CITY_ROAD ? `&road=${process.env.CITY_ROAD.slice(1)}&ground=${process.env.CITY_GROUND.slice(1)}` : ''}` });
 let info = null;
 for (let i = 0; i < 400 && !info; i++) { await wait(1500); info = await run('window.__done ? JSON.stringify(window.__done) : ""') || null; const err = await run('window.__err || null'); if (err) { console.log('error', err); break; } }
 if (!info) { chrome.kill(); srv.close(); process.exit(1); }
-const { w, h, thin, open } = JSON.parse(info); console.log('painted', w, 'x', h, thin ? '(thinly built: houses drawn bigger)' : '');
+const { w, h, thin, open, rows, blockPts } = JSON.parse(info);
+if (rows) fs.writeFileSync(out + '.blocks.json', JSON.stringify(blockPts)); else fs.rmSync(out + '.blocks.json', { force: true });
+if (rows) fs.writeFileSync(out + '.rows', String(rows)); else fs.rmSync(out + '.rows', { force: true });   // (house blocks were drawn as one building each: the painter is told so)
+if (rows) console.log('house blocks drawn as one:', rows); console.log('painted', w, 'x', h, thin ? '(thinly built: houses drawn bigger)' : '');
 if (thin) fs.writeFileSync(out + '.thin', '1'); else fs.rmSync(out + '.thin', { force: true });
 if (open) fs.writeFileSync(out + '.open', String(open)); else fs.rmSync(out + '.open', { force: true });   // (vacant blocks were drawn as fields, gardens, ruins: the painter is told so)
 if (open) console.log('vacant blocks dressed:', open);   // (the painter is told so: atlas-ai-whole.mjs)

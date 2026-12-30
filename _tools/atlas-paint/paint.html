@@ -198,6 +198,53 @@ function houses(all) {
   return { list: kept.map((h) => h.b), thin };
 }
 
+/** HOUSE BLOCKS AS ONE BUILDING (the owner's rule for the residential districts): small houses standing close in a line are drawn as one long building, a row, a terrace, a longhouse.
+ *  A block never crosses a road, is never deeper than about two houses back to back or longer than about 100 metres, never swallows a house that is not one of its own, and buildings at the picture's edge are left
+ *  alone (they are matched to the neighbouring picture one by one). */
+function fit(points) {   // the tightest turned rectangle round some points
+  let best = null;
+  for (let deg = 0; deg < 90; deg += 3) {
+    const t = (deg * Math.PI) / 180, c = Math.cos(t), s = Math.sin(t); let u0 = 1e9, u1 = -1e9, v0 = 1e9, v1 = -1e9;
+    for (const [x, y] of points) { const u = x * c + y * s, v = y * c - x * s; if (u < u0) u0 = u; if (u > u1) u1 = u; if (v < v0) v0 = v; if (v > v1) v1 = v; }
+    const a = (u1 - u0) * (v1 - v0);
+    if (!best || a < best.a) best = { a, c, s, u0, u1, v0, v1 };
+  }
+  const { c, s, u0, u1, v0, v1 } = best, back = (u, v) => [u * c - v * s, u * s + v * c], du = u1 - u0, dv = v1 - v0;
+  const pts = du >= dv ? [back(u0, v0), back(u1, v0), back(u1, v1), back(u0, v1)] : [back(u0, v1), back(u0, v0), back(u1, v0), back(u1, v1)];   // (the first side is a long one)
+  return { pts, long: Math.max(du, dv), short: Math.min(du, dv), area: best.a, has: ([x, y]) => { const u = x * c + y * s, v = y * c - x * s; return u > u0 && u < u1 && v > v0 && v < v1; } };
+}
+const crosses = (a, b, c, d) => { const o = (p, q, r) => Math.sign((q[0] - p[0]) * (r[1] - p[1]) - (q[1] - p[1]) * (r[0] - p[0])); return o(a, b, c) !== o(a, b, d) && o(c, d, a) !== o(c, d, b); };
+function rowBlocks(list, roads) {
+  const all = list.map((b) => ({ b, c: centroid(b.pts), ar: area(b.pts) * MPP * MPP }));
+  const small = all.filter((h) => h.ar >= 20 && h.ar <= 420 && h.b.levels <= 3 && h.b.pts.every(([x, y]) => x > 8 && y > 8 && x < CW - 8 && y < CH - 8)).sort((p, r) => p.c[0] - r.c[0]);
+  const segs = [];
+  for (const r of roads) if (r.cls <= 6 && inView(r.pts, 80)) for (let i = 0; i + 1 < r.pts.length; i++) segs.push([r.pts[i], r.pts[i + 1]]);
+  const onRoad = (rect) => segs.some(([p, r]) => rect.has(p) || rect.has(r) || rect.pts.some((a, i) => crosses(p, r, a, rect.pts[(i + 1) % 4])));
+  const reach = px(11), gap = (a, b) => { let m = 1e9; for (const [x, y] of a) for (const [u, v] of b) m = Math.min(m, Math.hypot(x - u, y - v)); return m; };
+  const used = new Set(), blocks = [];
+  for (const seed of small) {
+    if (used.has(seed)) continue;
+    const group = [seed], deep = Math.max(34, fit(seed.b.pts).short * MPP * 1.35);
+    const near = small.filter((h) => h !== seed && !used.has(h) && Math.hypot(h.c[0] - seed.c[0], h.c[1] - seed.c[1]) < px(110)).sort((p, r) => Math.hypot(p.c[0] - seed.c[0], p.c[1] - seed.c[1]) - Math.hypot(r.c[0] - seed.c[0], r.c[1] - seed.c[1]));
+    let rect = null;
+    for (let grew = true; grew && group.length < 24;) {
+      grew = false;
+      for (const h of near) {
+        if (group.includes(h) || !group.some((m) => gap(m.b.pts, h.b.pts) < reach)) continue;
+        const next = fit([...group, h].flatMap((m) => m.b.pts)), filled = ([...group, h].reduce((a, m) => a + m.ar, 0)) / (next.area * MPP * MPP);
+        if (next.short * MPP > deep || next.long * MPP > 100 || filled < 0.36 || onRoad(next)) continue;
+        if (all.some((o) => o !== h && !group.includes(o) && next.has(o.c))) continue;
+        group.push(h); rect = next; grew = true; break;
+      }
+    }
+    if (group.length < 2 || !rect || rect.long * MPP < 18) continue;
+    group.forEach((h) => used.add(h));
+    blocks.push({ id: seed.b.id, levels: Math.max(...group.map((h) => h.b.levels)), roof: 2, pts: rect.pts, row: group.length });
+  }
+  const gone = new Set([...used].map((h) => h.b));
+  return { list: [...list.filter((b) => !gone.has(b)), ...blocks], blocks: blocks.length };
+}
+
 function drawBuilding(b) {
   const pts = b.pts, ar = area(pts) * MPP * MPP;
   if (ar < 12 || pts.length < 3) return;
@@ -206,7 +253,7 @@ function drawBuilding(b) {
   const Hx = hM * TALL, S = px(Hx) * TILT;                                  // how far the roof is lifted up the picture
   const [cx, cy] = centroid(pts), seedN = b.id * 1.37;
   const wallBase = hex(PAL.walls[Math.floor(hash(seedN) * PAL.walls.length)]);
-  const pitched = !new URLSearchParams(location.search).has('flat') && (b.roof === 2 || b.roof === 3 || (!b.roof && (b.trueArea ?? ar) < 420 && lv <= 3)) && (b.trueArea ?? ar) < 900;
+  const pitched = !new URLSearchParams(location.search).has('flat') && (b.row || (b.roof === 2 || b.roof === 3 || (!b.roof && (b.trueArea ?? ar) < 420 && lv <= 3)) && (b.trueArea ?? ar) < 900);
   const roofCol = pitched ? hex(PAL.tiles[Math.floor(hash(seedN + 5) * PAL.tiles.length)]) : hex(PAL.flat[Math.floor(hash(seedN + 9) * PAL.flat.length)]);
   // 1. a soft shadow on the ground, thrown to the lower right
   g.save(); g.shadowColor = 'rgba(70,50,25,0.34)'; g.shadowBlur = Math.max(6, S * 0.35); g.shadowOffsetX = 30000 + S * 0.35; g.shadowOffsetY = S * 0.14;
@@ -230,7 +277,13 @@ function drawBuilding(b) {
   g.lineJoin = 'round'; g.fillStyle = rgb(roofCol); g.strokeStyle = rgb(roofCol); g.lineWidth = 4; poly(pts); g.fill(); g.stroke();
   g.save(); poly(pts); g.clip();
   const bb = bounds(pts);
-  if (pitched) {
+  if (pitched && b.row) {
+    // one long roof over the whole block: the ridge runs its length, the near slope shaded
+    const mid = (i, j) => [(pts[i][0] + pts[j][0]) / 2, (pts[i][1] + pts[j][1]) / 2], l = mid(0, 3), r = mid(1, 2);
+    const near = (pts[0][1] + pts[1][1]) > (pts[2][1] + pts[3][1]) ? [pts[0], pts[1]] : [pts[3], pts[2]];
+    g.fillStyle = rgb(light(roofCol, 0.8), 0.6); poly([l, r, near[1], near[0]]); g.fill();
+    g.strokeStyle = rgb(light(roofCol, 1.28), 0.95); g.lineWidth = 3; g.lineCap = 'round'; g.beginPath(); g.moveTo(l[0], l[1]); g.lineTo(r[0], r[1]); g.stroke();
+  } else if (pitched) {
     // a ridge along the long side, the far slope lit and the near one a little darker
     const wide = bb[2] - bb[0] >= bb[3] - bb[1];
     g.fillStyle = rgb(light(roofCol, 0.82), 0.5);
@@ -259,7 +312,8 @@ async function main() {
   // the things that stand up, drawn from the far side of the picture to the near one so each hides what lies behind it
   const items = [];
   const set = houses(d.bldg); window.__thin = set.thin;
-  for (const b of set.list) { if (!inView(b.pts, 600)) continue; const bb = bounds(b.pts); items.push({ y: bb[3], run: () => drawBuilding(b) }); }
+  const rows = q.get('rows') && !set.thin ? rowBlocks(set.list, d.roads) : null;
+  for (const b of (rows ? rows.list : set.list)) { if (!inView(b.pts, 600)) continue; const bb = bounds(b.pts); items.push({ y: bb[3], run: () => drawBuilding(b) }); }
   // street trees at even steps along the bigger streets (kept off the carriageway), and trees through the parks
   for (const r of d.roads) {
     if (r.cls < 3 || r.cls > 5 || !inView(r.pts, 80)) continue;
@@ -283,7 +337,7 @@ async function main() {
   // the finish: a very light softening and a touch more warmth, so the whole reads as one painted picture
   const out = document.createElement('canvas'); out.width = CW; out.height = CH; const o = out.getContext('2d');
   o.filter = 'blur(0.55px) saturate(1.1) contrast(1.02) brightness(1.02)'; o.drawImage(cv, 0, 0);
-  window.__out = out; window.__done = { w: CW, h: CH, x0: X0, y0: Y0, thin: window.__thin, open: dressed };
+  window.__out = out; window.__done = { w: CW, h: CH, x0: X0, y0: Y0, thin: window.__thin, open: dressed, rows: rows ? rows.blocks : 0, blockPts: rows ? rows.list.filter((b) => b.row).map((b) => b.pts.map(([x, y]) => [+(x / CW).toFixed(5), +(y / CH).toFixed(5)])) : [] };
 }
 window.strip = (i, hh) => { const y = i * hh, h = Math.min(hh, CH - y); if (h <= 0) return null; const s = document.createElement('canvas'); s.width = CW; s.height = h; s.getContext('2d').drawImage(window.__out, 0, y, CW, h, 0, 0, CW, h); return s.toDataURL('image/png'); };
 main().catch((e) => { window.__err = String(e && e.stack || e); });

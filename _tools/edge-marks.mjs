@@ -15,11 +15,15 @@ const UNITS = pack.u ?? U, merc = (lat) => Math.log(Math.tan(Math.PI / 4 + (lat 
 const rings = pack.bldg.map((b, id) => { const ring = []; for (let i = 2, x = 0, y = 0; i + 1 < b.length; i += 2) { x += b[i]; y += b[i + 1]; ring.push([((x + pack.o[1]) / UNITS - h.west) / (h.east - h.west), (top - merc((y + pack.o[0]) / UNITS)) / span]); }
   const xs = ring.map((p) => p[0]), ys = ring.map((p) => p[1]); return { id, ring, x: (Math.min(...xs) + Math.max(...xs)) / 2, y: (Math.min(...ys) + Math.max(...ys)) / 2, size: (Math.max(...xs) - Math.min(...xs)) * (Math.max(...ys) - Math.min(...ys)) }; })
   .filter((r) => r.ring.length >= 3 && r.x > 0.02 && r.x < 0.98 && r.y > 0.02 && r.y < 0.98);
+// (a house that is part of a block drawn as one building stands for the whole block: a block is never two styles)
+{ const bf = path.join(path.dirname(path.resolve(out)), path.basename(out).replace(/marks\.json$/, 'guide.png.blocks.json'));
+  if (fs.existsSync(bf)) { const blocks = JSON.parse(fs.readFileSync(bf, 'utf8')), within = (x, y, r) => { let odd = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][1] > y) !== (r[j][1] > y) && x < ((r[j][0] - r[i][0]) * (y - r[i][1])) / (r[j][1] - r[i][1]) + r[i][0]) odd = !odd; return odd; };
+    const used = new Set(); for (const r of rings) { const k = blocks.findIndex((b) => within(r.x, r.y, b)); if (k < 0) continue; if (used.has(k)) { r.ring = []; continue; } used.add(k); r.ring = blocks[k]; r.size *= 4; } } }
 const taken = new Set(), hash = (n) => (Math.imul(n + 1, 2654435761) >>> 0);
 for (const [ci, c] of creep.entries()) for (const side of c.at) {
   const depth = (r) => (side === 'north' ? r.y : side === 'south' ? 1 - r.y : side === 'west' ? r.x : 1 - r.x);
   // (among the larger buildings near that side, so that the change can be seen)
-  const band = rings.filter((r) => depth(r) < 0.28 && !taken.has(r.id)).sort((a, b) => b.size - a.size), big = band.slice(0, Math.ceil(band.length * 0.4));
+  const band = rings.filter((r) => r.ring.length >= 3 && depth(r) < 0.28 && !taken.has(r.id)).sort((a, b) => b.size - a.size), big = band.slice(0, Math.ceil(band.length * 0.4));
   const want = Math.min(big.length, Math.max(3, Math.min(ci === 0 ? 14 : 8, Math.round(band.length * (ci === 0 ? 0.08 : 0.05)))));
   for (const r of big.sort((a, b) => hash(a.id) - hash(b.id)).slice(0, want)) { taken.add(r.id); marks.push({ s: c.s, creep: true, pts: r.ring.map(([x, y]) => [+x.toFixed(5), +y.toFixed(5)]) }); }
 }
