@@ -2,7 +2,7 @@
 // before it is painted (words alone were not obeyed: the Dwemer Stockton was given its own people's paving inside a Hlaalu city).
 export const GROUND = {
   hlaalu: { words: 'dry brown-grey earth, streets and broad roads laid in weathered brown-grey flagstones', road: '#8a7a68', ground: '#9c8a72', green: 'dry scrub, sage, a few olive and palm trees; every park, field and verge is tawny dry grass and bare earth with scattered low scrub, NEVER lush green lawn, meadow, hedgerow or dense woodland', lawn: ['#b3a272', '#9d8e62'] },
-  redoran: { words: 'ash-grey ground and dark red earth, streets of rough red-brown stone', road: '#7a5a4e', ground: '#8d6a5a', green: 'thorny ash-land scrub and a few twisted dry trees; open land is bare red and grey earth, never green lawn', lawn: ['#9a7a62', '#856854'] },
+  redoran: { words: 'fine ash-grey ground everywhere, streets and broad roads of small grey cobbles with low stone kerbs, outcrops of grey-black volcanic rock', road: '#77767a', ground: '#8c8885', green: 'a few dense clumps of dark green trees in small stone-edged plots, and heaps of grey-black rock; open land is bare ash-grey, never lawn, never yellow sand, never red earth', lawn: ['#94908b', '#85817e'] },
   telvanni: { words: 'mossy damp ground, streets of pale weathered stone threaded with roots', road: '#8b8a72', ground: '#75805c' },
   velothi: { words: 'ash-dusted flagstone streets on bare dry volcanic ground', road: '#8f8c86', ground: '#a39e92', green: 'sparse grey-green ash scrub and a few bare trees; open land is ash-dusted earth and rock, never green lawn', lawn: ['#a29d88', '#8d8976'] },
   imperial: { words: 'green verges, straight well-laid grey flagstone roads and paved plazas', road: '#a8a8a4', ground: '#9aa878' },
@@ -22,7 +22,7 @@ export const GROUND = {
 // came back with red tiles. [roof colours, wall colours]
 export const BUILT = {
   hlaalu: [['#eadfc2', '#dcc79c', '#c9a46c', '#c29a70', '#e0cda6', '#f2ead4', '#d2b98e'], ['#e8d3a8', '#d0b07e', '#f2e6c8', '#c9a988']],   // (wide on purpose: five near-equal tans gave a mosaic of look-alike houses)
-  redoran: [['#8a4b2c', '#9a5a36', '#7c4330', '#a66c44'], ['#a8785a', '#94664c', '#b88a68']],
+  redoran: [['#c9b688', '#b09a68', '#9a8a60', '#d6c8a0'], ['#c6b48c', '#b4a27c', '#d4c6a0']],
   telvanni: [['#6b4a7e', '#7a5a86', '#5d4a6c', '#86708c'], ['#b8ac90', '#a39a82', '#c4b89c']],
   velothi: [['#8e9488', '#7d857a', '#9ca096', '#6d7d68'], ['#b4b0a4', '#a29e92', '#c2beb2']],
   imperial: [['#b5573a', '#a84e36', '#c06a48', '#d8d2c2'], ['#e8e2d2', '#dcd5c3', '#f0ebdd']],
