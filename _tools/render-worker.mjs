@@ -8,6 +8,7 @@
 // The same steps as _tools/render-downtowns-2km.mjs (which is the by-hand version for the approved downtowns).
 import { BUILT, GROUND } from './atlas-ground.mjs';
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 import path from 'node:path';
 import { spawn, spawnSync } from 'node:child_process';
 const ROOT = path.resolve(import.meta.dirname, '..'), BK = path.join(ROOT, '_data', 'atlas-bake');
@@ -27,9 +28,10 @@ const H = { apikey: KEY, ...AUTH, 'Content-Type': 'application/json' };
 const rpc = async (fn, body) => { const r = await fetch(`${URL_}/rest/v1/rpc/${fn}`, { method: 'POST', headers: H, body: JSON.stringify(body ?? {}) }); if (!r.ok) throw new Error(`${fn}: ${r.status} ${await r.text()}`); const t = await r.text(); return t ? JSON.parse(t) : null; };
 const patch = (id, body) => fetch(`${URL_}/rest/v1/render_jobs?id=eq.${id}`, { method: 'PATCH', headers: H, body: JSON.stringify({ ...body, updated_at: new Date().toISOString() }) });
 // a purchase given back: the order is marked, and the buyer is told by email (refund-notice). Called only when refund_gazetteer really returned the septims, so never twice.
-const gaveBack = async (job, name) => {
+// (why: 'mead' when the pictures were made and refused; 'wells' when nothing could be painted at all, a paid service having stopped)
+const gaveBack = async (job, name, why = 'wells') => {
   await patch(job.id, { status: 'refunded' });
-  const r = await fetch(`${URL_}/functions/v1/refund-notice`, { method: 'POST', headers: H, body: JSON.stringify({ user: job.requested_by, name }) }).then((x) => x.json()).catch(() => null);
+  const r = await fetch(`${URL_}/functions/v1/refund-notice`, { method: 'POST', headers: H, body: JSON.stringify({ user: job.requested_by, name, why }) }).then((x) => x.json()).catch(() => null);
   console.log(`refund letter ${r?.sent ? 'sent' : 'not sent'}`);
 };
 /** An upload, tried again when the server is busy or the line drops (one lost tile used to fail a whole picture). */
@@ -366,6 +368,47 @@ async function keepFailed(dir, attempt, note) {
     console.log(r.ok ? `  kept as renders/${name}` : `  failed picture not kept: ${r.status}`);
   } catch (e) { console.log('  failed picture not kept', String(e.message ?? e).slice(0, 80)); }
 }
+// A NEIGHBOURHOOD THAT FAILS EVERY TRY IS HELD (the owner's rule): it is closed to buyers (gazetteer/paused/<dir>.json), the failed pictures are kept full size in the private bucket, and the
+// owner is emailed them to choose one or ask for another go (supabase/functions/viviograph-review).
+const putPrivate = (key, buf, type) => send(`${URL_}/storage/v1/object/renders/${key}`, { method: 'POST', headers: { apikey: KEY, ...AUTH, 'Content-Type': type, 'x-upsert': 'true' }, body: buf });
+const getPrivate = async (key) => { const r = await send(`${URL_}/storage/v1/object/renders/${key}`, { headers: { apikey: KEY, ...AUTH } }); return r.ok ? Buffer.from(await r.arrayBuffer()) : null; };
+const holdOf = async (dir) => { const b = await getPrivate(`holds/${dir}.json`).catch(() => null); try { return b ? JSON.parse(b) : null; } catch { return null; } };
+const saveHold = (h) => putPrivate(`holds/${h.dir}.json`, Buffer.from(JSON.stringify(h)), 'application/json');
+const tellOwner = async (dir) => { const r = await fetch(`${URL_}/functions/v1/viviograph-review`, { method: 'POST', headers: H, body: JSON.stringify({ action: 'held', dir }) }).then((x) => x.json()).catch(() => null); console.log(`${dir}: letter to the owner ${r?.sent ? 'sent' : 'NOT sent'}`); };
+/** The failed picture of one try, kept full size (and small, for the letter). Null when the try made no picture. */
+async function holdCopy(dir, stamp, attempt, why) {
+  try {
+    const f = [`${dir}-final.png`, `${dir}-ai.png`].map((n) => path.join(BK, n)).find((p) => fs.existsSync(p)); if (!f) return null;
+    const sharp = (await import('sharp')).default, full = `held/${dir}/${stamp}-${attempt}.webp`, preview = `held/${dir}/${stamp}-${attempt}.jpg`;
+    const a = await putPrivate(full, await sharp(f).webp({ quality: 92, alphaQuality: 95 }).toBuffer(), 'image/webp');
+    const b = await putPrivate(preview, await sharp(f).flatten({ background: '#86bfcb' }).resize(1400, 1400, { fit: 'inside' }).jpeg({ quality: 82 }).toBuffer(), 'image/jpeg');
+    return a.ok && b.ok ? { why: why.slice(0, 160), full, preview } : null;
+  } catch (e) { console.log('  picture not held', String(e.message ?? e).slice(0, 80)); return null; }
+}
+async function hold(dir, job, h, kept) {
+  await saveHold({ dir, name: h.name, unlockKey: job.unlock_key, token: crypto.randomBytes(24).toString('hex'), status: 'held', at: new Date().toISOString(), attempts: kept.map((k, i) => ({ n: i + 1, ...k })) });
+  await put(`paused/${dir}.json`, JSON.stringify({ since: new Date().toISOString() }), 'application/json');
+  await tellOwner(dir);
+}
+async function unhold(dir) {
+  await fetch(`${URL_}/storage/v1/object/gazetteer/paused/${dir}.json`, { method: 'DELETE', headers: { apikey: KEY, ...AUTH } }).catch(() => undefined);
+  const h = await holdOf(dir); if (h && h.status !== 'resolved') await saveHold({ ...h, status: 'resolved' });
+}
+/** The owner chose one of the held pictures: it is put in the game as it is. Nobody is charged; a buyer who was given their septims back finds it there when they buy again. */
+async function placeChosen(job, h, dir, n) {
+  try {
+    const a = (await holdOf(dir))?.attempts.find((x) => x.n === n), pic = a && (await getPrivate(a.full));
+    if (!pic) throw new Error('the chosen picture is not there');
+    const sharp = (await import('sharp')).default;
+    await sharp(pic).png().toFile(path.join(BK, `${dir}-final.png`));
+    await publish(dir, h, job); await joinSeas(job.metro, h); ships(dir); trees(dir);
+    await unhold(dir); await patch(job.id, { status: 'done', last_note: `owner chose picture ${n}` }); console.log(`${dir}: done`); gathering.push(gatherSpots(dir));
+  } catch (e) {   // (never painted over: it goes back to being held, and the owner can press again)
+    console.log(`${dir}: the chosen picture could not be placed: ${String(e.message ?? e)}`);
+    await patch(job.id, { status: 'needs_look', last_note: String(e.message ?? e).slice(0, 300) });
+    const held = await holdOf(dir); if (held) { await saveHold({ ...held, status: 'held' }); await tellOwner(dir); }
+  }
+}
 const WAITS = [1, 3, 8], BACKS = 8;   // (minutes to wait while a service is busy; how many times an order may go back in the queue before it is given up)
 /** Puts an order back in the queue after trouble that is not its own. False once it has been put back too often. */
 async function putBack(job, why) {
@@ -385,6 +428,9 @@ async function work(job) {
   const h = await hoodOf(job.metro, job.hood_id);
   if (!h) { await patch(job.id, { status: 'needs_look', last_note: 'neighbourhood not found' }); if ((await rpc('refund_gazetteer', { p_user: job.requested_by, p_unlock_key: job.unlock_key })) === 'refunded') await gaveBack(job); return; }
   await clearStatus(dir);   // (a note left by a run that died would open this order on "Re-scribing")
+  const chosen = /^review:(\d)$/.exec(job.last_note ?? '')?.[1];
+  if (chosen) return placeChosen(job, h, dir, Number(chosen));
+  const again = job.last_note === 'review:none', kept = [], stamp = Date.now();
   const refs = await referencesFor(job, h, dir, h.style ?? 'imperial');
   console.log(`${dir}: references`, refs.NEIGHBOURS ? 'neighbours ' + refs.NEIGHBOURS.split(',').length : 'no neighbours', refs.EXTRA_REF ? '+ ' + refs.EXTRA_REF.split(',').length + ' guide(s)' : '');
   let last = '';
@@ -400,13 +446,19 @@ async function work(job) {
     if (r.busy && await putBack(job, r.note)) return 'busy';
     if (r.busy) break;
     if (r.ok) {
-      try { await publish(dir, h, job); await joinSeas(job.metro, h); ships(dir); trees(dir); await patch(job.id, { status: 'done', last_note: `ok on try ${a}` }); console.log(`${dir}: done`); gathering.push(gatherSpots(dir)); return; }
+      try { await publish(dir, h, job); await joinSeas(job.metro, h); ships(dir); trees(dir); await unhold(dir); await patch(job.id, { status: 'done', last_note: `ok on try ${a}` }); console.log(`${dir}: done`); gathering.push(gatherSpots(dir)); return; }
       catch (e) { last = String(e.message ?? e); console.log(`${dir}: publish failed ${last}`); }
-    } else { console.log(`${dir}: try ${a} failed: ${r.note}`); await keepFailed(dir, a, r.note); }
+    } else { console.log(`${dir}: try ${a} failed: ${r.note}`); await keepFailed(dir, a, r.note); const k = await holdCopy(dir, stamp, a, r.note); if (k) kept.push(k); }
   }
-  // every try failed its checks: hold it, give the buyer their credits back
+  // every try failed its checks: hold it, give EVERY buyer of it their credits back (others may have bought it while it was being drawn)
+  if (kept.length) await hold(dir, job, h, kept).catch((e) => console.log(`${dir}: not held: ${String(e.message ?? e)}`));
+  else if (again) { const old = await holdOf(dir); if (old) { await saveHold({ ...old, status: 'held' }); await tellOwner(dir); } }   // (nothing new could be painted: the last pictures are offered again)
   await patch(job.id, { status: 'needs_look', last_note: last.slice(0, 300) });
-  if (job.requested_by) { const res = await rpc('refund_gazetteer', { p_user: job.requested_by, p_unlock_key: job.unlock_key }); if (res === 'refunded') await gaveBack(job, h.name); }
+  const buyers = await fetch(`${URL_}/rest/v1/metro_unlocks?metro_id=eq.${encodeURIComponent(job.unlock_key)}&select=user_id`, { headers: H }).then((x) => (x.ok ? x.json() : [])).catch(() => []);
+  for (const user of new Set([job.requested_by, ...buyers.map((b) => b.user_id)].filter(Boolean))) {
+    const res = await rpc('refund_gazetteer', { p_user: user, p_unlock_key: job.unlock_key });
+    if (res === 'refunded') await gaveBack({ ...job, requested_by: user }, h.name, kept.length ? 'mead' : 'wells');
+  }
   console.log(`${dir}: held and refunded (${last})`);
 }
 

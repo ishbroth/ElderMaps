@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex"><meta name="referrer" content="no-referrer"><title>Viviograph review</title>
+<style>body{margin:0;background:#1b140d;color:#2f2316;font-family:Georgia,serif}main{max-width:900px;margin:0 auto;background:#e8d8ac;padding:20px}img{width:100%;height:auto;border:1px solid #5a4128}button{font:bold 16px Georgia,serif;letter-spacing:2px;background:#2f2316;color:#f2e6c4;border:2px solid #b48a3c;border-radius:3px;padding:12px 24px;margin:8px 8px 8px 0;cursor:pointer}button:disabled{opacity:.5}</style></head>
+<body><main><h1 id="h">Reading…</h1><div id="c"></div></main>
+<script>
+const q = new URLSearchParams(location.search), dir = q.get('dir'), token = q.get('t'), c = q.get('c');
+const h = document.getElementById('h'), box = document.getElementById('c');
+const call = async (body) => { const r = await fetch('https://spzkqfjdbzdbjemolhlx.supabase.co/functions/v1/viviograph-review', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ dir, token, ...body }) }); const j = await r.json().catch(() => ({})); if (!r.ok) throw new Error(j.error || 'That did not go through.'); return j; };
+const add = (tag, text) => { const e = document.createElement(tag); if (text) e.textContent = text; box.appendChild(e); return e; };
+call({ action: 'view' }).then((v) => {
+  h.textContent = v.name;
+  if (v.status !== 'held') { add('p', 'This one has already been decided.'); return; }
+  const chosen = v.attempts.find((a) => String(a.n) === c);
+  for (const a of chosen ? [chosen] : v.attempts) { add('p', a.n + '. Refused for: ' + a.why); const i = add('img'); i.src = a.url; i.alt = 'Picture ' + a.n; }
+  const b = add('button', chosen ? 'PUT PICTURE ' + chosen.n + ' IN THE GAME' : 'PAINT IT AGAIN');
+  b.onclick = async () => { b.disabled = true; try { await call({ action: 'decide', choice: chosen ? String(chosen.n) : 'none' }); b.remove(); add('p', chosen ? 'Done. It will be in the game shortly.' : 'Done. It will be painted again; if it passes it goes in, otherwise you will get another letter.'); } catch (e) { b.disabled = false; add('p', e.message); } };
+}).catch((e) => { h.textContent = e.message; });
+</script></body></html>

@@ -191,6 +191,9 @@ function borderText(b: Bounds, els: any[]): string | null {
   return cap('from ' + p1 + ', ' + p2 + '.').replace(/\.\.$/, '.');   // (no double full stop after an abbreviation)
 }
 
+/** A neighbourhood whose picture failed every try is closed to buyers until the owner has decided (viviograph-review). */
+const paused = async (db: ReturnType<typeof serviceClient>, dir: string): Promise<boolean> => ((await db.storage.from('gazetteer').list('paused', { search: `${dir}.json` })).data ?? []).some((f) => f.name === `${dir}.json`);
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: corsHeaders(req) });
   if (req.method !== 'POST') return reply(req, { error: 'POST only' }, 405);
@@ -219,9 +222,10 @@ Deno.serve(async (req) => {
   if (action === 'status') {
     const { count } = await db.from('renders').select('place_id', { count: 'exact', head: true })
       .eq('metro_id', where.metro).eq('status', 'ready').gte('lat', where.hood?.south ?? -90).lte('lat', where.hood?.north ?? 90).gte('lng', where.hood?.west ?? -180).lte('lng', where.hood?.east ?? 180);
-    return reply(req, { unlocked: !!has, count: count ?? 0, cost: COST });
+    return reply(req, { unlocked: !!has, count: count ?? 0, cost: COST, paused: !has && !!where.hood && (await paused(db, `${where.metro}-${where.hood.id}`)) });
   }
   if (action === 'unlock') {
+    if (!has && where.hood && (await paused(db, `${where.metro}-${where.hood.id}`))) return reply(req, { error: 'paused' }, 409);
     const { data: spent, error } = await db.rpc('unlock_metro', { p_user: user, p_metro: metroId, p_cost: COST });
     if (error) return reply(req, { error: 'server' }, 500);
     if (spent === 'no_credits') return reply(req, { error: 'no_credits', cost: COST }, 402);

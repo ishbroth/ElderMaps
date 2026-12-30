@@ -47,6 +47,7 @@ export default function TownLegend({ metro, hood, province, signedIn, septims, o
     setBusy(true); setProblem('');
     const r = await legendUnlock(key);
     setBusy(false);
+    if (!r.ok && r.reason === 'paused') { setStatus((s) => (s ? { ...s, paused: true } : s)); return; }
     if (!r.ok) { setProblem(r.reason === 'no_credits' ? `YOU NEED ${(cost * 100).toLocaleString('en-US')} SEPTIMS (BUYING MORE OPENS SOON)` : 'THAT DID NOT GO THROUGH: NOTHING WAS TAKEN'); return; }
     if (r.data.charged) onSpent();
     if (hood) watchScribing(metro.id, hood);
@@ -63,7 +64,10 @@ export default function TownLegend({ metro, hood, province, signedIn, septims, o
         <div className="em-legend-gate"><h2>THE VIVIOGRAPH</h2><p>A Living Atlas of this Hamlet, Including All Points of Interest Discovered by Fellow Journeyors, Set in Motion by Ancient Dark Magic. Sign in to see it.</p><button type="button" className="em-btn" onClick={onNeedsAccount}>ENTER THE REALM</button></div>
       )}
       {signedIn && !status && !problem && <div className="em-legend-gate"><p>READING THE LEGEND…</p></div>}
-      {signedIn && status && !status.unlocked && (
+      {signedIn && status && !status.unlocked && status.paused && (
+        <div className="em-legend-gate"><h2>THE VIVIOGRAPH OF {place.toUpperCase()}</h2><p>The Viviograph for {place} cannot be scribed at this moment.</p></div>
+      )}
+      {signedIn && status && !status.unlocked && !status.paused && (
         <div className="em-legend-gate">
           <h2>THE VIVIOGRAPH OF {place.toUpperCase()}</h2>
           <p>A Living Atlas of this Hamlet, Including All Points of Interest Discovered by Fellow Journeyors, Set in Motion by Ancient Dark Magic.{status.count > 0 ? ` (${status.count} so far)` : ''}</p>

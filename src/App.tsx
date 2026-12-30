@@ -270,6 +270,16 @@ export default function App() {
   /** The neighbourhoods the city map is divided into (the Viviographs sold), and the one under the middle of the map now. */
   const [hoodList, setHoodList] = useState<Hood[]>([]);
   const [hoodNow, setHoodNow] = useState<Hood | null>(null);
+  // a neighbourhood whose Viviograph failed every try is closed until the owner has decided: the offer line says so instead
+  const [pausedHood, setPausedHood] = useState('');
+  useEffect(() => {
+    const m = fogMetro.current, base = import.meta.env.VITE_SUPABASE_URL as string | undefined;
+    setPausedHood('');
+    if (!m || !hoodNow || !base) return;
+    let off = false;
+    void fetch(`${base}/storage/v1/object/public/gazetteer/paused/${m.id}-${hoodNow.id}.json?t=${Date.now()}`).then((r) => { if (!off && r.ok) setPausedHood(hoodNow.id); }).catch(() => undefined);
+    return () => { off = true; };
+  }, [hoodNow]); // eslint-disable-line react-hooks/exhaustive-deps
   const [legendHood, setLegendHood] = useState<Hood | null>(null);
   /** The city's own map dressed in its Town Atlas (the textured buildings, every place and address rendered there): on in place, when the legend is owned. */
   /** The realm lit on the map ('Holds' at the lower left): 'all' lights nothing. */
@@ -2247,7 +2257,7 @@ export default function App() {
         </div>
         {inHaze && <div className="em-haze-note" role="status">The haze of war clouds the nearby villages...clear their gates to reveal the plat of this land.</div>}
         {atlasOffer && fogMetro.current && (
-          <div className="em-fog-note"><span>VIEW THE VIVIOGRAPH FOR {hoodNow ? hoodNow.name.toUpperCase() : 'THIS VILLAGE'}!</span><button type="button" className="em-btn em-legend-buy" onClick={() => { const m = fogMetro.current; if (m && hoodNow) { setLegendHood(hoodNow); setLegend(m); } }}><span>GLANCE</span></button></div>
+          hoodNow && pausedHood === hoodNow.id ? <div className="em-fog-note"><span>THE VIVIOGRAPH FOR {hoodNow.name.toUpperCase()} CANNOT BE SCRIBED AT THIS MOMENT.</span></div> : <div className="em-fog-note"><span>VIEW THE VIVIOGRAPH FOR {hoodNow ? hoodNow.name.toUpperCase() : 'THIS VILLAGE'}!</span><button type="button" className="em-btn em-legend-buy" onClick={() => { const m = fogMetro.current; if (m && hoodNow) { setLegendHood(hoodNow); setLegend(m); } }}><span>GLANCE</span></button></div>
         )}
         {ready && world && <TintLayer map={mapRef.current} world={world} look={look} styleMap={styleMap} hold={hold === 'dwarven' ? 'all' : hold} />}
         {!trip && <HoldsButton hold={hold} onHold={setHold} word={local ? 'Districts' : 'Holds'} icons={local && legendSkin && gazShowing ? { off: iconsOff, onToggle: () => setIconsOff((v) => !v) } : undefined} />}

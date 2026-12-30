@@ -3,7 +3,7 @@
 import { db } from './account';
 import type { Metro, World } from './world';
 
-export interface LegendStatus { unlocked: boolean; count: number; cost: number }
+export interface LegendStatus { unlocked: boolean; count: number; cost: number; /** Closed to buyers: its picture failed and is waiting to be decided on. */ paused?: boolean }
 export interface LegendPlace { id: string; name: string; kind: string; lat: number; lng: number }
 
 const call = async <T,>(action: string, metroId: string): Promise<{ ok: true; data: T } | { ok: false; reason: string; cost?: number }> => {
