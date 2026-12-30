@@ -288,7 +288,7 @@ function targetPose(e: Enemy, _g: Game, t: number): { pose: Pose; rate: number; 
   } else if (mode === 'swoop') {
     // out of the circle toward you: it comes round to face you, the wings swept up and back, the head down, and it grows as it comes
     const k = Math.min(1, s.t / 3);
-    q.yaw = lerpAngle(ringYaw, 0.1, ease(k * 1.4)); q.pitch = 0.2 + 0.25 * ease(k); q.roll = lerp(-0.4 * d, 0, ease(k * 1.5)) + 0.5 * Math.sign(Math.sin(ringYaw - 0.1) || 1) * Math.sin(Math.PI * Math.min(1, k * 1.4)); q.scale = 0.78; q.flap = -0.8 + 0.5 * Math.sin(t * 5) * (1 - k); q.neck = 0.12 * ease(k); rate = 4;
+    q.yaw = lerpAngle(ringYaw, 0.1, ease(k * 1.4)); q.pitch = 0.18 + 0.07 * ease(k); q.roll = lerp(-0.4 * d, 0, ease(k * 1.5)) + 0.5 * Math.sign(Math.sin(ringYaw - 0.1) || 1) * Math.sin(Math.PI * Math.min(1, k * 1.4)); q.scale = 0.78; q.flap = -0.8 + 0.5 * Math.sin(t * 5) * (1 - k); q.neck = 0.12 * ease(k); rate = 4;
   } else if (mode === 'hover') {
     const at = s.atkT ?? 0, atk = s.atk;
     q.yaw = 0.1 + 0.08 * Math.sin(t * 1.2); q.pitch = 0.15; q.scale = 0.95; q.flap = -1.2 + 0.52 * burst * beat; rate = 8; lift = 0;
@@ -388,9 +388,9 @@ function draw3dNew(ctx: CanvasRenderingContext2D, e: Enemy, g: Game, W: number, 
   cur.jaw += (w2.jaw - cur.jaw) * Math.min(1, dt * (s.atk === 'bite' ? 45 : 18));
   // the strike itself is timed to the clock, not eased after it: out fast, held a moment, drawn back
   cur.lunge = hover && s.atk === 'bite' ? seg(at, 0.86, 1.09) * (1 - seg(at, 1.28, 1.75)) : (cur.lunge ?? 0) * Math.max(0, 1 - dt * 6);
-  { const c = cur as { rear?: number }, want2 = hover && s.atk !== 'tail' ? (s.atk === 'bite' ? 0.75 : 1) : 0; c.rear = (c.rear ?? 0) + (want2 - (c.rear ?? 0)) * Math.min(1, dt * 3.5); }
+  { const c = cur as { rear?: number }, on = s.mode === 'swoop' ? 0.55 * seg((e.p - (s.p0 ?? 0.12)) / (0.86 - (s.p0 ?? 0.12)), 0.65, 1) : 0, want2 = hover && s.atk !== 'tail' ? (s.atk === 'bite' ? 0.75 : 1) : on; c.rear = (c.rear ?? 0) + (want2 - (c.rear ?? 0)) * Math.min(1, dt * 3.5); }
   const near = cur as { br?: number }; near.br = (near.br ?? 0) + ((hover && s.atk === 'breath' && use17() ? 1 : 0) - (near.br ?? 0)) * Math.min(1, dt * 4);   // (breathing on you from close by, the twelfth dragon draws back: smaller and lower, so his head stays in view)
-  const br = near.br;   // (hovering in attack position he rears up; only the twelfth model reads this)
+  const br = near.br;   // (hovering in attack position he rears up, and he begins to as he arrives; only the twelfth model reads this)
   if (import.meta.env.DEV) { const f = (window as unknown as { __d3dForce?: Partial<Pose3> }).__d3dForce; if (f) Object.assign(cur, f); }
   DM().poseDragon3(cur, time);
   const cv = DM().renderDragon3(); if (!cv) return false;
