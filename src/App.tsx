@@ -664,7 +664,7 @@ export default function App() {
         const province = world.provinceOfSpot('', m.lat, m.lng, m.country);
         const used = { landmark: 0, town: 0, keep: 0 };
         for (const [name, lat, lng, kind, category, fame] of world.keys[m.id] ?? []) {
-          if (kind === 'town' || used[kind] >= room) continue;
+          if (kind === 'town' || used[kind] >= room + (kind === 'landmark' && m.id === 'us-ny-new-york-city' ? 1 : 0)) continue;   // (New York has one more tower than the rest)
           // the keep stands where the crest does unless the seat of government is out in the city
           if (kind === 'keep' && distanceMeters({ lat, lng }, { lat: m.lat, lng: m.lng }) < 2500) continue;
           used[kind]++;
