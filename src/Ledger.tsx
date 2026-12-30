@@ -130,7 +130,7 @@ export function questOf(s: Spot, ordinary = false): { foes: string; spoils: stri
 /** The privacy and support pages (shown signed in or not). */
 function Legal() {
   const base = import.meta.env.BASE_URL;
-  return <p className="em-fine em-legal"><a href={base + 'privacy.html'} target="_blank" rel="noreferrer">Privacy policy</a> · <a href={base + 'support.html'} target="_blank" rel="noreferrer">Support</a></p>;
+  return <p className="em-fine em-legal"><a href={base + 'privacy.html'} target="_blank" rel="noreferrer">Privacy policy</a> · <a href={base + 'support.html'} target="_blank" rel="noreferrer">Support</a> · <a href={base + 'age-rating.html'} target="_blank" rel="noreferrer">Age suitability</a></p>;
 }
 
 /** Deleting the account: the word DELETE and the serf number, then everything is gone. */
