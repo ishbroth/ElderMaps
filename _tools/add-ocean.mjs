@@ -35,14 +35,16 @@ async function lay(dir) {
   const x0 = Math.floor(wx(b.west)), y0 = Math.floor(wy(b.north)), W = Math.floor(wx(b.east)) - x0, H = Math.floor(wy(b.south)) - y0;
   // the picture as published, put back together
   const parts = [];
-  for (let tx = box[0]; tx <= box[2]; tx++) for (let ty = box[1]; ty <= box[3]; ty++) {
+  // (tiles that reach past the square, a landmark standing over its edge, hold no sea and are left alone)
+  const inside = [Math.max(box[0], Math.floor(x0 / 256)), Math.max(box[1], Math.floor(y0 / 256)), Math.min(box[2], Math.floor((x0 + W - 1) / 256)), Math.min(box[3], Math.floor((y0 + H - 1) / 256))];
+  for (let tx = inside[0]; tx <= inside[2]; tx++) for (let ty = inside[1]; ty <= inside[3]; ty++) {
     const t = await get(`${dir}/${Z}/${tx}/${ty}.webp`); if (!t) continue;
     if (!DRY && !fs.existsSync(path.join(ROOT, '_data', 'ocean-backup', dir, 'sea-done'))) { const f = path.join(ROOT, '_data', 'ocean-backup', dir, String(Z), String(tx), `${ty}.webp`); fs.mkdirSync(path.dirname(f), { recursive: true }); fs.writeFileSync(f, t); }
-    parts.push({ input: t, left: (tx - box[0]) * 256, top: (ty - box[1]) * 256 });
+    parts.push({ input: t, left: (tx - inside[0]) * 256, top: (ty - inside[1]) * 256 });
   }
-  const big = await sharp({ create: { width: (box[2] - box[0] + 1) * 256, height: (box[3] - box[1] + 1) * 256, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).composite(parts).png().toBuffer();
+  const big = await sharp({ create: { width: (inside[2] - inside[0] + 1) * 256, height: (inside[3] - inside[1] + 1) * 256, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).composite(parts).png().toBuffer();
   // (laid on a sheet with room round it, so that the picture's own box can be cut out wherever the tiles fall)
-  const room = await sharp({ create: { width: W + 1024, height: H + 1024, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).composite([{ input: big, left: box[0] * 256 - x0 + 512, top: box[1] * 256 - y0 + 512 }]).png().toBuffer();
+  const room = await sharp({ create: { width: W + 1024, height: H + 1024, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).composite([{ input: big, left: inside[0] * 256 - x0 + 512, top: inside[1] * 256 - y0 + 512 }]).png().toBuffer();
   const pic = await sharp(room).extract({ left: 512, top: 512, width: W, height: H }).ensureAlpha().raw().toBuffer();
   const before = await get(`${dir}/sea.png`);
   const land = Buffer.alloc(W * H); let open = 0;
