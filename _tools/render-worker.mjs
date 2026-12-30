@@ -14,6 +14,10 @@ const ROOT = path.resolve(import.meta.dirname, '..'), BK = path.join(ROOT, '_dat
 { const ef = path.join(ROOT, '.env.local'); if (fs.existsSync(ef)) for (const l of fs.readFileSync(ef, 'utf8').split('\n')) { const i = l.indexOf('='); if (i > 0 && !l.startsWith('#')) { const k = l.slice(0, i).trim(); if (!(k in process.env)) process.env[k] = l.slice(i + 1).trim().replace(/\r$/, ''); } } }
 const URL_ = (process.env.SUPABASE_URL || 'https://spzkqfjdbzdbjemolhlx.supabase.co').replace(/\/$/, ''), KEY = process.env.SUPABASE_SERVICE_KEY;
 if (!KEY) { console.error('SUPABASE_SERVICE_KEY is not set'); process.exit(1); }
+// EVERY REQUEST IS ASKED AGAIN when the line drops: a painting step keeps this program busy for minutes, the old connection dies meanwhile, and the next request failed on it. That once counted as a
+// failed publish, and the order was painted again at full price.
+const rawFetch = globalThis.fetch;
+globalThis.fetch = async (url, init) => { for (let i = 1; ; i++) { try { return await rawFetch(url, init); } catch (e) { if (i >= 4) throw e; await new Promise((s) => setTimeout(s, 1500 * i)); } } };
 const KM = 111.32, TRIES = 3;
 // (peoples who build flat: the guide draws no ridged roofs for them, or the painter keeps the ridges)
 const FLAT_ROOFED = ['hlaalu', 'redguard', 'dwarven'];
