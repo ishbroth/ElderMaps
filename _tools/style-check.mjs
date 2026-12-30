@@ -5,14 +5,17 @@ import path from 'node:path';
 import sharp from 'sharp';
 const env = fs.readFileSync(path.join(import.meta.dirname, '..', '.env.local'), 'utf8');
 const key = process.env.GEMINI_API_KEY || env.match(/^GEMINI_API_KEY=(.*)$/m)[1].trim().replace(/["']/g, '');
-const [painted, example] = process.argv.slice(2);
+const [painted, example, style] = process.argv.slice(2);
+// (the people's own description goes with the example: a town whose roofs vary as the description says must not be refused for differing from one older painting)
+import { TOWN } from './atlas-styles.mjs';
+const said = TOWN[style] ? ` The architecture is this, and every roof shape, roof colour, wall material and building kind it names belongs to it, however much they differ from one another or from picture 1: ${TOWN[style]}` : '';
 const part = async (f) => ({ inlineData: { mimeType: 'image/jpeg', data: (await sharp(f).flatten({ background: '#86bfcb' }).resize(1600, 1600, { fit: 'inside' }).jpeg({ quality: 88 }).toBuffer()).toString('base64') } });
 const prompt = 'Picture 1 is a finished painting of a town in one particular architecture. Picture 2 is another town that should be built in that SAME architecture. Judge only the ordinary buildings, by roof shape, roof colour and wall material; ignore streets, ground, plants, water, size and how sharp the painting is. About what percent of the buildings in picture 2 belong to the architecture of picture 1? A minority of different kinds of buildings is normal. Answer as JSON only: {"percent": number, "note": "one short sentence"}';
 let j, text;
 for (let t = 0; t < 7 && !text; t++) {
   if (t) await new Promise((res) => setTimeout(res, Math.min(60000, 15000 * t)));
   try {
-    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${key}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ contents: [{ parts: [{ text: prompt }, await part(example), await part(painted)] }], generationConfig: { responseMimeType: 'application/json', temperature: 0 } }) });
+    const r = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash:generateContent?key=${key}`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ contents: [{ parts: [{ text: prompt + said }, await part(example), await part(painted)] }], generationConfig: { responseMimeType: 'application/json', temperature: 0 } }) });
     j = await r.json(); text = j.candidates?.[0]?.content?.parts?.map((p) => p.text ?? '').join('');
   } catch (e) { j = { error: String(e.message ?? e) }; }
 }

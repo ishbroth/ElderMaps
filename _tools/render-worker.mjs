@@ -273,7 +273,7 @@ function tryCell(dir, h, attempt, notes, refs = {}) {
   if (!grid.ok) return { ok: false, fails: 55, note: 'streets are not where the map has them' };
   // and the buildings must be in this people's architecture (style-check.mjs): a picture with the guide's own red roofs left on it passes every street check
   if (refs.EXAMPLE) {   // (open country too: Glorietta Bay counts as open country, and it was the one that came out in the wrong style)
-    const st = run(['_tools/style-check.mjs', seen, refs.EXAMPLE]); console.log(' ', st.out.split('\n').slice(-1)[0]);
+    const st = run(['_tools/style-check.mjs', seen, refs.EXAMPLE, style]); console.log(' ', st.out.split('\n').slice(-1)[0]);
     if (!st.ok && /STYLE \d/.test(st.out)) return { ok: false, fails: 52, note: 'buildings are not in the right style' };
   }
   if (shore) {
