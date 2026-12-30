@@ -1013,7 +1013,7 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, owns, septims, onBuySty
     const whole = [[rc.x, rc.y], [rc.x + rc.w, rc.y], [rc.x + rc.w, rc.y + rc.d], [rc.x, rc.y + rc.d]] as Pt[];
     /** The floor, or a piece of it (a polygon in world measures), with the slab under its front edges straight down on the screen. */
     /** The floor, or a piece of it (a polygon in world measures), carried onto the footprint (see bakeFloor), with the slab under its front edges straight down on the screen. */
-    const floorImg = (key: string, poly: Pt[] = whole, trim?: { across: boolean; near: number; far: number }) => {
+    const floorImg = (key: string, poly: Pt[] = whole, trim?: { across: boolean; near: number; far: number }, cut?: [Pt, Pt], over = false) => {
       const pic = picOf(src, () => setFeet((n) => n + 1));
       if (!pic) return null;
       // a hallway's ENDS are laid from just inside the painted floor: the picture's side wall leaves its skirting along that edge, which showed as a slanted ridge at every join
@@ -1027,9 +1027,35 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, owns, septims, onBuySty
       const rel = (q: Pt): Pt => [q[0] - B[0], q[1] - B[1]];   // (the floor is made in the footprint's own measures, from its back corner, and set down wherever that corner is)
       const baked = bakeFloor(`${src}|${rc.w}x${rc.d}|${vertical ? 1 : 0}|${trim ? (trim.across ? 'a' : 'd') : ''}`, pic, from, { B: [0, 0], R: rel(scrR), F: rel(Fr), L: rel(scrL) }, SLAB);
       if (!baked) return null;
-      const sc = poly.map(([x, y]) => S(x, y)), h = hull([...sc, ...sc.map(([a2, b2]) => [a2, b2 + SLAB] as Pt)]);
-      const clip = `polygon(${h.map((q) => `${(q[0] - B[0] - baked.ox).toFixed(1)}px ${(q[1] - B[1] - baked.oy).toFixed(1)}px`).join(', ')})`;
-      return <img key={key} className="em-bldg-img" src={baked.url} alt="" draggable={false} style={{ left: B[0] + baked.ox, top: B[1] + baked.oy, width: baked.w, height: baked.h, maxWidth: 'none', clipPath: clip }} />;
+      const sc = poly.map(([x, y]) => S(x, y));
+      const shown = (k: string, shape: Pt[], mask?: string) => <img key={k} className="em-bldg-img" src={baked.url} alt="" draggable={false} style={{ WebkitMaskImage: mask, maskImage: mask, left: B[0] + baked.ox, top: B[1] + baked.oy, width: baked.w, height: baked.h, maxWidth: 'none', clipPath: `polygon(${shape.map((q) => `${(q[0] - B[0] - baked.ox).toFixed(1)}px ${(q[1] - B[1] - baked.oy).toFixed(1)}px`).join(', ')})` }} />;
+      if (!cut) return shown(key, hull([...sc, ...sc.map(([a2, b2]) => [a2, b2 + SLAB] as Pt)]));
+      // A mitred piece (a turn): the floor's thickness hangs only under its outside edges. Hung under the diagonal cut as well, it lay over the other piece like a raised step.
+      const mid: Pt = [sc.reduce((n, q) => n + q[0], 0) / sc.length, sc.reduce((n, q) => n + q[1], 0) / sc.length];
+      const onCut = (q: Pt) => cut.some((c) => c[0] === q[0] && c[1] === q[1]);
+      const slabs = poly.map((a, i) => {
+        const j = (i + 1) % poly.length;
+        if (onCut(a) && onCut(poly[j])) return null;
+        const p1 = sc[i], p2 = sc[j];
+        if ((p1[1] + p2[1]) / 2 <= mid[1]) return null;   // (a back edge: nothing of its thickness is seen)
+        return shown(`${key}s${i}`, [p1, p2, [p2[0], p2[1] + SLAB], [p1[0], p1[1] + SLAB]]);
+      });
+      // The piece laid on top reaches a little past the diagonal and fades out there, so the two floors run into each other instead of meeting at a hard line in different light.
+      let top = sc, mask: string | undefined;
+      if (over) {
+        const i0 = poly.findIndex((q) => q[0] === cut[0][0] && q[1] === cut[0][1]), end = poly[0], REACH = 18;
+        const along: Pt = Math.abs(end[1] - cut[0][1]) < 0.5 ? [Math.sign(cut[0][0] - end[0]) * REACH, 0] : [0, Math.sign(cut[0][1] - end[1]) * REACH];
+        const inner: Pt = [cut[0][0] + along[0], cut[0][1] + along[1]];
+        top = sc.map((q, i) => (i === i0 ? S(inner[0], inner[1]) : q));
+        const local = (q: Pt): Pt => [q[0] - B[0] - baked.ox, q[1] - B[1] - baked.oy];
+        const a = local(S(cut[0][0], cut[0][1])), b = local(S(cut[1][0], cut[1][1]));
+        let n: Pt = [-(b[1] - a[1]), b[0] - a[0]];
+        const len = Math.hypot(n[0], n[1]), m = local(mid);
+        n = (m[0] - a[0]) * n[0] + (m[1] - a[1]) * n[1] < 0 ? [-n[0] / len, -n[1] / len] : [n[0] / len, n[1] / len];
+        const turn = Math.atan2(n[0], -n[1]), run = Math.abs(baked.w * Math.sin(turn)) + Math.abs(baked.h * Math.cos(turn)), at = run / 2 + (a[0] - baked.w / 2) * n[0] + (a[1] - baked.h / 2) * n[1];
+        mask = `linear-gradient(${((turn * 180) / Math.PI).toFixed(1)}deg, rgba(0,0,0,0) ${(at - 7).toFixed(1)}px, rgba(0,0,0,1) ${(at + 7).toFixed(1)}px)`;
+      }
+      return <Fragment key={key}>{slabs}{shown(key + 'top', top, mask)}</Fragment>;
     };
     /** The wall at the picture's left (its spans as fractions of the edge), and the one at its right. */
     const leftImg = (key: string, spans: [number, number][] = [[0, 1]]) => spans.length ? img(wallM(pL, scrL), `polygon(${wallClip(pL, spans)})`, key) : null;
@@ -1051,7 +1077,7 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, owns, septims, onBuySty
     const horiz = harms.find((a) => a.d === HALL_W && a.w >= HALL_W), vert = harms.find((a) => a.w === HALL_W && a.d > HALL_W);
     const HR: Rect = { x: X0, y: cy - hw, w: CELL, d: HALL_W }, VR: Rect = { x: cx - hw, y: Y0, w: HALL_W, d: CELL };
     const rect = (x0: number, y0: number, x1: number, y1: number): Pt[] => [[x0, y0], [x1, y0], [x1, y1], [x0, y1]];
-    interface Layer { h: boolean; poly: Pt[] }
+    interface Layer { h: boolean; poly: Pt[]; /** The diagonal where two pieces are mitred. */ cut?: [Pt, Pt] }
     const layers: Layer[] = [];
     const hl = !!horiz && horiz.x === X0, hr = !!horiz && horiz.x + horiz.w === X0 + CELL, vb = !!vert && vert.y === Y0, vf = !!vert && vert.y + vert.d === Y0 + CELL;
     if (horiz && vert) {
@@ -1065,8 +1091,8 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, owns, septims, onBuySty
         if (hr) layers.push({ h: true, poly: rect(cx + hw, cy - hw, X0 + CELL, cy + hw) });
       } else {
         const sx = hl ? -1 : 1, sy = vb ? -1 : 1, I: Pt = [cx + sx * hw, cy + sy * hw], O: Pt = [cx - sx * hw, cy - sy * hw], end = hl ? X0 : X0 + CELL, vend = vb ? Y0 : Y0 + CELL;
-        layers.push({ h: true, poly: [[end, I[1]], I, O, [end, O[1]]] });
-        layers.push({ h: false, poly: [[I[0], vend], I, O, [O[0], vend]] });
+        layers.push({ h: true, poly: [[end, I[1]], I, O, [end, O[1]]], cut: [I, O] });
+        layers.push({ h: false, poly: [[I[0], vend], I, O, [O[0], vend]], cut: [I, O] });
       }
     } else if (horiz) layers.push({ h: true, poly: rect(horiz.x, horiz.y, horiz.x + horiz.w, horiz.y + horiz.d) });
     else if (vert) layers.push({ h: false, poly: rect(vert.x, vert.y, vert.x + vert.w, vert.y + vert.d) });
@@ -1081,7 +1107,7 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, owns, septims, onBuySty
       const xs = L.poly.map((q) => q[0]), ys = L.poly.map((q) => q[1]);
       const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys), y1 = Math.max(...ys);
       const clipTo = (spans: [number, number][], lo: number, hi: number, start: number, len: number) => spans.map(([a, b]) => [Math.max(a, lo), Math.min(b, hi)] as [number, number]).filter(([a, b]) => b - a > 0.5).map(([a, b]) => [(a - start) / len, (b - start) / len] as [number, number]);
-      { const fi = p.floorImg(`${key}${i}f`, L.poly, { across: L.h, near: 0.1, far: 0.035 }); if (fi) out.push(fi); }
+      { const fi = p.floorImg(`${key}${i}f`, L.poly, { across: L.h, near: 0.1, far: 0.035 }, L.cut, i === 1); if (fi) out.push(fi); }
       // a turn, a tee or a crossing in a style with a striped floor: the corner square gets the plain floor colour over the seam
       if (horiz && vert && i === layers.length - 1 && STRIPED_FLOOR.has(rs)) {
         const fl0 = floorOf(src), tint = floorTint(src, [(fl0.left[0] + fl0.right[0]) / 2, (fl0.left[1] + fl0.right[1]) / 2], () => setFeet((n) => n + 1));
@@ -1263,22 +1289,35 @@ function Scene({ styleNode, style, homeStyle, ownsStyle, owns, septims, onBuySty
     };
     const doors = [...doorsL.map((y) => ({ ...doorAt('L', y), wall: 'L' as const, pos: y })), ...doorsR.map((x) => ({ ...doorAt('R', x), wall: 'R' as const, pos: x }))];
     const caps = type === 'hallway' ? [] : arms.map(capOf);
+    /** The middle of the cell a position falls in (where a hallway runs). */
+    const r2Centre = (v: number): number => Math.floor(v / CELL) * CELL + CELL / 2;
     // the short passages: where a smaller room leaves black space between its wall and the next room's, a short corridor in this room's style runs from the doorway across the gap to the wall of the next room
     if (type !== 'hallway') {
       const pal = stairPal(rs), CW = 23, CH = Math.max(52, Math.min(keep * 0.55, 62));
-      const links: { along: 'x' | 'y'; lo: number; hi: number; pos: number }[] = [];
+      const links: { along: 'x' | 'y'; lo: number; hi: number; pos: number; /** The hallway's style, when it is a hallway on the other side. */ hall?: Style }[] = [];
       const joined = (o: VaultRoom | undefined, c: number, r2: number): o is VaultRoom => { if (!o) return false; if (o.type !== 'stairs') return true; const oc = openCell(o); return !!oc && oc[0] === c && oc[1] === r2; };
       const slotsN = roomDef(type).slots;
       for (let r2 = r.row; r2 < (r.vertical ? r.row + slotsN : r.row + 1); r2++) {
         const lft = at(r.col - 1, r2);
-        if (joined(lft, r.col, r2)) { const l = armsOf(lft, has)[0]; if (rc.x - (l.x + l.w) > 2) links.push({ along: 'x', lo: l.x + l.w, hi: rc.x, pos: l.yc ?? (Math.max(rc.y, l.y) + Math.min(rc.y + rc.d, l.y + l.d)) / 2 }); }
+        if (joined(lft, r.col, r2)) { const l = armsOf(lft, has)[0]; if (rc.x - (l.x + l.w) > 2) links.push({ along: 'x', lo: l.x + l.w, hi: rc.x, hall: lft.type === 'hallway' ? (lft.style ?? homeStyle) as Style : undefined, pos: l.yc ?? (Math.max(rc.y, l.y) + Math.min(rc.y + rc.d, l.y + l.d)) / 2 }); }
       }
       for (let c = r.col; c < (r.vertical ? r.col + 1 : r.col + slotsN); c++) {
         const bk = at(c, r.row - 1); if (!joined(bk, c, r.row)) continue;
         const b = armsOf(bk, has)[0];
-        if (rc.y - (b.y + b.d) > 2) links.push({ along: 'y', lo: b.y + b.d, hi: rc.y, pos: b.xc ?? (Math.max(rc.x, b.x, c * CELL) + Math.min(rc.x + rc.w, b.x + b.w, (c + 1) * CELL)) / 2 });
+        if (rc.y - (b.y + b.d) > 2) links.push({ along: 'y', lo: b.y + b.d, hi: rc.y, hall: bk.type === 'hallway' ? (bk.style ?? homeStyle) as Style : undefined, pos: b.xc ?? (Math.max(rc.x, b.x, c * CELL) + Math.min(rc.x + rc.w, b.x + b.w, (c + 1) * CELL)) / 2 });
       }
       links.forEach((k, i) => {
+        if (k.hall) {
+          const ax = k.along === 'x', mid = r2Centre(k.pos), hw = HALL_W / 2;
+          const hr: Rect = ax ? { x: k.hi - CELL, y: mid - hw, w: CELL, d: HALL_W } : { x: mid - hw, y: k.hi - CELL, w: HALL_W, d: CELL };
+          const p = place(`${BASE}house/${k.hall}/hallway.webp`, hr, false);
+          const poly: Pt[] = ax ? [[k.lo, mid - hw], [k.hi, mid - hw], [k.hi, mid + hw], [k.lo, mid + hw]] : [[mid - hw, k.lo], [mid + hw, k.lo], [mid + hw, k.hi], [mid - hw, k.hi]];
+          const span: [number, number][] = [[(k.lo - (ax ? hr.x : hr.y)) / CELL, 1]];
+          const floor = p.floorImg(`link${idx}-${i}f`, poly, { across: ax, near: 0.1, far: 0.035 });
+          const wall = ax ? p.rightImg(`link${idx}-${i}w`, span) : p.leftImg(`link${idx}-${i}w`, span);
+          parts.unshift(<Fragment key={`link${idx}-${i}`}>{floor}{wall}</Fragment>);
+          return;
+        }
         const X = (a: number, v: number): number => (k.along === 'x' ? a : k.pos + v), Y = (a: number, v: number): number => (k.along === 'x' ? k.pos + v : a);
         const q = (a: number, v: number, z: number) => S(X(a, v), Y(a, v), z);
         const all = [k.lo, k.hi].flatMap((a) => [-CW, CW].flatMap((v) => [q(a, v, -9), q(a, v, CH)]));
@@ -1660,6 +1699,15 @@ function seedHouse(now: number): VaultHome {
   take(applyFurnish(checkIn(v, now), 0, 'decon', now, undefined));
   const b = (type: RoomType, col: number, row: number, side?: Face) => take(applyBuild(checkIn(v, now), type, 0, col, row, now, 'down', 'straight', side));
   const { col: ec, row: er } = ENTRY_AT;
+  const q = new URLSearchParams(window.location.search).get('seedhouse');
+  if (q === '13') { b('hallway', ec + 1, er); b('bathroom', ec + 2, er); b('hallway', ec, er - 1); b('laundry', ec, er - 2); v.rooms.forEach((r) => { r.style = r.type === 'hallway' ? 'nordic' : 'orcish'; }); return v; }
+  if (q === '11' || q === '12') {
+    // hallways that turn in an L between two rooms, one of each of the four turns (11: two of them, 12: the other two); the halls orcish and the rooms telvanni, so a wall of the wrong style shows
+    if (q === '11') { b('hallway', ec + 1, er); b('hallway', ec + 2, er); b('hallway', ec + 2, er - 1); b('living', ec + 2, er - 2); b('hallway', ec, er - 1); b('hallway', ec, er - 2); b('hallway', ec - 1, er - 2); b('living', ec - 2, er - 2); }
+    else { b('hallway', ec - 1, er); b('hallway', ec - 2, er); b('hallway', ec - 2, er + 1); b('living', ec - 2, er + 2); b('living', ec + 1, er); b('hallway', ec + 2, er); b('hallway', ec + 3, er); b('hallway', ec + 3, er + 1); b('living', ec + 3, er + 2); }
+    v.rooms.forEach((r) => { r.style = r.type === 'hallway' ? 'orcish' : 'telvanni'; });
+    return v;
+  }
   if (new URLSearchParams(window.location.search).get('seedhouse') === '10') {
     // a room with a CORRIDOR stairwell built off each of its free sides (the back, the right and the front), to see which way each one is drawn
     b('living', ec + 1, er);

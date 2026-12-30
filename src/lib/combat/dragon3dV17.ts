@@ -88,6 +88,8 @@ export async function loadDragon3(): Promise<void> {
     for (let t = 0; t < p.count; t += 3) {   // the model's own horns, bent at the ends, are taken off (clean ones are set in their place below)
       let x = 0, y = 0, z = 0; for (let k = 0; k < 3; k++) { x += p.getX(t + k) / 3; y += p.getY(t + k) / 3; z += p.getZ(t + k) / 3; }
       if (y > 0.25 && Math.abs(x) > 0.012 && Math.abs(x) < 0.07 && z > 0.27 && z < 0.43) for (let k = 0; k < 3; k++) p.setXYZ(t + k, 0, 0.215, 0.37);
+      // two loose scraps the model was made with, one hanging in the air under each wing: folded away into the chest
+      if ([0, 1, 2].every((k) => Math.abs(p.getX(t + k)) > 0.1785 && Math.abs(p.getX(t + k)) < 0.1865 && p.getY(t + k) > 0.0235 && p.getY(t + k) < 0.0405 && p.getZ(t + k) > -0.1985 && p.getZ(t + k) < -0.1885)) for (let k = 0; k < 3; k++) p.setXYZ(t + k, 0, 0, 0.12);
     }
     for (let i = 0; i < p.count; i++) {   // the feet, a fifth smaller, about the ankle
       const x = p.getX(i), y = p.getY(i), z = p.getZ(i); if (y > -0.165 || z < 0.07 || Math.abs(x) > 0.14) continue;

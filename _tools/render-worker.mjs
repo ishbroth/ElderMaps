@@ -254,6 +254,9 @@ function tryCell(dir, h, attempt, notes, refs = {}) {
     if (!run(['_tools/atlas-shore.mjs', P('ai.png'), String(S), String(W), String(N), String(E), '18', seeds, '0', P('final.png')], { ...sEnv, SEA_COLOUR: '1' }).ok) return { ok: false, fails: 99, note: 'final cut failed' };
   }
   const seen = shore ? P('final.png') : P('ai.png');
+  // no frame or dividing line with a slice of something else beside it (frame-check.mjs)
+  const fr = run(['_tools/frame-check.mjs', seen]); console.log(' ', fr.out.split('\n').slice(-1)[0]);
+  if (!fr.ok && /FRAME /.test(fr.out)) return { ok: false, fails: 58, note: 'a dividing line was painted down one side' };
   // the streets must be where the guide has them (see layout-check.mjs); a picture that fails is painted again
   const lay = run(['_tools/layout-check.mjs', aiGuide, seen]); console.log(' ', lay.out.split('\n').slice(-1)[0]);
   if (!lay.ok) return { ok: false, fails: 50, note: 'streets or open land do not match the map' };
