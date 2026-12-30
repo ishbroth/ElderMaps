@@ -11,6 +11,8 @@ const BASE = `${import.meta.env.BASE_URL}ships/`;
 /** Cresting waves: one strip of seven frames (public/waves/wave.webp), played where a picture's open sea is (gazetteer/<dir>/sea.png, made by _tools/add-ocean.mjs). */
 const WAVE = { src: `${import.meta.env.BASE_URL}waves/wave.webp`, frames: 7, w: 320, h: 140, metres: 60, every: 11, lasts: 3.6 };
 interface Swell { lat: number; lng: number; /** where in its turn it starts, 0..1 */ o: number; /** on a river or city lake: a smaller wave */ river?: boolean }
+/** The rower's stroke: public/ships/rowboat-row.webp is four frames side by side (catch, drive, finish, recovery), each a little wider than the boat for the reach of the oars. */
+const ROW = { w: 272, h: 180, inW: 256, inH: 168, pad: 5.33, seconds: 1.5, ends: [0.24, 0.46, 0.74, 1] };
 type View = 'e' | 'se' | 's' | 'ne' | 'n';
 type Kind = 'galleon' | 'cog';
 /** size of the picture, and where on it the sail that carries the shield is, and how wide the shield */
@@ -77,6 +79,7 @@ export class ShipLayer {
     const found = lists.filter((l): l is { h: Hood; ships: Course[] } => !!l && l.ships.length > 0);
     if (this.swells.length) this.wave = await picture(WAVE.src);
     for (const k of ['rowboat', 'skiff']) if (this.boats.some((q) => q.k === k)) { const im = await picture(`${BASE}${k}.webp`); if (im) this.pics.set(k, im); }
+    if (this.pics.has('rowboat')) { const im = await picture(`${BASE}rowboat-row.webp`); if (im) this.pics.set('rowboat-row', im); }
     if (this.dead || (!found.length && !this.swells.length && !this.boats.length)) return;   // (no open water anywhere: the layer does nothing)
     if (!found.length) { this.raf = requestAnimationFrame(this.frame); return; }
     this.art = (await (await fetch(`${BASE}ships.json`)).json()) as Record<string, Record<View, Art>>;
@@ -170,12 +173,17 @@ export class ShipLayer {
     // the little boats about the docks: each fades in, potters along and fades out, then is away a while
     if (zoom >= 15) for (const q of this.boats) {
       const im = this.pics.get(q.k); if (!im) continue;
-      const t = (now + q.o * 34) % 34; if (t > 20) continue;
-      const s = t / 20, at: [number, number] = [q.a[0] + (q.b[0] - q.a[0]) * s, q.a[1] + (q.b[1] - q.a[1]) * s], [x, y] = screen(at);
+      const t = (now + q.o * 24) % 24; if (t > 11) continue;
+      const s = t / 11, at: [number, number] = [q.a[0] + (q.b[0] - q.a[0]) * s, q.a[1] + (q.b[1] - q.a[1]) * s], [x, y] = screen(at);
       const w = Math.max(5, Math.min(110, 34 / mpp)), hh = (w * im.height) / im.width;
       if (x < -w || y < -w || x > W + w || y > H + w) continue;
-      g.globalAlpha = Math.max(0, Math.min(1, t / 3, (20 - t) / 3));
-      g.save(); g.translate(x, y + Math.sin(now * 2 + q.o * 30) * w * 0.02); if (q.b[1] < q.a[1]) g.scale(-1, 1); g.drawImage(im, -w / 2, -hh * 0.7, w, hh); g.restore();
+      g.globalAlpha = Math.max(0, Math.min(1, t / 1.8, (11 - t) / 1.8));
+      g.save(); g.translate(x, y + Math.sin(now * 2 + q.o * 30) * w * 0.02); if (q.b[1] < q.a[1]) g.scale(-1, 1); const row = q.k === 'rowboat' ? this.pics.get('rowboat-row') : null;
+      if (row) {   // (he pulls: the frame by where he is in his stroke)
+        const at = ((now + q.o * 7) / ROW.seconds) % 1, i = ROW.ends.findIndex((e) => at < e), k = w / ROW.inW;
+        g.drawImage(row, i * ROW.w, 0, ROW.w, ROW.h, -w / 2 - ROW.pad * k, -hh * 0.7 - ROW.pad * k, ROW.w * k, ROW.h * k);
+      } else g.drawImage(im, -w / 2, -hh * 0.7, w, hh);
+      g.restore();
     }
     g.globalAlpha = 1;
     // (one that passes through is away for half a minute or so between crossings, and fades in at the start of its course and out at the end of it)

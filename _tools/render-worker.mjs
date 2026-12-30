@@ -316,6 +316,7 @@ async function publish(dir, h, job) {
   const env = { META_FILE: mf };
   const fk = run(['_tools/folk-publish.mjs', dir], env); console.log(`${dir}: walkers ${fk.ok ? 'ready' : 'files failed ' + fk.out.slice(-200)}`);
   const o = run(['_tools/add-ocean.mjs', dir], env); console.log(' ', o.out.trim().split('\n').pop());
+  const oh = run(['_tools/overhang.mjs', dir]); console.log(' ', oh.out.split('\n').pop());   // (a landmark that stands past the square is laid on again)
   if (!(await fetch(`${URL_}/storage/v1/object/public/gazetteer/${dir}/meta.json?t=${Date.now()}`)).ok) await put(`${dir}/meta.json`, fs.readFileSync(mf), 'application/json');
 }
 
