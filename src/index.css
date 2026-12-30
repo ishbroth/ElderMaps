@@ -1222,6 +1222,7 @@ button { font: inherit; }
 .em-embark .em-embark-icon { display: block; height: 100%; width: 100%; }
 .em-nav-walk { display: inline-flex; align-items: center; justify-content: center; }
 .em-nav-walk.on { background: #3b2a1a; color: #e9dcb8; }
+.em-nav-walk .em-embark-icon { width: 36px !important; height: 28px !important; flex: none; }   /* (the horse and rider sizes itself to its holder, and this button has no size of its own) */
 
 /* the traveller on the map: a rider on a horse, or on foot (getting down from the horse, and up on it again, when the way of travelling is changed). The knight is laid exactly over the painted rider. */
 .em-horse { position: absolute; inset: 0; }
