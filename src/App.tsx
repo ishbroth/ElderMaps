@@ -1791,7 +1791,7 @@ export default function App() {
     const early = tripRef.current !== null && !arrived.current;
     { const t = tripRef.current; const at = lastFixAt.current?.pos; if (t && !arrived.current && (t.remaining < 150 || (!!at && distanceMeters(at, { lat: t.to.lat, lng: t.to.lng }) < 76))) { void keepTrip(t.to); } }   // (ended at the door, or within 250 feet of the place: it still counts as a place travelled to)
     endTrip();
-    if (early && voiceEnabled()) speak('Route truncated');
+    if (early && voiceEnabled()) speak('Quest Abandoned');
   }, [endTrip]);
   // The car's screen (CarPlay / Android Auto), when a car is connected: the route and the next turn, sent about once a second. With no car these calls do nothing.
   useEffect(() => {
