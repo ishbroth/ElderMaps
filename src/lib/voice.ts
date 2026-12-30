@@ -7,7 +7,12 @@ import { registerPlugin } from '@capacitor/core';
 import { platform } from './native';
 
 /** The phone's help for being heard: the music is turned down under a spoken direction and let back up after it (iPhone app only). */
-const navAudio = platform() === 'ios' ? registerPlugin<{ duck(o: { on: boolean }): Promise<void> }>('NavAudio') : null;
+const navAudio = platform() === 'ios' ? registerPlugin<{ duck(o: { on: boolean }): Promise<void>; say(o: { text: string; names: string; lang: string; rate: number; semitones: number; growl: number; bass: number; room: number }): Promise<void>; hush(): Promise<void> }>('NavAudio') : null;
+/** The races whose voice the iPhone itself filters (ios NavAudio.say): how far the pitch drops, how rough the throat, how much bass and echo. */
+const CHARACTER: Record<string, { names: string; lang: string; rate: number; semitones: number; growl: number; bass: number; room: number }> = {
+  orsimer: { names: 'aaron,evan,nathan,reed,tom,daniel', lang: 'en-US', rate: 0.9, semitones: -5, growl: 0.55, bass: 7, room: 8 },
+};
+let filtered = false;   // (a character voice is speaking)
 let ducked = false;
 const duck = (on: boolean): void => { if (!navAudio || ducked === on) return; ducked = on; void navAudio.duck({ on }).catch(() => undefined); };
 
@@ -85,6 +90,7 @@ export function stopSpeaking(): void {
   speakGen++;
   duck(false);
   if (voiceAvailable()) window.speechSynthesis.cancel();
+  if (filtered) { filtered = false; void navAudio?.hush().catch(() => undefined); }
 }
 
 /** The Argonian hisses on every "s" and the Khajiit purrs on every "r": the letters are drawn out in what is said (never on the screen), so "Turn left onto Main Street" is said "Turrrn..." by one and "Sssstreet" by the other. */
@@ -104,11 +110,23 @@ export function speak(raw: string, onEnd?: () => void): void {
   const synth = window.speechSynthesis;
   // the same words are not started over while they are being said (or just were): a line that is asked for again and again would otherwise be cut off at its first words each time
   const now = Date.now();
-  if (text === lastSaid.text && (synth.speaking || synth.pending || now - lastSaid.at < 6000)) { onEnd?.(); return; }
+  if (text === lastSaid.text && (filtered || synth.speaking || synth.pending || now - lastSaid.at < 6000)) { onEnd?.(); return; }
   lastSaid = { text, at: now };
   const rv = roadVoice();
   const mine = ++speakGen;
   synth.cancel();
+  // a race with a filtered voice is spoken by the phone itself; an app built before that, or a voice that gives no sound, speaks the old way instead
+  const character = navAudio ? CHARACTER[rv.id] : undefined;
+  if (filtered) { filtered = false; void navAudio?.hush().catch(() => undefined); }
+  if (character && navAudio) {
+    filtered = true; duck(true);
+    navAudio.say({ text, ...character }).then(
+      () => { if (mine === speakGen) { filtered = false; duck(false); } onEnd?.(); },
+      () => { if (mine !== speakGen) { onEnd?.(); return; } filtered = false; plainSpeak(); });
+    return;
+  }
+  plainSpeak();
+  function plainSpeak(): void {
   const u = new SpeechSynthesisUtterance(drawnOut(text, rv.id));
   u.pitch = rv.pitch; u.volume = 1;
   u.rate = rv.rate;
@@ -130,6 +148,7 @@ export function speak(raw: string, onEnd?: () => void): void {
     plain.onend = done; plain.onerror = done;
     synth.speak(plain);
   }, 1400);
+  }
 }
 
 const ONES = ['oh', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten', 'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen'];
