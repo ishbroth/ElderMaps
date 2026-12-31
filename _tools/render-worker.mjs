@@ -307,13 +307,12 @@ function tryCell(dir, h, attempt, notes, refs = {}, inlandOnly = false) {
   return { ok: true, fails: 0, note: 'ok' };
 }
 
-/** PUZZLE-PIECE EDGES for purchases (inland squares): painted out to the far edge of every building that is this square's, then cut to whole buildings. A square with sea in it is painted
- *  on its straight edges as before. The picture that comes back is cut whether or not it passed, so that one held for the owner is the same shape as one put up. */
+/** PUZZLE-PIECE EDGES for every purchase: painted out to the far edge of every building that is this square's, then cut to whole buildings. Open water ends on the square's straight line
+ *  (add-ocean.mjs lays the sea inside the square only). The picture that comes back is cut whether or not it passed, so that one held for the owner is the same shape as one put up. */
 function paint(dir, h, attempt, notes, refs) {
   let big;
   try { big = measure(dir, h); } catch (e) { console.log(' ', String(e.message ?? e)); return { ok: false, busy: true, fails: 99, note: 'no shapes' }; }
-  const r = tryCell(dir, big, attempt, notes, refs, true);
-  if (r.wet) { fs.rmSync(path.join(BK, `${dir}-jigsaw.json`), { force: true }); return tryCell(dir, h, attempt, notes, refs); }
+  const r = tryCell(dir, big, attempt, notes, refs);
   const P = (n) => path.join(BK, `${dir}-${n}`);
   if (!fs.existsSync(P('final.png')) && fs.existsSync(P('ai.png'))) fs.copyFileSync(P('ai.png'), P('final.png'));
   if (fs.existsSync(P('final.png')) && !jigsawCut(dir, h)) return { ok: false, fails: 99, note: 'edge cut failed' };
