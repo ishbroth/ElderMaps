@@ -94,7 +94,8 @@ for (const set of args.filter((a) => a !== 'horse')) {
   const old = await sharp(path.join(ROOT, '_data', 'rider-before', `rider2-${set}-0.webp`)).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   const want = spread(old.data, old.info.width, { x0: 0, y0: 0, x1: old.info.width - 1, y1: old.info.height - 1 }), k = want / spread(rider.data, rider.W, rider.box);
   const rb = { left: rider.box.x0, top: rider.box.y0, width: rider.box.x1 - rider.box.x0 + 1, height: rider.box.y1 - rider.box.y0 + 1 };
-  await sharp(await crop(rider, rb)).resize({ width: Math.round(rb.width * k) }).webp({ quality: 90, alphaQuality: 95 }).toFile(path.join(OUT, `rider2-${set}-0.webp`));
+  const sized = await sharp(await crop(rider, rb)).resize({ width: Math.round(rb.width * k) }).png().toBuffer(), sw = Math.round(rb.width * k), pad = Math.max(0, 200 - sw); // (every rider on a canvas 200 wide, so the page shows them all to one scale)
+  await sharp(sized).extend({ left: pad >> 1, right: pad - (pad >> 1), background: { r: 0, g: 0, b: 0, alpha: 0 } }).webp({ quality: 90, alphaQuality: 95 }).toFile(path.join(OUT, `rider2-${set}-0.webp`));
   // the walker: the three steps in one box, centred each on its own middle
   const w = Math.max(...walk.map((f) => f.box.x1 - f.box.x0 + 1)) + 12, h = Math.max(...walk.map((f) => f.box.y1 - f.box.y0 + 1)) + 12;
   for (const [i, src] of [0, 1, 2, 1].entries()) {
