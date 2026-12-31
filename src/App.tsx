@@ -1301,7 +1301,9 @@ export default function App() {
     let off = false;
     // by the city's squares (the Viviograph neighbourhoods), each of which is wholly one people's: the same squares that are painted and sold
     const near = world?.metros.filter((x) => x.id !== m.id && fogClear.current.some((c) => c.lat === x.lat && c.lng === x.lng)) ?? [];   // (the neighbours whose haze is lifted too)
-    void Promise.all([zonesOf(m.id, 'imperial'), Promise.all([m, ...near].map((x) => hoodsOf(x.id))).then((l) => l.flat())]).then(([z, hoods]) => {
+    // (the open city's own squares come first: a neighbouring town's list may lay squares of its own over the city, on another grid and of other peoples, and those are left out where they lie on it)
+    const own = (l: Hood[][]): Hood[] => l.slice(1).reduce((all, more) => all.concat(more.filter((h) => !all.some((o) => Math.min(o.north, h.north) - Math.max(o.south, h.south) > 0.0015 && Math.min(o.east, h.east) - Math.max(o.west, h.west) > 0.0015))), l[0] ?? []);
+    void Promise.all([zonesOf(m.id, 'imperial'), Promise.all([m, ...near].map((x) => hoodsOf(x.id))).then(own)]).then(([z, hoods]) => {
       if (off || !mapRef.current) return;
       // a square with soft, rounded corners (holes run the other way round from the outer ring). A corner is rounded only where the shape really turns there: two squares of one people side by side stay joined.
       const square = (h: Hood): google.maps.LatLngLiteral[] => {
