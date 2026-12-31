@@ -22,7 +22,7 @@ let metas = null;
 const allMetas = async () => metas ??= (await Promise.all((await dirsInBucket()).map(async (d) => { const m = await get(`${d}/meta.json`); return m ? { dir: d, ...JSON.parse(m) } : null; }))).filter((m) => m?.bounds);
 /** The sides on which the sea fades into the map: all but those where another picture lies along it. */
 async function openSides(dir, b) {
-  const others = (await allMetas()).filter((m) => m.dir !== dir), tol = 0.0008;
+  const others = (await allMetas()).filter((m) => m.dir !== dir).map((m) => (m.square ? { ...m, bounds: m.square } : m)), tol = 0.0008;
   const along = (test, lo, hi, mid) => others.some((m) => test(m.bounds) && m.bounds[lo] < mid && m.bounds[hi] > mid);
   const midLat = (b.south + b.north) / 2, midLng = (b.west + b.east) / 2;
   return { n: !along((o) => Math.abs(o.south - b.north) < tol, 'west', 'east', midLng), s: !along((o) => Math.abs(o.north - b.south) < tol, 'west', 'east', midLng), w: !along((o) => Math.abs(o.east - b.west) < tol, 'south', 'north', midLat), e: !along((o) => Math.abs(o.west - b.east) < tol, 'south', 'north', midLat) };
@@ -62,7 +62,17 @@ async function lay(dir) {
     for (let i = 0; i < W * H; i++) if (guard[i] < 12) land[i] = 255;
   }
   const M = (wx(b.east) - wx(b.west)) / ((b.east - b.west) * 111320 * Math.cos((b.north * Math.PI) / 180));
-  const sea = await seaUnder({ W, H, x0, y0, M, land, open: await openSides(dir, b) });
+  // A PUZZLE-SHAPED PICTURE (meta.square) is painted past its square: the sea is laid inside the square only, ending on the straight line, while buildings and towers that stand past it stay whole
+  const q = meta.square;
+  let sea;
+  if (!q) sea = await seaUnder({ W, H, x0, y0, M, land, open: await openSides(dir, b) });
+  else {
+    const L = Math.max(0, Math.floor(wx(q.west)) - x0), T = Math.max(0, Math.floor(wy(q.north)) - y0), w = Math.min(W, Math.floor(wx(q.east)) - x0) - L, h = Math.min(H, Math.floor(wy(q.south)) - y0) - T;
+    const part = Buffer.alloc(w * h); for (let y = 0; y < h; y++) land.copy(part, y * w, (T + y) * W + L, (T + y) * W + L + w);
+    const inner = await seaUnder({ W: w, H: h, x0: x0 + L, y0: y0 + T, M, land: part, open: await openSides(dir, q) });
+    sea = Buffer.alloc(W * H * 4); for (let y = 0; y < h; y++) inner.copy(sea, ((T + y) * W + L) * 4, y * w * 4, (y + 1) * w * 4);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (x < L || x >= L + w || y < T || y >= T + h) land[y * W + x] = 255;
+  }
   if (guard) for (let i = 0; i < W * H; i++) if (guard[i] < 12) sea[i * 4 + 3] = 0;
   const out = await sharp(sea, { raw: { width: W, height: H, channels: 4 } }).composite([{ input: pic, raw: { width: W, height: H, channels: 4 } }]).png().toBuffer();
   fs.mkdirSync(path.join(ROOT, '_data', 'ocean-preview'), { recursive: true });

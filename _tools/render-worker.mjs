@@ -342,7 +342,7 @@ async function publish(dir, h, job) {
   fs.rmSync(tiles, { recursive: true, force: true });
   const t = run(['_tools/atlas-tiles.mjs', path.join(BK, `${dir}-final.png`), String(S), String(W), String(N), String(E), '18', tiles, '15']);
   if (!t.ok) throw new Error('tiles failed ' + t.out.slice(-120));
-  const mf = path.join(tiles, 'meta.json'), meta = JSON.parse(fs.readFileSync(mf, 'utf8')); meta.seam = 1; if (fs.existsSync(path.join(BK, `${dir}-cut.json`))) meta.puzzle = 1; meta.name = h.name; meta.look = style; meta.stamp = Date.now(); meta.plottedBy = await creditFor(job.unlock_key ?? `${job.metro}:${h.id}`, job.requested_by); fs.writeFileSync(mf, JSON.stringify(meta));
+  const mf = path.join(tiles, 'meta.json'), meta = JSON.parse(fs.readFileSync(mf, 'utf8')); meta.seam = 1; if (fs.existsSync(path.join(BK, `${dir}-cut.json`))) { meta.puzzle = 1; const [s, w, n, e] = JSON.parse(fs.readFileSync(path.join(BK, `${dir}-cut.json`), 'utf8')).square; meta.square = { south: s, west: w, north: n, east: e }; } meta.name = h.name; meta.look = style; meta.stamp = Date.now(); meta.plottedBy = await creditFor(job.unlock_key ?? `${job.metro}:${h.id}`, job.requested_by); fs.writeFileSync(mf, JSON.stringify(meta));
   const files = []; (function walk(d, rel) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.isDirectory()) walk(path.join(d, e.name), rel + e.name + '/'); else files.push(rel + e.name); } })(tiles, '');
   // A PICTURE PAINTED AGAIN starts clean: the old water outline (add-ocean.mjs would lay the sea by it, and leave the new water bare) and any old tile the new picture has nothing in are taken away first
   const stale = ['meta.json', 'cut.json', 'sea.png', 'swell.png', 'trees.json', 'trees.webp', 'rustle.json', 'rustle.webp'];
