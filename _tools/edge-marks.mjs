@@ -27,5 +27,19 @@ for (const [ci, c] of creep.entries()) for (const side of c.at) {
   const want = Math.min(big.length, Math.max(3, Math.min(ci === 0 ? 14 : 8, Math.round(band.length * (ci === 0 ? 0.08 : 0.05)))));
   for (const r of big.sort((a, b) => hash(a.id) - hash(b.id)).slice(0, want)) { taken.add(r.id); marks.push({ s: c.s, creep: true, pts: r.ring.map(([x, y]) => [+x.toFixed(5), +y.toFixed(5)]) }); }
 }
+// DWEMER RUINS stand in the midst of a living city (MAXIMUM CREEP): a thick ragged ring of the surrounding peoples' buildings presses in from every side, painted neighbours or not
+if (h.style === 'dwarven') {
+  const tall = h.north - h.south, wide = h.east - h.west, mid = { y: (h.north + h.south) / 2, x: (h.east + h.west) / 2 };
+  const beside = (dy, dx) => hoods.filter((q) => q.style && q.style !== 'dwarven').map((q) => ({ q, d: Math.hypot(((q.north + q.south) / 2 - mid.y - dy * tall) / tall, ((q.east + q.west) / 2 - mid.x - dx * wide) / wide) })).sort((a, b) => a.d - b.d)[0]?.q.style;
+  const sides = { north: beside(1, 0), south: beside(-1, 0), west: beside(0, -1), east: beside(0, 1) };
+  let added = 0;
+  for (const r of rings) {
+    if (r.ring.length < 3 || taken.has(r.id)) continue;
+    const [side, depth] = [['north', r.y], ['south', 1 - r.y], ['west', r.x], ['east', 1 - r.x]].sort((a, b) => a[1] - b[1])[0];
+    if (depth > 0.3 || !sides[side] || (depth > 0.17 && hash(r.id) % 100 >= 55)) continue;
+    taken.add(r.id); added++; marks.push({ s: sides[side], creep: true, pts: r.ring.map(([x, y]) => [+x.toFixed(5), +y.toFixed(5)]) });
+  }
+  console.log('DWEMER ring', added, JSON.stringify(sides));
+}
 fs.writeFileSync(out, JSON.stringify(marks));
 console.log('EDGE buildings in another style', marks.length);

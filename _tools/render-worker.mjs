@@ -40,6 +40,9 @@ const put = async (key, buf, type) => { const r = await send(`${URL_}/storage/v1
 const run = (args, env = {}) => { const r = spawnSync('node', args, { cwd: ROOT, env: { ...process.env, ...env }, encoding: 'utf8', maxBuffer: 1 << 28 }); return { ok: r.status === 0, status: r.status, out: ((r.stdout ?? '') + (r.stderr ?? '')).trim() }; };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+/** A city's downtown square: the one called so, except where another district is the true downtown. */
+const CORE = { 'us-ny-new-york-city': 'financial-district' };
+const coreOf = (metro) => CORE[metro] ?? 'downtown';
 async function hoodOf(metro, hoodId) {
   // (the live list first: it holds the districts as they stand now; a local copy only for a neighbourhood it does not have yet)
   const r = await fetch(`${URL_}/storage/v1/object/public/gazetteer/hoods/${metro}.json?t=${Date.now()}`);
@@ -103,7 +106,7 @@ const EXEMPLAR = { imperial: 'us-dc-washington-downtown', argonian: 'us-fl-miami
  *  the best downtown of its style in another city (tone and motif). Returns { NEIGHBOURS, EXTRA_REF } for the painter (either may be missing). */
 async function referencesFor(job, h, dir, style) {
   const sky = await skylineFor(job.metro, h, dir, style);
-  const roads = h.id === 'downtown' ? null : await roadSamples(job.metro);
+  const core = coreOf(job.metro), roads = h.id === core ? null : await roadSamples(job.metro);
   const env = { ...(sky ? { SKYLINE: sky } : {}), ...(roads ? { ROAD_SAMPLES: roads } : {}) }, centre = (x) => ({ lat: (x.south + x.north) / 2, lng: (x.west + x.east) / 2 });
   try {
     const all = await hoodsOfMetro(job.metro), me = centre(h), cs = Math.cos((me.lat * Math.PI) / 180);
@@ -114,11 +117,11 @@ async function referencesFor(job, h, dir, style) {
     painted.sort((a, b) => a.d - b.d);
     // A DISTRICT OF ANOTHER PEOPLE takes in a little of the city's own (the people of the territory, as its downtown is built), creeping over from the sides that face them, and a little of any
     // other people's district it borders (which takes in a little of this one in turn), so that districts run into one another. A downtown, and every district of the city's own people, stays wholly its own.
-    const home = all.find((x) => x.id === 'downtown')?.style;
+    const home = all.find((x) => x.id === core)?.style;
     // THE GROUND AND ROADS BELONG TO THE CITY: every district is painted on the ground of the city's own people, whatever people build there
     if (home) env.CITY = home;
     env.NEARBY = JSON.stringify(all.filter((x) => x.id !== h.id && Math.abs(centre(x).lat - me.lat) < 0.05 && Math.abs(centre(x).lng - me.lng) < 0.06).map((x) => ({ south: x.south, west: x.west, north: x.north, east: x.east, style: x.style })));
-    if (home && h.id !== 'downtown' && home !== style) {
+    if (home && h.id !== core && home !== style) {
       const side = (x) => { const c = centre(x), dLat = (c.lat - me.lat) * 111.32, dLng = (c.lng - me.lng) * 111.32 * cs; return { d: Math.hypot(dLat, dLng), at: Math.abs(dLat) > Math.abs(dLng) ? (dLat > 0 ? 'north' : 'south') : (dLng > 0 ? 'east' : 'west') }; };
       const creep = new Map([[home, new Set()]]);
       for (const x of all) {
@@ -129,7 +132,7 @@ async function referencesFor(job, h, dir, style) {
         if (!creep.has(s)) creep.set(s, new Set());
         creep.get(s).add(at);
       }
-      if (!creep.get(home).size) creep.get(home).add(side(all.find((x) => x.id === 'downtown')).at);   // (none touches: the side toward downtown)
+      if (!creep.get(home).size) creep.get(home).add(side(all.find((x) => x.id === core)).at);   // (none touches: the side toward downtown)
       env.CREEP = [...creep].map(([s, at]) => s + ':' + [...at].join('+')).join(',');   // the city's own first
     }
     // AND WHAT IS ALREADY PAINTED NEXT DOOR creeps in, whatever this district is: a painted neighbour of another style that shares a side lends a few buildings along that side
@@ -152,7 +155,7 @@ async function referencesFor(job, h, dir, style) {
     if (neigh.length) env.NEIGHBOURS = neigh.join(',');
     const refs = [];
     // a district of the city's own people is always shown the city's downtown, unless it is already among the neighbours
-    const own = home === style && h.id !== 'downtown' ? painted.find((q) => q.x.id === 'downtown') : null;
+    const own = home === style && h.id !== core ? painted.find((q) => q.x.id === core) : null;
     const shown = own && painted.filter((q) => q.d < size * 1.6).slice(0, 3).includes(own);
     if (own && !shown) { const f = await refPicture(own.x.dir); if (f) { refs.push(f); env.EXAMPLE = f; } }
     const near = painted[0] && !neigh.length && painted[0] !== own ? await refPicture(painted[0].x.dir) : null;   // (a city's own painting, even if it does not touch)
@@ -189,9 +192,9 @@ async function roadSamples(metro) {
   const out = path.join(BK, `roads-${metro}.png`);
   if (fs.existsSync(out)) return out;
   try {
-    const d = (await hoodsOfMetro(metro)).find((x) => x.id === 'downtown'); if (!d) return null;
-    const painted = await refPicture(`${metro}-downtown`); if (!painted) return null;
-    const dir = `${metro}-downtown`, guide = path.join(BK, `${dir}-roadguide.png`), at = [d.south, d.west, d.north, d.east].map(String);
+    const d = (await hoodsOfMetro(metro)).find((x) => x.id === coreOf(metro)); if (!d) return null;
+    const painted = await refPicture(`${metro}-${coreOf(metro)}`); if (!painted) return null;
+    const dir = `${metro}-${coreOf(metro)}`, guide = path.join(BK, `${dir}-roadguide.png`), at = [d.south, d.west, d.north, d.east].map(String);
     if (!fs.existsSync(path.join(ROOT, '_data', 'world-packs', dir + '.json')) && !run(['_tools/build-world-pack.mjs', dir, String(d.south - 0.0025), String(d.west - 0.0025), String(d.north + 0.0025), String(d.east + 0.0025)]).ok) return null;
     if (!run(['_tools/atlas-paint.mjs', guide, dir, ...at, '18']).ok) return null;
     const r = run(['_tools/road-samples.mjs', guide, painted, out]); console.log(' ', r.out.split('\n').slice(-1)[0]);
@@ -212,7 +215,7 @@ function tryCell(dir, h, attempt, notes, refs = {}) {
   }
   if (!pk) return { ok: false, busy: true, fails: 99, note: 'no shapes' };   // (nearly always the map servers turning requests away)
   const built = BUILT[style] ? { ROOFS: BUILT[style][0].join(','), WALLS: BUILT[style][1].join(','), ...(FLAT_ROOFED.includes(style) ? { FLAT: '1' } : {}) } : {};
-  if (h.id !== 'downtown') built.ROWS = '1';   // (a residential district's house blocks are drawn as one building each)
+  if (h.id !== coreOf(dir.slice(0, -(h.id.length + 1)))) built.ROWS = '1';   // (a residential district's house blocks are drawn as one building each)
   if (!run(['_tools/atlas-paint.mjs', P('guide.png'), dir, String(S), String(W), String(N), String(E), '18'], built).ok) return { ok: false, fails: 99, note: 'no guide' };
   // (house blocks as one building: every district but downtown)
   const seeds = seedsFor();
@@ -431,6 +434,8 @@ async function work(job) {
   const chosen = /^review:(\d)$/.exec(job.last_note ?? '')?.[1];
   if (chosen) return placeChosen(job, h, dir, Number(chosen));
   const again = job.last_note === 'review:none', kept = [], stamp = Date.now();
+  // A PLACE ALREADY PAINTED is never painted over by another purchase: the buyer has it as it stands (a fresh painting is made by hand: --try, then --publish)
+  if (!again && (await fetch(`${URL_}/storage/v1/object/public/gazetteer/${dir}/meta.json?t=${Date.now()}`, { method: 'HEAD' })).ok) { await patch(job.id, { status: 'done', last_note: 'already painted' }); console.log(`${dir}: already painted`); return; }
   const refs = await referencesFor(job, h, dir, h.style ?? 'imperial');
   console.log(`${dir}: references`, refs.NEIGHBOURS ? 'neighbours ' + refs.NEIGHBOURS.split(',').length : 'no neighbours', refs.EXTRA_REF ? '+ ' + refs.EXTRA_REF.split(',').length + ' guide(s)' : '');
   let last = '';
