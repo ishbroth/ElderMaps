@@ -16,14 +16,13 @@ const setOf = (race?: string | null, sex?: string | null): string => {
 };
 const rf = (cls: string, file: string): string => `<img class="${cls}" src="${import.meta.env.BASE_URL}rider/${file}.webp" alt="" draggable="false" />`;
 
-/** The traveller on the road, seen from above: a realistic painted riding horse in four steps of the gallop, and the rider of their own people and sex sitting on it (a separate picture, two leanings
- *  in turn), nothing else. It faces up (north); the page turns it. The empty horse (the saddle empty) is the one that stays when they get down, and comes back for them; it is shown only then. */
+/** The traveller on the road, seen from above: a realistic painted riding horse in eight poses of one gallop stride, and the rider of their own people and sex sitting on it (a separate picture, moving
+ *  smoothly in time with the stride), nothing else. It faces up (north); the page turns it. The empty horse (the saddle empty) is the one that stays when they get down, and comes back for them; it is shown only then. */
 export const riderSvg = (race?: string | null, sex?: string | null): string => {
   if (oldKnight()) return `<div class="em-horse">${frames('', 'rider-nc')}</div><div class="em-horse-empty">${frames('', 'horse')}</div>${walkerSvg(race, sex)}`;
   const set = setOf(race, sex);
-  const horse = [0, 1, 2, 1].map((f, i) => rf(`em-rider-f em-rider-f${i}`, `horse2-${f}`)).join('');
-  const rider = [0, 1].map((i) => rf(`em-rider-r em-rider-r${i}`, `rider2-${set}-${i}`)).join('');
-  return `<div class="em-horse">${horse}${rider}</div><div class="em-horse-empty">${[0, 1, 2, 1].map((f, i) => rf(`em-rider-f em-rider-f${i}`, `horse2-${f}`)).join('')}</div>${walkerSvg(race, sex)}`;
+  const horse = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => rf(`em-horse-f em-horse-f${i}`, `horse3-${i}`)).join('');
+  return `<div class="em-horse">${horse}${rf('em-rider-r', `rider2-${set}-0`)}</div><div class="em-horse-empty">${horse}</div>${walkerSvg(race, sex)}`;
 };
 
 /** The traveller on foot: the same person as the rider, walking, in four steps shown in turn. Facing up (north); the page turns it. */

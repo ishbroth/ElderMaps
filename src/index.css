@@ -1499,9 +1499,12 @@ button { font: inherit; }
 .em-oblivion .em-holds .em-holds-icons.on { background: var(--sky-ink, #f2f2ee); }
 
 /* the rider of the navigation: a separate picture on the horse's saddle, two leanings in turn */
-.em-rider-r { position: absolute; left: 50%; top: 30%; width: 64%; transform: translateX(-50%); height: auto; opacity: 0; pointer-events: none; animation: em-rider-step2 0.56s steps(1, end) infinite; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.45)); }
-.em-rider-r1 { animation-delay: -0.28s; }
-@keyframes em-rider-step2 { 0%, 49.99% { opacity: 1; } 50%, 100% { opacity: 0; } }
+/* the gallop: eight poses of one stride (0.72s), the horse enlarged about its saddle; the rider rides it smoothly, one rise and fall to each stride, highest as the legs gather */
+.em-horse-f { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0; transform: scale(1.12); transform-origin: 50% 37.6%; pointer-events: none; animation: em-horse-step 0.72s steps(1, end) infinite; }
+.em-horse-f1 { animation-delay: -0.63s; } .em-horse-f2 { animation-delay: -0.54s; } .em-horse-f3 { animation-delay: -0.45s; } .em-horse-f4 { animation-delay: -0.36s; } .em-horse-f5 { animation-delay: -0.27s; } .em-horse-f6 { animation-delay: -0.18s; } .em-horse-f7 { animation-delay: -0.09s; }
+@keyframes em-horse-step { 0%, 12.49% { opacity: 1; } 12.5%, 100% { opacity: 0; } }
+.em-rider-r { position: absolute; left: 50%; top: 30%; width: 85.3%; max-width: none; height: auto; pointer-events: none; transform: translateX(-50%); animation: em-rider-seat 0.72s ease-in-out infinite; filter: drop-shadow(0 1px 2px rgba(0, 0, 0, 0.45)); }
+@keyframes em-rider-seat { 0%, 100% { transform: translate(-50%, 0.8px) scale(1); } 56% { transform: translate(-50%, -1.6px) scale(1.025); } }
 
 /* a Viviograph among the pictures: its whole square, uncropped */
 .em-anthology-gaz .em-reveal-frame { aspect-ratio: 1 / 1; }
