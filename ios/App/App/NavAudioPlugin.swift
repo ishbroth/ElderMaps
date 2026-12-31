@@ -7,7 +7,7 @@ import AudioToolbox
 /// the audio is marked as a spoken prompt, and when it ends the music comes back up. Without this, the voice has to compete with the music at the same level.
 ///   NavAudio.duck({ on })    music down under the voice (true), music back up (false)
 ///   NavAudio.volume()        { volume } the phone's own volume, 0 to 1
-///   NavAudio.say({ text, names, lang, rate, semitones, growl, growlHz, bass, room, breath, purr, hiss, drawS, loud })   speaks in a CHARACTER voice: the phone's own voice makes the sound, which is filtered before it is
+///   NavAudio.say({ text, names, lang, rate, semitones, growl, growlHz, bass, room, breath, purr, hiss, drawS, loud, whisper })   speaks in a CHARACTER voice: the phone's own voice makes the sound, which is filtered before it is
 ///                            played (the web's speech cannot be filtered). Resolves when the line is done; rejects when the phone's voice gives no sound, so the app speaks it the old way.
 ///   NavAudio.hush()          stops a character voice
 @objc(NavAudioPlugin)
@@ -70,7 +70,7 @@ public class NavAudioPlugin: CAPPlugin, CAPBridgedPlugin {
         let bass = Float(call.getDouble("bass") ?? 0)
         let room = Float(call.getDouble("room") ?? 0)
         let timbre = Timbre(growlHz: Float(call.getDouble("growlHz") ?? 68), breath: Float(call.getDouble("breath") ?? 0),
-                            purr: Float(call.getDouble("purr") ?? 0), hiss: Float(call.getDouble("hiss") ?? 0), drawS: Float(call.getDouble("drawS") ?? 0), loud: Float(call.getDouble("loud") ?? 0))
+                            purr: Float(call.getDouble("purr") ?? 0), hiss: Float(call.getDouble("hiss") ?? 0), drawS: Float(call.getDouble("drawS") ?? 0), loud: Float(call.getDouble("loud") ?? 0), whisper: Float(call.getDouble("whisper") ?? 0))
         DispatchQueue.main.async {
             self.line += 1
             let mine = self.line
@@ -116,7 +116,7 @@ public class NavAudioPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     /// What sets one race's throat apart: how fast the growl shakes, how much breath is in it, a cat's purr, how sharp the hissing sounds are and how long they are held.
-    private struct Timbre { let growlHz, breath, purr, hiss, drawS, loud: Float }
+    private struct Timbre { let growlHz, breath, purr, hiss, drawS, loud, whisper: Float }
 
     /// Holds the "s" sounds longer (an Argonian's draw). They are found by their sound (nearly all of it very high), so no word is ever respelt: each run of them is
     /// followed by `extra` times more of itself, faded in piece over piece.
@@ -157,8 +157,40 @@ public class NavAudioPlugin: CAPPlugin, CAPBridgedPlugin {
         return out
     }
 
+    /// THE WHISPER: each short slice of the speech is built again from the strengths of its tones with their timing thrown to chance, which takes the voice's pitch out
+    /// and leaves the shape of the words. `amount` is how much of the result is whisper (the rest the voice as it was).
+    private func whispered(_ x: [Float], _ amount: Float) -> [Float] {
+        let n = 256, hop = 64
+        if x.count <= n { return x }
+        let cs = (0..<n).map { Float(cos(2 * Double.pi * Double($0) / Double(n))) }
+        let sn = (0..<n).map { Float(sin(2 * Double.pi * Double($0) / Double(n))) }
+        let window = cs.map { 0.5 - 0.5 * $0 }
+        var out = [Float](repeating: 0, count: x.count), frame = [Float](repeating: 0, count: n), built = [Float](repeating: 0, count: n)
+        var start = 0
+        while start + n <= x.count {
+            var energy: Float = 0
+            for i in 0..<n { frame[i] = x[start + i] * window[i]; energy += frame[i] * frame[i] }
+            if energy > 0.0001 {
+                for i in 0..<n { built[i] = 0 }
+                for k in 1..<(n / 2) {
+                    var re: Float = 0, im: Float = 0
+                    for i in 0..<n { let a = (k * i) & (n - 1); re += frame[i] * cs[a]; im -= frame[i] * sn[a] }
+                    let strength = (re * re + im * im).squareRoot(), turn = Int.random(in: 0..<n)
+                    for i in 0..<n { built[i] += strength * cs[(k * i + turn) & (n - 1)] }
+                }
+                for i in 0..<n { out[start + i] += built[i] * window[i] * (2 / Float(n)) / 1.5 }
+            }
+            start += hop
+        }
+        // as loud as what it was made from
+        let was = x.reduce(0) { $0 + $1 * $1 }, now = out.reduce(0) { $0 + $1 * $1 }
+        let level = now > 0 ? (was / now).squareRoot() : 0
+        return zip(x, out).map { $0 * (1 - amount) + $1 * level * amount }
+    }
+
     private func play(_ spoken: [Float], _ hz: Double, _ mine: Int, semitones: Double, growl: Float, bass: Float, room: Float, timbre: Timbre) {
-        let raw = timbre.drawS > 0 ? drawnOut(spoken, hz, timbre.drawS) : spoken
+        let drawn = timbre.drawS > 0 ? drawnOut(spoken, hz, timbre.drawS) : spoken
+        let raw = timbre.whisper > 0 ? whispered(drawn, timbre.whisper) : drawn
         guard let format = AVAudioFormat(standardFormatWithSampleRate: hz, channels: 1),
               let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(raw.count)),
               let out = buffer.floatChannelData?[0] else { finish("could not prepare the sound"); return }

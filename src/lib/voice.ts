@@ -8,13 +8,16 @@ import { platform } from './native';
 
 /** How the iPhone makes a race's voice: which of its own voices to start from and how fast; how far the pitch drops (semitones); how rough the throat (growl, shaking growlHz times a second);
  * bass and echo (room); breath in the voice, a cat's purr, how much sharper the hissing sounds are (hiss, dB) and how much longer they are held (drawS). */
-interface CharacterVoice { names: string; lang: string; rate: number; semitones: number; growl: number; bass: number; room: number; growlHz?: number; breath?: number; purr?: number; hiss?: number; drawS?: number; loud?: number }
+interface CharacterVoice { names: string; lang: string; rate: number; semitones: number; growl: number; bass: number; room: number; growlHz?: number; breath?: number; purr?: number; hiss?: number; drawS?: number; loud?: number; whisper?: number }
 /** The phone's help for being heard: the music is turned down under a spoken direction and let back up after it (iPhone app only). */
 const navAudio = platform() === 'ios' ? registerPlugin<{ duck(o: { on: boolean }): Promise<void>; say(o: CharacterVoice & { text: string }): Promise<void>; hush(): Promise<void> }>('NavAudio') : null;
 /** The races whose voice the iPhone itself filters (ios NavAudio.say). */
 /** Common words of the road spelt as a German voice will say them with a heavy accent (other words, street names among them, are left as they are). */
 const ACCENT: Record<string, string> = { the: 'se', this: 'sis', that: 'sat', there: 'sehr', then: 'sen', turn: 'törn', left: 'läft', right: 'reit', onto: 'ontu', road: 'rohd', street: 'ßtriet', way: 'wäi', you: 'ju', your: 'jor', have: 'häff', has: 'häss', arrived: 'ärreift', arrive: 'ärreif', continue: 'konntinju', keep: 'kiep', straight: 'ßträit', on: 'on', take: 'täik', to: 'tu', of: 'off', and: 'änd', now: 'nau', feet: 'fiet', miles: 'meils', mile: 'meil', half: 'haaf', quarter: 'kworter', wrong: 'rong', finding: 'feinding', one: 'wan', again: 'ägän', traveller: 'träweller', journey: 'tschörni', quest: 'kwäst', abandoned: 'äbändond', great: 'gräit', stone: 'ßtohn', circle: 'ßörkel', high: 'hei', in: 'inn', at: 'ätt', highway: 'heiwäi', north: 'norss', south: 'sauss', east: 'iest', west: 'wäst' };
 const germanAccent = (text: string): string => text.replace(/[A-Za-z]+/g, (w) => ACCENT[w.toLowerCase()] ?? w);
+/** Common words of the road written in Arabic letters, so that an Arabic voice says them with its own accent (street names are left as they are). */
+const ARABIC: Record<string, string> = { the: 'زا', this: 'زيس', one: 'وان', says: 'سيز', turn: 'تيرن', left: 'ليفت', right: 'رايت', onto: 'أونتو', on: 'أون', in: 'إن', to: 'تو', of: 'أوف', and: 'آند', you: 'يو', your: 'يور', have: 'هاف', arrived: 'أرايفد', arrive: 'أرايف', friend: 'ماي فريند', walk: 'ووك', along: 'ألونغ', stay: 'ستاي', keep: 'كيب', continue: 'كونتينيو', road: 'رود', street: 'ستريت', way: 'واي', may: 'ماي', lead: 'ليد', warm: 'وارم', sands: 'ساندز', shifts: 'شيفتس', finds: 'فايندز', another: 'أنازر', caravan: 'كارافان', moves: 'موفز', half: 'هاف', a: 'أ', mile: 'مايل', miles: 'مايلز', feet: 'فيت', then: 'زين', take: 'تيك', traveller: 'ترافيلر', quest: 'كويست', abandoned: 'أباندند', destination: 'ديستينيشن', at: 'أت', around: 'أراوند', when: 'وين', can: 'كان', toward: 'توورد', north: 'نورث', south: 'ساوث', east: 'إيست', west: 'ويست' };
+const arabicAccent = (text: string): string => text.replace(/[A-Za-z]+/g, (w) => ARABIC[w.toLowerCase()] ?? w);
 const CHARACTER: Record<string, CharacterVoice> = {
   // big, deep, full-chested, a little gravel, the air of a large hall
   // ON TRIAL: a big strongman warrior with a thick Germanic accent (an original voice, nobody's imitation): the phone's German man reads the English, respelt for him by germanAccent().
@@ -22,9 +25,13 @@ const CHARACTER: Record<string, CharacterVoice> = {
   // nord: { names: 'arthur,daniel,oliver,gordon', lang: 'en-GB', rate: 0.92, semitones: -3, growl: 0.18, growlHz: 60, bass: 5, room: 16 },
   nord: { names: 'martin,markus,yannick,viktor,rocko,reed,eddy', lang: 'de-DE', rate: 0.92, semitones: -4, growl: 0.2, growlHz: 55, bass: 6, room: 10, loud: 7 },
   // smooth and close, a husk of breath, a purr that swells and fades
-  khajiit: { names: 'aaron,evan,nathan,tom,daniel', lang: 'en-US', rate: 0.88, semitones: -2, growl: 0.12, growlHz: 90, bass: 3, room: 4, breath: 0.25, purr: 0.42 },
+  // ON TRIAL: a sly thief with an Arabian accent: the phone's Arabic man, given the common words in his own letters by arabicAccent(); quiet and close, with a little purr.
+  // THE KHAJIIT VOICE BEFORE IT: khajiit: { names: 'aaron,evan,nathan,tom,daniel', lang: 'en-US', rate: 0.88, semitones: -2, growl: 0.12, growlHz: 90, bass: 3, room: 4, breath: 0.25, purr: 0.42 },
+  khajiit: { names: 'majed,maged,tarik', lang: 'ar-001', rate: 0.9, semitones: -1, growl: 0.08, growlHz: 80, bass: 3, room: 4, breath: 0.22, purr: 0.18, loud: 4 },
   // dry, hoarse and croaking, slow, every "s" sharp and held
-  argonian: { names: 'aaron,evan,nathan,tom,daniel', lang: 'en-US', rate: 0.82, semitones: -3, growl: 0.3, growlHz: 38, bass: 2, room: 6, breath: 0.45, hiss: 8, drawS: 1.4 },
+  // ON TRIAL: a serpent: mostly whisper (the voice's pitch taken out of it), every "s" held long.
+  // THE ARGONIAN VOICE BEFORE IT: argonian: { names: 'aaron,evan,nathan,tom,daniel', lang: 'en-US', rate: 0.82, semitones: -3, growl: 0.3, growlHz: 38, bass: 2, room: 6, breath: 0.45, hiss: 8, drawS: 1.4 },
+  argonian: { names: 'daniel,arthur,aaron,evan,tom', lang: 'en-GB', rate: 0.78, semitones: -1, growl: 0.06, growlHz: 30, bass: 1, room: 10, breath: 0.3, hiss: 10, drawS: 2.4, whisper: 0.78, loud: 6 },
   orsimer: { names: 'aaron,evan,nathan,reed,tom,daniel', lang: 'en-US', rate: 1.05, semitones: -5, growl: 0.55, bass: 7, room: 8, loud: 9 },
 };
 let filtered = false;   // (a character voice is speaking)
@@ -135,7 +142,7 @@ export function speak(raw: string, onEnd?: () => void): void {
   if (filtered) { filtered = false; void navAudio?.hush().catch(() => undefined); }
   if (character && navAudio) {
     filtered = true; duck(true);
-    navAudio.say({ text: rv.id === 'nord' ? germanAccent(text) : text, ...character }).then(
+    navAudio.say({ text: rv.id === 'nord' ? germanAccent(text) : rv.id === 'khajiit' ? arabicAccent(text) : text, ...character }).then(
       () => { if (mine === speakGen) { filtered = false; duck(false); } onEnd?.(); },
       () => { if (mine !== speakGen) { onEnd?.(); return; } filtered = false; plainSpeak(); });
     return;
