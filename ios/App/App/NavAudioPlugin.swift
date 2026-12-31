@@ -1,12 +1,13 @@
 import Foundation
 import Capacitor
 import AVFoundation
+import AudioToolbox
 
 /// The navigation voice's way of being heard, as Apple Maps and Google Maps do it: while a direction is spoken, the music (or podcast) is turned down underneath it and
 /// the audio is marked as a spoken prompt, and when it ends the music comes back up. Without this, the voice has to compete with the music at the same level.
 ///   NavAudio.duck({ on })    music down under the voice (true), music back up (false)
 ///   NavAudio.volume()        { volume } the phone's own volume, 0 to 1
-///   NavAudio.say({ text, names, lang, rate, semitones, growl, growlHz, bass, room, breath, purr, hiss, drawS })   speaks in a CHARACTER voice: the phone's own voice makes the sound, which is filtered before it is
+///   NavAudio.say({ text, names, lang, rate, semitones, growl, growlHz, bass, room, breath, purr, hiss, drawS, loud })   speaks in a CHARACTER voice: the phone's own voice makes the sound, which is filtered before it is
 ///                            played (the web's speech cannot be filtered). Resolves when the line is done; rejects when the phone's voice gives no sound, so the app speaks it the old way.
 ///   NavAudio.hush()          stops a character voice
 @objc(NavAudioPlugin)
@@ -69,7 +70,7 @@ public class NavAudioPlugin: CAPPlugin, CAPBridgedPlugin {
         let bass = Float(call.getDouble("bass") ?? 0)
         let room = Float(call.getDouble("room") ?? 0)
         let timbre = Timbre(growlHz: Float(call.getDouble("growlHz") ?? 68), breath: Float(call.getDouble("breath") ?? 0),
-                            purr: Float(call.getDouble("purr") ?? 0), hiss: Float(call.getDouble("hiss") ?? 0), drawS: Float(call.getDouble("drawS") ?? 0))
+                            purr: Float(call.getDouble("purr") ?? 0), hiss: Float(call.getDouble("hiss") ?? 0), drawS: Float(call.getDouble("drawS") ?? 0), loud: Float(call.getDouble("loud") ?? 0))
         DispatchQueue.main.async {
             self.line += 1
             let mine = self.line
@@ -115,7 +116,7 @@ public class NavAudioPlugin: CAPPlugin, CAPBridgedPlugin {
     }
 
     /// What sets one race's throat apart: how fast the growl shakes, how much breath is in it, a cat's purr, how sharp the hissing sounds are and how long they are held.
-    private struct Timbre { let growlHz, breath, purr, hiss, drawS: Float }
+    private struct Timbre { let growlHz, breath, purr, hiss, drawS, loud: Float }
 
     /// Holds the "s" sounds longer (an Argonian's draw). They are found by their sound (nearly all of it very high), so no word is ever respelt: each run of them is
     /// followed by `extra` times more of itself, faded in piece over piece.
@@ -194,7 +195,16 @@ public class NavAudioPlugin: CAPPlugin, CAPBridgedPlugin {
         engine.connect(player, to: pitch, format: format)
         engine.connect(pitch, to: eq, format: format)
         engine.connect(eq, to: reverb, format: format)
-        engine.connect(reverb, to: engine.mainMixerNode, format: format)
+        // LOUDER, for a voice that asks for it (decibels): raised and then held under a limiter, so that it is loud without crackling
+        if timbre.loud > 0 {
+            let limiter = AVAudioUnitEffect(audioComponentDescription: AudioComponentDescription(componentType: kAudioUnitType_Effect, componentSubType: kAudioUnitSubType_PeakLimiter, componentManufacturer: kAudioUnitManufacturer_Apple, componentFlags: 0, componentFlagsMask: 0))
+            AudioUnitSetParameter(limiter.audioUnit, kLimiterParam_PreGain, kAudioUnitScope_Global, 0, timbre.loud, 0)
+            engine.attach(limiter)
+            engine.connect(reverb, to: limiter, format: format)
+            engine.connect(limiter, to: engine.mainMixerNode, format: format)
+        } else {
+            engine.connect(reverb, to: engine.mainMixerNode, format: format)
+        }
         do { try engine.start() } catch { finish("the sound engine would not start"); return }
         self.engine = engine; self.player = player
         player.scheduleBuffer(buffer, at: nil, options: [], completionCallbackType: .dataPlayedBack) { _ in

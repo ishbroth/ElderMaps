@@ -8,7 +8,7 @@ import { platform } from './native';
 
 /** How the iPhone makes a race's voice: which of its own voices to start from and how fast; how far the pitch drops (semitones); how rough the throat (growl, shaking growlHz times a second);
  * bass and echo (room); breath in the voice, a cat's purr, how much sharper the hissing sounds are (hiss, dB) and how much longer they are held (drawS). */
-interface CharacterVoice { names: string; lang: string; rate: number; semitones: number; growl: number; bass: number; room: number; growlHz?: number; breath?: number; purr?: number; hiss?: number; drawS?: number }
+interface CharacterVoice { names: string; lang: string; rate: number; semitones: number; growl: number; bass: number; room: number; growlHz?: number; breath?: number; purr?: number; hiss?: number; drawS?: number; loud?: number }
 /** The phone's help for being heard: the music is turned down under a spoken direction and let back up after it (iPhone app only). */
 const navAudio = platform() === 'ios' ? registerPlugin<{ duck(o: { on: boolean }): Promise<void>; say(o: CharacterVoice & { text: string }): Promise<void>; hush(): Promise<void> }>('NavAudio') : null;
 /** The races whose voice the iPhone itself filters (ios NavAudio.say). */
@@ -19,7 +19,7 @@ const CHARACTER: Record<string, CharacterVoice> = {
   khajiit: { names: 'aaron,evan,nathan,tom,daniel', lang: 'en-US', rate: 0.88, semitones: -2, growl: 0.12, growlHz: 90, bass: 3, room: 4, breath: 0.25, purr: 0.42 },
   // dry, hoarse and croaking, slow, every "s" sharp and held
   argonian: { names: 'aaron,evan,nathan,tom,daniel', lang: 'en-US', rate: 0.82, semitones: -3, growl: 0.3, growlHz: 38, bass: 2, room: 6, breath: 0.45, hiss: 8, drawS: 1.4 },
-  orsimer: { names: 'aaron,evan,nathan,reed,tom,daniel', lang: 'en-US', rate: 0.9, semitones: -5, growl: 0.55, bass: 7, room: 8 },
+  orsimer: { names: 'aaron,evan,nathan,reed,tom,daniel', lang: 'en-US', rate: 1.05, semitones: -5, growl: 0.55, bass: 7, room: 8, loud: 9 },
 };
 let filtered = false;   // (a character voice is speaking)
 let ducked = false;
@@ -55,7 +55,7 @@ export const ROAD_VOICES: RoadVoice[] = [
   { id: 'nord', name: 'NORD', pitch: 0.8, rate: 0.9, free: false, lang: /en-(GB|IE|AU)/i, gender: 'm', prefer: /\b(arthur|oliver|gordon|lee|daniel)\b/i, blurb: 'a big, gruff, unhurried northern voice, with a European sound' },
   { id: 'breton', name: 'BRETON', pitch: 1.0, rate: 0.95, free: false, lang: /en-(IE|GB)/i, gender: 'f', blurb: 'a lilting, courtly voice' },
   { id: 'redguard', name: 'REDGUARD', pitch: 0.7, rate: 1.0, free: false, lang: /en-US/i, gender: 'm', prefer: /\b(reed|eddy|aaron|evan|nathan)\b/i, blurb: 'a warm, swift, rhythmic voice' },
-  { id: 'orsimer', name: 'ORSIMER', pitch: 0.58, rate: 0.8, free: false, lang: /en-US/i, gender: 'm', layer: 'growl', prefer: /\b(aaron|evan|nathan|reed|eddy|tom)\b/i, blurb: 'a deep, slow, growling voice' },
+  { id: 'orsimer', name: 'ORSIMER', pitch: 0.58, rate: 0.95, free: false, lang: /en-US/i, gender: 'm', layer: 'growl', prefer: /\b(aaron|evan|nathan|reed|eddy|tom)\b/i, blurb: 'a deep, slow, growling voice' },
   { id: 'argonian', name: 'ARGONIAN', pitch: 0.28, rate: 0.7, free: false, lang: /en-US|en-ZA/i, gender: 'm', layer: 'hiss', blurb: 'a low, slow voice that hisses at the end of its words' },
   { id: 'khajiit', name: 'KHAJIIT', pitch: 0.55, rate: 0.84, free: false, lang: /en-US|en-ZA/i, gender: 'm', layer: 'purr', blurb: 'a smooth voice with a low purr now and then' },
   { id: 'bosmer', name: 'BOSMER', pitch: 1.1, rate: 1.1, free: false, lang: /en-(AU|NZ)/i, gender: 'f', blurb: 'a quick, playful forest voice' },
