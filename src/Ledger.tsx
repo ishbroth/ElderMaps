@@ -15,7 +15,7 @@ import { voiceAvailable } from './lib/voice';
 import { hapticsAvailable } from './lib/haptics';
 import { glyph, glyphForCategory } from './lib/glyphs';
 import { crestSvg } from './lib/crests';
-import { kindTitle } from './lib/lore';
+import { kindTitle, oldTongue } from './lib/lore';
 import { LOOT, lootNameIn } from './lib/loot';
 
 type Tab = 'quests' | 'inventory' | 'proclaim';
@@ -309,10 +309,10 @@ export default function Ledger({ gatesOf, mapSaveBlocked, seenIds, onOpenPlaceId
                                 <span className="em-ledger-name">
                                   <b translate="no">{s.name}</b>
                                   {sec.id === 'done' ? (
-                                    <><small>In the Old Tongue: <span translate="no">{s.real}</span> · {purgedTag(s.kind).toUpperCase()}</small></>
+                                    <><small>In the Old Tongue: <span translate="no">{oldTongue(s.real)}</span> · {purgedTag(s.kind).toUpperCase()}</small></>
                                   ) : (
                                     <>
-                                      <small>In the Old Tongue: <span translate="no">{s.real}</span>{disc ? ' · [FOUND]' : ''}{gl ? ' · [GLIMPSED]' : ''}{pur ? ' · ' + purgedTag(s.kind).toUpperCase() : ''}</small>
+                                      <small>In the Old Tongue: <span translate="no">{oldTongue(s.real)}</span>{disc ? ' · [FOUND]' : ''}{gl ? ' · [GLIMPSED]' : ''}{pur ? ' · ' + purgedTag(s.kind).toUpperCase() : ''}</small>
                                       {!pur && gates !== 'open' && <small className="em-quest-line">{gates === 'shut' ? '[GATES UNDER SIEGE]' : `FOES: ${q.foes}`}</small>}
                                       {!disc && <small className="em-quest-line">{pur ? 'HELD' : 'SPOILS'}: {q.spoils}</small>}
                                     </>

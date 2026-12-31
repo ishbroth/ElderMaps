@@ -210,7 +210,7 @@ export const NAME_OVERRIDES: Record<string, string> = {
   'Nashville|*': 'Nashvale',
   'Memphis|*': 'Memfist',
   'Birmingham|*': 'Burningham',
-  'Huntsville|*': 'Huntsvale',
+  'Huntsville|*': 'Huntvile',
   'Mobile|*': 'Mog Bile',
   'Pensacola|*': 'Pensacolagh',
   'Toledo|*': 'Toledus',
@@ -409,6 +409,13 @@ export const KNOWN_PLACES = new Set<string>();
 export function registerPlaces(names: Iterable<string>): void { for (const n of names) KNOWN_PLACES.add(n); }
 /** Real names that are the same place as a bigger one: the largest mark by Pensacola is the census place 'East Pensacola Heights', which is Pensacola. */
 const REAL_AS: Record<string, string> = { 'East Pensacola Heights': 'Pensacola' };
+/** The owner's names for one particular town among several of the same name (only there: Jackson, Michigan keeps its own). */
+const HERE_ONLY: Array<[string, number, number, string]> = [
+  ['Tuscaloosa', 33.21, -87.57, 'Tuskaloosa'], ['Montgomery', 32.37, -86.3, 'Montgruntery'], ['Jackson', 32.3, -90.18, 'Jagged'], ['Jackson', 35.61, -88.81, 'Jagged'],
+  ['Greenville', 33.41, -91.06, 'Greenbile'], ['Port-au-Prince', 18.54, -72.34, 'Port-au-Fist'], ['Kingston', 17.99, -76.79, 'Kingsgrip'],
+];
+/** A real name as it is told under "In the Old Tongue": the map's census mark by Pensacola is called by the city's own name. */
+export const oldTongue = (real: string): string => Object.entries(REAL_AS).reduce((t, [from, to]) => t.replace(from, to), real);
 /** The word a land uses for each side of a city (the rest are the plain English): Nord Dakota, Westerly Virginium, Hist for west in the Black Marsh, High for north among the Altmer. */
 const SIDE_WORD: Partial<Record<ProvinceId, Record<string, string>>> = {
   cyrodiil: { North: 'Nord', West: 'Westerly' }, skyrim: { North: 'Nord' }, solstheim: { North: 'Nord' }, summerset: { North: 'High' }, blackmarsh: { West: 'Hist' },
@@ -449,6 +456,8 @@ function loreNameCore(realIn: string, province: ProvinceId, at?: { lat: number; 
   const heres = GREAT_CITY_AT[real];
   const list = heres ? (Array.isArray(heres) ? heres : [heres]) : null;
   const isGreat = !at || !list || list.some((h) => Math.hypot(at.lat - h.lat, (at.lng - h.lng) * 0.8) <= h.within);
+  const only = at && HERE_ONLY.find(([n, lat, lng]) => n === real && Math.hypot(at.lat - lat, (at.lng - lng) * 0.8) <= 0.4);
+  if (only) return only[3];
   // (Kansas City, Kansas is the old half, on the west side of the state line)
   if (real === 'Kansas City' && at && isGreat && at.lng < -94.615) return 'Old Kansatch';
   const chosen = NAME_OVERRIDES[`${real}|${province}`] ?? (isGreat ? NAME_OVERRIDES[`${real}|*`] : undefined);

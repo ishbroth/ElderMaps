@@ -19,7 +19,7 @@ import { glyph, glyphForCategory } from './lib/glyphs';
 import { settlementPic, wildPic } from './lib/glyphsMore';
 import { variantPic } from './lib/glyphsVariety';
 import { crestSvg, loadCrests } from './lib/crests';
-import { KIND_TITLE, PROVINCES, cardLine, SEAS, loreName, wildName, saintWords, placeLine, countryOf, readableInk, type ProvinceId } from './lib/lore';
+import { KIND_TITLE, PROVINCES, cardLine, SEAS, loreName, wildName, saintWords, placeLine, countryOf, readableInk, type ProvinceId, oldTongue } from './lib/lore';
 import XpPopups from './XpPop';
 import LevelUp from './LevelUp';
 import { showXp } from './lib/xp';
@@ -2310,7 +2310,7 @@ export default function App() {
               </div>
             </div>
             <p className="em-card-statusline">{cleared.has(selected.id) ? <span className="em-status">{purgedTag(selected.kind).toUpperCase()}</span> : <>{glimpsed.has(selected.id) ? <span className="em-status">[GLIMPSED]</span> : seen.has(selected.id) ? <span className="em-status">[FOUND]</span> : <span className="em-status">[UNCHARTED]</span>}{gatesOf(selected) === 'shut' && <span className="em-status">[GATES UNDER SIEGE]</span>}</>}</p>
-            {selected.real !== selected.name && <p className="em-card-real">In the Old Tongue: {selected.real}</p>}
+            {selected.real !== selected.name && <p className="em-card-real">In the Old Tongue: {oldTongue(selected.real)}</p>}
             {selected.id.startsWith('q:') && <p className="em-card-blurb em-quest-lore">{selected.note}</p>}
             {cardFix && (() => { const m = distanceMeters(cardFix, { lat: selected.lat, lng: selected.lng }); return <p className="em-card-trip">{formatDistance(m)} from you · {formatMinutes(estimateSeconds(m))}</p>; })()}
             {(!cleared.has(selected.id) || !seen.has(selected.id)) && (() => { const gates = gatesOf(selected); const q = questOf(selected, gates === 'none'); const done = cleared.has(selected.id); return <>{!done && gates === 'none' && <p className="em-card-blurb em-card-foes">{`Foes: ${q.foes}`}</p>}<p className="em-card-blurb em-card-foes em-card-spoils">{done ? 'HELD' : 'SPOILS'}: {q.spoils}</p></>; })()}
