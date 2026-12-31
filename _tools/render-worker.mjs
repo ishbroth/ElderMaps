@@ -215,7 +215,8 @@ function tryCell(dir, h, attempt, notes, refs = {}, inlandOnly = false) {
   }
   if (!pk) return { ok: false, busy: true, fails: 99, note: 'no shapes' };   // (nearly always the map servers turning requests away)
   const built = BUILT[style] ? { ROOFS: BUILT[style][0].join(','), WALLS: BUILT[style][1].join(','), ...(FLAT_ROOFED.includes(style) ? { FLAT: '1' } : {}) } : {};
-  if (h.id !== coreOf(dir.slice(0, -(h.id.length + 1)))) built.ROWS = '1';   // (a residential district's house blocks are drawn as one building each)
+  if (process.env.MASSES || h.id !== coreOf(dir.slice(0, -(h.id.length + 1)))) built.ROWS = '1';   // (block masses are for a downtown's houses too: smaller towns have them there)
+  //   // (a residential district's house blocks are drawn as one building each)
   if (!run(['_tools/atlas-paint.mjs', P('guide.png'), dir, String(S), String(W), String(N), String(E), '18'], built).ok) return { ok: false, fails: 99, note: 'no guide' };
   // (house blocks as one building: every district but downtown)
   const seeds = seedsFor();
