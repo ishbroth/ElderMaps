@@ -434,8 +434,9 @@ async function placeChosen(job, h, dir, n) {
     const sharp = (await import('sharp')).default;
     await sharp(pic).png().toFile(path.join(BK, `${dir}-final.png`));
     const rec = path.join(BK, `${dir}-cut.json`); fs.rmSync(rec, { force: true }); if (a.record) fs.writeFileSync(rec, JSON.stringify(a.record));
-    await publish(dir, a.box ? { ...h, ...a.box } : h, job); await joinSeas(job.metro, h); ships(dir); trees(dir);
-    await unhold(dir); await patch(job.id, { status: 'done', last_note: `owner chose picture ${n}` }); console.log(`${dir}: done`); gathering.push(gatherSpots(dir));
+    await publish(dir, a.box ? { ...h, ...a.box } : h, job); await unhold(dir);   // (the square opens as soon as its picture is up; the seas round it take longer)
+    await joinSeas(job.metro, h).catch((e) => console.log(`${dir}: seas not relaid: ${String(e.message ?? e)}`)); ships(dir); trees(dir);
+    await patch(job.id, { status: 'done', last_note: `owner chose picture ${n}` }); console.log(`${dir}: done`); gathering.push(gatherSpots(dir));
   } catch (e) {   // (never painted over: it goes back to being held, and the owner can press again)
     console.log(`${dir}: the chosen picture could not be placed: ${String(e.message ?? e)}`);
     await patch(job.id, { status: 'needs_look', last_note: String(e.message ?? e).slice(0, 300) });
