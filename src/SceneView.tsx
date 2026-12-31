@@ -23,7 +23,7 @@ import { applyLoadout } from './lib/loadout';
 import { lootNameIn } from './lib/loot';
 
 interface Props {
-  spot: { id: string; name: string; real: string; kind: string; note: string; lat: number; lng: number; pic?: string };
+  spot: { id: string; name: string; real: string; kind: string; note: string; lat: number; lng: number; pic?: string; trade?: boolean; };
   province: Province;
   icon: string;
   /** Not yet discovered: the icon is drawn hollow, as on the map's first card. */
@@ -81,7 +81,7 @@ export default function SceneView({ unseen = false, noGates = false, placeLineTe
   // the written lore of the place if it has some (the larger cities and the best-known sites), otherwise the general lines for its kind
   const [written, setWritten] = useState<string[] | null>(null);
   useEffect(() => { let live = true; void loreFor(spot.id, spot.name).then((l) => { if (live) setWritten(l); }); return () => { live = false; }; }, [spot.id, spot.name]);
-  const lines = written ?? sceneFor(spot.name, spot.kind, province.id);
+  const lines = written ?? sceneFor(spot.name, spot.kind, province.id, spot.trade);
   // an address somebody has already pictured costs 100, not 400: asked of the server (which knows) when the card of an address opens
   const [peeked, setPeeked] = useState<number | null>(null);
   useEffect(() => { setPeeked(null); if (!signedIn || !spot.id.startsWith('a:')) return; let live = true; void peekGlimpseCost({ id: spot.id, name: spot.name, kind: spot.kind, lat: spot.lat, lng: spot.lng, province: province.id }).then((v) => { if (live && v !== null) setPeeked(v * 100); }); return () => { live = false; }; }, [signedIn, spot.id]); // eslint-disable-line react-hooks/exhaustive-deps

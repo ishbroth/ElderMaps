@@ -63,6 +63,8 @@ import { setFrameStyle } from './lib/frame';
 import { landWhoosh, pinTap } from './lib/mapSfx';
 import { legendBaseSpots, legendGlimpsed } from './lib/legendSpots';
 import { addressPic } from './lib/addressIcons';
+import { businessAt } from './lib/businessAt';
+import { businessIn, tradeName } from './lib/tradeNames';
 import { savedFaceIds } from './lib/faceid';
 import { buzz, hapticsEnabled, setHapticsEnabled } from './lib/haptics';
 import VoiceButton from './VoiceButton';
@@ -99,6 +101,9 @@ export interface Spot {
   sigilCity?: string;
   /** On a hearth: how many banners fly over it (1 for the home, 2 for the first vacation hearth, and so on). */
   flags?: number;
+  /** A looked-up business: it shows under a made-up name, and `oldName` is what it is called in the old tongue. */
+  trade?: boolean;
+  oldName?: string;
 }
 
 /** (dev only) a made-up forge for ?forgetest, to look at the screen without an account */
@@ -839,13 +844,28 @@ export default function App() {
       // (a hearth has its own icon: no second one is laid on it)
       if (hh && hh.lat !== undefined && hh.lng !== undefined && distanceMeters({ lat, lng }, { lat: hh.lat, lng: hh.lng }) < 35) continue;
       if (vacations.some((v) => distanceMeters({ lat, lng }, { lat: v.lat, lng: v.lng }) < 35)) continue;
-      const spot: Spot = { id, kind: 'house', real, name: real.split(',')[0], province: world.provinceAt(lat, lng), lat, lng, fame: 0, pic: addressPic(real, id), note: real };
+      const shop = businessIn(real);
+      const spot: Spot = { id, kind: 'house', real, name: shop ? tradeName(shop, world.provinceAt(lat, lng)) : real.split(',')[0], trade: shop ? true : undefined, oldName: shop || undefined, province: world.provinceAt(lat, lng), lat, lng, fame: 0, pic: addressPic(real, id), note: real };
       const el = pinElement(spot, readableInk(PROVINCES[spot.province]), true, false, cleared.has(id), () => { pinTap(spot.kind, spot.pic, spot.real); setSelected(spot); showMap(); });
       const h = createHtmlMarker({ position: { lat, lng }, element: el, zIndex: 11 });
       h.setMap(map); paidMarks.current.push(h);
     }
     return () => { paidMarks.current.forEach((h) => h.setMap(null)); paidMarks.current = []; };
   }, [glimpsed, cleared, ready, world, look, account.home, vacations]); // eslint-disable-line react-hooks/exhaustive-deps
+  // a looked-up address that is really a business (or one of the city's own plotted places) takes that place's made-up name: its street number is not shown as its name
+  useEffect(() => {
+    const spot = selected;
+    if (!spot || !spot.id.startsWith('a:') || spot.pic === 'hearth' || spot.trade !== undefined) return;
+    let off = false;
+    void (async () => {
+      const found = businessIn(spot.real) || (await businessAt(spot.real, spot.lat, spot.lng));
+      if (off) return;
+      const plain = (t: string) => t.toLowerCase().replace(/[^a-z0-9]/g, '');
+      const plotted = found ? cityQuests.find((q) => plain(q.real) === plain(found) && distanceMeters({ lat: q.lat, lng: q.lng }, spot) < 120) : undefined;
+      setSelected((now) => (now && now.id === spot.id ? { ...now, trade: !!found, ...(found ? { name: plotted?.name ?? tradeName(found, now.province), oldName: found } : {}) } : now));
+    })();
+    return () => { off = true; };
+  }, [selected]); // eslint-disable-line react-hooks/exhaustive-deps
   const youMark = useRef<HtmlMarkerHandle | null>(null);
   /** Is this spot at the traveller's own hearth (within a block of it)? There the shield is drawn over the castle. */
   const atHome = (p: LatLng): boolean => { const hh = accountRef.current?.home; return !!hh && hh.lat !== undefined && hh.lng !== undefined && distanceMeters(p, { lat: hh.lat, lng: hh.lng }) < 60; };
@@ -2335,7 +2355,7 @@ export default function App() {
               </div>
             </div>
             <p className="em-card-statusline">{cleared.has(selected.id) ? <span className="em-status">{purgedTag(selected.kind).toUpperCase()}</span> : <>{glimpsed.has(selected.id) ? <span className="em-status">[GLIMPSED]</span> : seen.has(selected.id) ? <span className="em-status">[FOUND]</span> : <span className="em-status">[UNCHARTED]</span>}{gatesOf(selected) === 'shut' && <span className="em-status">[GATES UNDER SIEGE]</span>}</>}</p>
-            {selected.real !== selected.name && <p className="em-card-real">In the Old Tongue: {oldTongue(selected.real)}</p>}
+            {selected.real !== selected.name && <p className="em-card-real">In the Old Tongue: {selected.oldName ?? oldTongue(selected.real)}</p>}
             {selected.id.startsWith('q:') && <p className="em-card-blurb em-quest-lore">{selected.note}</p>}
             {cardFix && (() => { const m = distanceMeters(cardFix, { lat: selected.lat, lng: selected.lng }); return <p className="em-card-trip">{formatDistance(m)} from you · {formatMinutes(estimateSeconds(m))}</p>; })()}
             {(!cleared.has(selected.id) || !seen.has(selected.id)) && (() => { const gates = gatesOf(selected); const q = questOf(selected, gates === 'none'); const done = cleared.has(selected.id); return <>{!done && gates === 'none' && <p className="em-card-blurb em-card-foes">{`Foes: ${q.foes}`}</p>}<p className="em-card-blurb em-card-foes em-card-spoils">{done ? 'HELD' : 'SPOILS'}: {q.spoils}</p></>; })()}

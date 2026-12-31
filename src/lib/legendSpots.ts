@@ -4,6 +4,7 @@
 import type { Spot } from '../App';
 import { landmarkName } from './placeNames';
 import { addressPic } from './addressIcons';
+import { businessIn, tradeName } from './tradeNames';
 import { settlementPic, wildPic } from './glyphsMore';
 import { loreName, wildName, type ProvinceId } from './lore';
 import { legendPlaces } from './townLegend';
@@ -37,5 +38,5 @@ export async function legendGlimpsed(metro: Metro, province: ProvinceId, key?: s
   const r = await legendPlaces(key ?? metro.id);
   if (!r.ok) return [];
   // (the shields belong to the large map only: a picture of the city itself is not laid on its own map)
-  return r.data.places.filter((p) => p.kind !== 'crest').map((p) => ({ id: p.id, kind: p.kind, real: p.name, name: p.name, province, lat: p.lat, lng: p.lng, fame: 0, pic: p.kind === 'house' ? addressPic(p.name, p.id) : wildPic(p.kind, p.name), note: 'Glimpsed by travellers' }));
+  return r.data.places.filter((p) => p.kind !== 'crest').map((p) => ({ id: p.id, kind: p.kind, real: p.name, ...(p.kind === 'house' && businessIn(p.name) ? { name: tradeName(businessIn(p.name), province), trade: true, oldName: businessIn(p.name) } : { name: p.name.split(',')[0] }), province, lat: p.lat, lng: p.lng, fame: 0, pic: p.kind === 'house' ? addressPic(p.name, p.id) : wildPic(p.kind, p.name), note: 'Glimpsed by travellers' }));
 }

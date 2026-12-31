@@ -3,6 +3,7 @@ import { isStarter } from './starter';
 // words, and nothing here may use names from the games. The same place always gets the same lines (picked by a hash of its name), and the land colours the voice.
 
 import type { ProvinceId } from './lore';
+import { TALES, TRADE_OPEN } from './tales';
 
 interface Lines { first: string[]; second: string[] }
 
@@ -87,11 +88,18 @@ const WILD_END: Record<string, string[]> = {
 };
 
 /** The lore of a place: [what it is, what is whispered about it, a line about the land]. */
-export function sceneFor(name: string, kind: string, province: ProvinceId): string[] {
+export function sceneFor(name: string, kind: string, province: ProvinceId, trade = false): string[] {
+  // a house, an address or a shop: a tale of the land (an address is never repeated in it; a shop is told by its made-up name)
+  if (kind === 'house') {
+    const h = hash(name), tale = TALES[province] ?? TALES.cyrodiil;
+    return [trade ? pick(TRADE_OPEN, h).split('{n}').join(name) : pick(tale.open, h), pick(tale.whisper, h, 9)];
+  }
   const lines = BY_KIND[kind] ?? BY_KIND.landmark;
   const h = hash(name + kind);
   // the last line: the way of the land and its people for places people live; for the wild and the ruined (caves, peaks, falls, ruins), a line about the place itself, not about roads and laws
-  const last = WILD_END[kind] ? pick(WILD_END[kind], h, 13) : pick(VOICE[province] ?? VOICE.cyrodiil, h, 13);
+  // (the sayings of a land, its roads and its laws, are only for its cities and towns)
+  const settled = kind === 'crest' || kind === 'town' || kind === 'village' || kind === 'keepCity';
+  const last = WILD_END[kind] ? pick(WILD_END[kind], h, 13) : settled ? pick(VOICE[province] ?? VOICE.cyrodiil, h, 13) : pick((TALES[province] ?? TALES.cyrodiil).whisper, h, 13);
   return [pick(lines.first, h).split('{n}').join(name), pick(lines.second, h, 7), last];
 }
 
