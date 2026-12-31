@@ -38,6 +38,7 @@ const gaveBack = async (job, name, why = 'wells') => {
 const send = async (url, init) => { for (let i = 1; ; i++) { try { const r = await fetch(url, init); if (r.ok || i >= 4 || (r.status < 500 && r.status !== 429)) return r; } catch (e) { if (i >= 4) throw e; } await new Promise((s) => setTimeout(s, 3000 * i)); } };
 const put = async (key, buf, type) => { const r = await send(`${URL_}/storage/v1/object/gazetteer/${key}`, { method: 'POST', headers: { apikey: KEY, ...AUTH, 'Content-Type': type, 'x-upsert': 'true', 'cache-control': 'max-age=3600' }, body: buf }); if (!r.ok) throw new Error(`upload ${key}: ${r.status} ${await r.text()}`); };
 const run = (args, env = {}) => { const r = spawnSync('node', args, { cwd: ROOT, env: { ...process.env, ...env }, encoding: 'utf8', maxBuffer: 1 << 28 }); return { ok: r.status === 0, status: r.status, out: ((r.stdout ?? '') + (r.stderr ?? '')).trim() }; };
+process.env.MASSES ??= '1';   // (the small houses of a block are painted as one detailed building; inherited by the guide and painting tools)
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 /** A city's downtown square: the one called so, except where another district is the true downtown. */
@@ -323,8 +324,10 @@ const boxFor = (dir, h) => (fs.existsSync(path.join(BK, `${dir}-cut.json`)) ? pa
 /** What the neighbours that are already painted took as their own, written down beside the pictures for jigsaw-cut.mjs. */
 async function neighboursTook(metro, h, dir) {
   const near = (await hoodsOfMetro(metro)).filter((x) => x.id !== h.id && x.south < h.north + 0.004 && x.north > h.south - 0.004 && x.west < h.east + 0.004 && x.east > h.west - 0.004);
-  const took = [];
-  for (const x of near) { const q = await fetch(`${URL_}/storage/v1/object/public/gazetteer/${x.dir ?? `${metro}-${x.id}`}/cut.json?t=${Date.now()}`); if (q.ok) took.push(...(await q.json()).kept); }
+  const took = [], straight = [];
+  for (const x of near) { const q = await fetch(`${URL_}/storage/v1/object/public/gazetteer/${x.dir ?? `${metro}-${x.id}`}/cut.json?t=${Date.now()}`); if (q.ok) took.push(...(await q.json()).kept);
+    else if ((await fetch(`${URL_}/storage/v1/object/public/gazetteer/${x.dir ?? `${metro}-${x.id}`}/meta.json?t=${Date.now()}`, { method: 'HEAD' })).ok) straight.push([x.south, x.west, x.north, x.east]); }
+  fs.writeFileSync(path.join(BK, `${dir}-straight.json`), JSON.stringify(straight));
   fs.writeFileSync(path.join(BK, `${dir}-taken.json`), JSON.stringify(took));
 }
 

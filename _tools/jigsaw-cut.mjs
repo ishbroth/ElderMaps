@@ -24,6 +24,8 @@ const dir = path.basename(packF, '.json'), claims = JSON.parse(fs.readFileSync(p
 const takenF = path.resolve(import.meta.dirname, '..', '_data', 'atlas-bake', dir + '-taken.json');
 const taken = fs.existsSync(takenF) ? JSON.parse(fs.readFileSync(takenF, 'utf8')) : [];
 const kept = [];
+const straightF = path.resolve(import.meta.dirname, '..', '_data', 'atlas-bake', dir + '-straight.json');
+const straight = fs.existsSync(straightF) ? JSON.parse(fs.readFileSync(straightF, 'utf8')) : [];
 for (const [id, b] of pack.bldg.entries()) {
   const ring = [];
   for (let i = 2, x = 0, y = 0; i + 1 < b.length; i += 2) { x += b[i]; y += b[i + 1]; ring.push([X((x + pack.o[1]) / U), Y((y + pack.o[0]) / U)]); }
@@ -37,7 +39,9 @@ for (const [id, b] of pack.bldg.entries()) {
   const theirs = taken.some(([la, ln]) => Math.hypot(X(ln) - cx, Y(la) - cy) < 6 * perM);
   const mine = claim ? claim.dir === dir : !theirs && cx >= left && cx <= right && cy >= top && cy <= foot;
   if (mine) kept.push([+((Math.atan(Math.exp(merc(N) - (cy / height) * (merc(N) - merc(S)))) - Math.PI / 4) * (360 / Math.PI)).toFixed(5), +(W + (cx / width) * (E - W)).toFixed(5)]);
-  (mine ? inside : outside).push({ ring, lift });
+  const lat = (Math.atan(Math.exp(merc(N) - (cy / height) * (merc(N) - merc(S)))) - Math.PI / 4) * (360 / Math.PI), lng = W + (cx / width) * (E - W);
+  const oldSide = !mine && !claim && straight.some(([so, we, no, ea]) => lat >= so && lat <= no && lng >= we && lng <= ea);
+  if (!oldSide) (mine ? inside : outside).push({ ring, lift });
 }
 if (extentOnly) {
   const room = 10 * perM;   // (the margin round a building, and a little for the painter's eaves)
