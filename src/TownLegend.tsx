@@ -61,7 +61,7 @@ export default function TownLegend({ metro, hood, province, signedIn, septims, o
         <button type="button" className="em-btn em-btn-ghost" onClick={onClose}>CLOSE</button>
       </header>
       {!signedIn && (
-        <div className="em-legend-gate"><h2>THE VIVIOGRAPH</h2><p>A Living Atlas of this Hamlet, Including All Points of Interest Discovered by Fellow Journeyors, Set in Motion by Ancient Dark Magic. Sign in to see it.</p><button type="button" className="em-btn" onClick={onNeedsAccount}>ENTER THE REALM</button></div>
+        <div className="em-legend-gate"><h2>THE VIVIOGRAPH</h2><p>A Living Atlas Set in Motion by Ancient Dark Magic. Includes the Boundaries of this Hamlet and All Points within Plotted by Fellow Travelers. Sign in to see it.</p><button type="button" className="em-btn" onClick={onNeedsAccount}>ENTER THE REALM</button></div>
       )}
       {signedIn && !status && !problem && <div className="em-legend-gate"><p>READING THE LEGEND…</p></div>}
       {signedIn && status && !status.unlocked && status.paused && (
@@ -70,7 +70,7 @@ export default function TownLegend({ metro, hood, province, signedIn, septims, o
       {signedIn && status && !status.unlocked && !status.paused && (
         <div className="em-legend-gate">
           <h2>THE VIVIOGRAPH OF {place.toUpperCase()}</h2>
-          <p>A Living Atlas of this Hamlet, Including All Points of Interest Discovered by Fellow Journeyors, Set in Motion by Ancient Dark Magic.{status.count > 0 ? ` (${status.count} so far)` : ''}</p>
+          <p>A Living Atlas Set in Motion by Ancient Dark Magic. Includes the Boundaries of this Hamlet and All Points within Plotted by Fellow Travelers{status.count > 0 ? ` (${status.count} so far)` : '.'}</p>
           {border && <p className="em-legend-border">{border}</p>}
           <p className="em-septims"><Coin size={20} /> {(cost * 100).toLocaleString('en-US')}</p>
           <p className="em-fine">You hold {septims.toLocaleString('en-US')}.</p>

@@ -575,7 +575,7 @@ export class Game {
 
   private spawn(type: EnemyType, boss: boolean) {
     if (type.id === 'dragon') {   // (a dragon always comes by air, sky in the picture or not)
-      const v = Math.max(0.12, Math.min(0.5, (this.dragonSky?.v ?? 0.6) * 0.5));
+      const v = Math.max(0.18, Math.min(0.5, (this.dragonSky?.v ?? 0.6) * 0.5));
       this.enemies.push({ id: this.nextId++, type, boss: true, u0: 0.5, v0: v, toU: 0.5, u: 0.5, v, p: 0.12, travel: 1, hp: Math.max(40, Math.round(type.hp * 1.4 * DRAGON_HEALTH * this.strength * this.dragonEase)), maxHp: Math.max(40, Math.round(type.hp * 1.4 * DRAGON_HEALTH * this.strength * this.dragonEase)), state: 'walking', t: 0, hurt: 0, phase: 0, exit: 1, chill: 0, gait: 0, lift: 0, hold: HOLD, run: 0, sky: { mode: 'circle', t: 0, next: 7 + this.random() * 4.5, baseV: v, hit: 0, attacking: false, bite: 0, element: ((r: number) => (r < 1 / 3 ? 'fire' : r < 2 / 3 ? 'ice' : 'shock'))(this.random()) as 'fire' | 'ice' | 'shock', head: Math.floor(this.random() * 16), owed: true } });
       return;
     }
@@ -611,6 +611,8 @@ export class Game {
     s.air = s.mode === 'circle' ? (s.far ? null : cruise(s.wb)) : s.mode === 'retreat' ? climb(s.wb) : s.mode === 'swoop' ? stoop(prog, s.wb) : null;
     s.rise = (s.rise ?? 0) + ((s.air?.rise ?? 0) - (s.rise ?? 0)) * Math.min(1, dt * 7);
     e.v += s.rise;
+    // circling or climbing away he never goes so high that the top of him leaves the screen (his body is drawn above this point, the bigger the nearer he is)
+    if (s.mode === 'circle' || s.mode === 'retreat') e.v = Math.max(e.v, 0.04 + 0.8 * (0.09 + 0.62 * Math.pow(Math.max(0, (e.p - 0.12) / 0.74), 1.1)));
     s.win = { v0, span }; e.v = v0 + e.v * span;
   }
 
