@@ -38,7 +38,7 @@ async function compose(dir: string): Promise<string> {
   const k = Math.min(1, MAX_SIDE / Math.max(w, h));
   const canvas = document.createElement('canvas'); canvas.width = Math.round(w * k); canvas.height = Math.round(h * k);
   const g = canvas.getContext('2d') as CanvasRenderingContext2D;
-  g.fillStyle = '#86bfcb'; g.fillRect(0, 0, canvas.width, canvas.height); // (open water is left see-through in the tiles)
+  g.fillStyle = (meta as { puzzle?: number }).puzzle ? '#e3d0a8' : '#86bfcb'; g.fillRect(0, 0, canvas.width, canvas.height); // (open water is left see-through in the tiles)
   g.imageSmoothingQuality = 'high';
   const want: [number, number][] = [];
   for (let x = box[0]; x <= box[2]; x++) for (let y = box[1]; y <= box[3]; y++) want.push([x, y]);

@@ -245,6 +245,37 @@ function rowBlocks(list, roads) {
   return { list: [...list.filter((b) => !gone.has(b)), ...blocks], blocks: blocks.length };
 }
 
+/** BLOCK MASSES (?masses=1, on trial): all the small houses of one block are drawn as ONE soft mass of one pale colour, so that the painter designs a building of its own there instead of tracing every little roof.
+ *  A mass never crosses a street (alleys and drives do not count), is never longer than about 90 m or deeper than about 60, and never swallows a large building. */
+function blockMasses(list, roads) {
+  const all = list.map((b) => ({ b, c: centroid(b.pts), ar: area(b.pts) * MPP * MPP }));
+  const small = all.filter((o) => o.ar >= 12 && o.ar <= 420 && o.b.levels <= 3 && o.b.pts.every(([x, y]) => x > 8 && y > 8 && x < CW - 8 && y < CH - 8)).sort((p, r) => p.c[0] - r.c[0]);
+  const isSmall = new Set(small), segs = [];
+  for (const r of roads) if (r.cls <= 5 && inView(r.pts, 80)) for (let i = 0; i + 1 < r.pts.length; i++) segs.push([r.pts[i], r.pts[i + 1]]);
+  const onRoad = (rect) => segs.some(([p, r]) => rect.has(p) || rect.has(r) || rect.pts.some((a, i) => crosses(p, r, a, rect.pts[(i + 1) % 4])));
+  const hull = (pts) => { const s = [...pts].sort((a, b) => a[0] - b[0] || a[1] - b[1]), turn = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]); const half = (l) => { const out = []; for (const p of l) { while (out.length > 1 && turn(out[out.length - 2], out[out.length - 1], p) <= 0) out.pop(); out.push(p); } out.pop(); return out; }; return [...half(s), ...half([...s].reverse())]; };
+  const reach = px(18), gap = (a, b) => { let m = 1e9; for (const [x, y] of a) for (const [u, v] of b) m = Math.min(m, Math.hypot(x - u, y - v)); return m; };
+  const used = new Set(), blocks = [];
+  for (const seed of small) {
+    if (used.has(seed)) continue;
+    const group = [seed], near = small.filter((o) => o !== seed && !used.has(o) && Math.hypot(o.c[0] - seed.c[0], o.c[1] - seed.c[1]) < px(95)).sort((p, r) => Math.hypot(p.c[0] - seed.c[0], p.c[1] - seed.c[1]) - Math.hypot(r.c[0] - seed.c[0], r.c[1] - seed.c[1]));
+    for (let grew = true; grew && group.length < 40;) {
+      grew = false;
+      for (const o of near) {
+        if (group.includes(o) || !group.some((m) => gap(m.b.pts, o.b.pts) < reach)) continue;
+        const next = fit([...group, o].flatMap((m) => m.b.pts));
+        if (next.short * MPP > 60 || next.long * MPP > 90 || onRoad(next) || all.some((q) => !isSmall.has(q) && next.has(q.c))) continue;
+        group.push(o); grew = true; break;
+      }
+    }
+    if (group.length < 3) continue;
+    group.forEach((o) => used.add(o));
+    blocks.push({ id: seed.b.id, levels: 2, roof: 1, pts: hull(group.flatMap((m) => m.b.pts)), row: group.length, mass: true });
+  }
+  const gone = new Set([...used].map((o) => o.b));
+  return { list: [...list.filter((b) => !gone.has(b)), ...blocks], blocks: blocks.length };
+}
+
 function drawBuilding(b) {
   const pts = b.pts, ar = area(pts) * MPP * MPP;
   if (ar < 12 || pts.length < 3) return;
@@ -252,9 +283,9 @@ function drawBuilding(b) {
   const hM = Math.min(190, lv ? lv * 3.3 : 5.5 + hash(b.id) * 5 + Math.min(ar, 1500) / 260);
   const Hx = hM * TALL, S = px(Hx) * TILT;                                  // how far the roof is lifted up the picture
   const [cx, cy] = centroid(pts), seedN = b.id * 1.37;
-  const wallBase = hex(PAL.walls[Math.floor(hash(seedN) * PAL.walls.length)]);
-  const pitched = !new URLSearchParams(location.search).has('flat') && (b.row || (b.roof === 2 || b.roof === 3 || (!b.roof && (b.trueArea ?? ar) < 420 && lv <= 3)) && (b.trueArea ?? ar) < 900);
-  const roofCol = pitched ? hex(PAL.tiles[Math.floor(hash(seedN + 5) * PAL.tiles.length)]) : hex(PAL.flat[Math.floor(hash(seedN + 9) * PAL.flat.length)]);
+  const wallBase = b.mass ? hex('#d8c29a') : hex(PAL.walls[Math.floor(hash(seedN) * PAL.walls.length)]);
+  const pitched = !b.mass && !new URLSearchParams(location.search).has('flat') && (b.row || (b.roof === 2 || b.roof === 3 || (!b.roof && (b.trueArea ?? ar) < 420 && lv <= 3)) && (b.trueArea ?? ar) < 900);
+  const roofCol = b.mass ? hex('#e3d0a8') : pitched ? hex(PAL.tiles[Math.floor(hash(seedN + 5) * PAL.tiles.length)]) : hex(PAL.flat[Math.floor(hash(seedN + 9) * PAL.flat.length)]);
   // 1. a soft shadow on the ground, thrown to the lower right
   g.save(); g.shadowColor = 'rgba(70,50,25,0.34)'; g.shadowBlur = Math.max(6, S * 0.35); g.shadowOffsetX = 30000 + S * 0.35; g.shadowOffsetY = S * 0.14;
   g.translate(-30000, 0); g.fillStyle = 'rgba(0,0,0,1)'; poly(pts); g.fill(); g.restore();
@@ -312,7 +343,7 @@ async function main() {
   // the things that stand up, drawn from the far side of the picture to the near one so each hides what lies behind it
   const items = [];
   const set = houses(d.bldg); window.__thin = set.thin;
-  const rows = q.get('rows') && !set.thin ? rowBlocks(set.list, d.roads) : null;
+  const rows = q.get('rows') && !set.thin ? (q.get('masses') ? blockMasses : rowBlocks)(set.list, d.roads) : null;
   for (const b of (rows ? rows.list : set.list)) { if (!inView(b.pts, 600)) continue; const bb = bounds(b.pts); items.push({ y: bb[3], run: () => drawBuilding(b) }); }
   // street trees at even steps along the bigger streets (kept off the carriageway), and trees through the parks
   for (const r of d.roads) {

@@ -203,9 +203,9 @@ async function roadSamples(metro) {
 }
 
 /** One try at one cell. Returns { ok, fails, note }. */
-function tryCell(dir, h, attempt, notes, refs = {}) {
+function tryCell(dir, h, attempt, notes, refs = {}, inlandOnly = false) {
   const [S, W, N, E] = [h.south, h.west, h.north, h.east], style = h.style ?? 'imperial', P = (n) => path.join(BK, `${dir}-${n}`);
-  for (const f of ['ai.png', 'final.png', 'guide.png', 'guide-shore.png', 'pier-guide.png', 'guide.png.coast.json', 'guide.png.piers.json', 'ai.png.coast.json', 'plain.png', 'plain.png.coast.json']) fs.rmSync(P(f), { force: true });
+  for (const f of ['ai.png', 'final.png', 'guide.png', 'guide-shore.png', 'pier-guide.png', 'guide.png.coast.json', 'guide.png.piers.json', 'ai.png.coast.json', 'plain.png', 'plain.png.coast.json', 'cut.json']) fs.rmSync(P(f), { force: true });
   const sEnv = { SEA_MODE: 'auto', MAX_SEA: '0.995', COAST_W: '7' };   // (a square may be nearly all water: a harbour crossing. A cut that leaked over land is caught below, by the buildings it drowned)
   let pk = false, sparse = false;   // (sparse: the map was read and has next to nothing in it, as over open water)
   for (let t = 0; t < 3 && !pk; t++) {
@@ -224,6 +224,8 @@ function tryCell(dir, h, attempt, notes, refs = {}) {
   let aiGuide = P('guide.png'), shore = false;
   const cut = run(['_tools/atlas-shore.mjs', P('guide.png'), String(S), String(W), String(N), String(E), '18', seeds, '0', P('guide-shore.png')], sEnv);
   if (!cut.ok) return { ok: false, busy: cut.status !== 2, fails: 99, note: 'sea cut: ' + cut.out.split('\n').slice(-1)[0] };   // (nothing painted: the sea is wrong, or the coastline could not be fetched)
+  // (puzzle-piece edges are for inland squares so far: a square with sea in it is painted on its straight edges)
+  if (inlandOnly && Number([...cut.out.matchAll(/sea share[^\n]*?(\d\.\d+)/g)].pop()?.[1] ?? 0) > 0.005) return { wet: true };
   const hasCoast = JSON.parse(fs.readFileSync(P('guide.png.coast.json'), 'utf8')).elements?.some((e) => e.tags?.natural === 'coastline' || e.tags?.natural === 'water' || e.tags?.waterway);
   if (sparse && !hasCoast) return { ok: false, busy: true, fails: 99, note: 'no shapes' };   // (nothing there and no coast either: not to be painted on guesswork)
   let land = 1;
@@ -304,6 +306,28 @@ function tryCell(dir, h, attempt, notes, refs = {}) {
   return { ok: true, fails: 0, note: 'ok' };
 }
 
+/** PUZZLE-PIECE EDGES for purchases (inland squares): painted out to the far edge of every building that is this square's, then cut to whole buildings. A square with sea in it is painted
+ *  on its straight edges as before. The picture that comes back is cut whether or not it passed, so that one held for the owner is the same shape as one put up. */
+function paint(dir, h, attempt, notes, refs) {
+  let big;
+  try { big = measure(dir, h); } catch (e) { console.log(' ', String(e.message ?? e)); return { ok: false, busy: true, fails: 99, note: 'no shapes' }; }
+  const r = tryCell(dir, big, attempt, notes, refs, true);
+  if (r.wet) { fs.rmSync(path.join(BK, `${dir}-jigsaw.json`), { force: true }); return tryCell(dir, h, attempt, notes, refs); }
+  const P = (n) => path.join(BK, `${dir}-${n}`);
+  if (!fs.existsSync(P('final.png')) && fs.existsSync(P('ai.png'))) fs.copyFileSync(P('ai.png'), P('final.png'));
+  if (fs.existsSync(P('final.png')) && !jigsawCut(dir, h)) return { ok: false, fails: 99, note: 'edge cut failed' };
+  return r;
+}
+/** The box a picture was painted in: wider than the square when it was cut to puzzle edges. */
+const boxFor = (dir, h) => (fs.existsSync(path.join(BK, `${dir}-cut.json`)) ? padded(dir, h) : h);
+/** What the neighbours that are already painted took as their own, written down beside the pictures for jigsaw-cut.mjs. */
+async function neighboursTook(metro, h, dir) {
+  const near = (await hoodsOfMetro(metro)).filter((x) => x.id !== h.id && x.south < h.north + 0.004 && x.north > h.south - 0.004 && x.west < h.east + 0.004 && x.east > h.west - 0.004);
+  const took = [];
+  for (const x of near) { const q = await fetch(`${URL_}/storage/v1/object/public/gazetteer/${x.dir ?? `${metro}-${x.id}`}/cut.json?t=${Date.now()}`); if (q.ok) took.push(...(await q.json()).kept); }
+  fs.writeFileSync(path.join(BK, `${dir}-taken.json`), JSON.stringify(took));
+}
+
 /** The credit on a picture: the character name of the account that paid to have it painted. A picture nobody ordered keeps the Cartographers. */
 async function creditFor(key, userId) {
   const get = async (q) => { const r = await fetch(`${URL_}/rest/v1/${q}`, { headers: H }); if (!r.ok) throw new Error(`credit: ${r.status}`); return (await r.json())[0]; };
@@ -317,13 +341,14 @@ async function publish(dir, h, job) {
   fs.rmSync(tiles, { recursive: true, force: true });
   const t = run(['_tools/atlas-tiles.mjs', path.join(BK, `${dir}-final.png`), String(S), String(W), String(N), String(E), '18', tiles, '15']);
   if (!t.ok) throw new Error('tiles failed ' + t.out.slice(-120));
-  const mf = path.join(tiles, 'meta.json'), meta = JSON.parse(fs.readFileSync(mf, 'utf8')); meta.seam = 1; meta.name = h.name; meta.look = style; meta.stamp = Date.now(); meta.plottedBy = await creditFor(job.unlock_key ?? `${job.metro}:${h.id}`, job.requested_by); fs.writeFileSync(mf, JSON.stringify(meta));
+  const mf = path.join(tiles, 'meta.json'), meta = JSON.parse(fs.readFileSync(mf, 'utf8')); meta.seam = 1; if (fs.existsSync(path.join(BK, `${dir}-cut.json`))) meta.puzzle = 1; meta.name = h.name; meta.look = style; meta.stamp = Date.now(); meta.plottedBy = await creditFor(job.unlock_key ?? `${job.metro}:${h.id}`, job.requested_by); fs.writeFileSync(mf, JSON.stringify(meta));
   const files = []; (function walk(d, rel) { for (const e of fs.readdirSync(d, { withFileTypes: true })) { if (e.isDirectory()) walk(path.join(d, e.name), rel + e.name + '/'); else files.push(rel + e.name); } })(tiles, '');
   // A PICTURE PAINTED AGAIN starts clean: the old water outline (add-ocean.mjs would lay the sea by it, and leave the new water bare) and any old tile the new picture has nothing in are taken away first
-  const stale = ['meta.json', 'sea.png', 'swell.png', 'trees.json', 'trees.webp', 'rustle.json', 'rustle.webp'];
+  const stale = ['meta.json', 'cut.json', 'sea.png', 'swell.png', 'trees.json', 'trees.webp', 'rustle.json', 'rustle.webp'];
   for (const [z, [x0, y0, x1, y1]] of Object.entries(meta.tiles)) for (let x = x0; x <= x1; x++) for (let y = y0; y <= y1; y++) if (!files.includes(`${z}/${x}/${y}.webp`)) stale.push(`${z}/${x}/${y}.webp`);
   for (const k of stale) await fetch(`${URL_}/storage/v1/object/gazetteer/${dir}/${k}`, { method: 'DELETE', headers: { apikey: KEY, ...AUTH } }).catch(() => undefined);
   for (const f of files) if (f !== 'meta.json') await put(`${dir}/${f}`, fs.readFileSync(path.join(tiles, f)), 'image/webp');
+  const record = path.join(BK, `${dir}-cut.json`); if (fs.existsSync(record)) await put(`${dir}/cut.json`, fs.readFileSync(record), 'application/json');
   // meta.json makes the picture appear, so it goes up last: after the walkers and the sea. (Shown before the sea was laid, a phone kept the bare tiles and the water stayed unpainted.)
   const env = { META_FILE: mf };
   const fk = run(['_tools/folk-publish.mjs', dir], env); console.log(`${dir}: walkers ${fk.ok ? 'ready' : 'files failed ' + fk.out.slice(-200)}`);
@@ -385,7 +410,8 @@ async function holdCopy(dir, stamp, attempt, why) {
     const sharp = (await import('sharp')).default, full = `held/${dir}/${stamp}-${attempt}.webp`, preview = `held/${dir}/${stamp}-${attempt}.jpg`;
     const a = await putPrivate(full, await sharp(f).webp({ quality: 92, alphaQuality: 95 }).toBuffer(), 'image/webp');
     const b = await putPrivate(preview, await sharp(f).flatten({ background: '#86bfcb' }).resize(1400, 1400, { fit: 'inside' }).jpeg({ quality: 82 }).toBuffer(), 'image/jpeg');
-    return a.ok && b.ok ? { why: why.slice(0, 160), full, preview } : null;
+    const rec = path.join(BK, `${dir}-cut.json`), cut = fs.existsSync(rec) ? { record: JSON.parse(fs.readFileSync(rec, 'utf8')), box: JSON.parse(fs.readFileSync(path.join(BK, `${dir}-jigsaw.json`), 'utf8')) } : {};
+    return a.ok && b.ok ? { why: why.slice(0, 160), full, preview, ...cut } : null;
   } catch (e) { console.log('  picture not held', String(e.message ?? e).slice(0, 80)); return null; }
 }
 async function hold(dir, job, h, kept) {
@@ -404,7 +430,8 @@ async function placeChosen(job, h, dir, n) {
     if (!pic) throw new Error('the chosen picture is not there');
     const sharp = (await import('sharp')).default;
     await sharp(pic).png().toFile(path.join(BK, `${dir}-final.png`));
-    await publish(dir, h, job); await joinSeas(job.metro, h); ships(dir); trees(dir);
+    const rec = path.join(BK, `${dir}-cut.json`); fs.rmSync(rec, { force: true }); if (a.record) fs.writeFileSync(rec, JSON.stringify(a.record));
+    await publish(dir, a.box ? { ...h, ...a.box } : h, job); await joinSeas(job.metro, h); ships(dir); trees(dir);
     await unhold(dir); await patch(job.id, { status: 'done', last_note: `owner chose picture ${n}` }); console.log(`${dir}: done`); gathering.push(gatherSpots(dir));
   } catch (e) {   // (never painted over: it goes back to being held, and the owner can press again)
     console.log(`${dir}: the chosen picture could not be placed: ${String(e.message ?? e)}`);
@@ -440,18 +467,19 @@ async function work(job) {
   console.log(`${dir}: references`, refs.NEIGHBOURS ? 'neighbours ' + refs.NEIGHBOURS.split(',').length : 'no neighbours', refs.EXTRA_REF ? '+ ' + refs.EXTRA_REF.split(',').length + ' guide(s)' : '');
   let last = '';
   fresh(dir);
+  await neighboursTook(job.metro, h, dir);
   for (let a = 1; a <= TRIES; a++) {
     await patch(job.id, { attempt: a });
     await put(`status/${dir}.json`, JSON.stringify({ attempt: a }), 'application/json');
     console.log(`${dir}: try ${a}`);
     // a busy service is not a failed painting: wait and ask again, and if it stays busy put the order back in the queue for a later run
-    let r = tryCell(dir, h, a, notes, refs);
-    for (let w = 0; r.busy && w < WAITS.length; w++) { console.log(`${dir}: ${r.note}, waiting ${WAITS[w]} min`); await sleep(WAITS[w] * 60000); await patch(job.id, { attempt: a }); r = tryCell(dir, h, a, notes, refs); }
+    let r = paint(dir, h, a, notes, refs);
+    for (let w = 0; r.busy && w < WAITS.length; w++) { console.log(`${dir}: ${r.note}, waiting ${WAITS[w]} min`); await sleep(WAITS[w] * 60000); await patch(job.id, { attempt: a }); r = paint(dir, h, a, notes, refs); }
     last = r.note;
     if (r.busy && await putBack(job, r.note)) return 'busy';
     if (r.busy) break;
     if (r.ok) {
-      try { await publish(dir, h, job); await joinSeas(job.metro, h); ships(dir); trees(dir); await unhold(dir); await patch(job.id, { status: 'done', last_note: `ok on try ${a}` }); console.log(`${dir}: done`); gathering.push(gatherSpots(dir)); return; }
+      try { await publish(dir, boxFor(dir, h), job); await joinSeas(job.metro, h); ships(dir); trees(dir); await unhold(dir); await patch(job.id, { status: 'done', last_note: `ok on try ${a}` }); console.log(`${dir}: done`); gathering.push(gatherSpots(dir)); return; }
       catch (e) { last = String(e.message ?? e); console.log(`${dir}: publish failed ${last}`); }
     } else { console.log(`${dir}: try ${a} failed: ${r.note}`); await keepFailed(dir, a, r.note); const k = await holdCopy(dir, stamp, a, r.note); if (k) kept.push(k); }
   }
@@ -469,19 +497,28 @@ async function work(job) {
 
 // node _tools/render-worker.mjs --refs <metro> <hood id>: shows which finished pictures a neighbourhood would be given (nothing is painted or charged)
 if (process.argv.includes('--refs')) { const [m, hid] = process.argv.slice(process.argv.indexOf('--refs') + 1); const hh = await hoodOf(m, hid); if (!hh) { console.log('no such neighbourhood'); process.exit(1); } const r = await referencesFor({ metro: m }, hh, `${m}-${hid}`, hh.style ?? 'imperial'); console.log(JSON.stringify(r, null, 1)); process.exit(0); }
-// --jigsaw (with --try or --publish, by hand only): the square is painted a little past its edges (more to the north, where roofs stand up) and cut to whole buildings (jigsaw-cut.mjs)
+// --jigsaw (with --try or --publish, by hand only): the square is painted out to the far edge of every building that belongs to it, and cut to whole buildings (jigsaw-cut.mjs)
 const JIGSAW = process.argv.includes('--jigsaw');
-const padded = (h) => { const m = 1 / 111320, k = m / Math.cos((h.south * Math.PI) / 180); return { ...h, south: h.south - 80 * m, north: h.north + 200 * m, west: h.west - 80 * k, east: h.east + 80 * k }; };
+const boxOf = (x) => [x.south, x.west, x.north, x.east].join(',');
+const padded = (dir, h) => ({ ...h, ...JSON.parse(fs.readFileSync(path.join(BK, `${dir}-jigsaw.json`), 'utf8')) });   // (measured by measure() before the painting; --publish lays it down where it was painted)
+function measure(dir, h) {
+  const m = 0.0025, pack = path.join(ROOT, '_data', 'world-packs', dir + '.json');
+  const built = run(['_tools/build-world-pack.mjs', dir, String(h.south - m), String(h.west - m), String(h.north + m), String(h.east + m)]);
+  if (!built.ok || !fs.existsSync(pack) || JSON.parse(fs.readFileSync(pack, 'utf8')).bldg.length < 1) throw new Error('jigsaw: no buildings to measure');
+  const r = run(['_tools/jigsaw-cut.mjs', '--extent', pack, boxOf(h), path.join(BK, `${dir}-jigsaw.json`)]); console.log(' ', r.out.trim().split('\n').pop());
+  if (!r.ok) throw new Error('jigsaw: could not measure');
+  return padded(dir, h);
+}
 function jigsawCut(dir, h) {
-  const big = padded(h), P = (n) => path.join(BK, `${dir}-${n}`), box = (x) => [x.south, x.west, x.north, x.east].join(',');
+  const big = padded(dir, h), P = (n) => path.join(BK, `${dir}-${n}`);
   fs.copyFileSync(P('final.png'), P('uncut.png'));
-  const r = run(['_tools/jigsaw-cut.mjs', P('uncut.png'), path.join(ROOT, '_data', 'world-packs', dir + '.json'), box(big), box(h), P('final.png')]); console.log(' ', r.out.trim().split('\n').pop());
+  const r = run(['_tools/jigsaw-cut.mjs', P('uncut.png'), path.join(ROOT, '_data', 'world-packs', dir + '.json'), boxOf(big), boxOf(h), P('final.png')]); console.log(' ', r.out.trim().split('\n').pop());
   return r.ok;
 }
 // node _tools/render-worker.mjs --try <metro> <hood id>: ONE try of a neighbourhood exactly as the worker does it (the references, the painting, the checks), written to _data/atlas-bake/<dir>-final.png and NOT uploaded (one painting, about $0.24)
-if (process.argv.includes('--try')) { const [m, hid] = process.argv.slice(process.argv.indexOf('--try') + 1); const hh = await hoodOf(m, hid); if (!hh) { console.log('no such neighbourhood'); process.exit(1); } const dir = `${m}-${hid}`, notes = fs.existsSync(path.join(ROOT, '_tools', 'gazetteer-notes.json')) ? JSON.parse(fs.readFileSync(path.join(ROOT, '_tools', 'gazetteer-notes.json'), 'utf8')) : {}; const refs = await referencesFor({ metro: m }, hh, dir, hh.style ?? 'imperial'); console.log('references', JSON.stringify(refs)); fresh(dir); const r = tryCell(dir, JIGSAW ? padded(hh) : hh, 1, notes, refs); if (JIGSAW && fs.existsSync(path.join(BK, dir + '-final.png'))) jigsawCut(dir, hh); console.log('result', JSON.stringify(r)); process.exit(0); }
+if (process.argv.includes('--try')) { const [m, hid] = process.argv.slice(process.argv.indexOf('--try') + 1); const hh = await hoodOf(m, hid); if (!hh) { console.log('no such neighbourhood'); process.exit(1); } const dir = `${m}-${hid}`, notes = fs.existsSync(path.join(ROOT, '_tools', 'gazetteer-notes.json')) ? JSON.parse(fs.readFileSync(path.join(ROOT, '_tools', 'gazetteer-notes.json'), 'utf8')) : {}; const refs = await referencesFor({ metro: m }, hh, dir, hh.style ?? 'imperial'); console.log('references', JSON.stringify(refs)); fresh(dir); if (JIGSAW) await neighboursTook(m, hh, dir); const r = tryCell(dir, JIGSAW ? measure(dir, hh) : hh, 1, notes, refs); if (JIGSAW && fs.existsSync(path.join(BK, dir + '-final.png'))) jigsawCut(dir, hh); console.log('result', JSON.stringify(r)); process.exit(0); }
 // node _tools/render-worker.mjs --publish <metro> <hood id>: put up the picture already in _data/atlas-bake/<dir>-final.png (from a --try that was looked over), with its walkers and gathering places; nothing is painted
-if (process.argv.includes('--publish')) { const [m, hid] = process.argv.slice(process.argv.indexOf('--publish') + 1); const h = await hoodOf(m, hid), dir = `${m}-${hid}`; if (!h || !fs.existsSync(path.join(BK, dir + '-final.png'))) { console.log('no such neighbourhood or picture'); process.exit(1); } await publish(dir, JIGSAW ? padded(h) : h, { metro: m }); console.log('published', dir); await joinSeas(m, h); ships(dir); trees(dir); await gatherSpots(dir); process.exit(0); }
+if (process.argv.includes('--publish')) { const [m, hid] = process.argv.slice(process.argv.indexOf('--publish') + 1); const h = await hoodOf(m, hid), dir = `${m}-${hid}`; if (!h || !fs.existsSync(path.join(BK, dir + '-final.png'))) { console.log('no such neighbourhood or picture'); process.exit(1); } await publish(dir, JIGSAW ? padded(dir, h) : h, { metro: m }); console.log('published', dir); await joinSeas(m, h); ships(dir); trees(dir); await gatherSpots(dir); process.exit(0); }
 // --drain (the live renderer): paint order after order until none is waiting. No new order is taken after 4 1/2 hours (the run would be cut off); --once paints one.
 const once = process.argv.includes('--once'), drain = process.argv.includes('--drain'), started = Date.now();
 if (drain) await rescue();
