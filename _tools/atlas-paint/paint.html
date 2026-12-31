@@ -283,9 +283,9 @@ function drawBuilding(b) {
   const hM = Math.min(190, lv ? lv * 3.3 : 5.5 + hash(b.id) * 5 + Math.min(ar, 1500) / 260);
   const Hx = hM * TALL, S = px(Hx) * TILT;                                  // how far the roof is lifted up the picture
   const [cx, cy] = centroid(pts), seedN = b.id * 1.37;
-  const wallBase = b.mass ? hex('#d8c29a') : hex(PAL.walls[Math.floor(hash(seedN) * PAL.walls.length)]);
+  const wallBase = hex(PAL.walls[Math.floor(hash(seedN) * PAL.walls.length)]);
   const pitched = !b.mass && !new URLSearchParams(location.search).has('flat') && (b.row || (b.roof === 2 || b.roof === 3 || (!b.roof && (b.trueArea ?? ar) < 420 && lv <= 3)) && (b.trueArea ?? ar) < 900);
-  const roofCol = b.mass ? hex('#e3d0a8') : pitched ? hex(PAL.tiles[Math.floor(hash(seedN + 5) * PAL.tiles.length)]) : hex(PAL.flat[Math.floor(hash(seedN + 9) * PAL.flat.length)]);
+  const roofCol = b.mass ? hex(PAL.tiles[Math.floor(hash(seedN + 5) * PAL.tiles.length)]) : pitched ? hex(PAL.tiles[Math.floor(hash(seedN + 5) * PAL.tiles.length)]) : hex(PAL.flat[Math.floor(hash(seedN + 9) * PAL.flat.length)]);
   // 1. a soft shadow on the ground, thrown to the lower right
   g.save(); g.shadowColor = 'rgba(70,50,25,0.34)'; g.shadowBlur = Math.max(6, S * 0.35); g.shadowOffsetX = 30000 + S * 0.35; g.shadowOffsetY = S * 0.14;
   g.translate(-30000, 0); g.fillStyle = 'rgba(0,0,0,1)'; poly(pts); g.fill(); g.restore();
