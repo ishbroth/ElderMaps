@@ -62,6 +62,7 @@ import { createBuildingLayer, type BuildingLayer } from './lib/buildings';
 import { setFrameStyle } from './lib/frame';
 import { landWhoosh, pinTap } from './lib/mapSfx';
 import { legendBaseSpots, legendGlimpsed } from './lib/legendSpots';
+import { addressPic } from './lib/addressIcons';
 import { savedFaceIds } from './lib/faceid';
 import { buzz, hapticsEnabled, setHapticsEnabled } from './lib/haptics';
 import VoiceButton from './VoiceButton';
@@ -823,6 +824,28 @@ export default function App() {
     addrMark.current.setMap(map);
     return () => { addrMark.current?.setMap(null); addrMark.current = null; };
   }, [selected]);
+  // every address this person has paid to glimpse keeps its small icon on their own map, with or without a Viviograph (the id carries the spot and the name: "a:lat,lng:name")
+  const paidMarks = useRef<HtmlMarkerHandle[]>([]);
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map || !ready || !world) return;
+    const hh = account.home;
+    for (const id of glimpsed) {
+      const hit = /^a:(-?[\d.]+),(-?[\d.]+):(.*)$/.exec(id);
+      if (!hit) continue;
+      const lat = Number(hit[1]), lng = Number(hit[2]);
+      let real = hit[3];
+      try { real = decodeURIComponent(real); } catch { /* a name cut mid-letter stays as it is */ }
+      // (a hearth has its own icon: no second one is laid on it)
+      if (hh && hh.lat !== undefined && hh.lng !== undefined && distanceMeters({ lat, lng }, { lat: hh.lat, lng: hh.lng }) < 35) continue;
+      if (vacations.some((v) => distanceMeters({ lat, lng }, { lat: v.lat, lng: v.lng }) < 35)) continue;
+      const spot: Spot = { id, kind: 'house', real, name: real.split(',')[0], province: world.provinceAt(lat, lng), lat, lng, fame: 0, pic: addressPic(real, id), note: real };
+      const el = pinElement(spot, readableInk(PROVINCES[spot.province]), true, false, cleared.has(id), () => { pinTap(spot.kind, spot.pic, spot.real); setSelected(spot); showMap(); });
+      const h = createHtmlMarker({ position: { lat, lng }, element: el, zIndex: 11 });
+      h.setMap(map); paidMarks.current.push(h);
+    }
+    return () => { paidMarks.current.forEach((h) => h.setMap(null)); paidMarks.current = []; };
+  }, [glimpsed, cleared, ready, world, look, account.home, vacations]); // eslint-disable-line react-hooks/exhaustive-deps
   const youMark = useRef<HtmlMarkerHandle | null>(null);
   /** Is this spot at the traveller's own hearth (within a block of it)? There the shield is drawn over the castle. */
   const atHome = (p: LatLng): boolean => { const hh = accountRef.current?.home; return !!hh && hh.lat !== undefined && hh.lng !== undefined && distanceMeters(p, { lat: hh.lat, lng: hh.lng }) < 60; };
