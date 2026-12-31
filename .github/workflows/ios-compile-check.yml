@@ -1,7 +1,7 @@
 name: iOS compile check
 
 # Builds the iPhone app for the simulator on a GitHub-hosted Mac, with no signing and no upload, just to see that the Swift code compiles (the CarPlay code especially,
-# which cannot be compiled on Windows). Run it by hand: Actions > "iOS compile check" > Run workflow. It takes a few minutes and costs nothing in TestFlight builds. (Last run for the louder road voice.)
+# which cannot be compiled on Windows). Run it by hand: Actions > "iOS compile check" > Run workflow. It takes a few minutes and costs nothing in TestFlight builds. (Last run for the strongman road voice.)
 
 on:
   workflow_dispatch:

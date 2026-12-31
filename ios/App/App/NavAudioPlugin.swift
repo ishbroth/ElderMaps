@@ -78,8 +78,8 @@ public class NavAudioPlugin: CAPPlugin, CAPBridgedPlugin {
             self.finish()
             self.waiting = call
             let u = AVSpeechUtterance(string: text)
-            let english = AVSpeechSynthesisVoice.speechVoices().filter { $0.language.hasPrefix("en") }
-            u.voice = names.compactMap { n in english.first { $0.name.lowercased().hasPrefix(n) } }.first ?? AVSpeechSynthesisVoice(language: lang)
+            let spoken = AVSpeechSynthesisVoice.speechVoices().filter { $0.language.hasPrefix(String(lang.prefix(2))) }   // (the voices of the language asked for)
+            u.voice = names.compactMap { n in spoken.first { $0.name.lowercased().hasPrefix(n) } }.first ?? AVSpeechSynthesisVoice(language: lang)
             u.rate = max(AVSpeechUtteranceMinimumSpeechRate, min(AVSpeechUtteranceMaximumSpeechRate, AVSpeechUtteranceDefaultSpeechRate * Float(rate)))
             var samples: [Float] = []
             var sampleRate: Double = 0
