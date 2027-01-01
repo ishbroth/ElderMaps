@@ -10,6 +10,7 @@ const PACK = q.get('pack'), S = +q.get('s'), W = +q.get('w'), N = +q.get('n'), E
 const TALL = +(q.get('tall') || 1.9), TILT = +(q.get('tilt') || 0.5), SEED = +(q.get('seed') || 7);
 const WORLD = 256 * 2 ** Z;
 const THIN_PER_KM2 = 350;
+const THIN_BUILT = 0.15;   // (a downtown has few buildings but huge ones: with this much ground built on it is no countryside)
 const wx = (lng) => ((lng + 180) / 360) * WORLD;
 const wy = (lat) => { const s = Math.sin((lat * Math.PI) / 180); return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * WORLD; };
 const X0 = Math.floor(wx(W)), Y0 = Math.floor(wy(N)), CW = Math.ceil(wx(E)) - X0, CH = Math.ceil(wy(S)) - Y0;
@@ -190,7 +191,7 @@ function openBlocks(d, items) {
 /** THINLY BUILT COUNTRY: where there are few buildings, the small houses are drawn about twice their size, or the painter (with nothing to tell the scale by) fills the empty land with giant ones.
  *  An enlarged house that would sit on a bigger one already standing is left out. Returns the buildings to draw and whether the square is a thin one. */
 function houses(all) {
-  const seen = all.filter((b) => inView(b.pts)), km2 = (CW * CH * MPP * MPP) / 1e6, thin = seen.length / km2 < THIN_PER_KM2;
+  const seen = all.filter((b) => inView(b.pts)), km2 = (CW * CH * MPP * MPP) / 1e6, built = seen.reduce((t, b) => t + area(b.pts) * MPP * MPP, 0) / (km2 * 1e6), thin = seen.length / km2 < THIN_PER_KM2 && built < THIN_BUILT;
   if (!thin) return { list: all, thin };
   const sized = all.map((b) => { const ar = area(b.pts) * MPP * MPP, k = ar < 450 ? 2.1 : ar < 900 ? 1.4 : 1, [cx, cy] = centroid(b.pts); return { b: { ...b, trueArea: ar, pts: b.pts.map(([x, y]) => [cx + (x - cx) * k, cy + (y - cy) * k]) }, ar, cx, cy, r: Math.sqrt((area(b.pts) * k * k) / Math.PI) }; });
   const kept = [];
