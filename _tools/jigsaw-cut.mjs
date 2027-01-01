@@ -26,25 +26,42 @@ const taken = fs.existsSync(takenF) ? JSON.parse(fs.readFileSync(takenF, 'utf8')
 const kept = [];
 const straightF = path.resolve(import.meta.dirname, '..', '_data', 'atlas-bake', dir + '-straight.json');
 const straight = fs.existsSync(straightF) ? JSON.parse(fs.readFileSync(straightF, 'utf8')) : [];
+const within = (x, y, r) => { let odd = false; for (let i = 0, j = r.length - 1; i < r.length; j = i++) if ((r[i][1] > y) !== (r[j][1] > y) && x < ((r[j][0] - r[i][0]) * (y - r[i][1])) / (r[j][1] - r[i][1]) + r[i][0]) odd = !odd; return odd; };
+const middle = (ring) => [ring.reduce((a, p) => a + p[0], 0) / ring.length, ring.reduce((a, p) => a + p[1], 0) / ring.length];
+const latOf = (y) => (Math.atan(Math.exp(merc(N) - (y / height) * (merc(N) - merc(S)))) - Math.PI / 4) * (360 / Math.PI), lngOf = (x) => W + (x / width) * (E - W);
+const houses = [];
 for (const [id, b] of pack.bldg.entries()) {
   const ring = [];
   for (let i = 2, x = 0, y = 0; i + 1 < b.length; i += 2) { x += b[i]; y += b[i + 1]; ring.push([X((x + pack.o[1]) / U), Y((y + pack.o[0]) / U)]); }
   if (ring.length < 3) continue;
-  const cx = ring.reduce((a, p) => a + p[0], 0) / ring.length, cy = ring.reduce((a, p) => a + p[1], 0) / ring.length;
   // how far the roof stands up the picture: the same height the guide was drawn with (atlas-paint/paint.html: height x 1.9 x 0.5)
   let area = 0; for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) area += (ring[j][0] + ring[i][0]) * (ring[j][1] - ring[i][1]);
   area = Math.abs(area / 2) / (perM * perM);
   const tall = Math.min(190, b[0] > 0 ? b[0] * 3.3 : 5.5 + hash(id) * 5 + Math.min(area, 1500) / 260), lift = tall * 0.95 * perM;
-  const claim = claims.find((c) => Math.hypot(X(c.lng) - cx, Y(c.lat) - cy) < 15 * perM);
-  const theirs = taken.some(([la, ln]) => Math.hypot(X(ln) - cx, Y(la) - cy) < 6 * perM);
+  houses.push({ ring, lift, mid: middle(ring) });
+}
+// A BLOCK THE PAINTER SAW AS ONE SHAPE IS CUT AS ONE: the houses under it are one piece, kept or left whole (cut house by house, the compound painted over them was sliced)
+const blocksF = path.resolve(import.meta.dirname, '..', '_data', 'atlas-bake', dir + '-guide.png.blocks.json');
+const pieces = [];
+let loose = houses;
+if (!extentOnly && fs.existsSync(blocksF)) for (const block of JSON.parse(fs.readFileSync(blocksF, 'utf8'))) {
+  const ring = block.map(([x, y]) => [x * width, y * height]), members = loose.filter((h) => within(h.mid[0], h.mid[1], ring));
+  if (!members.length) continue;
+  loose = loose.filter((h) => !members.includes(h));
+  pieces.push({ ring, lift: Math.max(12 * perM, ...members.map((h) => h.lift)), mid: middle(ring), members });
+}
+for (const h of loose) pieces.push({ ...h, members: [h] });
+for (const { ring, lift, mid: [cx, cy], members } of pieces) {
+  const claim = claims.find((c) => members.some((h) => Math.hypot(X(c.lng) - h.mid[0], Y(c.lat) - h.mid[1]) < 15 * perM));
+  const theirs = members.filter((h) => taken.some(([la, ln]) => Math.hypot(X(ln) - h.mid[0], Y(la) - h.mid[1]) < 6 * perM)).length * 2 >= members.length;
   const mine = claim ? claim.dir === dir : !theirs && cx >= left && cx <= right && cy >= top && cy <= foot;
-  if (mine) kept.push([+((Math.atan(Math.exp(merc(N) - (cy / height) * (merc(N) - merc(S)))) - Math.PI / 4) * (360 / Math.PI)).toFixed(5), +(W + (cx / width) * (E - W)).toFixed(5)]);
-  const lat = (Math.atan(Math.exp(merc(N) - (cy / height) * (merc(N) - merc(S)))) - Math.PI / 4) * (360 / Math.PI), lng = W + (cx / width) * (E - W);
+  if (mine) for (const h of members) kept.push([+latOf(h.mid[1]).toFixed(5), +lngOf(h.mid[0]).toFixed(5)]);
+  const lat = latOf(cy), lng = lngOf(cx);
   const oldSide = !mine && !claim && straight.some(([so, we, no, ea]) => lat >= so && lat <= no && lng >= we && lng <= ea);
   if (!oldSide) (mine ? inside : outside).push({ ring, lift });
 }
 if (extentOnly) {
-  const room = 10 * perM;   // (the margin round a building, and a little for the painter's eaves)
+  const room = 45 * perM;   // (the margin round a building and its eaves, and the reach of a merged block whose middle is inside)
   let x0 = left, x1 = right, y0 = top, y1 = foot;
   for (const { ring, lift } of inside) for (const [x, y] of ring) { x0 = Math.min(x0, x - room); x1 = Math.max(x1, x + room); y0 = Math.min(y0, y - lift * 1.15 - room); y1 = Math.max(y1, y + room); }
   const lng = (x) => W + (x / width) * (E - W), lat = (y) => (Math.atan(Math.exp(merc(N) - (y / height) * (merc(N) - merc(S)))) - Math.PI / 4) * (360 / Math.PI);
@@ -60,7 +77,7 @@ const solid = (list, colour, margin) => list.map(({ ring, lift }) => {
   return faces.map((f) => `<polygon points="${f}" fill="${colour}" stroke="${colour}" stroke-width="${(2 * margin * perM).toFixed(1)}" stroke-linejoin="round"/>`).join('');
 }).join('');
 const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><rect width="100%" height="100%" fill="black"/>`
-  + `<rect x="${left}" y="${top}" width="${right - left}" height="${foot - top}" fill="white"/>${solid(outside, 'black', 1)}${solid(inside, 'white', 4)}</svg>`;
+  + `<rect x="${left}" y="${top}" width="${right - left}" height="${foot - top}" fill="white"/>${solid(outside, 'black', 1)}${solid(inside, 'white', 6)}</svg>`;
 const mask = await sharp(Buffer.from(svg), { limitInputPixels: false }).extractChannel(0).raw().toBuffer();
 const pic = await sharp(src).ensureAlpha().raw().toBuffer();
 for (let i = 0; i < width * height; i++) pic[i * 4 + 3] = Math.round((pic[i * 4 + 3] * mask[i]) / 255);
