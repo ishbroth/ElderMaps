@@ -12,15 +12,9 @@ interface CharacterVoice { names: string; lang: string; rate: number; semitones:
 /** The phone's help for being heard: the music is turned down under a spoken direction and let back up after it (iPhone app only). */
 const navAudio = platform() === 'ios' ? registerPlugin<{ duck(o: { on: boolean }): Promise<void>; say(o: CharacterVoice & { text: string }): Promise<void>; hush(): Promise<void> }>('NavAudio') : null;
 /** The races whose voice the iPhone itself filters (ios NavAudio.say). */
-/** Common words of the road spelt as a German voice will say them with a heavy accent (other words, street names among them, are left as they are). */
-const ACCENT: Record<string, string> = { the: 'se', this: 'sis', that: 'sat', there: 'sehr', then: 'sen', turn: 'törn', left: 'läft', right: 'reit', onto: 'ontu', road: 'rohd', street: 'ßtriet', way: 'wäi', you: 'ju', your: 'jor', have: 'häff', has: 'häss', arrived: 'ärreift', arrive: 'ärreif', continue: 'konntinju', keep: 'kiep', straight: 'ßträit', on: 'on', take: 'täik', to: 'tu', of: 'off', and: 'änd', now: 'nau', feet: 'fiet', miles: 'meils', mile: 'meil', half: 'haaf', quarter: 'kworter', wrong: 'rong', finding: 'feinding', one: 'wan', again: 'ägän', traveller: 'träweller', journey: 'tschörni', quest: 'kwäst', abandoned: 'äbändond', great: 'gräit', stone: 'ßtohn', circle: 'ßörkel', high: 'hei', in: 'inn', at: 'ätt', highway: 'heiwäi', north: 'norss', south: 'sauss', east: 'iest', west: 'wäst' };
-const germanAccent = (text: string): string => text.replace(/[A-Za-z]+/g, (w) => ACCENT[w.toLowerCase()] ?? w);
 const CHARACTER: Record<string, CharacterVoice> = {
   // big, deep, full-chested, a little gravel, the air of a large hall
-  // ON TRIAL: a big strongman warrior with a thick Germanic accent (an original voice, nobody's imitation): the phone's German man reads the English, respelt for him by germanAccent().
-  // THE NORD VOICE BEFORE IT, kept to be put back:
-  // nord: { names: 'arthur,daniel,oliver,gordon', lang: 'en-GB', rate: 0.92, semitones: -3, growl: 0.18, growlHz: 60, bass: 5, room: 16 },
-  nord: { names: 'martin,markus,yannick,viktor,rocko,reed,eddy', lang: 'de-DE', rate: 0.92, semitones: -4, growl: 0.2, growlHz: 55, bass: 6, room: 10, loud: 7 },
+  nord: { names: 'arthur,daniel,oliver,gordon', lang: 'en-GB', rate: 0.92, semitones: -3, growl: 0.18, growlHz: 60, bass: 5, room: 16 },
   // (Khajiit and Argonian have no entry: they speak with the phone's own voices, purr and hiss, as they did before voices of our own were tried)
   orsimer: { names: 'aaron,evan,nathan,reed,tom,daniel', lang: 'en-US', rate: 1.05, semitones: -5, growl: 0.55, bass: 7, room: 8, loud: 9 },
 };
@@ -132,7 +126,7 @@ export function speak(raw: string, onEnd?: () => void): void {
   if (filtered) { filtered = false; void navAudio?.hush().catch(() => undefined); }
   if (character && navAudio) {
     filtered = true; duck(true);
-    navAudio.say({ text: rv.id === 'nord' ? germanAccent(text) : text, ...character }).then(
+    navAudio.say({ text, ...character }).then(
       () => { if (mine === speakGen) { filtered = false; duck(false); } onEnd?.(); },
       () => { if (mine !== speakGen) { onEnd?.(); return; } filtered = false; plainSpeak(); });
     return;
