@@ -48,7 +48,7 @@ if (!extentOnly && fs.existsSync(blocksF)) for (const block of JSON.parse(fs.rea
   const ring = block.map(([x, y]) => [x * width, y * height]), members = loose.filter((h) => within(h.mid[0], h.mid[1], ring));
   if (!members.length) continue;
   loose = loose.filter((h) => !members.includes(h));
-  pieces.push({ ring, lift: Math.max(12 * perM, ...members.map((h) => h.lift)), mid: middle(ring), members });
+  pieces.push({ ring, lift: Math.max(18 * perM, ...members.map((h) => h.lift)), mid: middle(ring), members });
 }
 for (const h of loose) pieces.push({ ...h, members: [h] });
 for (const { ring, lift, mid: [cx, cy], members } of pieces) {

@@ -270,7 +270,9 @@ function blockMasses(list, roads) {
     }
     if (group.length < 3) continue;
     group.forEach((o) => used.add(o));
-    blocks.push({ id: seed.b.id, levels: 2, roof: 1, pts: hull(group.flatMap((m) => m.b.pts)), row: group.length, mass: true });
+    // RELIEF (a flat slab was painted as a plain roof; downtown's tall, broken shapes are what set the painter inventing): up to three of the block's own houses stand up out of it as its hall, wings and towers
+    const parts = [...group].sort((p, r) => r.ar - p.ar).slice(0, 3).map((m, i) => { const [cx, cy] = m.c, h = hash(seed.b.id * 3.7 + i); return { id: seed.b.id, levels: i === 0 ? 4 + Math.floor(h * 3) : 2.5 + Math.floor(h * 2), roof: 2, pts: m.b.pts.map(([x, y]) => [cx + (x - cx) * 1.2, cy + (y - cy) * 1.2]) }; });
+    blocks.push({ id: seed.b.id, levels: 1.5, roof: 1, pts: hull(group.flatMap((m) => m.b.pts)), row: group.length, mass: true, parts });
   }
   const gone = new Set([...used].map((o) => o.b));
   return { list: [...list.filter((b) => !gone.has(b)), ...blocks], blocks: blocks.length };
@@ -333,6 +335,7 @@ function drawBuilding(b) {
   g.restore();
   g.strokeStyle = rgb(light(roofCol, 0.55), 0.38); g.lineWidth = 1.3; poly(pts); g.stroke();
   g.restore();
+  if (b.parts) [...b.parts].sort((p, r) => bounds(p.pts)[3] - bounds(r.pts)[3]).forEach(drawBuilding);
 }
 
 async function main() {
