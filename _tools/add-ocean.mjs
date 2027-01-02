@@ -75,12 +75,15 @@ async function lay(dir) {
   const M = (wx(b.east) - wx(b.west)) / ((b.east - b.west) * 111320 * Math.cos((b.north * Math.PI) / 180));
   // A PUZZLE-SHAPED PICTURE (meta.square) is painted past its square: the sea is laid inside the square only, ending on the straight line, while buildings and towers that stand past it stay whole
   const q = meta.square;
-  const over = meta.pad ? 0 : PAD;   // (the square in these pixels, widened so that the two seas overlap)
+  const over = PAD;   // (the square in these pixels, widened so that the two seas overlap)
   let sea;
   if (!q) sea = await seaUnder({ W, H, x0, y0, M, land, open: await openSides(dir, b) });
   else {
     const L = Math.max(0, Math.floor(wx(q.west)) - x0 - over), T = Math.max(0, Math.floor(wy(q.north)) - y0 - over), w = Math.min(W, Math.floor(wx(q.east)) - x0 + over) - L, h = Math.min(H, Math.floor(wy(q.south)) - y0 + over) - T;
-    const part = Buffer.alloc(w * h); for (let y = 0; y < h; y++) land.copy(part, y * w, (T + y) * W + L, (T + y) * W + L + w);
+    const part = Buffer.alloc(w * h); // (the few pixels past the square take their land or sea from just inside it: read as they stand they count as land, and surf was drawn all round the edge)
+    const ix0 = Math.max(L, Math.floor(wx(q.west)) - x0 + 1), ix1 = Math.min(L + w, Math.floor(wx(q.east)) - x0 - 1) - 1, iy0 = Math.max(T, Math.floor(wy(q.north)) - y0 + 1), iy1 = Math.min(T + h, Math.floor(wy(q.south)) - y0 - 1) - 1;
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) part[y * w + x] = land[Math.max(iy0, Math.min(iy1, T + y)) * W + Math.max(ix0, Math.min(ix1, L + x))];
+    for (let y = iy0; y <= iy1; y++) land.copy(part, (y - T) * w + (ix0 - L), y * W + ix0, y * W + ix1 + 1);
     // (solid to the edge on every side: a sea faded toward a side not yet painted stayed faded when the neighbour came, an open seam between them)
     const inner = await seaUnder({ W: w, H: h, x0: x0 + L, y0: y0 + T, M, land: part, open: { n: false, s: false, e: false, w: false } });
     sea = Buffer.alloc(W * H * 4); for (let y = 0; y < h; y++) inner.copy(sea, ((T + y) * W + L) * 4, y * w * 4, (y + 1) * w * 4);
