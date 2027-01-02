@@ -210,7 +210,7 @@ export default function SceneView({ unseen = false, noGates = false, placeLineTe
  *  of fire turns inside, throws embers, and fades to show the realm's own picture beneath. */
 const HOLD_MS = 1100, GROW_MS = 4400, FLASH_MS = 140, RECEDE_MS = 700;
 const ease = (x: number): number => (x < 0 ? 0 : x > 1 ? 1 : x * x * (3 - 2 * x));
-export function Reveal({ glimpse: glimpse0, name, instant = false, caption, streetAt }: { glimpse: Glimpse; name: string; instant?: boolean; /** Words to stand under the picture in place of the usual ones. */ caption?: React.ReactNode; /** Where the place is, when its picture was made from Street View (the photograph is not kept by us: for the replay it is kept on this device, and asked for again only within the limits). */ streetAt?: { id: string; lat: number; lng: number; owned: boolean } }) {
+export function Reveal({ glimpse: glimpse0, name, instant = false, caption, streetAt, onEnlarge }: { /** Opens the picture some other way than the plain full-size view. */ onEnlarge?: () => void; glimpse: Glimpse; name: string; instant?: boolean; /** Words to stand under the picture in place of the usual ones. */ caption?: React.ReactNode; /** Where the place is, when its picture was made from Street View (the photograph is not kept by us: for the replay it is kept on this device, and asked for again only within the limits). */ streetAt?: { id: string; lat: number; lng: number; owned: boolean } }) {
   const [street, setStreet] = useState<{ url: string | null; note?: string } | null>(null);
   const wantsStreet = !glimpse0.before && glimpse0.credit?.author === 'Google' && !!streetAt;
   useEffect(() => {
@@ -367,7 +367,7 @@ export function Reveal({ glimpse: glimpse0, name, instant = false, caption, stre
           <button type="button" className="em-btn em-btn-ghost em-share-ico" aria-label="Share" title="Share" onClick={() => void shareFramed()}><svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M12 15V3M7 8l5-5 5 5" /><path d="M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7" /></svg></button>
         </div>
       </div>
-      <div className="em-reveal-frame" ref={frame} onClick={() => setBig(true)} role="button" aria-label={`${name}: tap to enlarge`}>
+      <div className="em-reveal-frame" ref={frame} onClick={() => (onEnlarge ? onEnlarge() : setBig(true))} role="button" aria-label={`${name}: tap to enlarge`}>
         {glimpse.before && <img ref={before} className="em-reveal-before" src={glimpse.before} alt="" draggable={false} crossOrigin="anonymous" />}
         <img ref={after} className="em-reveal-after" src={glimpse.url} alt={`${name}, as it might stand in the realm`} draggable={false} crossOrigin="anonymous" onLoad={() => setLoaded(true)} />
         <canvas ref={canvas} className="em-reveal-portal" aria-hidden="true" />

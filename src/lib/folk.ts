@@ -215,6 +215,10 @@ export class FolkLayer {
   private raf = 0;
   private last = 0;
   private dead = false;
+  /** The farthest zoom at which they are seen (the anthology shows them from farther out). */
+  from = FOLK_FROM;
+  /** Seen only inside the neighbourhoods themselves (the anthology has nothing but black round them). */
+  bounded = false;
   private map: google.maps.Map;
   private box: HTMLElement;
   constructor(map: google.maps.Map, box: HTMLElement, hoods: Hood[], metro: string | null = null) {
@@ -373,20 +377,26 @@ export class FolkLayer {
     const g = cv.getContext('2d') as CanvasRenderingContext2D;
     g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
     if (!proj || !bounds) return;
-    if (zoom >= FOLK_FROM - 0.4 && ms - this.looked > 400) { this.looked = ms; const a = bounds.getSouthWest(), b = bounds.getNorthEast(); this.look(a.lat(), a.lng(), b.lat(), b.lng()); }
+    if (zoom >= this.from - 0.4 && ms - this.looked > 400) { this.looked = ms; const a = bounds.getSouthWest(), b = bounds.getNorthEast(); this.look(a.lat(), a.lng(), b.lat(), b.lng()); }
     const now = ms / 1000, dt = Math.min(0.1, this.last ? now - this.last : 0.016); this.last = now;
     // only going right away from every drawn neighbourhood, close in, into ground with no picture, ends their day: a zoom or a pan never does
-    if (zoom >= FOLK_FROM) {
+    if (zoom >= this.from) {
       const a = bounds.getSouthWest(), b = bounds.getNorthEast(), here = this.hoods.some((h) => !(h.north < a.lat() || h.south > b.lat() || h.east < a.lng() || h.west > b.lng()));
       if (!here) { if (!this.gone) { this.gone = true; this.folk = []; kept.delete(this.key); for (const n of this.nets) for (const q of n.spots) q.here = 0; } return; }
       if (this.gone) { this.gone = false; for (const n of this.nets) this.populate(n); }
     }
-    if (zoom < FOLK_FROM - 0.4 || (map.getHeading?.() ?? 0) !== 0) return;   // (on a turned map they cannot be placed)
+    if (zoom < this.from - 0.4 || (map.getHeading?.() ?? 0) !== 0) return;   // (on a turned map they cannot be placed)
     const scale = 2 ** zoom, nw = proj.fromLatLngToPoint(new google.maps.LatLng(bounds.getNorthEast().lat(), bounds.getSouthWest().lng()));
     if (!nw) return;
+    g.restore(); g.save();
+    if (this.bounded) {
+      g.beginPath();
+      for (const h of this.hoods) { const a = proj.fromLatLngToPoint(new google.maps.LatLng(h.north, h.west)), b = proj.fromLatLngToPoint(new google.maps.LatLng(h.south, h.east)); if (a && b) g.rect((a.x - nw.x) * scale, (a.y - nw.y) * scale, (b.x - a.x) * scale, (b.y - a.y) * scale); }
+      g.clip();
+    }
     const mpp = (156543.03392 * Math.cos((bounds.getCenter().lat() * Math.PI) / 180)) / scale;
     const hpx = Math.max(4.4, Math.min(145.5, 19 / mpp)),   // (a person is drawn about 33 m tall at the scale of the picture: a speck far out and a figure you can make out at the closest zoom)
-          fade = Math.max(0, Math.min(1, (zoom - (FOLK_FROM - 0.4)) / 0.4));
+          fade = Math.max(0, Math.min(1, (zoom - (this.from - 0.4)) / 0.4));
     const sw1 = bounds.getSouthWest(), ne1 = bounds.getNorthEast(), padLat = (ne1.lat() - sw1.lat()) * 0.15, padLng = (ne1.lng() - sw1.lng()) * 0.15;
     const inView = this.nets.filter((n) => !(n.bounds[2] < sw1.lat() - padLat || n.bounds[0] > ne1.lat() + padLat || n.bounds[3] < sw1.lng() - padLng || n.bounds[1] > ne1.lng() + padLng));
     const drawn: { w: Walker; x: number; y: number; vis: number }[] = [];

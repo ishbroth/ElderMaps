@@ -11,6 +11,8 @@ import { PROVINCES, countryOf, loreName, placeLine, type ProvinceId } from './li
 import { distanceMeters } from './lib/geo';
 import { levelInfo } from './lib/points';
 import { printBlob, saveBlob } from './lib/save';
+import CityHold from './CityHold';
+import { inMetroReach } from './lib/metroReach';
 import { framed } from './lib/frame';
 import { Reveal } from './SceneView';
 import { gazetteerPicture, ownedGazetteers, type GazetteerItem } from './lib/gazetteerPictures';
@@ -85,6 +87,8 @@ export default function Proclaim({ mapSaveBlocked, onOpenGazetteer, onOpenPlace,
   const [urls, setUrls] = useState<Record<string, string | 'none'>>({});
   const [metas, setMetas] = useState<Record<string, { before?: string; credit?: { photo: string; author: string; license: string; page: string } | null; discovered?: { by: string | null; at: string } | null }>>({});
   const [index, setIndex] = useState(0);
+  /** A Viviograph opened large: alone, or with all the others of its city (CityHold). */
+  const [hold, setHold] = useState<string | null>(null);
   /** A picture opened large (tap it). */
   const [bigUrl, setBigUrl] = useState<{ url: string; name: string } | null>(null);
   const track = useRef<HTMLDivElement>(null);
@@ -329,6 +333,13 @@ export default function Proclaim({ mapSaveBlocked, onOpenGazetteer, onOpenPlace,
         <button type="button" className="em-btn" disabled={working} onClick={() => void save()}>{working ? 'WORKING…' : 'SAVE MAP'}</button>
       </div>
       {note && <p className="em-fine" role="status">{note}</p>}
+      {(() => {
+        const g = hold ? gazetteers.find((x) => x.id === hold) : undefined;
+        if (!g) return null;
+        const m = metroOfItem(g as Item);
+        // (the city's bounds are the ones the haze of war keeps to: lib/metroReach)
+        return createPortal(<CityHold items={gazetteers.filter((x) => x.gaz.metro === g.gaz.metro || (!!m && !!world && inMetroReach(x.lat, x.lng, m, world.metros)))} start={g.id} cityName={m && world ? loreName(m.name, world.provinceOfSpot('', m.lat, m.lng, m.country)) : g.name} onClose={() => setHold(null)} />, document.body);
+      })()}
       {bigUrl && createPortal(<div className="em-lightbox" role="dialog" aria-label={bigUrl.name}><PinchZoom src={bigUrl.url} alt={bigUrl.name} onTap={() => setBigUrl(null)} /><button type="button" className="em-lightbox-x" aria-label="Close" onClick={() => setBigUrl(null)}>×</button></div>, document.body)}
 
       <section className="em-anthology" aria-label="Anthology">
@@ -354,7 +365,7 @@ export default function Proclaim({ mapSaveBlocked, onOpenGazetteer, onOpenPlace,
                     const u = urls[it.id];
                     return (
                       <figure className={'em-anthology-slide' + (it.gaz ? ' em-anthology-gaz' : '')} key={it.id}>
-                        {u && u !== 'none' ? <Reveal instant name={it.name} glimpse={{ url: u, before: metas[it.id]?.before, discovered: metas[it.id]?.discovered ?? null, credit: metas[it.id]?.credit ?? null, charged: false }} streetAt={!it.gaz && it.lat !== null && it.lng !== null ? { id: it.id, lat: it.lat, lng: it.lng, owned: true } : undefined} caption={(() => { const t = captionOf(it); return <button type="button" className="em-anthology-name" onClick={() => { if (it.gaz) onOpenGazetteer?.(it.gaz.metro, { lat: it.lat as number, lng: it.lng as number }); else onOpenPlace?.(it.id); }}>{it.gaz && <i>VIVIOGRAPH</i>}<b translate="no">{t.title}</b>{t.under ? <i translate="no">{t.under}</i> : null}</button>; })()} /> : <div className="em-anthology-frame"><div className="em-anthology-wait">{u === 'none' ? 'THIS PICTURE IS NOT AVAILABLE RIGHT NOW' : 'LOADING…'}</div></div>}
+                        {u && u !== 'none' ? <Reveal instant onEnlarge={it.gaz ? () => setHold(it.id) : undefined} name={it.name} glimpse={{ url: u, before: metas[it.id]?.before, discovered: metas[it.id]?.discovered ?? null, credit: metas[it.id]?.credit ?? null, charged: false }} streetAt={!it.gaz && it.lat !== null && it.lng !== null ? { id: it.id, lat: it.lat, lng: it.lng, owned: true } : undefined} caption={(() => { const t = captionOf(it); return <button type="button" className="em-anthology-name" onClick={() => { if (it.gaz) onOpenGazetteer?.(it.gaz.metro, { lat: it.lat as number, lng: it.lng as number }); else onOpenPlace?.(it.id); }}>{it.gaz && <i>VIVIOGRAPH</i>}<b translate="no">{t.title}</b>{t.under ? <i translate="no">{t.under}</i> : null}</button>; })()} /> : <div className="em-anthology-frame"><div className="em-anthology-wait">{u === 'none' ? 'THIS PICTURE IS NOT AVAILABLE RIGHT NOW' : 'LOADING…'}</div></div>}
                       </figure>
                     );
                   })}

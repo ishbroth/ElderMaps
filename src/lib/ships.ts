@@ -60,6 +60,8 @@ export class ShipLayer {
   private swells: Swell[] = [];
   private wave: HTMLImageElement | null = null;
   private dead = false;
+  /** The farthest zoom at which they are seen (the anthology shows them from farther out). */
+  from = SHIPS_FROM;
   private map: google.maps.Map;
   private box: HTMLElement;
   constructor(map: google.maps.Map, box: HTMLElement, hoods: Hood[]) {
@@ -151,7 +153,7 @@ export class ShipLayer {
     if (cv.width !== Math.round(W * dpr) || cv.height !== Math.round(H * dpr)) { cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); }
     const g = cv.getContext('2d') as CanvasRenderingContext2D;
     g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H);
-    if (!proj || !bounds || zoom < SHIPS_FROM - 0.4 || (map.getHeading?.() ?? 0) !== 0) return;
+    if (!proj || !bounds || zoom < this.from - 0.4 || (map.getHeading?.() ?? 0) !== 0) return;
     const scale = 2 ** zoom, nw = proj.fromLatLngToPoint(new google.maps.LatLng(bounds.getNorthEast().lat(), bounds.getSouthWest().lng()));
     if (!nw) return;
     const mpp = (156543.03392 * Math.cos((bounds.getCenter().lat() * Math.PI) / 180)) / scale;
