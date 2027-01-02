@@ -263,6 +263,8 @@ function tryCell(dir, h, attempt, notes, refs = {}, inlandOnly = false) {
   const ai = run(['_tools/atlas-ai-whole.mjs', aiGuide, P('ai.png'), style, '4K'], { BG: '#86bfcb', NOTE: notes[dir] ?? '', ...refs, ...harbour, ...blocks });
   if (!ai.ok || !fs.existsSync(P('ai.png'))) return { ok: false, busy: ai.status === 75, fails: 99, note: ai.status === 75 ? 'painting service busy' : 'painting failed' };
   // ground or road the painter left as the flat map drawing is painted over with land and paving (fill-flat.mjs), as the sea is painted under the water
+  // (the painter still lays a sunrise in the upper left corner now and then: where four squares meet it reads as a quarter circle of light)
+  const dg = run(['_tools/deglow.mjs', P('ai.png'), P('ai.png')]); console.log(' ', dg.out.trim().split('\n').pop());
   const fill = run(['_tools/fill-flat.mjs', aiGuide, P('ai.png'), P('ai.png'), refs.CITY ?? style]); console.log(' ', fill.out.split('\n').slice(-1)[0]);
   if (!fill.ok) return { ok: false, fails: 99, note: 'fill failed' };
   if (Number(/BARE (\d+)/.exec(fill.out)?.[1] ?? 0) > 6) return { ok: false, fails: 60, note: 'buildings left unpainted' };
