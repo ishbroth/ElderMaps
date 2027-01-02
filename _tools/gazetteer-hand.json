@@ -7,7 +7,6 @@
    "west": -80.20245,
    "north": 25.78348,
    "east": -80.1825,
-   "dir": "us-fl-miami-downtown",
    "style": "argonian"
   }
  ],
@@ -29,7 +28,6 @@
    "west": -74.02395,
    "north": 40.70989,
    "east": -74.00025,
-   "dir": "us-ny-new-york-city-financial-district",
    "style": "imperial"
   }
  ],
@@ -65,7 +63,6 @@
    "west": -77.04414,
    "north": 38.90508,
    "east": -77.02106,
-   "dir": "us-dc-washington-downtown",
    "style": "imperial"
   }
  ],
@@ -77,7 +74,6 @@
    "west": -80.0184,
    "north": 40.45058,
    "east": -79.9948,
-   "dir": "us-pa-pittsburgh-downtown",
    "style": "imperial"
   }
  ],
@@ -89,7 +85,6 @@
    "west": -75.15502,
    "north": 39.95908,
    "east": -75.13158,
-   "dir": "us-pa-philadelphia-downtown",
    "style": "imperial"
   }
  ],
@@ -112,7 +107,6 @@
    "west": -86.78913,
    "north": 36.17148,
    "east": -86.76687,
-   "dir": "us-tn-nashville-downtown",
    "style": "breton"
   }
  ],
@@ -124,7 +118,6 @@
    "west": -81.70454,
    "north": 41.51348,
    "east": -81.68056,
-   "dir": "us-oh-cleveland-downtown",
    "style": "imperial"
   }
  ],
@@ -136,7 +129,6 @@
    "west": -84.52408,
    "north": 39.10708,
    "east": -84.50092,
-   "dir": "us-oh-cincinnati-downtown",
    "style": "imperial"
   }
  ],
@@ -160,7 +152,6 @@
    "west": -90.07517,
    "north": 29.96748,
    "east": -90.05443,
-   "dir": "us-la-new-orleans-french-quarter",
    "style": "argonian"
   }
  ],
@@ -172,7 +163,6 @@
    "west": -105.00868,
    "north": 39.75898,
    "east": -104.98532,
-   "dir": "us-co-denver-downtown",
    "style": "imperial"
   }
  ],
@@ -184,7 +174,6 @@
    "west": -111.90585,
    "north": 40.77848,
    "east": -111.88215,
-   "dir": "us-ut-salt-lake-city-downtown",
    "style": "imperial"
   }
  ],
@@ -196,7 +185,6 @@
    "west": -122.40574,
    "north": 37.80188,
    "east": -122.38301,
-   "dir": "us-ca-san-francisco-downtown",
    "style": "imperial"
   }
  ],
@@ -208,7 +196,6 @@
    "west": -83.05805,
    "north": 42.33958,
    "east": -83.03375,
-   "dir": "us-mi-detroit-downtown",
    "style": "imperial"
   }
  ],
@@ -256,7 +243,6 @@
    "west": -121.9043,
    "north": 37.34448,
    "east": -121.8817,
-   "dir": "us-ca-san-jose-downtown",
    "style": "bosmer"
   }
  ],
