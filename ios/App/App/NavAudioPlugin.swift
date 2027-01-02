@@ -65,6 +65,7 @@ public class NavAudioPlugin: CAPPlugin, CAPBridgedPlugin {
         let names = (call.getString("names") ?? "").lowercased().split(separator: ",").map(String.init)
         let lang = call.getString("lang") ?? "en-US"
         let rate = call.getDouble("rate") ?? 1
+        let tone = Float(call.getDouble("pitch") ?? 1)
         let semitones = call.getDouble("semitones") ?? 0
         let growl = Float(call.getDouble("growl") ?? 0)
         let bass = Float(call.getDouble("bass") ?? 0)
@@ -80,6 +81,7 @@ public class NavAudioPlugin: CAPPlugin, CAPBridgedPlugin {
             let u = AVSpeechUtterance(string: text)
             let spoken = AVSpeechSynthesisVoice.speechVoices().filter { $0.language.hasPrefix(String(lang.prefix(2))) }   // (the voices of the language asked for)
             u.voice = names.compactMap { n in spoken.first { $0.name.lowercased().hasPrefix(n) } }.first ?? AVSpeechSynthesisVoice(language: lang)
+            u.pitchMultiplier = max(0.5, min(2, tone))
             u.rate = max(AVSpeechUtteranceMinimumSpeechRate, min(AVSpeechUtteranceMaximumSpeechRate, AVSpeechUtteranceDefaultSpeechRate * Float(rate)))
             var samples: [Float] = []
             var sampleRate: Double = 0
@@ -190,7 +192,10 @@ public class NavAudioPlugin: CAPPlugin, CAPBridgedPlugin {
 
     private func play(_ spoken: [Float], _ hz: Double, _ mine: Int, semitones: Double, growl: Float, bass: Float, room: Float, timbre: Timbre) {
         let drawn = timbre.drawS > 0 ? drawnOut(spoken, hz, timbre.drawS) : spoken
-        let raw = timbre.whisper > 0 ? whispered(drawn, timbre.whisper) : drawn
+        let made = timbre.whisper > 0 ? whispered(drawn, timbre.whisper) : drawn
+        // the phone hands its speech over quietly: it is brought up to full strength before anything else is done to it
+        let peak = made.reduce(Float(0)) { max($0, abs($1)) }
+        let raw = peak > 0.01 ? made.map { $0 * min(6, 0.97 / peak) } : made
         guard let format = AVAudioFormat(standardFormatWithSampleRate: hz, channels: 1),
               let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(raw.count)),
               let out = buffer.floatChannelData?[0] else { finish("could not prepare the sound"); return }

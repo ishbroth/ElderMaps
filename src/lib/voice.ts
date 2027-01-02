@@ -8,15 +8,15 @@ import { platform } from './native';
 
 /** How the iPhone makes a race's voice: which of its own voices to start from and how fast; how far the pitch drops (semitones); how rough the throat (growl, shaking growlHz times a second);
  * bass and echo (room); breath in the voice, a cat's purr, how much sharper the hissing sounds are (hiss, dB) and how much longer they are held (drawS). */
-interface CharacterVoice { names: string; lang: string; rate: number; semitones: number; growl: number; bass: number; room: number; growlHz?: number; breath?: number; purr?: number; hiss?: number; drawS?: number; loud?: number; whisper?: number }
+interface CharacterVoice { names: string; lang: string; rate: number; semitones: number; growl: number; bass: number; room: number; growlHz?: number; breath?: number; purr?: number; hiss?: number; drawS?: number; loud?: number; whisper?: number; pitch?: number }
 /** The phone's help for being heard: the music is turned down under a spoken direction and let back up after it (iPhone app only). */
 const navAudio = platform() === 'ios' ? registerPlugin<{ duck(o: { on: boolean }): Promise<void>; say(o: CharacterVoice & { text: string }): Promise<void>; hush(): Promise<void> }>('NavAudio') : null;
 /** The races whose voice the iPhone itself filters (ios NavAudio.say). */
 const CHARACTER: Record<string, CharacterVoice> = {
   // big, deep, full-chested, a little gravel, the air of a large hall
-  nord: { names: 'arthur,daniel,oliver,gordon', lang: 'en-GB', rate: 0.92, semitones: -3, growl: 0.18, growlHz: 60, bass: 5, room: 16 },
+  nord: { names: 'arthur,daniel,oliver,gordon', lang: 'en-GB', rate: 0.92, semitones: -3, growl: 0.18, growlHz: 60, bass: 5, room: 16, loud: 9 },
   // (Khajiit and Argonian have no entry: they speak with the phone's own voices, purr and hiss, as they did before voices of our own were tried)
-  orsimer: { names: 'aaron,evan,nathan,reed,tom,daniel', lang: 'en-US', rate: 1.05, semitones: -5, growl: 0.55, bass: 7, room: 8, loud: 9 },
+  orsimer: { names: 'aaron,evan,nathan,reed,tom,daniel', lang: 'en-US', rate: 1.05, semitones: -5, growl: 0.5, bass: 6, room: 6, loud: 15 },
 };
 let filtered = false;   // (a character voice is speaking)
 let ducked = false;
@@ -99,10 +99,10 @@ export function stopSpeaking(): void {
   if (filtered) { filtered = false; void navAudio?.hush().catch(() => undefined); }
 }
 
-/** The Argonian hisses on every "s" and the Khajiit purrs on every "r": the letters are drawn out in what is said (never on the screen), so "Turn left onto Main Street" is said "Turrrn..." by one and "Sssstreet" by the other. */
+/** The Argonian hisses on every "s": the letter is drawn out in what is said (never on the screen), so "Main Street" is said "Sssstreet". The Khajiit's words are left as they are written:
+* respelt with a long "r", the phone mispronounced them ("friend" as "fry-end", "toward" as "toe-word"); the purr under the voice does that work. */
 function drawnOut(text: string, id: string): string {
   if (id === 'argonian') return text.replace(/s/g, 'sss').replace(/S/g, 'Sss');
-  if (id === 'khajiit') return text.replace(/r/g, 'rrr').replace(/R/g, 'Rrr');
   return text;
 }
 
@@ -122,12 +122,15 @@ export function speak(raw: string, onEnd?: () => void): void {
   const mine = ++speakGen;
   synth.cancel();
   // a race with a filtered voice is spoken by the phone itself; an app built before that, or a voice that gives no sound, speaks the old way instead
-  const character = navAudio ? CHARACTER[rv.id] : undefined;
+  // (every other race goes the same way on the iPhone, unfiltered, with its own voice and pitch: only there can a voice be made louder than the phone's speech)
+  const own = navAudio && !CHARACTER[rv.id] ? pickVoice(rv) : undefined;
+  const character: CharacterVoice | undefined = navAudio ? CHARACTER[rv.id] ?? { names: (own?.name ?? '').toLowerCase(), lang: own?.lang ?? 'en-GB', rate: rv.rate, pitch: rv.pitch, semitones: 0, growl: 0, bass: 0, room: 0, loud: 9 } : undefined;
   if (filtered) { filtered = false; void navAudio?.hush().catch(() => undefined); }
   if (character && navAudio) {
     filtered = true; duck(true);
-    navAudio.say({ text, ...character }).then(
-      () => { if (mine === speakGen) { filtered = false; duck(false); } onEnd?.(); },
+    if (rv.layer && rv.layer !== 'hiss' && !CHARACTER[rv.id]) voiceLayer(rv.layer, (text.length * 0.075) / Math.max(0.4, rv.rate), text);
+    navAudio.say({ ...character, text: CHARACTER[rv.id] ? text : drawnOut(text, rv.id) }).then(
+      () => { if (mine === speakGen) { filtered = false; duck(false); if (rv.layer === 'hiss') hissEnd(); } onEnd?.(); },
       () => { if (mine !== speakGen) { onEnd?.(); return; } filtered = false; plainSpeak(); });
     return;
   }
