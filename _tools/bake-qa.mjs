@@ -102,17 +102,21 @@ else if (mode === 'qa') {
       // (and it may run a little to one side of its mapped line, within about 75 m: a creek painted beside its line is still that creek)
       // (for this test only, a greyed or sunlit blue-green counts too: water under warm light or bridges' shade is still water)
       const near = new Uint8Array(n), wet = new Uint8Array(n);
-      for (let i = 0; i < n; i++) { const o = i * 4; wet[i] = fw[i] || (fb[o + 3] >= 128 && fb[o + 1] - fb[o] > 3 && fb[o + 2] - fb[o] > 0 && fb[o + 2] >= fb[o + 1] * 0.86) ? 1 : 0; }
+      for (let i = 0; i < n; i++) { const o = i * 4; wet[i] = fw[i] || (fb[o + 3] >= 128 && fb[o + 1] - fb[o] > 3 && fb[o + 2] - fb[o] > 0 && fb[o + 2] >= fb[o + 1] * 0.86) || (fb[o + 3] >= 128 && fb[o + 2] - fb[o] >= 4 && fb[o + 1] >= fb[o] && fb[o + 2] >= fb[o + 1]) ? 1 : 0; }   // (slate water under an ash sky counts as well)
       { const K = 20, row = new Uint8Array(n);
         for (let y = 0; y < Z; y++) { let cnt = 0; for (let x = -K; x < Z; x++) { if (x + K < Z) cnt += wet[y * Z + x + K]; if (x - K - 1 >= 0) cnt -= wet[y * Z + x - K - 1]; if (x >= 0) row[y * Z + x] = cnt > 0 ? 1 : 0; } }
         for (let x = 0; x < Z; x++) { let cnt = 0; for (let y = -K; y < Z; y++) { if (y + K < Z) cnt += row[(y + K) * Z + x]; if (y - K - 1 >= 0) cnt -= row[(y - K - 1) * Z + x]; if (y >= 0) near[y * Z + x] = cnt > 0 ? 1 : 0; } } }
       let gone = 0; for (let i = 0; i < n; i++) { if (fb[i * 4 + 3] < 128) gone++; if (gw[i] && main[i] && fb[i * 4 + 3] >= 128 && gb[i * 4 + 3] >= 128) { gCount++; if (near[i]) gKept++; } }
       // invented water: only a LARGE connected body counts (ponds, park pools and water between buildings are fine): 0.5% of the picture, about 125 m square
-      // (a pond or lake painted inside a PARK of the guide is welcome: it does not count, up to 8% of the picture, which no park pond reaches and a field turned into a sea does)
-      const park = (i) => { const o = i * 4; return gb[o + 1] - gb[o] > 8 && gb[o + 1] - gb[o + 2] > 30; };
-      let inPark = 0; for (let i = 0; i < n; i++) if (fw[i] && !dil[i] && park(i)) inPark++;
-      const spare = solid && inPark / solid <= 0.08;
-      const inv = new Uint8Array(n); for (let i = 0; i < n; i++) inv[i] = fw[i] && !dil[i] && !(spare && park(i)) ? 1 : 0;
+      // A POND NEVER FAILS A PICTURE (the owner's rule), in a park or on open land: a body of painted water that stays clear of the edge and is pond-shaped
+      // (not a long ribbon, as a road read as a river would be) does not count. All such ponds together up to 8% of the picture, which no pond reaches and a field turned into a sea does.
+      const inv = new Uint8Array(n); for (let i = 0; i < n; i++) inv[i] = fw[i] && !dil[i] ? 1 : 0;
+      { const done = new Uint8Array(n), ponds = []; let pondSum = 0;
+        for (let i0 = 0; i0 < n; i0++) { if (!inv[i0] || done[i0]) continue; const st = [i0], pix = []; done[i0] = 1; let x0 = Z, x1 = 0, y0 = Z, y1 = 0, edge = false;
+          while (st.length) { const i = st.pop(), x = i % Z, y = (i / Z) | 0; pix.push(i); x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); if (x < 3 || x >= Z - 3 || y < 3 || y >= Z - 3) edge = true; for (const j of [x > 0 ? i - 1 : -1, x < Z - 1 ? i + 1 : -1, i - Z, i + Z]) if (j >= 0 && j < n && inv[j] && !done[j]) { done[j] = 1; st.push(j); } }
+          const w = x1 - x0 + 1, h = y1 - y0 + 1;
+          if (!edge && pix.length / (w * h) >= 0.35 && Math.max(w, h) <= 3 * Math.min(w, h)) { ponds.push(pix); pondSum += pix.length; } }
+        if (solid && pondSum / solid <= 0.08) for (const p of ponds) for (const i of p) inv[i] = 0; }
       const seen = new Uint8Array(n), bigM = new Uint8Array(n); let bigSum = 0, bigMax = 0;
       for (let i0 = 0; i0 < n; i0++) { if (!inv[i0] || seen[i0]) continue; const st = [i0], pix = []; seen[i0] = 1; let area = 0; while (st.length) { const i = st.pop(); area++; pix.push(i); const x = i % Z; for (const j of [x > 0 ? i - 1 : -1, x < Z - 1 ? i + 1 : -1, i - Z, i + Z]) if (j >= 0 && j < n && inv[j] && !seen[j]) { seen[j] = 1; st.push(j); } } if (area / n >= 0.005) { for (const i of pix) bigM[i] = 1; bigSum += area; if (area > bigMax) bigMax = area; } }
       const ex = solid ? bigSum / solid : 0;
