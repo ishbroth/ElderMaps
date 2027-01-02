@@ -65,7 +65,7 @@ export default function TownLegend({ metro, hood, province, signedIn, septims, o
       )}
       {signedIn && !status && !problem && <div className="em-legend-gate"><p>READING THE LEGEND…</p></div>}
       {signedIn && status && !status.unlocked && status.paused && (
-        <div className="em-legend-gate"><h2>THE VIVIOGRAPH OF {place.toUpperCase()}</h2><p>The Viviograph for {place} cannot be scribed at this moment.</p></div>
+        <div className="em-legend-gate"><h2>THE VIVIOGRAPH OF {place.toUpperCase()}</h2><p>The Viviograph for {place} cannot be scribed at this moment. Try again after the next moonrise.</p></div>
       )}
       {signedIn && status && !status.unlocked && !status.paused && (
         <div className="em-legend-gate">

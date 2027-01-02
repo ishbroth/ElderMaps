@@ -242,6 +242,19 @@ Deno.serve(async (req) => {
         if (gh) { try { await fetch('https://api.github.com/repos/ishbroth/ElderMaps/actions/workflows/render-worker.yml/dispatches', { method: 'POST', headers: { Authorization: `Bearer ${gh}`, Accept: 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'User-Agent': 'ElderMaps-town-legend' }, body: JSON.stringify({ ref: 'main' }), signal: AbortSignal.timeout(6000) }); } catch { /* the timer will pick it up */ } }
       }
     }
+    // A PICTURE ALREADY DRAWN that carries nobody's name is credited to the first who buys that neighbourhood (a failure here never spoils the purchase)
+    if (spent === 'spent' && where.hood) {
+      try {
+        const path = `${where.metro}-${where.hood.id}/meta.json`;
+        const { data: file } = await db.storage.from('gazetteer').download(path);
+        const meta = file ? JSON.parse(await file.text()) : null;
+        if (meta && (!meta.plottedBy || /Cartographers/.test(meta.plottedBy))) {
+          const { data: who } = await db.from('profiles').select('character_name').eq('user_id', user).maybeSingle();
+          meta.plottedBy = who?.character_name || 'a Traveller';
+          await db.storage.from('gazetteer').upload(path, new Blob([JSON.stringify(meta)], { type: 'application/json' }), { upsert: true, contentType: 'application/json', cacheControl: '0' });
+        }
+      } catch (e) { console.error('credit', e); }
+    }
     return reply(req, { ok: true, charged: spent === 'spent' });
   }
   if (action === 'places') {

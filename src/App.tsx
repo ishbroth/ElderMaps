@@ -2302,7 +2302,7 @@ export default function App() {
         </div>
         {inHaze && <div className="em-haze-note" role="status">The haze of war clouds the nearby villages...clear their gates to reveal the plat of this land.</div>}
         {atlasOffer && fogMetro.current && (
-          hoodNow && pausedHood === hoodNow.id ? <div className="em-fog-note"><span>THE VIVIOGRAPH FOR {hoodNow.name.toUpperCase()} CANNOT BE SCRIBED AT THIS MOMENT.</span></div> : <div className="em-fog-note"><span>VIEW THE VIVIOGRAPH FOR {hoodNow ? hoodNow.name.toUpperCase() : 'THIS VILLAGE'}!</span><button type="button" className="em-btn em-legend-buy" onClick={() => { const m = fogMetro.current; if (m && hoodNow) { setLegendHood(hoodNow); setLegend(m); } }}><span>GLANCE</span></button></div>
+          hoodNow && pausedHood === hoodNow.id ? <div className="em-fog-note"><span>THE VIVIOGRAPH FOR {hoodNow.name.toUpperCase()} CANNOT BE SCRIBED AT THIS MOMENT. TRY AGAIN AFTER THE NEXT MOONRISE.</span></div> : <div className="em-fog-note"><span>VIEW THE VIVIOGRAPH FOR {hoodNow ? hoodNow.name.toUpperCase() : 'THIS VILLAGE'}!</span><button type="button" className="em-btn em-legend-buy" onClick={() => { const m = fogMetro.current; if (m && hoodNow) { setLegendHood(hoodNow); setLegend(m); } }}><span>GLANCE</span></button></div>
         )}
         {ready && world && <TintLayer map={mapRef.current} world={world} look={look} styleMap={styleMap} hold={hold === 'dwarven' ? 'all' : hold} />}
         {!trip && <HoldsButton hold={hold} onHold={setHold} word={local ? 'Districts' : 'Holds'} icons={local && legendSkin && gazShowing ? { off: iconsOff, onToggle: () => setIconsOff((v) => !v) } : undefined} />}
