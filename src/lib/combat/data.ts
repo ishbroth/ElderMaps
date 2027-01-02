@@ -1,6 +1,6 @@
 // What lives in the places of the realm, and what the traveller fights with. The ids are working names; `name` is what people read, and it is our own (nothing from the games on screen).
 
-export type EnemyId = 'skeleton' | 'wight' | 'bandit' | 'banditmaned' | 'banditscale' | 'brassspider' | 'brasssphere' | 'marshcrab' | 'rathide' | 'troll' | 'sabretiger' | 'mammoth' | 'giant' | 'vampire' | 'sorcerer';
+export type EnemyId = 'skeleton' | 'wight' | 'bandit' | 'banditmaned' | 'banditscale' | 'brassspider' | 'brasssphere' | 'marshcrab' | 'rathide' | 'troll' | 'sabretiger' | 'mammoth' | 'giant' | 'vampire' | 'sorcerer' | 'dremora' | 'frostspider';
 export type BossId = 'gjenganger' | 'colossus' | 'dragon' | 'vampirelord' | 'giantchief' | 'stormgolem';
 
 export interface EnemyType {
@@ -34,6 +34,7 @@ export const ENEMIES: Record<EnemyId, EnemyType> = {
   banditscale: { id: 'banditscale', name: 'Scalekin Raider', plural: 'scalekin raiders', hp: Math.round(36 * S), speed: 0.065, every: 1.4, size: 1, now: 'Scalekin raiders hold it, hissing from the shadows with bone spears.' },
   brassspider: { id: 'brassspider', name: 'Brasspider', plural: 'brasspiders', hp: Math.round(40 * S), speed: 0.1, every: 1.1, size: 0.6, now: 'Brasspiders, clockwork and old, skitter out of the walls.' },
   rathide: { id: 'rathide', name: 'Rathide', plural: 'rathides', hp: Math.round(24 * S), speed: 0.09, every: 1.1, size: 0.55, now: 'Rathides, rats the size of hounds, swarm out of the dark and the drains.' },
+  frostspider: { id: 'frostspider', name: 'Icefang Spider', plural: 'icefang spiders', hp: Math.round(28 * S), speed: 0.085, every: 1.2, size: 0.7, now: 'Icefang spiders, pale as the frost they nest in, have webbed it from wall to wall.' },
   marshcrab: { id: 'marshcrab', name: 'Marsh Crab', plural: 'marsh crabs', hp: Math.round(45 * S), speed: 0.07, every: 1.2, size: 0.7, now: 'Marsh crabs have crept up out of the water and nest among the stones.' },
   wight: { id: 'wight', name: 'Barrow Wight', plural: 'barrow wights', hp: Math.round(70 * S), speed: 0.05, every: 1.5, size: 1.1, now: 'Barrow wights, bound by old oaths, have not left their posts.' },
   brasssphere: { id: 'brasssphere', name: 'Brassphere', plural: 'brasspheres', hp: Math.round(90 * S), speed: 0.07, every: 1.2, size: 0.9, now: 'Brasspheres roll the halls and unfold into whirling blades.' },
@@ -41,6 +42,7 @@ export const ENEMIES: Record<EnemyId, EnemyType> = {
   sorcerer: { id: 'sorcerer', name: 'Sorcerer', plural: 'sorcerers', hp: Math.round(95 * S), speed: 0.05, every: 1.7, size: 1.05, ranged: true, now: 'A sorcerer has made it a tower of experiments, and the experiments walk.' },
   sabretiger: { id: 'sabretiger', name: 'Sabre Tiger', plural: 'sabre tigers', hp: Math.round(100 * S), speed: 0.09, every: 1.2, size: 1.5, strike: 0.58, now: 'Sabre tigers hunt the slopes around it, and they hunt in pairs.' },
   troll: { id: 'troll', name: 'Troll', plural: 'trolls', hp: Math.round(140 * S), speed: 0.055, every: 1.6, size: 1.8, now: 'A troll has taken it for a den and guards its bones.' },
+  dremora: { id: 'dremora', name: 'Demona', plural: 'demonas', hp: Math.round(260 * S), speed: 0.055, every: 1.7, size: 1.3, now: 'Demonas, horned warriors out of the burning realm, have come through and claimed it.' },
   mammoth: { id: 'mammoth', name: 'Mammoth', plural: 'mammoths', hp: Math.round(270 * S), speed: 0.05, every: 1.9, size: 2.4, now: 'Mammoths graze round it, and they are not gentle when disturbed.' },
   giant: { id: 'giant', name: 'Giant', plural: 'giants', hp: Math.round(330 * S), speed: 0.05, every: 2, size: 2.8, now: 'A giant stands in the middle of it with a club the size of a tree.' },
 };
@@ -56,7 +58,7 @@ export const BOSSES: Record<BossId, EnemyType> = {
 export const enemyById = (id: EnemyId | BossId): EnemyType => (ENEMIES as Record<string, EnemyType>)[id] ?? (BOSSES as Record<string, EnemyType>)[id];
 
 export type Threat = 'weak' | 'medium' | 'strong';
-export const threatOf = (t: EnemyType): Threat => (t.id in BOSSES || t.id === 'mammoth' || t.id === 'giant' ? 'strong' : ['wight', 'brasssphere', 'vampire', 'sorcerer', 'sabretiger', 'troll'].includes(t.id) ? 'medium' : 'weak');
+export const threatOf = (t: EnemyType): Threat => (t.id in BOSSES || t.id === 'mammoth' || t.id === 'giant' || t.id === 'dremora' ? 'strong' : ['wight', 'brasssphere', 'vampire', 'sorcerer', 'sabretiger', 'troll'].includes(t.id) ? 'medium' : 'weak');
 /** The share of the health bar one blow takes (about a third, a bit more for the strong). */
 /** How much of the traveller's health one blow takes (the weak ones are gentle: a beginner survives many). */
 export const STRIKE_SHARE: Record<Threat, [number, number]> = { weak: [0.06, 0.1], medium: [0.08, 0.13], strong: [0.11, 0.17] };
@@ -144,6 +146,8 @@ function poolFor(kind: string, worth: number, province: string): EnemyId[] {
   else if (kind === 'fort' || kind === 'camp') pool.push(raider, 'skeleton', 'rathide');
   else pool.push(raider, 'skeleton', 'brassspider', 'rathide'); // cities, towns, mills, manors, landmarks
   if (worth >= 30 && (kind === 'fort' || kind === 'keep' || kind === 'tower' || kind === 'shrine' || kind === 'fort' || kind === 'crest' || kind === 'town')) pool.push('vampire', 'sorcerer');
+  if (kind === 'cave' || (COLD.has(province) && (kind === 'ruin' || kind === 'peak' || kind === 'glacier' || kind === 'pass' || kind === 'grove'))) pool.push('frostspider');
+  if (worth >= 40 && (kind === 'ruin' || kind === 'stones' || kind === 'shrine' || kind === 'volcano' || kind === 'fort' || kind === 'keep' || kind === 'tower')) pool.push('dremora');
   if (worth >= 20 && (kind === 'ruin' || kind === 'cave') && (province === 'morrowind' || province === 'orsinium' || province === 'skyrim')) pool.push('brasssphere');
   if (worth >= 20 && (kind === 'peak' || kind === 'glacier' || kind === 'pass' || kind === 'grove')) pool.push('troll');
   if (worth >= 30 && (kind === 'peak' || kind === 'glacier' || kind === 'pass' || kind === 'grove' || kind === 'volcano') && COLD.has(province)) pool.push('mammoth');

@@ -21,7 +21,7 @@ const PERSON_HEIGHT = 0.3;
 /** How far along (of the way from the far end of the street to the player) a foe stands while it waits for its turn, and strikes from at 1. */
 const HOLD = 0.62;
 /** What a foe's blow sounds like, by what it is. */
-const meleeSound = (id: string): string => (['skeleton', 'wight', 'gjenganger'].includes(id) ? 'melee-undead' : ['brassspider', 'brasssphere', 'colossus'].includes(id) ? 'melee-metal' : ['bandit', 'banditmaned', 'banditscale', 'vampire', 'vampirelord', 'sorcerer'].includes(id) ? 'melee-humanoid' : 'melee-beast');
+const meleeSound = (id: string): string => (['skeleton', 'wight', 'gjenganger'].includes(id) ? 'melee-undead' : ['brassspider', 'brasssphere', 'colossus'].includes(id) ? 'melee-metal' : ['bandit', 'banditmaned', 'banditscale', 'vampire', 'vampirelord', 'sorcerer', 'dremora'].includes(id) ? 'melee-humanoid' : 'melee-beast');
 
 /** How hard a dragon hits (a share of what other foes of its kind would): it is to be barely beaten, at any level, by anyone playing at a middling pace with the best weapon of their level. */
 const DRAGON_MERCY = 0.72, DRAGON_HEALTH = 1.6;   // (about a third of the way back from the original difficulty: at level 13 with the best weapon the dragon has 0.9 of its original health against the traveller blows and hits 0.72 as hard)

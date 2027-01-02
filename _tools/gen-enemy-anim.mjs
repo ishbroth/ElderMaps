@@ -22,6 +22,8 @@ const ASK = {
   giant: ['The giant trudges', 'heaves the great log overhead and smashes it down toward the viewer'],
   vampire: ['The vampire glides in slow deliberate steps', 'raises both clawed hands and hurls crimson blood magic at the viewer'],
   sorcerer: ['The hooded sorcerer walks, staff in hand,', 'thrusts the staff forward and casts a burst of blue magic at the viewer'],
+  dremora: ['The horned black-armoured demon warrior strides', 'makes one short heavy chop with the same jagged greatsword, both hands on the grip, the whole blade always visible'],
+  frostspider: ['The giant pale spider scuttles on all its eight legs', 'rears up, raising its two front legs, and lunges with its fangs toward the viewer'],
   gjenganger: ['The black armoured undead champion strides', 'makes one short chop with the same great axe, both hands on the haft, the axe head always visible'],
   colossus: ['The huge brass automaton stomps', 'raises the hammer fist and smashes it down toward the viewer'],
   vampirelord: ['The winged vampire lord stalks, wings stirring,', 'spreads the wings wide and hurls crimson magic at the viewer with both hands'],
