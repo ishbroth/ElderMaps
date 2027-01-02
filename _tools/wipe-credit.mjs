@@ -7,7 +7,7 @@ const env = Object.fromEntries(fs.readFileSync('.env.local', 'utf8').split(/\r?\
 const U = env.SUPABASE_URL || env.VITE_SUPABASE_URL, K = env.SUPABASE_SERVICE_KEY, AUTH = { apikey: K, Authorization: 'Bearer ' + K };
 const [name, go] = process.argv.slice(2);
 if (!name) throw new Error('whose name?');
-const keeps = (dir) => /-downtown$/.test(dir) || ['us-ny-new-york-city-times-square', 'us-ny-new-york-city-financial-district'].includes(dir);
+const keeps = (dir) => (/-downtown$/.test(dir) && !/-(east|west|north|south)-downtown$/.test(dir)) || ['us-ny-new-york-city-times-square', 'us-ny-new-york-city-financial-district'].includes(dir);
 const all = await (await fetch(U + '/storage/v1/object/list/gazetteer', { method: 'POST', headers: { ...AUTH, 'Content-Type': 'application/json' }, body: JSON.stringify({ prefix: '', limit: 1000 }) })).json();
 const kept = [], wiped = [];
 for (const dir of all.filter((x) => !x.id).map((x) => x.name)) {
