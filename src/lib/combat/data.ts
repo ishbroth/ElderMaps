@@ -42,7 +42,7 @@ export const ENEMIES: Record<EnemyId, EnemyType> = {
   sorcerer: { id: 'sorcerer', name: 'Sorcerer', plural: 'sorcerers', hp: Math.round(95 * S), speed: 0.05, every: 1.7, size: 1.05, ranged: true, now: 'A sorcerer has made it a tower of experiments, and the experiments walk.' },
   sabretiger: { id: 'sabretiger', name: 'Sabre Tiger', plural: 'sabre tigers', hp: Math.round(100 * S), speed: 0.09, every: 1.2, size: 1.5, strike: 0.58, now: 'Sabre tigers hunt the slopes around it, and they hunt in pairs.' },
   troll: { id: 'troll', name: 'Troll', plural: 'trolls', hp: Math.round(140 * S), speed: 0.055, every: 1.6, size: 1.8, now: 'A troll has taken it for a den and guards its bones.' },
-  dremora: { id: 'dremora', name: 'Demona', plural: 'demonas', hp: Math.round(260 * S), speed: 0.055, every: 1.7, size: 1.3, now: 'Demonas, horned warriors out of the burning realm, have come through and claimed it.' },
+  dremora: { id: 'dremora', name: 'Demoran', plural: 'demorans', hp: Math.round(260 * S), speed: 0.055, every: 1.7, size: 1.3, now: 'Demorans, horned warriors out of the burning realm, have come through and claimed it.' },
   mammoth: { id: 'mammoth', name: 'Mammoth', plural: 'mammoths', hp: Math.round(270 * S), speed: 0.05, every: 1.9, size: 2.4, now: 'Mammoths graze round it, and they are not gentle when disturbed.' },
   giant: { id: 'giant', name: 'Giant', plural: 'giants', hp: Math.round(330 * S), speed: 0.05, every: 2, size: 2.8, now: 'A giant stands in the middle of it with a club the size of a tree.' },
 };
