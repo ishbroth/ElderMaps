@@ -60,10 +60,14 @@ export async function tilesOfHoods(hoods: Hood[]): Promise<Meta[]> {
 
 export interface TileLayer { detach(): void }
 
+/** Pictures that lie on top of any neighbour they meet, whatever their sizes (the owner's choice): Stockton, painted first, over the roofs Sherman Heights painted along their shared side.
+ *  Only the map's stacking: each picture in the anthology is still its own, whole. */
+const ON_TOP = new Set(['us-ca-san-diego-stockton']);
+
 export function createTileLayer(map: google.maps.Map, metasIn: Meta[]): TileLayer {
   // (the neighbourhoods are laid smallest first, so a bigger picture (a downtown made larger than the rest, such as Chicago's) is on top of any neighbour it overlaps)
   const area = (m: Meta): number => (m.bounds.north - m.bounds.south) * (m.bounds.east - m.bounds.west);
-  const metas = [...metasIn].sort((a, b) => area(a) - area(b));
+  const metas = [...metasIn].sort((a, b) => Number(ON_TOP.has(a.dir)) - Number(ON_TOP.has(b.dir)) || area(a) - area(b));
   // ONE layer for all of them, however many are owned (a layer apiece meant a full grid of squares on the map for every neighbourhood: memory, and slow panning across a whole city of them)
   const draw = (meta: Meta, el: HTMLElement, coord: google.maps.Point, zoom: number, doc: Document): void => {
     // farther out than the picture was cut for (it shows from two levels sooner than 15, the lowest usually cut): each tile is made of the tiles of the lowest level cut, 2x2 of them one level out, 4x4 two levels out, each at a fraction of the size

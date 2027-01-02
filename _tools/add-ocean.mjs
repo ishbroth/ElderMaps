@@ -30,9 +30,10 @@ async function openSides(dir, b) {
 
 async function lay(dir) {
   const mb = process.env.META_FILE ? fs.readFileSync(process.env.META_FILE) : await get(`${dir}/meta.json`); if (!mb) return console.log(dir, 'skipped: no picture');
-  const meta = JSON.parse(mb), b = meta.bounds, Z = meta.zoom, [wx, wy] = world(Z), box = meta.tiles[String(Z)];
+  const meta = JSON.parse(mb), Z = meta.zoom, [wx, wy] = world(Z), box = meta.tiles[String(Z)];
+  let b = meta.bounds;
   if (!box) return console.log(dir, 'skipped: no finest tiles');
-  const x0 = Math.floor(wx(b.west)), y0 = Math.floor(wy(b.north)), W = Math.floor(wx(b.east)) - x0, H = Math.floor(wy(b.south)) - y0;
+  let x0 = Math.floor(wx(b.west)), y0 = Math.floor(wy(b.north)), W = Math.floor(wx(b.east)) - x0, H = Math.floor(wy(b.south)) - y0;
   // the picture as published, put back together
   const parts = [];
   // (tiles that reach past the square, a landmark standing over its edge, hold no sea and are left alone)
@@ -45,14 +46,24 @@ async function lay(dir) {
   const big = await sharp({ create: { width: (inside[2] - inside[0] + 1) * 256, height: (inside[3] - inside[1] + 1) * 256, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).composite(parts).png().toBuffer();
   // (laid on a sheet with room round it, so that the picture's own box can be cut out wherever the tiles fall)
   const room = await sharp({ create: { width: W + 1024, height: H + 1024, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } }).composite([{ input: big, left: inside[0] * 256 - x0 + 512, top: inside[1] * 256 - y0 + 512 }]).png().toBuffer();
-  const pic = await sharp(room).extract({ left: 512, top: 512, width: W, height: H }).ensureAlpha().raw().toBuffer();
+  let pic = await sharp(room).extract({ left: 512, top: 512, width: W, height: H }).ensureAlpha().raw().toBuffer();
   const before = await get(`${dir}/sea.png`);
-  const land = Buffer.alloc(W * H); let open = 0;
+  let land = Buffer.alloc(W * H); let open = 0;
   if (before) { const m = await sharp(before).extractChannel(0).resize(W, H, { fit: 'fill' }).raw().toBuffer(); for (let i = 0; i < W * H; i++) { land[i] = 255 - m[i]; if (m[i] === 255) pic[i * 4 + 3] = 0; if (m[i] > 128) open++; } }   // (laid before: its sea is taken off again first)
   else {
     for (let i = 0; i < W * H; i++) { land[i] = pic[i * 4 + 3]; if (land[i] < 100) open++; }
   }
   if (open < W * H * 0.0002) return console.log(dir, 'no sea in it');   // (even a few small gaps are filled: the map must never show through)
+  // NEIGHBOURING SQUARES ARE WRITTEN DOWN ABOUT A METRE APART, which showed as a hairline down the water: a puzzle picture's sea is laid a few pixels past its square, under its neighbour
+  const q0 = meta.square, PAD = 4;
+  if (q0 && !meta.pad) {
+    const lng = (px) => (px / (256 * 2 ** Z)) * 360 - 180, lat = (py) => (Math.atan(Math.sinh(Math.PI * (1 - (2 * py) / (256 * 2 ** Z)))) * 180) / Math.PI;
+    land = await sharp(land, { raw: { width: W, height: H, channels: 1 } }).extend({ top: PAD, bottom: PAD, left: PAD, right: PAD, extendWith: 'copy' }).extractChannel(0).raw().toBuffer();
+    x0 -= PAD; y0 -= PAD; W += 2 * PAD; H += 2 * PAD;
+    b = { north: lat(y0 + 0.01), west: lng(x0 + 0.01), south: lat(y0 + H + 0.01), east: lng(x0 + W + 0.01) };
+    pic = await sharp(room).extract({ left: 512 - PAD, top: 512 - PAD, width: W, height: H }).ensureAlpha().raw().toBuffer();
+    if (before) { for (let i = 0; i < W * H; i++) if (land[i] === 0) pic[i * 4 + 3] = 0; }
+  }
   // only what the coastline calls sea (a picture may be see-through for other reasons)
   let guard = null;
   if (!before) {
@@ -64,12 +75,14 @@ async function lay(dir) {
   const M = (wx(b.east) - wx(b.west)) / ((b.east - b.west) * 111320 * Math.cos((b.north * Math.PI) / 180));
   // A PUZZLE-SHAPED PICTURE (meta.square) is painted past its square: the sea is laid inside the square only, ending on the straight line, while buildings and towers that stand past it stay whole
   const q = meta.square;
+  const over = meta.pad ? 0 : PAD;   // (the square in these pixels, widened so that the two seas overlap)
   let sea;
   if (!q) sea = await seaUnder({ W, H, x0, y0, M, land, open: await openSides(dir, b) });
   else {
-    const L = Math.max(0, Math.floor(wx(q.west)) - x0), T = Math.max(0, Math.floor(wy(q.north)) - y0), w = Math.min(W, Math.floor(wx(q.east)) - x0) - L, h = Math.min(H, Math.floor(wy(q.south)) - y0) - T;
+    const L = Math.max(0, Math.floor(wx(q.west)) - x0 - over), T = Math.max(0, Math.floor(wy(q.north)) - y0 - over), w = Math.min(W, Math.floor(wx(q.east)) - x0 + over) - L, h = Math.min(H, Math.floor(wy(q.south)) - y0 + over) - T;
     const part = Buffer.alloc(w * h); for (let y = 0; y < h; y++) land.copy(part, y * w, (T + y) * W + L, (T + y) * W + L + w);
-    const inner = await seaUnder({ W: w, H: h, x0: x0 + L, y0: y0 + T, M, land: part, open: await openSides(dir, q) });
+    // (solid to the edge on every side: a sea faded toward a side not yet painted stayed faded when the neighbour came, an open seam between them)
+    const inner = await seaUnder({ W: w, H: h, x0: x0 + L, y0: y0 + T, M, land: part, open: { n: false, s: false, e: false, w: false } });
     sea = Buffer.alloc(W * H * 4); for (let y = 0; y < h; y++) inner.copy(sea, ((T + y) * W + L) * 4, y * w * 4, (y + 1) * w * 4);
     for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (x < L || x >= L + w || y < T || y >= T + h) land[y * W + x] = 255;
   }
@@ -101,7 +114,7 @@ async function lay(dir) {
     }
   }
   if (before && !meta.stamp) { const h = await fetch(`${PUB}${dir}/meta.json?t=${Date.now()}`, { method: 'HEAD' }); meta.stamp = Date.parse(h.headers.get('last-modified') ?? '') || 0; }
-  await put(`${dir}/meta.json`, JSON.stringify({ ...meta, tiles: Object.fromEntries(Object.entries(made.tiles).map(([z, [a, c, d, e]]) => { const [p, q, r, t] = meta.tiles[z] ?? [a, c, d, e]; return [z, [Math.min(a, p), Math.min(c, q), Math.max(d, r), Math.max(e, t)]]; })), laid: Date.now() }), 'application/json');
+  await put(`${dir}/meta.json`, JSON.stringify({ ...meta, bounds: b, ...(meta.square ? { pad: PAD } : {}), tiles: Object.fromEntries(Object.entries(made.tiles).map(([z, [a, c, d, e]]) => { const [p, q, r, t] = meta.tiles[z] ?? [a, c, d, e]; return [z, [Math.min(a, p), Math.min(c, q), Math.max(d, r), Math.max(e, t)]]; })), laid: Date.now() }), 'application/json');
   fs.mkdirSync(path.join(ROOT, '_data', 'ocean-backup', dir), { recursive: true }); fs.writeFileSync(path.join(ROOT, '_data', 'ocean-backup', dir, 'sea-done'), '1');
   fs.writeFileSync(path.join(ROOT, '_data', 'ocean-backup', dir, 'meta.json'), mb);
   fs.rmSync(work, { recursive: true, force: true }); fs.rmSync(png, { force: true });
