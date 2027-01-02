@@ -290,14 +290,16 @@ function chooseCantons(list) {
   const big = list.filter((b) => !b.mass && inView(b.pts) && area(b.pts) * MPP * MPP >= 900 && b.pts.every(([x, y]) => x > 40 && y > 40 && x < CW - 40 && y < CH - 40)).sort((p, r) => area(r.pts) - area(p.pts)), taken = [];
   for (const b of big) { if (taken.length >= CANTON_MOST) break; const [x, y] = centroid(b.pts); if (taken.every((o) => { const [u, v] = centroid(o.pts); return Math.hypot(x - u, y - v) > px(CANTON_APART_M); })) taken.push(b); }
   // (what stands in front of a chosen building is never painted over by it)
+  for (const b of taken) b.canton = true;
   return taken.map((b) => { const bb = bounds(b.pts); return { own: silhouette(b), front: list.filter((o) => { if (taken.includes(o)) return false; const q = bounds(o.pts); return q[3] > bb[3] && q[0] < bb[2] && q[2] > bb[0] && q[1] - 600 < bb[3]; }).flatMap(silhouette) }; });
 }
-function drawCanton(b) {
-  const pts = b.pts, ar = area(pts) * MPP * MPP, seedN = b.id * 1.37, [cx, cy] = centroid(pts);
+/** ?canton=mark: only the chosen few are drawn as cantons, a little larger, in a violet nothing else uses, so that the painter can be told which they are. */
+function drawCanton(b, mark) {
+  const pts = mark ? b.pts.map(([x, y]) => { const [mx, my] = centroid(b.pts); return [mx + (x - mx) * 1.12, my + (y - my) * 1.12]; }) : b.pts, ar = area(pts) * MPP * MPP, seedN = b.id * 1.37, [cx, cy] = centroid(pts);
   const lv = b.levels > 0 ? b.levels : 0, raw = lv ? lv * 3.3 : 9 + hash(b.id) * 6 + Math.min(ar, 3000) / 300;
   const hM = Math.max(12, Math.min(raw, 40 + (raw - 40) * 0.35)), n = hM > 45 ? 4 : hM > 18 ? 3 : 2;   // (a skyscraper becomes a lower, broader stack)
   const up = (h) => px(h * TALL) * TILT, ring = (k, h) => pts.map(([x, y]) => [cx + (x - cx) * k, cy + (y - cy) * k - up(h)]);
-  const wall = hex(PAL.walls[Math.floor(hash(seedN) * PAL.walls.length)]), roof = hex(PAL.tiles[Math.floor(hash(seedN + 5) * PAL.tiles.length)]);
+  const wall = hex(mark ? '#9b3fe0' : PAL.walls[Math.floor(hash(seedN) * PAL.walls.length)]), roof = hex(mark ? '#b56cf0' : PAL.tiles[Math.floor(hash(seedN + 5) * PAL.tiles.length)]);
   g.save(); g.shadowColor = 'rgba(70,50,25,0.34)'; g.shadowBlur = Math.max(6, up(hM) * 0.35); g.shadowOffsetX = 30000 + up(hM) * 0.35; g.shadowOffsetY = up(hM) * 0.14;
   g.translate(-30000, 0); g.fillStyle = 'rgba(0,0,0,1)'; poly(pts); g.fill(); g.restore();
   let k = 1, h = 0;
@@ -313,7 +315,7 @@ function drawCanton(b) {
     if (front) {
       const [l0, r0, r1, l1] = front.q, at = (u, v) => [(l0[0] * (1 - u) + r0[0] * u) * (1 - v) + (l1[0] * (1 - u) + r1[0] * u) * v, (l0[1] * (1 - u) + r0[1] * u) * (1 - v) + (l1[1] * (1 - u) + r1[1] * u) * v];
       if (t === 0) { g.fillStyle = rgb(light(wall, 0.35)); g.beginPath(); g.moveTo(...at(0.42, 0)); g.lineTo(...at(0.42, 0.5)); g.quadraticCurveTo(...at(0.5, 0.85), ...at(0.58, 0.5)); g.lineTo(...at(0.58, 0)); g.closePath(); g.fill(); }
-      else if (hash(seedN + t) > 0.35) { g.fillStyle = '#7d2a26'; for (const u of [0.28, 0.68]) { poly([at(u, 0.9), at(u + 0.06, 0.9), at(u + 0.06, 0.12), at(u, 0.12)]); g.fill(); } }
+      else if (hash(seedN + t) > 0.35) { g.fillStyle = mark ? '#5c1c8c' : '#7d2a26'; for (const u of [0.28, 0.68]) { poly([at(u, 0.9), at(u + 0.06, 0.9), at(u + 0.06, 0.12), at(u, 0.12)]); g.fill(); } }
     }
     g.fillStyle = rgb(light(wall, 1.16)); poly(high); g.fill(); g.strokeStyle = rgb(light(wall, 0.7)); g.lineWidth = 3; poly(high); g.stroke();   // the terrace and its parapet
     k = k1 * 0.8; h = h1;
@@ -335,7 +337,8 @@ function drawCanton(b) {
 function drawBuilding(b) {
   const pts = b.pts, ar = area(pts) * MPP * MPP;
   if (ar < 12 || pts.length < 3) return;
-  if (new URLSearchParams(location.search).has('canton') && !b.mass && ar >= 600) return drawCanton(b);
+  const canton = new URLSearchParams(location.search).get('canton');
+  if (canton === 'mark' ? b.canton : canton && !b.mass && ar >= 600) return drawCanton(b, canton === 'mark');
   const lv = b.levels > 0 ? b.levels : 0;
   const hM = Math.min(190, lv ? lv * 3.3 : 5.5 + hash(b.id) * 5 + Math.min(ar, 1500) / 260);
   const Hx = hM * TALL, S = px(Hx) * TILT;                                  // how far the roof is lifted up the picture

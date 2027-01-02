@@ -216,6 +216,8 @@ function tryCell(dir, h, attempt, notes, refs = {}, inlandOnly = false) {
   }
   if (!pk) return { ok: false, busy: true, fails: 99, note: 'no shapes' };   // (nearly always the map servers turning requests away)
   const built = BUILT[style] ? { ROOFS: BUILT[style][0].join(','), WALLS: BUILT[style][1].join(','), ...(FLAT_ROOFED.includes(style) ? { FLAT: '1' } : {}) } : {};
+  // THE VELOTHI RULE, part one: the few great cantons of a square are marked for the painter in the guide (part two, the colour, is at the end)
+  if (style === 'velothi' && attempt < TRIES) built.CANTON = 'mark';   // (the last try goes without, so that a customer is never refused for the sake of a canton)
   if (process.env.MASSES || h.id !== coreOf(dir.slice(0, -(h.id.length + 1)))) built.ROWS = '1';   // (block masses are for a downtown's houses too: smaller towns have them there)
   //   // (a residential district's house blocks are drawn as one building each)
   if (!run(['_tools/atlas-paint.mjs', P('guide.png'), dir, String(S), String(W), String(N), String(E), '18'], built).ok) return { ok: false, fails: 99, note: 'no guide' };
@@ -305,6 +307,8 @@ function tryCell(dir, h, attempt, notes, refs = {}, inlandOnly = false) {
   if (fails.length) return { ok: false, fails: fails.length, note: fails.map((l) => l.slice(5, 30).trim()).join(', ') };
   // colour match to the style's reference, when it has one
   if (strict && !thin) { const g = run(['_tools/bake-qa.mjs', 'grade', P('final.png'), ref, P('final.png')]); if (!g.ok) console.log('  grade skipped:', g.out.slice(-100)); }
+  // THE VELOTHI RULE, part two: the palette of the Los Angeles downtown, with gold cantons and verdigris domes (velothi-tone.mjs)
+  if (style === 'velothi' && !thin) { const t = run(['_tools/velothi-tone.mjs', P('final.png'), P('final.png'), P('guide.png')]); if (!t.ok) console.log('  velothi colour skipped:', t.out.slice(-200)); }
   return { ok: true, fails: 0, note: 'ok' };
 }
 
