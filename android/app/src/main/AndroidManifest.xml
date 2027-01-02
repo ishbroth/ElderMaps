@@ -2,6 +2,10 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- is WastelandMaps installed? (the account link offers itself only then) -->
     <queries>
+        <!-- the phone's speech engine, for the road's voice -->
+        <intent>
+            <action android:name="android.intent.action.TTS_SERVICE" />
+        </intent>
         <intent>
             <action android:name="android.intent.action.VIEW" />
             <data android:scheme="com.wasteland.app" />

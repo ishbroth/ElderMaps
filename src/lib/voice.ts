@@ -9,8 +9,9 @@ import { platform } from './native';
 /** How the iPhone makes a race's voice: which of its own voices to start from and how fast; how far the pitch drops (semitones); how rough the throat (growl, shaking growlHz times a second);
  * bass and echo (room); breath in the voice, a cat's purr, how much sharper the hissing sounds are (hiss, dB) and how much longer they are held (drawS). */
 interface CharacterVoice { names: string; lang: string; rate: number; semitones: number; growl: number; bass: number; room: number; growlHz?: number; breath?: number; purr?: number; hiss?: number; drawS?: number; loud?: number; whisper?: number; pitch?: number }
-/** The phone's help for being heard: the music is turned down under a spoken direction and let back up after it (iPhone app only). */
-const navAudio = platform() === 'ios' ? registerPlugin<{ duck(o: { on: boolean }): Promise<void>; say(o: CharacterVoice & { text: string }): Promise<void>; hush(): Promise<void> }>('NavAudio') : null;
+/** The phone's help for being heard (the apps): the music is turned down under a spoken direction, and the voice is made louder than the phone's own speech. On Android it is also the only
+ * voice there is: the app's web view has no speech of its own. */
+const navAudio = platform() !== 'web' ? registerPlugin<{ duck(o: { on: boolean }): Promise<void>; say(o: CharacterVoice & { text: string }): Promise<void>; hush(): Promise<void> }>('NavAudio') : null;
 /** The races whose voice the iPhone itself filters (ios NavAudio.say). */
 const CHARACTER: Record<string, CharacterVoice> = {
   // big, deep, full-chested, a little gravel, the air of a large hall
@@ -24,7 +25,8 @@ const duck = (on: boolean): void => { if (!navAudio || ducked === on) return; du
 
 const KEY = 'eldermaps:voice';
 
-export const voiceAvailable = (): boolean => typeof window !== 'undefined' && 'speechSynthesis' in window;
+const webSpeech = (): boolean => typeof window !== 'undefined' && 'speechSynthesis' in window;
+export const voiceAvailable = (): boolean => !!navAudio || webSpeech();
 
 export function voiceEnabled(): boolean {
   if (!voiceAvailable()) return false;
@@ -78,6 +80,7 @@ export function setRoadVoice(id: string): void { try { localStorage.setItem(VOIC
 
 const FEMALE = /female|zira|hazel|susan|samantha|karen|moira|tessa|fiona|catherine|linda|heera|libby|sonia|natasha|victoria|serena|kate|jenny|aria|clara|emma/i;
 function pickVoice(rv: RoadVoice): SpeechSynthesisVoice | undefined {
+  if (!webSpeech()) return undefined;
   const voices = window.speechSynthesis.getVoices().filter((v) => /^en/i.test(v.lang));
   const isF = (v: SpeechSynthesisVoice) => FEMALE.test(v.name);
   const sex = (v: SpeechSynthesisVoice) => (rv.gender === 'f' ? isF(v) : !isF(v));
@@ -95,7 +98,7 @@ function pickVoice(rv: RoadVoice): SpeechSynthesisVoice | undefined {
 export function stopSpeaking(): void {
   speakGen++;
   duck(false);
-  if (voiceAvailable()) window.speechSynthesis.cancel();
+  if (webSpeech()) window.speechSynthesis.cancel();
   if (filtered) { filtered = false; void navAudio?.hush().catch(() => undefined); }
 }
 
@@ -113,18 +116,18 @@ let speakGen = 0;
 export function speak(raw: string, onEnd?: () => void): void {
   const text = inRoadUnits(raw);
   if (!voiceEnabled() || !text) { onEnd?.(); return; }
-  const synth = window.speechSynthesis;
+  const synth = webSpeech() ? window.speechSynthesis : null;
   // the same words are not started over while they are being said (or just were): a line that is asked for again and again would otherwise be cut off at its first words each time
   const now = Date.now();
-  if (text === lastSaid.text && (filtered || synth.speaking || synth.pending || now - lastSaid.at < 6000)) { onEnd?.(); return; }
+  if (text === lastSaid.text && (filtered || synth?.speaking || synth?.pending || now - lastSaid.at < 6000)) { onEnd?.(); return; }
   lastSaid = { text, at: now };
   const rv = roadVoice();
   const mine = ++speakGen;
-  synth.cancel();
+  synth?.cancel();
   // a race with a filtered voice is spoken by the phone itself; an app built before that, or a voice that gives no sound, speaks the old way instead
   // (every other race goes the same way on the iPhone, unfiltered, with its own voice and pitch: only there can a voice be made louder than the phone's speech)
   const own = navAudio && !CHARACTER[rv.id] ? pickVoice(rv) : undefined;
-  const character: CharacterVoice | undefined = navAudio ? CHARACTER[rv.id] ?? { names: (own?.name ?? '').toLowerCase(), lang: own?.lang ?? 'en-GB', rate: rv.rate, pitch: rv.pitch, semitones: 0, growl: 0, bass: 0, room: 0, loud: 9 } : undefined;
+  const character: CharacterVoice | undefined = navAudio ? CHARACTER[rv.id] ?? { names: (own?.name ?? '').toLowerCase(), lang: own?.lang ?? (platform() === 'android' ? (rv.accent ? 'en-GB' : /en-(US|GB|AU|IE|ZA|NZ)/i.exec(rv.lang.source)?.[0] ?? 'en-GB') : 'en-GB'), rate: rv.rate, pitch: rv.pitch, semitones: 0, growl: 0, bass: 0, room: 0, loud: 9 } : undefined;
   if (filtered) { filtered = false; void navAudio?.hush().catch(() => undefined); }
   if (character && navAudio) {
     filtered = true; duck(true);
@@ -136,6 +139,7 @@ export function speak(raw: string, onEnd?: () => void): void {
   }
   plainSpeak();
   function plainSpeak(): void {
+  if (!synth) { duck(false); onEnd?.(); return; }
   const u = new SpeechSynthesisUtterance(drawnOut(text, rv.id));
   u.pitch = rv.pitch; u.volume = 1;
   u.rate = rv.rate;
@@ -149,7 +153,7 @@ export function speak(raw: string, onEnd?: () => void): void {
   duck(true);
   synth.speak(u);
   window.setTimeout(() => {
-    if (mine !== speakGen || ended || started || synth.speaking || synth.pending) return;
+    if (!synth || mine !== speakGen || ended || started || synth.speaking || synth.pending) return;
     synth.cancel();
     const plain = new SpeechSynthesisUtterance(drawnOut(text, rv.id));
     plain.pitch = rv.pitch; plain.volume = 1; plain.rate = rv.rate; plain.lang = 'en-US';
